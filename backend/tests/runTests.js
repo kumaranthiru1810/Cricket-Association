@@ -43,8 +43,8 @@ async function runAllTests() {
   await db.models.User.findOneAndUpdate(
     { email: 'ramesh@gmail.com' },
     {
-      $setOnInsert: {
-        id: 'SCR-101-TEST',
+      $set: {
+        id: 'SCR-101',
         name: 'S. Ramesh',
         email: 'ramesh@gmail.com',
         mobile: '9876543213',
@@ -57,12 +57,26 @@ async function runAllTests() {
   await db.models.Scorer.findOneAndUpdate(
     { email: 'ramesh@gmail.com' },
     {
-      $setOnInsert: {
-        id: 'SCR-101-TEST',
+      $set: {
+        id: 'SCR-101',
         full_name: 'S. Ramesh',
         email: 'ramesh@gmail.com',
         mobile: '9876543213',
         status: 'APPROVED'
+      }
+    },
+    { upsert: true }
+  );
+  await db.models.User.findOneAndUpdate(
+    { email: 'player@example.com' },
+    {
+      $set: {
+        id: 'USR-PLAYER-TEST',
+        name: 'Test Player',
+        email: 'player@example.com',
+        mobile: '9876543299',
+        role: 'PLAYER',
+        status: 'ACTIVE'
       }
     },
     { upsert: true }
@@ -115,15 +129,77 @@ async function runAllTests() {
   );
   await db.models.Innings.deleteOne({ id: 'INN-M002-2' });
   const fixturePlayers = [
-    { id: 'P301', full_name: 'Batter 301', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
-    { id: 'P302', full_name: 'Batter 302', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
-    { id: 'P303', full_name: 'Batter 303', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
-    { id: 'P304', full_name: 'Batter 304', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
-    { id: 'P401', full_name: 'Bowler 401', team_id: 'TM-02', role: 'BOWLER', status: 'APPROVED' },
-    { id: 'P402', full_name: 'Bowler 402', team_id: 'TM-02', role: 'BOWLER', status: 'APPROVED' }
+    { id: 'P301', name: 'Suresh Kumar', team_id: 'TM-01', role: 'BATTER', status: 'ACTIVE' },
+    { id: 'P302', name: 'Muthu Raj', team_id: 'TM-01', role: 'BATTER', status: 'ACTIVE' },
+    { id: 'P303', name: 'Vijay', team_id: 'TM-01', role: 'ALL_ROUNDER', status: 'ACTIVE' },
+    { id: 'P304', name: 'Batter 304', team_id: 'TM-01', role: 'BATTER', status: 'ACTIVE' },
+    { id: 'P306', name: 'Arun', team_id: 'TM-01', role: 'BATTER', status: 'ACTIVE' },
+    { id: 'P307', name: 'Saravanan', team_id: 'TM-01', role: 'BOWLER', status: 'ACTIVE' },
+    { id: 'P401', name: 'Dinesh Karthik', team_id: 'TM-02', role: 'BOWLER', status: 'ACTIVE' },
+    { id: 'P402', name: 'Bowler 402', team_id: 'TM-02', role: 'BOWLER', status: 'ACTIVE' },
+    { id: 'P403', name: 'Karthik R', team_id: 'TM-02', role: 'BATTER', status: 'ACTIVE' },
+    { id: 'P404', name: 'Praveen', team_id: 'TM-02', role: 'BATTER', status: 'ACTIVE' }
   ];
   for (const fp of fixturePlayers) {
-    await db.models.Player.updateOne({ id: fp.id }, { $setOnInsert: fp }, { upsert: true });
+    await db.models.Player.updateOne({ id: fp.id }, { $set: fp }, { upsert: true });
+  }
+
+  // Seed M003 completed match scorecard fixtures (idempotent)
+  await db.models.Delivery.deleteMany({ match_id: 'M003' });
+  await db.models.Innings.updateOne(
+    { id: 'INN-M003-1' },
+    {
+      $set: {
+        id: 'INN-M003-1',
+        match_id: 'M003',
+        innings_number: 1,
+        batting_team_id: 'TM-01',
+        bowling_team_id: 'TM-02',
+        total_runs: 160,
+        wickets: 8,
+        overs: 20,
+        balls: 0,
+        status: 'COMPLETED',
+        is_completed: true,
+        extras: { wides: 6, no_balls: 1, byes: 2, leg_byes: 2, penalty: 0, total: 11 }
+      }
+    },
+    { upsert: true }
+  );
+  await db.models.Innings.updateOne(
+    { id: 'INN-M003-2' },
+    {
+      $set: {
+        id: 'INN-M003-2',
+        match_id: 'M003',
+        innings_number: 2,
+        batting_team_id: 'TM-02',
+        bowling_team_id: 'TM-01',
+        total_runs: 161,
+        wickets: 3,
+        overs: 18,
+        balls: 4,
+        target: 161,
+        status: 'COMPLETED',
+        is_completed: true
+      }
+    },
+    { upsert: true }
+  );
+  const m003Batters = [
+    { id: 'IB-M003-1-1', innings_id: 'INN-M003-1', player_id: 'P301', batting_position: 1, runs: 42, balls: 30, fours: 4, sixes: 1, is_out: true },
+    { id: 'IB-M003-1-2', innings_id: 'INN-M003-1', player_id: 'P302', batting_position: 2, runs: 12, balls: 10, fours: 1, sixes: 0, is_out: true },
+    { id: 'IB-M003-1-3', innings_id: 'INN-M003-1', player_id: 'P303', batting_position: 3, runs: 18, balls: 14, fours: 2, sixes: 0, is_out: false }
+  ];
+  for (const b of m003Batters) {
+    await db.models.InningsBatter.updateOne({ id: b.id }, { $set: b }, { upsert: true });
+  }
+  const m003Bowlers = [
+    { id: 'IBW-M003-1-1', innings_id: 'INN-M003-1', player_id: 'P401', overs: 4, balls: 0, runs_conceded: 28, wickets: 2 },
+    { id: 'IBW-M003-2-1', innings_id: 'INN-M003-2', player_id: 'P307', overs: 4, balls: 0, runs_conceded: 25, wickets: 2 }
+  ];
+  for (const bw of m003Bowlers) {
+    await db.models.InningsBowler.updateOne({ id: bw.id }, { $set: bw }, { upsert: true });
   }
 
   console.log('--- 1. AUTHENTICATION & AUTHORIZATION ---');
