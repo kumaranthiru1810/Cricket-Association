@@ -1056,6 +1056,14 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       if (!Number.isInteger(jNum) || jNum < 1 || jNum > 999) {
         return 'Jersey Number must be between 1 and 999.';
       }
+      const duplicatePlayer = squad.find((p: any) => {
+        const existingJ = Number(p.jerseyNumber ?? p.jersey ?? p.jersey_number);
+        const isSamePlayer = editingPlayer && editPlayerModalVisible && (p.id === editingPlayer.id || p.playerId === editingPlayer.playerId);
+        return !isSamePlayer && existingJ === jNum;
+      });
+      if (duplicatePlayer) {
+        return `Jersey #${jNum} is already assigned to ${duplicatePlayer.name || 'another player'} in this team.`;
+      }
     }
     return null;
   };

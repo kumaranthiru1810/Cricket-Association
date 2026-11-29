@@ -42,6 +42,7 @@ import { showSuccess, showError, showWarning, showConfirm, showInfo, swal } from
 import TournamentManagement from '../../admin/components/TournamentManagement';
 import TournamentRecordsPanel from '../../admin/components/TournamentRecordsPanel';
 import AdminReportsPanel from '../../admin/components/AdminReportsPanel';
+import AdminInquiriesPanel from '../../admin/components/AdminInquiriesPanel';
 import CricketLawsManagement from '../../admin/components/CricketLawsManagement';
 import CalculationSettingsManagement from '../../admin/components/CalculationSettingsManagement';
 import SettingsPage from '../../admin/pages/SettingsPage';
@@ -75,7 +76,7 @@ export interface AdminDashboardProps {
   isSuperAdminMode?: boolean;
 }
 
-type AdminTab = 'overview' | 'users' | 'admins' | 'teams' | 'scorers' | 'umpires' | 'content' | 'schedules' | 'tournaments' | 'records' | 'reports' | 'laws' | 'calculations' | 'master_settings' | 'settings';
+type AdminTab = 'overview' | 'users' | 'admins' | 'teams' | 'scorers' | 'umpires' | 'content' | 'inquiries' | 'schedules' | 'tournaments' | 'records' | 'reports' | 'laws' | 'calculations' | 'master_settings' | 'settings';
 type FilterStatus = 'all' | 'Pending' | 'Approved' | 'Rejected';
 type MatchFilterStatus = 'all' | 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | 'POSTPONED' | 'REQUESTS';
 
@@ -266,13 +267,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
         const q = new URL(window.location.href).searchParams.get('tab') as AdminTab;
-        if (q && ['overview', 'users', 'admins', 'teams', 'scorers', 'umpires', 'content', 'schedules', 'tournaments', 'records', 'reports', 'laws', 'calculations', 'master_settings', 'settings'].includes(q)) {
+        if (q && ['overview', 'users', 'admins', 'teams', 'scorers', 'umpires', 'content', 'inquiries', 'schedules', 'tournaments', 'records', 'reports', 'laws', 'calculations', 'master_settings', 'settings'].includes(q)) {
           return q;
         }
       } catch (e) { }
     }
     return 'overview';
   });
+
+  const [inquiriesUnreadCount, setInquiriesUnreadCount] = useState(0);
+  const [inquiriesTotalCount, setInquiriesTotalCount] = useState(0);
+
+  useEffect(() => {
+    adminApi.getInquiries()
+      .then((res: any) => {
+        if (res && res.success) {
+          setInquiriesTotalCount(typeof res.total === 'number' ? res.total : (res.inquiries?.length || 0));
+          setInquiriesUnreadCount(typeof res.unreadCount === 'number' ? res.unreadCount : 0);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const targetTab = (initialParams?.tab || initialParams?.activeTab) as AdminTab;
@@ -2853,6 +2868,34 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             )}
           </TouchableOpacity>
 
+          {/* Secretariat Inquiries */}
+          <TouchableOpacity
+            style={[
+              styles.sidebarNavItem,
+              activeTab === 'inquiries' && styles.sidebarNavItemContentActive,
+              isCollapsed && styles.sidebarNavItemCollapsed
+            ]}
+            onPress={() => {
+              setActiveTab('inquiries');
+              if (isMobileDrawer) setMobileSidebarOpen(false);
+            }}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="mail-outline" size={18} color={activeTab === 'inquiries' ? '#ffffff' : '#475569'} />
+            {!isCollapsed && (
+              <Text style={[styles.sidebarNavLabel, activeTab === 'inquiries' && styles.sidebarNavLabelActive]}>
+                Inquiries
+              </Text>
+            )}
+            {!isCollapsed && (inquiriesUnreadCount > 0 || inquiriesTotalCount > 0) && (
+              <View style={inquiriesUnreadCount > 0 ? styles.sidebarBadge : styles.sidebarBadgeGray}>
+                <Text style={styles.sidebarBadgeText}>
+                  {inquiriesUnreadCount > 0 ? inquiriesUnreadCount : inquiriesTotalCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
           {/* Settings Navigation (Master Settings Database Dynamic Categories) */}
           <TouchableOpacity
             style={[
@@ -3130,6 +3173,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {activeTab === 'schedules' && <Ionicons name="flash-outline" size={22} color="#0f172a" />}
                     {activeTab === 'tournaments' && <Ionicons name="trophy-outline" size={22} color="#0f172a" />}
                     {activeTab === 'content' && <Ionicons name="newspaper-outline" size={22} color="#0f172a" />}
+                    {activeTab === 'inquiries' && <Ionicons name="mail-outline" size={22} color="#0f172a" />}
                     {activeTab === 'settings' && <Ionicons name="settings-outline" size={22} color="#0f172a" />}
                     <Text style={[styles.pageHeaderTitle, !isDesktop && { fontSize: 17 }]}>
                       {activeTab === 'overview' && 'Command Center Overview'}
@@ -3140,6 +3184,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {activeTab === 'schedules' && 'Match Schedules'}
                       {activeTab === 'tournaments' && 'Tournament Management & Approvals'}
                       {activeTab === 'content' && 'News & Content'}
+                      {activeTab === 'inquiries' && 'Secretariat Inquiries'}
                       {activeTab === 'settings' && 'Settings & Dynamic Categories'}
                     </Text>
                   </View>
@@ -3505,30 +3550,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                             {/* Action Buttons */}
                             <View style={[styles.itemActionsRow, { flexWrap: 'wrap' }, !isDesktop && { width: '100%', marginTop: 4 }]}>
-                              {s.phone && s.phone !== '—' && (
-                                <TouchableOpacity
-                                  style={[styles.btnActionCall, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-                                  onPress={() => handleCallContact(s.phone, s.scorerName)}
-                                  activeOpacity={0.8}
-                                  accessibilityLabel="Call Scorer"
-                                >
-                                  <Ionicons name="call-outline" size={12} color="#15803d" />
-                                  <Text style={styles.btnActionCallText}>Call</Text>
-                                </TouchableOpacity>
-                              )}
-
-                              {Boolean(s.email) && (
-                                <TouchableOpacity
-                                  style={[styles.btnActionEmail, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-                                  onPress={() => handleEmailContact(s.email, s.scorerName)}
-                                  activeOpacity={0.8}
-                                  accessibilityLabel="Email Scorer"
-                                >
-                                  <Ionicons name="mail-outline" size={12} color="#0369a1" />
-                                  <Text style={styles.btnActionEmailText}>Email</Text>
-                                </TouchableOpacity>
-                              )}
-
                               <TouchableOpacity
                                 style={[styles.btnActionViewViolet, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                                 onPress={() => setSelectedScorerModal(s)}
@@ -3971,30 +3992,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                             {/* Action Buttons */}
                             <View style={[styles.itemActionsRow, { flexWrap: 'wrap' }, !isDesktop && { width: '100%', marginTop: 4 }]}>
-                              {u.phone && u.phone !== '—' && (
-                                <TouchableOpacity
-                                  style={[styles.btnActionCall, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-                                  onPress={() => handleCallContact(u.phone, u.umpireName)}
-                                  activeOpacity={0.8}
-                                  accessibilityLabel="Call Umpire"
-                                >
-                                  <Ionicons name="call-outline" size={12} color="#15803d" />
-                                  <Text style={styles.btnActionCallText}>Call</Text>
-                                </TouchableOpacity>
-                              )}
-
-                              {u.email && u.email !== '—' && (
-                                <TouchableOpacity
-                                  style={[styles.btnActionEmail, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-                                  onPress={() => handleEmailContact(u.email, u.umpireName)}
-                                  activeOpacity={0.8}
-                                  accessibilityLabel="Email Umpire"
-                                >
-                                  <Ionicons name="mail-outline" size={12} color="#0369a1" />
-                                  <Text style={styles.btnActionEmailText}>Email</Text>
-                                </TouchableOpacity>
-                              )}
-
                               <TouchableOpacity
                                 style={[styles.btnActionViewCyan, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                                 onPress={() => setSelectedUmpireForView(u)}
@@ -4689,20 +4686,23 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     <Text style={styles.hubFooterLinkCyan}>Accredit Umpires →</Text>
                   </TouchableOpacity>
 
-                  {/* Hub 4: Fixtures & Live Matches (Flame Orange) */}
+                  {/* Hub 4: Completed Matches (Flame Orange) */}
                   <TouchableOpacity
                     style={[styles.overviewHubCard, styles.hubBorderOrange]}
-                    onPress={() => setActiveTab('schedules')}
+                    onPress={() => {
+                      setMatchFilter('COMPLETED');
+                      setActiveTab('schedules');
+                    }}
                     activeOpacity={0.85}
                   >
                     <View style={styles.hubHeaderRow}>
-                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Championship Matches</Text>
+                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Completed Matches</Text>
                       <View style={[styles.hubIconBox, { backgroundColor: '#ea580c' }]}>
-                        <Ionicons name="flash" size={18} color="#ffffff" />
+                        <Ionicons name="checkmark-done" size={18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{matchesList.length}</Text>
-                    <Text style={styles.hubFooterLinkOrange}>Open Match Schedule →</Text>
+                    <Text style={styles.hubCardBigCount}>{completedMatchesCount}</Text>
+                    <Text style={styles.hubFooterLinkOrange}>View Completed Matches →</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -5903,6 +5903,15 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               <AdminReportsPanel />
             )}
 
+            {activeTab === 'inquiries' && (
+              <AdminInquiriesPanel
+                onCountChange={(total, unread) => {
+                  setInquiriesTotalCount(total);
+                  setInquiriesUnreadCount(unread);
+                }}
+              />
+            )}
+
             {/* ─────────────────────────────────────────────────────────────
               10. TAB CONTENT: SETTINGS (MASTER SETTINGS / DB DYNAMIC CATEGORIES)
               ───────────────────────────────────────────────────────────── */}
@@ -5982,7 +5991,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
               <View style={styles.squadTableContainer}>
                 <View style={styles.squadTableHeader}>
-                  <Text style={[styles.thCell, { width: 45 }]}>#</Text>
+                  <Text style={[styles.thCell, { width: 45 }]}>S.No</Text>
+                  <Text style={[styles.thCell, { width: 55 }]}>Jersey</Text>
                   <Text style={[styles.thCell, { flex: 2 }]}>Player Details</Text>
                   <Text style={[styles.thCell, { flex: 1.8 }]}>Phone & Aadhaar</Text>
                   <Text style={[styles.thCell, { flex: 1.2 }]}>Playing Role</Text>
@@ -5991,7 +6001,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 {selectedSquadModal?.members && selectedSquadModal.members.length > 0 ? (
                   selectedSquadModal.members.map((m: any, idx: number) => (
                     <View key={m.playerId || m._id || idx} style={[styles.squadTableRow, idx % 2 === 1 && styles.rowAlt]}>
-                      <Text style={[styles.tdCell, { width: 45, fontWeight: '700' }]}>{m.jersey_number || m.jerseyNumber || idx + 1}</Text>
+                      <Text style={[styles.tdCell, { width: 45, fontWeight: '700', color: '#475569' }]}>{idx + 1}</Text>
+                      <Text style={[styles.tdCell, { width: 55, fontWeight: '700', color: '#0f172a' }]}>
+                        {(m.jersey_number || m.jerseyNumber) ? `#${m.jersey_number || m.jerseyNumber}` : '—'}
+                      </Text>
                       <View style={{ flex: 2, paddingVertical: 4 }}>
                         <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 13 }}>{m.name || m.playerName || 'Player'}</Text>
                         <Text style={{ color: '#475569', fontSize: 12 }}>{m.email || m.playerEmail || m.playerId || '—'}</Text>

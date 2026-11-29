@@ -66,6 +66,7 @@ const {
 } = require('./AdminSecurity');
 const { EmailDailyCounter, EmailDailyCounterSchema } = require('./EmailDailyCounter');
 const { SuperAdminNotification, SuperAdminNotificationSchema } = require('./SuperAdminNotification');
+const { Inquiry, InquirySchema } = require('./Inquiry');
 
 const models = {
   User,
@@ -97,7 +98,8 @@ const models = {
   AdminActionOtp,
   AdminRequest,
   EmailDailyCounter,
-  SuperAdminNotification
+  SuperAdminNotification,
+  Inquiry
 };
 
 module.exports = {
@@ -132,6 +134,7 @@ module.exports = {
   AdminActionOtpSchema,
   AdminRequestSchema,
   EmailDailyCounterSchema,
-  SuperAdminNotificationSchema
+  SuperAdminNotificationSchema,
+  InquirySchema
 };
 

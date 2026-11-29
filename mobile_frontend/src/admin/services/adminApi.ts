@@ -938,5 +938,21 @@ export const adminApi = {
 
   getEmailStatus: async () => {
     return adminRequest('/admin/email-status');
+  },
+
+  getInquiries: async () => {
+    return adminRequest('/admin/inquiries');
+  },
+
+  markInquiryRead: async (id: string) => {
+    return adminRequest(`/admin/inquiries/${encodeURIComponent(id)}/read`, {
+      method: 'PATCH'
+    });
+  },
+
+  deleteInquiry: async (id: string) => {
+    return adminRequest(`/admin/inquiries/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
   }
 };

@@ -106,6 +106,24 @@ export const PlayersPage: React.FC = () => {
       return;
     }
 
+    const parsedJersey = formJersey.trim() ? parseInt(formJersey.trim(), 10) : null;
+    if (parsedJersey !== null && (isNaN(parsedJersey) || parsedJersey < 1 || parsedJersey > 999)) {
+      showToast('Jersey number must be between 1 and 999.', 'error');
+      return;
+    }
+    if (parsedJersey !== null && formTeamId) {
+      const duplicate = players.find(
+        (p) =>
+          (p.teamId === formTeamId || p.team_id === formTeamId) &&
+          Number(p.jersey ?? p.jerseyNumber ?? p.jersey_number) === parsedJersey &&
+          (!isEditMode || !activePlayer || p.id !== activePlayer.id)
+      );
+      if (duplicate) {
+        showToast(`Jersey #${parsedJersey} is already assigned to ${duplicate.name || 'another player'} in this team.`, 'error');
+        return;
+      }
+    }
+
     try {
       if (isAddMode) {
         await adminApi.createPlayer({

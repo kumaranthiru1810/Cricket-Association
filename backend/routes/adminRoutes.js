@@ -1945,5 +1945,78 @@ router.get('/reports', async (req, res) => {
   }
 });
 
+/**
+ * Secretariat Inquiries Management (Admin & Super Admin)
+ */
+router.get('/inquiries', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const inquiries = await db.models.Inquiry.find({})
+      .sort({ createdAt: -1 })
+      .lean();
+    const unreadCount = inquiries.filter(item => item.status === 'UNREAD').length;
+    return res.json({
+      success: true,
+      inquiries,
+      total: inquiries.length,
+      unreadCount
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.patch('/inquiries/:id/read', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    const mongoose = require('mongoose');
+    await db.initDb();
+    const { id } = req.params;
+    const query = mongoose.Types.ObjectId.isValid(id)
+      ? { $or: [{ id }, { _id: id }] }
+      : { id };
+
+    const inquiry = await db.models.Inquiry.findOneAndUpdate(
+      query,
+      {
+        $set: {
+          status: 'READ',
+          readAt: new Date(),
+          readBy: req.user?.email || req.user?.name || req.user?.id || 'ADMIN'
+        }
+      },
+      { new: true }
+    ).lean();
+
+    if (!inquiry) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+    return res.json({ success: true, inquiry });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/inquiries/:id', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    const mongoose = require('mongoose');
+    await db.initDb();
+    const { id } = req.params;
+    const query = mongoose.Types.ObjectId.isValid(id)
+      ? { $or: [{ id }, { _id: id }] }
+      : { id };
+
+    const deleted = await db.models.Inquiry.findOneAndDelete(query).lean();
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+    return res.json({ success: true, message: 'Inquiry deleted successfully.', id: deleted.id });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 module.exports = router;
 

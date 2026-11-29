@@ -279,6 +279,77 @@ export default function HomeScreen() {
   const [showHomePopup, setShowHomePopup] = useState<boolean>(false);
   const [committeeConfig, setCommitteeConfig] = useState<any>(null);
 
+  // Contact Secretariat / Inquiry Form State
+  const [inquiryFullName, setInquiryFullName] = useState('');
+  const [inquiryTopic, setInquiryTopic] = useState('');
+  const [inquiryMessage, setInquiryMessage] = useState('');
+  const [inquiryErrors, setInquiryErrors] = useState<{ fullName?: string; topic?: string; message?: string }>({});
+  const [inquirySubmitting, setInquirySubmitting] = useState(false);
+  const [inquiryStatus, setInquiryStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleTransmitInquiry = async () => {
+    const trimmedName = inquiryFullName.trim();
+    const trimmedTopic = inquiryTopic.trim();
+    const trimmedMessage = inquiryMessage.trim();
+
+    const errors: { fullName?: string; topic?: string; message?: string } = {};
+
+    if (!trimmedName) {
+      errors.fullName = 'Full Name is required.';
+    } else if (trimmedName.length < 2 || trimmedName.length > 100) {
+      errors.fullName = 'Full Name must be between 2 and 100 characters.';
+    } else if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedName)) {
+      errors.fullName = 'Please enter a valid name.';
+    }
+
+    if (!trimmedTopic) {
+      errors.topic = 'Inquiry Topic is required.';
+    } else if (trimmedTopic.length < 3 || trimmedTopic.length > 150) {
+      errors.topic = 'Inquiry Topic must be between 3 and 150 characters.';
+    }
+
+    if (!trimmedMessage) {
+      errors.message = 'Message is required.';
+    } else if (trimmedMessage.length < 10 || trimmedMessage.length > 2000) {
+      errors.message = 'Message must be between 10 and 2000 characters.';
+    }
+
+    setInquiryErrors(errors);
+    setInquiryStatus(null);
+
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
+
+    setInquirySubmitting(true);
+    try {
+      const res = await ScorerApi.submitInquiry({
+        fullName: trimmedName,
+        topic: trimmedTopic,
+        message: trimmedMessage
+      });
+      if (res && res.success) {
+        setInquiryFullName('');
+        setInquiryTopic('');
+        setInquiryMessage('');
+        setInquiryErrors({});
+        const okMsg = res.message || 'Thank you! Your communication has been transmitted to the CFVD Secretariat.';
+        setInquiryStatus({ type: 'success', text: okMsg });
+        if (Platform.OS !== 'web') {
+          Alert.alert('Inquiry Transmitted', okMsg);
+        }
+      } else {
+        const errMsg = res?.error || res?.message || 'Unable to submit your inquiry. Please try again.';
+        setInquiryStatus({ type: 'error', text: errMsg });
+      }
+    } catch (err: any) {
+      const errMsg = err?.message || 'Network error while transmitting inquiry. Please try again.';
+      setInquiryStatus({ type: 'error', text: errMsg });
+    } finally {
+      setInquirySubmitting(false);
+    }
+  };
+
   useEffect(() => {
     let mounted = true;
     fetch(`${API_URL}/portal/home-popup`)
@@ -3786,32 +3857,121 @@ export default function HomeScreen() {
 
               <View style={[styles.contactFormCard, !isMobile && { flex: 1 }, isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' }, isSmallMobile && { padding: 12 }]}>
                 <Text style={styles.contactCardTitle}>Send Communication</Text>
+                {inquiryStatus && (
+                  <View
+                    style={{
+                      padding: 10,
+                      borderRadius: 8,
+                      marginBottom: 12,
+                      backgroundColor: inquiryStatus.type === 'success' ? '#ecfdf5' : '#fef2f2',
+                      borderWidth: 1,
+                      borderColor: inquiryStatus.type === 'success' ? '#6ee7b7' : '#fca5a5',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8
+                    }}
+                  >
+                    <Ionicons
+                      name={inquiryStatus.type === 'success' ? 'checkmark-circle' : 'alert-circle'}
+                      size={18}
+                      color={inquiryStatus.type === 'success' ? '#059669' : '#dc2626'}
+                    />
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 12.5,
+                        fontWeight: '600',
+                        color: inquiryStatus.type === 'success' ? '#065f46' : '#991b1b'
+                      }}
+                    >
+                      {inquiryStatus.text}
+                    </Text>
+                  </View>
+                )}
                 <View style={styles.formField}>
                   <Text style={styles.formLabel}>Full Name *</Text>
-                  <TextInput style={styles.formInput} placeholder="Your full name" placeholderTextColor="#62799c" />
+                  <TextInput
+                    style={[
+                      styles.formInput,
+                      inquiryErrors.fullName && { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
+                    ]}
+                    placeholder="Your full name"
+                    placeholderTextColor="#62799c"
+                    value={inquiryFullName}
+                    maxLength={100}
+                    onChangeText={(text) => {
+                      setInquiryFullName(text);
+                      if (inquiryErrors.fullName) setInquiryErrors(prev => ({ ...prev, fullName: undefined }));
+                      if (inquiryStatus) setInquiryStatus(null);
+                    }}
+                  />
+                  {inquiryErrors.fullName && (
+                    <Text style={{ color: '#dc2626', fontSize: 11.5, marginTop: 4, fontWeight: '600' }}>
+                      {inquiryErrors.fullName}
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.formField}>
                   <Text style={styles.formLabel}>Inquiry Topic *</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[
+                      styles.formInput,
+                      inquiryErrors.topic && { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
+                    ]}
                     placeholder="Tournament entries / College affiliation / Player ID"
                     placeholderTextColor="#62799c"
+                    value={inquiryTopic}
+                    maxLength={150}
+                    onChangeText={(text) => {
+                      setInquiryTopic(text);
+                      if (inquiryErrors.topic) setInquiryErrors(prev => ({ ...prev, topic: undefined }));
+                      if (inquiryStatus) setInquiryStatus(null);
+                    }}
                   />
+                  {inquiryErrors.topic && (
+                    <Text style={{ color: '#dc2626', fontSize: 11.5, marginTop: 4, fontWeight: '600' }}>
+                      {inquiryErrors.topic}
+                    </Text>
+                  )}
                 </View>
                 <View style={styles.formField}>
                   <Text style={styles.formLabel}>Message *</Text>
                   <TextInput
-                    style={[styles.formInput, { height: 70 }]}
+                    style={[
+                      styles.formInput,
+                      { height: 80, textAlignVertical: 'top' },
+                      inquiryErrors.message && { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
+                    ]}
                     placeholder="How can the federation assist you?"
                     placeholderTextColor="#62799c"
                     multiline
+                    value={inquiryMessage}
+                    maxLength={2000}
+                    onChangeText={(text) => {
+                      setInquiryMessage(text);
+                      if (inquiryErrors.message) setInquiryErrors(prev => ({ ...prev, message: undefined }));
+                      if (inquiryStatus) setInquiryStatus(null);
+                    }}
                   />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }}>
+                    <Text style={{ color: '#dc2626', fontSize: 11.5, fontWeight: '600', flex: 1 }}>
+                      {inquiryErrors.message || ''}
+                    </Text>
+                    <Text style={{ color: '#64748b', fontSize: 11 }}>
+                      {inquiryMessage.trim().length}/2000
+                    </Text>
+                  </View>
                 </View>
                 <TouchableOpacity
-                  style={styles.btnGold}
-                  onPress={() => alert('Thank you! Your communication has been transmitted to the CFVD Secretariat.')}
+                  style={[styles.btnGold, inquirySubmitting && { opacity: 0.7 }]}
+                  disabled={inquirySubmitting}
+                  onPress={handleTransmitInquiry}
                 >
-                  <Text style={styles.btnGoldText}>Transmit Inquiry</Text>
+                  {inquirySubmitting ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.btnGoldText}>Transmit Inquiry</Text>
+                  )}
                 </TouchableOpacity>
               </View>
             </View>
