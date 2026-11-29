@@ -12,7 +12,7 @@ function normalizeSpaces(value) {
   return String(value).replace(/\s+/g, ' ').trim();
 }
 
-const PERSON_NAME_REGEX = /^[\p{L}\s.'-]+$/u;
+const PERSON_NAME_REGEX = /^[\p{L}][\p{L}\s.]*$/u;
 
 function validatePersonName(value, fieldName = 'Player Full Name') {
   const normalized = normalizeSpaces(value);
@@ -28,6 +28,9 @@ function validatePersonName(value, fieldName = 'Player Full Name') {
   }
   if (!PERSON_NAME_REGEX.test(normalized)) {
     return { isValid: false, error: invalidMsg };
+  }
+  if (/\.\./.test(normalized)) {
+    return { isValid: false, error: `${fieldName} cannot contain consecutive dots ("..").` };
   }
   const letterCount = (normalized.match(/\p{L}/gu) || []).length;
   if (letterCount === 0) {
@@ -218,6 +221,9 @@ function validateIndianMobile(value) {
   if (!/^[6-9]\d{9}$/.test(raw)) {
     return { isValid: false, error: 'Indian mobile number must start with 6, 7, 8, or 9.' };
   }
+  if (/^(\d)\1{9}$/.test(raw)) {
+    return { isValid: false, error: 'Please enter a valid mobile number (all identical digits are not allowed).' };
+  }
   return { isValid: true, normalized: raw };
 }
 
@@ -229,6 +235,7 @@ module.exports = {
   validateStudyLevel,
   validateStudyBranchOrClass,
   validateWorkingInstitution,
+  getTodayYyyyMmDd,
   validateDeclarationDate,
   validateDeclarationPlace,
   validateIndianMobile

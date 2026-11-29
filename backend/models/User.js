@@ -181,11 +181,18 @@ const UserSchema = new mongoose.Schema({
   otp_expires_at: { type: Date, default: null },
   otp_attempts: { type: Number, default: 0 },
   otp_verified_at: { type: Date, default: null },
+  email_verified: { type: Boolean, default: true, index: true },
+  google_sub: { type: String, unique: true, sparse: true, default: undefined },
+  auth_provider: { type: String, enum: ['EMAIL_OTP', 'GOOGLE', 'ADMIN_CREATED'], default: 'EMAIL_OTP', index: true },
+  google_linked_at: { type: Date, default: null },
+  consent_at: { type: Date, default: null },
+  guardian_consent_at: { type: Date, default: null },
   created_at: { type: Date, default: Date.now },
   updated_at: { type: Date, default: Date.now }
 }, { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } });
 
 UserSchema.index({ role: 1, status: 1 });
+UserSchema.index({ role: 1, status: 1, email: 1 });
 
 const User = mongoose.models.User || mongoose.model('User', UserSchema);
 

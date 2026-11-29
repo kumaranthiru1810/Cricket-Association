@@ -1756,6 +1756,49 @@ async function saveTeam(teamData, adminEmail) {
     ...(passwordHash ? { password_hash: passwordHash } : {})
   };
 
+  // Validate squad players BEFORE creating Team / TeamRegistration (must be registered & verified)
+  let canonicalPlayers = [];
+  if (Array.isArray(teamData.players) && teamData.players.length > 0) {
+    const playerLookupService = require('./playerLookupService');
+    const seenEmails = new Set();
+    const seenIds = new Set();
+    for (let idx = 0; idx < teamData.players.length; idx++) {
+      const p = teamData.players[idx];
+      const pEmail = String(p.email || '').trim().toLowerCase();
+      if (!pEmail || !pEmail.includes('@')) {
+        throw new Error(`Valid Email ID for Player #${idx + 1} is required.`);
+      }
+      if (cleanCoachEmail && pEmail === cleanCoachEmail) {
+        throw new Error(`Coach email cannot be identical to Player #${idx + 1} email.`);
+      }
+      if (seenEmails.has(pEmail)) {
+        throw new Error(`This player (${pEmail}) has already been added to your squad.`);
+      }
+      seenEmails.add(pEmail);
+
+      const lookup = await playerLookupService.getVerifiedPlayerProfileByEmail(pEmail);
+      if (!lookup.found || !lookup.verified) {
+        throw new Error(`Player #${idx + 1} (${pEmail}): ${lookup.message}`);
+      }
+      const canon = lookup.player;
+      if (canon.id && seenIds.has(canon.id)) {
+        throw new Error(`Duplicate player ID (${canon.id}) in squad.`);
+      }
+      if (canon.id) seenIds.add(canon.id);
+
+      canonicalPlayers.push({
+        player_id: canon.id,
+        jersey_number: p.jerseyNumber || idx + 1,
+        name: canon.name || String(p.name || '').trim(),
+        email: canon.email,
+        phone: canon.phone || null,
+        mobile: canon.phone || null,
+        role: String(p.role || canon.role || 'Batter').trim(),
+        status: 'APPROVED'
+      });
+    }
+  }
+
   const team = await db.models.Team.findOneAndUpdate(
     { id },
     { $set: teamPayload },
@@ -1789,7 +1832,7 @@ async function saveTeam(teamData, adminEmail) {
     }
   }
 
-  if (Array.isArray(teamData.players) && teamData.players.length > 0 && db.models.TeamRegistration) {
+  if (canonicalPlayers.length > 0 && db.models.TeamRegistration) {
     const regId = `TREG-${Date.now()}`;
     await db.models.TeamRegistration.create({
       id: regId,
@@ -1804,16 +1847,7 @@ async function saveTeam(teamData, adminEmail) {
       status: 'APPROVED',
       approved_by: adminEmail,
       approved_at: new Date(),
-      players: teamData.players.map((p, idx) => ({
-        jersey_number: p.jerseyNumber || idx + 1,
-        name: String(p.name || '').trim(),
-        email: String(p.email || '').trim().toLowerCase(),
-        phone: p.phone ? String(p.phone).replace(/\D/g, '') : null,
-        mobile: p.phone ? String(p.phone).replace(/\D/g, '') : null,
-        aadhaar: p.aadhaar ? String(p.aadhaar).replace(/\D/g, '') : null,
-        role: p.role || 'Batter',
-        status: 'APPROVED'
-      }))
+      players: canonicalPlayers
     });
   }
 

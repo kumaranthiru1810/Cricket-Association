@@ -220,14 +220,23 @@ export const useAppNavigation = () => {
             router.push({ pathname: '/player-detail' as any, params: screenParams });
           }
           break;
-        case 'Player':
+        case 'Player': {
+          const cleanParams: Record<string, string> = {};
+          if (screenParams && typeof screenParams === 'object') {
+            for (const [k, v] of Object.entries(screenParams)) {
+              if (k !== 'user' && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) {
+                cleanParams[k] = String(v);
+              }
+            }
+          }
           if (screenParams?.tab || screenParams?.initialTab) {
             const tab = String(screenParams.tab || screenParams.initialTab).toLowerCase();
-            router.push({ pathname: `/player/${tab}` as any, params: screenParams });
+            router.push({ pathname: `/player/${tab}` as any, params: cleanParams });
           } else {
-            router.push({ pathname: '/player', params: screenParams });
+            router.push({ pathname: '/player', params: cleanParams });
           }
           break;
+        }
         case 'Admin':
         case 'SuperAdmin': {
           const curUser = getCurrentUser();

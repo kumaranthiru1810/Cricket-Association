@@ -157,51 +157,54 @@ class TeamAuth {
 
     const cleanCoachEmail = coachEmail.trim().toLowerCase();
 
-    // Validate squad players (must have valid unique email AND must already be registered as a Player)
+    // Validate squad players (must have valid unique email AND must already be registered & verified as a Player)
+    const playerLookupService = require('../playerLookupService');
     const seenPlayerEmails = new Set();
-    const normalizedPlayerEmails = [];
+    const seenPlayerIds = new Set();
+    const canonicalPlayers = [];
+
     for (let i = 0; i < players.length; i++) {
       const p = players[i];
-      if (!p.name || !p.name.trim()) {
-        throw { status: 400, message: `Player #${i + 1} Name is required.` };
-      }
       if (!p.email || !p.email.trim() || !p.email.includes('@')) {
-        throw { status: 400, message: `Valid Email ID for Player #${i + 1} (${p.name || 'Unnamed'}) is required.` };
+        throw { status: 400, message: `Valid Email ID for Player #${i + 1} is required.` };
       }
       const pEmailClean = p.email.trim().toLowerCase();
       if (pEmailClean === cleanCoachEmail) {
         throw { status: 400, message: `Coach email cannot be identical to Player #${i + 1} email.` };
       }
       if (seenPlayerEmails.has(pEmailClean)) {
-        throw { status: 400, message: `Duplicate email "${pEmailClean}" in squad. Two players cannot share the same email.` };
+        throw { status: 400, message: `This player (${pEmailClean}) has already been added to your squad.` };
       }
       seenPlayerEmails.add(pEmailClean);
-      normalizedPlayerEmails.push(pEmailClean);
-    }
 
-    await db.initDb();
-    const [regUsers, regPlayers] = await Promise.all([
-      db.models.User.find({
-        email: { $in: normalizedPlayerEmails },
-        role: 'PLAYER',
-        status: { $ne: 'DELETED' }
-      }).select('email').lean(),
-      db.models.Player.find({
-        email: { $in: normalizedPlayerEmails }
-      }).select('email').lean()
-    ]);
-    const registeredSet = new Set([
-      ...(regUsers || []).map(u => String(u.email || '').trim().toLowerCase()),
-      ...(regPlayers || []).map(pl => String(pl.email || '').trim().toLowerCase())
-    ]);
-    for (let i = 0; i < players.length; i++) {
-      const pEmailClean = players[i].email.trim().toLowerCase();
-      if (!registeredSet.has(pEmailClean)) {
+      const lookup = await playerLookupService.getVerifiedPlayerProfileByEmail(pEmailClean);
+      if (!lookup.found) {
         throw {
           status: 400,
-          message: `Player #${i + 1} (${pEmailClean}) is not registered as a Player yet. Every squad player must complete Player Registration first.`
+          message: `Player #${i + 1} (${pEmailClean}): ${lookup.message}`
         };
       }
+      if (!lookup.verified) {
+        throw {
+          status: 403,
+          message: `Player #${i + 1} (${pEmailClean}): ${lookup.message}`
+        };
+      }
+      const canon = lookup.player;
+      if (canon.id && seenPlayerIds.has(canon.id)) {
+        throw { status: 400, message: `Duplicate player ID (${canon.id}) in squad.` };
+      }
+      if (canon.id) seenPlayerIds.add(canon.id);
+
+      canonicalPlayers.push({
+        player_id: canon.id,
+        jersey_number: p.jerseyNumber || p.jersey_number || (i + 1),
+        name: canon.name || (p.name || '').trim(),
+        email: canon.email,
+        phone: canon.phone || null,
+        mobile: canon.phone || null,
+        role: (p.role || canon.role || 'BATTER').trim()
+      });
     }
 
     let passwordHash = password ? String(password).trim() : null;
@@ -220,7 +223,7 @@ class TeamAuth {
       coachAadhaar: cleanCoachAadhaar,
       city: city || taluk || 'Virudhunagar',
       taluk: taluk || 'Virudhunagar',
-      players
+      players: canonicalPlayers
     });
 
     let coachUser = await userModel.findByEmail(cleanCoachEmail);

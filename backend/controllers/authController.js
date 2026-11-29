@@ -92,6 +92,41 @@ async function verifyRememberDeviceCookie(req, cleanEmail) {
 }
 
 class AuthController {
+  // Google Identity Services Verification (Registration, Login, Password Reset)
+  async verifyGoogleAuth(req, res) {
+    try {
+      const result = await authService.verifyGoogleAuth(req.body);
+      if (result.token) {
+        setAuthCookies(res, result.token);
+      }
+      if (req.body?.rememberDevice === true && result.user) {
+        setRememberDeviceCookie(res, result.user);
+      }
+      res.status(200).json(result);
+    } catch (err) {
+      const status = err.status || 401;
+      res.status(status).json({
+        success: false,
+        pendingApproval: !!err.pendingApproval,
+        message: err.message || 'Google verification failed.'
+      });
+    }
+  }
+
+  // Google-Authenticated Password Reset
+  async resetPasswordWithGoogle(req, res) {
+    try {
+      const result = await authService.resetPasswordWithGoogle(req.body);
+      res.status(200).json(result);
+    } catch (err) {
+      const status = err.status || 400;
+      res.status(status).json({
+        success: false,
+        message: err.message || 'Failed to reset password via Google.'
+      });
+    }
+  }
+
   // Step 1 of Registration: Request OTP to verify email
   async requestRegistrationOtp(req, res) {
     try {
@@ -446,6 +481,74 @@ class AuthController {
       });
     } catch (err) {
       return res.status(500).json({ registered: false, message: err.message || 'Failed to verify player email.' });
+    }
+  }
+
+  // Live streaming search for already-registered Players by email/name prefix (used by Team Squad Builder)
+  async searchRegisteredPlayers(req, res) {
+    try {
+      const q = String(req.query?.q || '').trim().toLowerCase();
+      if (q.length < 2) {
+        return res.status(200).json({ players: [] });
+      }
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const prefixRegex = new RegExp(`^${escaped}`, 'i');
+
+      const db = require('../config/db');
+      await db.initDb();
+
+      const [userDocs, playerDocs] = await Promise.all([
+        db.models.User.find({
+          role: 'PLAYER',
+          status: { $ne: 'DELETED' },
+          $or: [{ email: prefixRegex }, { name: prefixRegex }]
+        })
+          .select('id name email mobile aadhaar photo image_path player_details')
+          .limit(10)
+          .lean(),
+        db.models.Player.find({
+          $or: [{ email: prefixRegex }, { name: prefixRegex }]
+        })
+          .select('id name email phone mobile aadhaar role photo image_path')
+          .limit(10)
+          .lean()
+      ]);
+
+      const byEmail = new Map();
+      for (const u of userDocs) {
+        const em = String(u.email || '').trim().toLowerCase();
+        if (!em || byEmail.has(em)) continue;
+        byEmail.set(em, {
+          id: u.id,
+          name: u.name || '',
+          email: em,
+          phone: u.mobile || u.player_details?.phone || '',
+          aadhaar: u.aadhaar || u.player_details?.aadhaar || '',
+          role: u.player_details?.role || 'Batter',
+          photo: u.photo || u.image_path || null
+        });
+      }
+      for (const p of playerDocs) {
+        const em = String(p.email || '').trim().toLowerCase();
+        if (!em || byEmail.has(em)) continue;
+        byEmail.set(em, {
+          id: p.id,
+          name: p.name || '',
+          email: em,
+          phone: p.phone || p.mobile || '',
+          aadhaar: p.aadhaar || '',
+          role: p.role || 'Batter',
+          photo: p.photo || p.image_path || null
+        });
+      }
+
+      const players = Array.from(byEmail.values())
+        .sort((a, b) => a.email.localeCompare(b.email))
+        .slice(0, 8);
+
+      return res.status(200).json({ players });
+    } catch (err) {
+      return res.status(500).json({ players: [], message: err.message || 'Failed to search registered players.' });
     }
   }
 

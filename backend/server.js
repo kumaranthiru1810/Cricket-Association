@@ -56,16 +56,18 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      scriptSrc: ["'self'", 'https://accounts.google.com'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', 'https://accounts.google.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
       imgSrc: ["'self'", 'data:', 'blob:'],
-      connectSrc: ["'self'", 'ws:', 'wss:', ...(env.ALLOWED_ORIGINS || [])],
+      connectSrc: ["'self'", 'ws:', 'wss:', 'https://accounts.google.com', ...(env.ALLOWED_ORIGINS || [])],
+      frameSrc: ["'self'", 'https://accounts.google.com'],
       frameAncestors: ["'none'"]
     }
   },
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   hsts: env.isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   crossOriginEmbedderPolicy: false
 }));
 
@@ -319,6 +321,15 @@ if (require.main === module) {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`🏏 Cricket Express & Socket.IO Server running on http://localhost:${PORT}`);
     if (process.env.NODE_ENV !== 'test') {
+      const STARTUP_RECONCILE_MS = 60 * 1000;
+      setTimeout(() => {
+        try {
+          require('./services/playerRatingService').reconcileCompletedMatchRatings().catch((err) => {
+            console.warn('[StartupRatingReconcile]', err?.message || err);
+          });
+        } catch (_e) {}
+      }, STARTUP_RECONCILE_MS).unref();
+
       const NIGHTLY_MS = 24 * 60 * 60 * 1000;
       setInterval(() => {
         try {

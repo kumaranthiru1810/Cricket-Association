@@ -69,6 +69,14 @@ Cricket-Association/
 | `SMTP_USER` | Optional | `notifications@yourdomain.com` | SMTP username or email address. |
 | `SMTP_PASS` | Optional | `app_password_here` | SMTP password or Google App Password. |
 | `SMTP_FROM` | Optional | `"Cricket Federation" <notifications@yourdomain.com>` | Outgoing sender display name and email address. |
+| `GOOGLE_CLIENT_ID` | Production | `your-id.apps.googleusercontent.com` | Google OAuth 2.0 Web Client ID for verifying Google ID tokens. |
+
+### Google OAuth Consent Screen & Origin Setup
+1. In Google Cloud Console, configure **OAuth consent screen** as **External** and **Publish** to Production.
+2. Add scopes: `openid`, `email`, `profile`.
+3. Set your **Privacy Policy URL** (e.g., `https://cricket.yourdomain.com/privacy`).
+4. Under **Credentials → OAuth 2.0 Client ID (Web application)**, add **Authorized JavaScript origins** for local/staging/production domains (e.g., `http://localhost:8081`, `https://staging.yourdomain.com`, `https://cricket.yourdomain.com`).
+5. Set `GOOGLE_CLIENT_ID` in `backend/.env` and `EXPO_PUBLIC_GOOGLE_CLIENT_ID` in `mobile_frontend/.env`.
 
 ### Frontend Configuration (`mobile_frontend/.env`)
 
@@ -76,6 +84,7 @@ Cricket-Association/
 |---|---|---|---|
 | `EXPO_PUBLIC_API_URL` | Yes | `http://localhost:5000` | Base URL of the backend REST API. |
 | `EXPO_PUBLIC_SOCKET_URL` | Optional | `http://localhost:5000` | Base URL of the Socket.IO live scoring server. |
+| `EXPO_PUBLIC_GOOGLE_CLIENT_ID` | Optional | `your-id.apps.googleusercontent.com` | Google OAuth Web Client ID for Continue with Google on web. |
 
 ---
 

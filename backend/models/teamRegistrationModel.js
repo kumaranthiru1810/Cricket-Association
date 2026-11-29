@@ -59,14 +59,16 @@ class TeamRegistrationModel {
       throw { status: 409, message: `Coach email "${cleanCoachEmail}" is already registered for team "${existingCoach.team_name}".` };
     }
 
-    // 4. Validate Squad Player details and duplicate player emails inside squad
+    // 4. Validate Squad Player details and duplicate player emails / IDs inside squad
     const seenPlayerEmails = new Set();
+    const seenPlayerIds = new Set();
     const squadPlayers = [];
 
     for (let index = 0; index < players.length; index++) {
       const p = players[index];
       const pName = (p.name || '').trim();
       const pEmail = (p.email || '').trim().toLowerCase();
+      const pId = p.player_id ? String(p.player_id).trim() : null;
 
       if (!pName) {
         throw { status: 400, message: `Player #${index + 1} name is required.` };
@@ -78,14 +80,19 @@ class TeamRegistrationModel {
         throw { status: 400, message: `Player "${pName}" cannot have the same email as the Coach (${cleanCoachEmail}).` };
       }
       if (seenPlayerEmails.has(pEmail)) {
-        throw { status: 400, message: `Duplicate player email "${pEmail}" detected inside the 15-player squad list.` };
+        throw { status: 400, message: `Duplicate player email "${pEmail}" detected inside the squad list.` };
+      }
+      if (pId && seenPlayerIds.has(pId)) {
+        throw { status: 400, message: `Duplicate player ID "${pId}" detected inside the squad list.` };
       }
       seenPlayerEmails.add(pEmail);
+      if (pId) seenPlayerIds.add(pId);
 
       const pPhone = p.phone || p.mobile ? String(p.phone || p.mobile).replace(/\D/g, '') : null;
       const pAadhaar = p.aadhaar ? String(p.aadhaar).replace(/\D/g, '') : null;
 
       squadPlayers.push({
+        player_id: pId,
         jersey_number: p.jerseyNumber || p.jersey_number || (index + 1),
         name: pName,
         email: pEmail,

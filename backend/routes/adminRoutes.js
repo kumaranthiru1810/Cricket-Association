@@ -85,13 +85,27 @@ router.post('/users', async (req, res) => {
       playingRole, battingStyle, bowlingStyle,
       batterHand, batterPosition, bowlerHand, bowlerType, isWicketKeeper,
       declarationPlace, declarationDate, photo, clientFaceAnalysis,
+      googleVerificationToken, googleConsent, guardianConsent,
       certificationLevel, experience, experienceYears, qualification,
       certificationNumber, previousOrganization, specialization, district, state, additionalInfo
     } = req.body || {};
-    if (!name || !String(name).trim() || !email || !String(email).trim()) {
+
+    let googleProof = null;
+    if (googleVerificationToken) {
+      const googleAuth = require('../services/auth/googleAuth');
+      googleProof = googleAuth.verifyRegistrationProofToken(googleVerificationToken);
+    }
+
+    if (!name || !String(name).trim() || (!googleProof && (!email || !String(email).trim()))) {
       return res.status(400).json({ success: false, error: 'Name and email are required.' });
     }
-    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanEmail = googleProof ? googleProof.email : String(email).trim().toLowerCase();
+    if (googleProof) {
+      const existingBySub = await db.models.User.findOne({ google_sub: googleProof.sub }).lean();
+      if (existingBySub) {
+        return res.status(409).json({ success: false, error: 'An account with this Google account already exists.' });
+      }
+    }
     const existing = await db.models.User.findOne({ email: cleanEmail }).lean();
     if (existing) {
       return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
@@ -101,11 +115,25 @@ router.post('/users', async (req, res) => {
       return res.status(403).json({ success: false, error: 'Administrators must be added via Super Admin OTP governance.' });
     }
     const cleanMobile = (mobile || phone) ? String(mobile || phone).replace(/\D/g, '') : null;
+    if (targetRole === 'PLAYER' && cleanMobile) {
+      const existingPhoneUser = await db.models.User.findOne({
+        $or: [
+          { mobile: cleanMobile },
+          { phone: cleanMobile },
+          { 'player_details.mobile': cleanMobile },
+          { 'player_details.phone': cleanMobile }
+        ],
+        status: { $ne: 'REJECTED' }
+      }).lean();
+      if (existingPhoneUser) {
+        return res.status(409).json({ success: false, error: 'This mobile number is already registered.' });
+      }
+    }
     const cleanAadhaar = aadhaar ? String(aadhaar).replace(/\D/g, '') : null;
     let passwordHash = null;
     if (password && String(password).trim()) {
       const bcrypt = require('bcryptjs');
-      passwordHash = await bcrypt.hash(String(password).trim(), 10);
+      passwordHash = await bcrypt.hash(String(password).trim(), 12);
     }
     const prefix = targetRole === 'PLAYER' ? 'PLY' : (targetRole === 'SCORER' ? 'SCR' : (targetRole === 'UMPIRE' ? 'UMP' : (targetRole === 'COACH' ? 'COACH' : 'USR')));
     const userId = `${prefix}-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
@@ -139,6 +167,17 @@ router.post('/users', async (req, res) => {
       aadhaar: cleanAadhaar,
       role: targetRole,
       status: String(status || 'ACTIVE').toUpperCase(),
+      approval_status: 'APPROVED',
+      email_verified: true,
+      ...(googleProof ? {
+        google_sub: googleProof.sub,
+        auth_provider: 'GOOGLE',
+        google_linked_at: new Date()
+      } : {
+        auth_provider: 'ADMIN_CREATED'
+      }),
+      consent_at: (googleConsent || guardianConsent) ? new Date() : null,
+      guardian_consent_at: guardianConsent ? new Date() : null,
       password_hash: passwordHash,
       ...(storedPhoto ? {
         photo: storedPhoto,
@@ -150,6 +189,8 @@ router.post('/users', async (req, res) => {
     };
 
     if (targetRole === 'PLAYER') {
+      const { getTodayYyyyMmDd } = require('../utils/playerDetailsValidation');
+      const serverDeclarationDate = getTodayYyyyMmDd();
       userDoc.player_details = {
         role: playingRole || 'Batsman',
         playing_role: playingRole || 'Batsman',
@@ -179,7 +220,7 @@ router.post('/users', async (req, res) => {
         bowler_type: bowlerType || '',
         is_wicket_keeper: Boolean(isWicketKeeper),
         declaration_place: declarationPlace ? String(declarationPlace).trim() : 'Virudhunagar',
-        declaration_date: declarationDate ? String(declarationDate).trim() : new Date().toLocaleDateString('en-GB'),
+        declaration_date: serverDeclarationDate,
         declaration_agreed: true,
         ...(storedPhoto ? {
           photo: storedPhoto,
@@ -1657,12 +1698,33 @@ router.get('/security/admins', (req, res) => adminAccessController.getAdmins(req
 router.get('/security/requests', (req, res) => adminAccessController.getRequests(req, res));
 router.get('/security/audit-logs', (req, res) => adminAccessController.getAudit(req, res));
 
-// Email/OTP Quota & Delivery Status (Admin Only)
+// Email/OTP Quota & Delivery Status + Google Registration Percentage (Admin Only)
 router.get('/email-status', requireAdminAuth, async (req, res) => {
   try {
     const { getDailyEmailStatus } = require('../config/mailer');
-    const status = await getDailyEmailStatus();
-    res.json({ success: true, ...status });
+    const db = require('../config/db');
+    await db.initDb();
+    const [status, totalPlayers, googlePlayers] = await Promise.all([
+      getDailyEmailStatus(),
+      db.models.User.countDocuments({ role: 'PLAYER', status: { $ne: 'DELETED' } }),
+      db.models.User.countDocuments({
+        role: 'PLAYER',
+        status: { $ne: 'DELETED' },
+        $or: [{ auth_provider: 'GOOGLE' }, { google_sub: { $exists: true, $ne: null } }]
+      })
+    ]);
+    const otpPlayers = Math.max(0, totalPlayers - googlePlayers);
+    const googleRegistrationPercentage = totalPlayers > 0 ? Math.round((googlePlayers / totalPlayers) * 1000) / 10 : 0;
+    res.json({
+      success: true,
+      ...status,
+      registrationStats: {
+        totalPlayerRegistrations: totalPlayers,
+        googlePlayerRegistrations: googlePlayers,
+        otpPlayerRegistrations: otpPlayers,
+        googleRegistrationPercentage
+      }
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

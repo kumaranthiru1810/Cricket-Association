@@ -210,6 +210,17 @@ class PlayerService {
       throw { status: 400, message: 'Valid user email is required to update profile.' };
     }
 
+    const canEdit = [
+      userDoc?.photo_verification_status,
+      playerDoc?.photo_verification_status,
+      userDoc?.photo_status,
+      userDoc?.approval_status,
+      userDoc?.status
+    ].some((s) => String(s || '').toUpperCase() === 'REJECTED');
+    if (!canEdit) {
+      throw { status: 403, message: 'Your profile is fixed and locked. Only profiles rejected by the administrator can be edited.' };
+    }
+
     // Sanitize updates: only allow safe player fields
     const safePlayerUpdates = {};
     if (updates.battingStyle || updates.batting_style) {

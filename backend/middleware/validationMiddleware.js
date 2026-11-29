@@ -128,6 +128,21 @@ const resetPasswordSchema = z.object({
   newPassword: z.string().min(4, 'New password must be at least 4 characters.').max(100)
 }).passthrough();
 
+const googleVerifySchema = z.object({
+  credential: z.string().min(10, 'Google credential token is required.').max(8192),
+  purpose: z.enum(['register', 'login', 'reset_password']).optional().default('register'),
+  nonce: z.string().max(256).optional()
+}).passthrough();
+
+const googleResetPasswordSchema = z.object({
+  credential: z.string().min(10).max(8192).optional(),
+  googleResetToken: z.string().min(10).max(4096).optional(),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters.').max(100),
+  confirmPassword: z.string().max(100).optional()
+}).refine(data => data.credential || data.googleResetToken, {
+  message: 'Google verification credential or reset token is required.'
+}).passthrough();
+
 // 3. Registration Schemas
 const scorerRegistrationSchema = z.object({
   name: z.string().min(1, 'Scorer name is required.').max(100).optional(),
@@ -319,6 +334,8 @@ module.exports = {
   otpRequestSchema,
   otpVerifySchema,
   resetPasswordSchema,
+  googleVerifySchema,
+  googleResetPasswordSchema,
   scorerRegistrationSchema,
   playerRegistrationSchema,
   teamRegistrationSchema,

@@ -17,14 +17,25 @@
  */
 
 const db = require('../config/db');
+const { isTestMatch } = require('../utils/ratingHelpers');
 const {
+  RATING_FORMULA_VERSION,
   FORMAT_BENCHMARKS,
   ROLE_WEIGHTS,
+  WORKLOAD_WEIGHT_CONFIG,
+  BATTING_COMPONENT_WEIGHTS,
+  BOWLING_COMPONENT_WEIGHTS,
+  BOWLING_WICKET_SCALING,
+  IMPACT_BONUSES,
+  ALL_ROUNDER_SYNERGY_BONUS,
+  DATA_QUALITY_LIMITS,
+  CAREER_CONFIG,
   CONFIDENCE_THRESHOLDS
 } = require('../config/ratingBenchmarks');
 
 const CAREER_RATINGS_CACHE_TTL_MS = 60 * 1000; // 60 seconds
 const _careerRatingsCache = new Map();
+const _districtBenchmarkCache = new Map();
 const _pendingMatchJobs = new Set();
 const _jobQueue = [];
 let _workerRunning = false;
@@ -47,13 +58,22 @@ class PlayerRatingService {
     const baseBenchmark = FORMAT_BENCHMARKS[normFormat] || FORMAT_BENCHMARKS.T20;
 
     // Scale parRuns and parBallsPerWicket by scheduled overs when provided (e.g. 8-over match)
-    const scheduledOvers = Number(matchContext.overs_per_side || 0);
-    const stdOvers = Number(baseBenchmark.standardOvers || 20);
-    const overScale = scheduledOvers > 0 && stdOvers > 0 ? (scheduledOvers / stdOvers) : 1;
+    const rawOversPerSide = Number(matchContext.overs_per_side);
+    const rawStdOvers = Number(baseBenchmark.standardOvers);
+    const stdOvers = Number.isFinite(rawStdOvers) && rawStdOvers > 0 ? rawStdOvers : 20;
+    const scheduledOvers = Number.isFinite(rawOversPerSide) && rawOversPerSide > 0 ? rawOversPerSide : stdOvers;
+    const overScale = scheduledOvers / stdOvers;
+    const safeBaseParRuns = Number.isFinite(Number(baseBenchmark.parRuns)) && Number(baseBenchmark.parRuns) > 0 ? Number(baseBenchmark.parRuns) : 25;
+    const safeBaseParBPW = Number.isFinite(Number(baseBenchmark.parBallsPerWicket)) && Number(baseBenchmark.parBallsPerWicket) > 0 ? Number(baseBenchmark.parBallsPerWicket) : 18;
+    const safeParSR = Number.isFinite(Number(baseBenchmark.parSR)) && Number(baseBenchmark.parSR) > 0 ? Number(baseBenchmark.parSR) : 130;
+    const safeParEconomy = Number.isFinite(Number(baseBenchmark.parEconomy)) && Number(baseBenchmark.parEconomy) > 0 ? Number(baseBenchmark.parEconomy) : 7.5;
     const benchmark = {
       ...baseBenchmark,
-      parRuns: Math.max(4, Number((baseBenchmark.parRuns * overScale).toFixed(2))),
-      parBallsPerWicket: Math.max(4, Number((baseBenchmark.parBallsPerWicket * overScale).toFixed(2)))
+      standardOvers: stdOvers,
+      parSR: safeParSR,
+      parEconomy: safeParEconomy,
+      parRuns: Math.max(4, Number((safeBaseParRuns * overScale).toFixed(2))),
+      parBallsPerWicket: Math.max(4, Number((safeBaseParBPW * overScale).toFixed(2)))
     };
 
     const availability = {
@@ -63,29 +83,70 @@ class PlayerRatingService {
       impact: false
     };
 
+    const dataQualityReasons = [];
+
     let rBat = null;
     let rBowl = null;
     let rField = null;
     let rImpact = null;
 
     // ─────────────────────────────────────────────────────────────
-    // A. BATTING RATING (0.0 to 10.0)
+    // A. BATTING RATING (0.0 to 10.0) + DATA-QUALITY GUARD (3i)
     // Counts for role inference & weights only if >= 6 balls, >= 10 runs, or dismissed
     // ─────────────────────────────────────────────────────────────
-    const batBalls = Math.max(0, Number(battingStats?.balls || 0));
-    const batRuns = Math.max(0, Number(battingStats?.runs || 0));
+    const rawBatBalls = Number(battingStats?.balls);
+    const rawBatRuns = Number(battingStats?.runs);
+    const batBalls = Number.isFinite(rawBatBalls) ? Math.max(0, rawBatBalls) : 0;
+    const batRuns = Number.isFinite(rawBatRuns) ? Math.max(0, rawBatRuns) : 0;
+    const rawFoursCheck = Number(battingStats?.fours);
+    const rawSixesCheck = Number(battingStats?.sixes);
+    const batFoursCheck = Number.isFinite(rawFoursCheck) ? Math.max(0, rawFoursCheck) : 0;
+    const batSixesCheck = Number.isFinite(rawSixesCheck) ? Math.max(0, rawSixesCheck) : 0;
+    const rawTeamRunsCheck = Number(matchContext.team_total_runs);
+    const teamRunsCheck = Number.isFinite(rawTeamRunsCheck) && rawTeamRunsCheck > 0 ? rawTeamRunsCheck : 0;
+    const rawInnBatCheck = Number(battingStats?.innings_batted || matchContext.innings_batted);
+    const innBatCheck = Number.isFinite(rawInnBatCheck) && rawInnBatCheck >= 1 ? rawInnBatCheck : 1;
+
+    let batQualityOk = true;
+    if (battingStats) {
+      if (normFormat !== 'MULTI_DAY' && batBalls > scheduledOvers * 6 * innBatCheck) {
+        batQualityOk = false;
+        dataQualityReasons.push(`BAT_BALLS_EXCEED_LIMIT (${batBalls} > ${scheduledOvers * 6 * innBatCheck})`);
+      }
+      const maxBatRuns = DATA_QUALITY_LIMITS.MAX_RUNS_PER_BALL * batBalls + DATA_QUALITY_LIMITS.BATTER_EXTRA_RUNS_TOLERANCE;
+      if (batRuns > maxBatRuns) {
+        batQualityOk = false;
+        dataQualityReasons.push(`BAT_RUNS_EXCEED_MAX_PER_BALL (${batRuns} > ${maxBatRuns})`);
+      }
+      if (teamRunsCheck > 0 && batRuns > teamRunsCheck) {
+        batQualityOk = false;
+        dataQualityReasons.push(`BAT_RUNS_EXCEED_TEAM_TOTAL (${batRuns} > ${teamRunsCheck})`);
+      }
+      const bndRunsCheck = batFoursCheck * 4 + batSixesCheck * 6;
+      if (bndRunsCheck > batRuns) {
+        batQualityOk = false;
+        dataQualityReasons.push(`BAT_BOUNDARY_RUNS_EXCEED_RUNS (${bndRunsCheck} > ${batRuns})`);
+      }
+      if (!batQualityOk) {
+        console.warn(`[DataQualityGuard] Batting rejected match_id=${matchContext.match_id || 'N/A'} player_id=${matchContext.player_id || 'N/A'} reasons=${dataQualityReasons.join('; ')}`);
+      }
+    }
+
     const batIsOut = Boolean(battingStats?.is_out);
-    const didMeaningfullyBat = Boolean(battingStats && (batBalls >= 6 || batRuns >= 10 || batIsOut));
+    const didMeaningfullyBat = Boolean(battingStats && batQualityOk && (batBalls >= 6 || batRuns >= 10 || batIsOut));
 
     if (didMeaningfullyBat) {
       availability.batting = true;
       const runs = batRuns;
       const balls = batBalls;
-      const fours = Math.max(0, Number(battingStats.fours || 0));
-      const sixes = Math.max(0, Number(battingStats.sixes || 0));
+      const rawFours = Number(battingStats.fours);
+      const rawSixes = Number(battingStats.sixes);
+      const fours = Number.isFinite(rawFours) ? Math.max(0, rawFours) : 0;
+      const sixes = Number.isFinite(rawSixes) ? Math.max(0, rawSixes) : 0;
       const isOut = batIsOut;
-      const inningsBatted = Math.max(1, Number(battingStats.innings_batted || matchContext.innings_batted || 1));
-      const batParRuns = benchmark.parRuns * inningsBatted;
+      const rawInningsBatted = Number(battingStats.innings_batted || matchContext.innings_batted);
+      const inningsBatted = Number.isFinite(rawInningsBatted) && rawInningsBatted >= 1 ? rawInningsBatted : 1;
+      const batParRuns = Math.max(4, benchmark.parRuns * inningsBatted);
       const sr = balls > 0 ? (runs / balls) * 100 : (runs > 0 ? benchmark.parSR : 0);
 
       // 1. Run volume vs scaled format benchmark (scaled by innings batted in multi-innings matches)
@@ -108,7 +169,9 @@ class PlayerRatingService {
       const boundaryScore = boundaryRatio * 10.0;
 
       // Base Batting Score (weights sum to 1.0)
-      const baseBat = (runVolumeScore * 0.55) + (velocityScore * 0.30) + (boundaryScore * 0.15);
+      const baseBat = (runVolumeScore * BATTING_COMPONENT_WEIGHTS.RUN_VOLUME) +
+        (velocityScore * BATTING_COMPONENT_WEIGHTS.VELOCITY) +
+        (boundaryScore * BATTING_COMPONENT_WEIGHTS.BOUNDARY);
 
       // Milestone bonuses expressed as multiples of scaled parRuns (2x, 3x, 4x, 6x, 8x)
       let milestoneBonus = 0;
@@ -121,7 +184,8 @@ class PlayerRatingService {
       const finishBonus = (!isOut && runs >= Math.max(10, batParRuns * 0.6)) ? 0.6 : 0;
 
       let teamContrib = 0;
-      const teamRuns = Number(matchContext.team_total_runs || 0);
+      const rawTeamRuns = Number(matchContext.team_total_runs);
+      const teamRuns = Number.isFinite(rawTeamRuns) && rawTeamRuns > 0 ? rawTeamRuns : 0;
       if (teamRuns > 0 && runs > 0) {
         const share = runs / teamRuns;
         if (share >= 0.40) teamContrib = 0.8;
@@ -135,50 +199,96 @@ class PlayerRatingService {
     // ─────────────────────────────────────────────────────────────
     // B. BOWLING RATING (0.0 to 10.0)
     // ─────────────────────────────────────────────────────────────
-    const oversBowled = Number(bowlingStats?.overs || 0);
-    const ballsBowled = Number(bowlingStats?.balls_bowled || bowlingStats?.balls || (oversBowled * 6));
+    const rawOversBowled = Number(bowlingStats?.overs);
+    const oversBowled = Number.isFinite(rawOversBowled) ? Math.max(0, rawOversBowled) : 0;
+    const rawBallsBowled = Number(bowlingStats?.balls_bowled ?? bowlingStats?.balls);
+    const ballsBowled = Number.isFinite(rawBallsBowled) ? Math.max(0, rawBallsBowled) : (oversBowled * 6);
     const legalBalls = Math.max(0, ballsBowled);
 
+    let bowlQualityOk = true;
     if (bowlingStats && (legalBalls > 0 || oversBowled > 0)) {
+      const rawWicketsCheck = Number(bowlingStats.wickets);
+      const rawRcCheck = Number(bowlingStats.runs_conceded);
+      const wktsCheck = Number.isFinite(rawWicketsCheck) ? Math.max(0, rawWicketsCheck) : 0;
+      const rcCheck = Number.isFinite(rawRcCheck) ? Math.max(0, rawRcCheck) : 0;
+      const decOversCheck = legalBalls > 0 ? (legalBalls / 6) : oversBowled;
+
+      if (normFormat !== 'MULTI_DAY' && decOversCheck > scheduledOvers) {
+        bowlQualityOk = false;
+        dataQualityReasons.push(`BOWL_OVERS_EXCEED_LIMIT (${decOversCheck.toFixed(1)} > ${scheduledOvers})`);
+      }
+      const maxBowlRuns = DATA_QUALITY_LIMITS.MAX_RUNS_PER_BALL * legalBalls + DATA_QUALITY_LIMITS.BOWLER_EXTRA_RUNS_TOLERANCE;
+      if (rcCheck > maxBowlRuns) {
+        bowlQualityOk = false;
+        dataQualityReasons.push(`BOWL_RUNS_EXCEED_MAX_PER_BALL (${rcCheck} > ${maxBowlRuns})`);
+      }
+      if (wktsCheck > DATA_QUALITY_LIMITS.MAX_WICKETS_PER_MATCH) {
+        bowlQualityOk = false;
+        dataQualityReasons.push(`BOWL_WICKETS_EXCEED_MAX (${wktsCheck} > ${DATA_QUALITY_LIMITS.MAX_WICKETS_PER_MATCH})`);
+      }
+      if (!bowlQualityOk) {
+        console.warn(`[DataQualityGuard] Bowling rejected match_id=${matchContext.match_id || 'N/A'} player_id=${matchContext.player_id || 'N/A'} reasons=${dataQualityReasons.join('; ')}`);
+      }
+    }
+
+    if (bowlingStats && bowlQualityOk && (legalBalls > 0 || oversBowled > 0)) {
       availability.bowling = true;
-      const wickets = Math.max(0, Number(bowlingStats.wickets || 0));
-      const runsConceded = Math.max(0, Number(bowlingStats.runs_conceded || 0));
-      const maidens = Math.max(0, Number(bowlingStats.maidens || 0));
-      const dotBalls = bowlingStats.dot_balls !== undefined && bowlingStats.dot_balls !== null
-        ? Math.max(0, Number(bowlingStats.dot_balls))
-        : null;
+      const rawWickets = Number(bowlingStats.wickets);
+      const rawRunsConceded = Number(bowlingStats.runs_conceded);
+      const rawMaidens = Number(bowlingStats.maidens);
+      const rawDotBalls = bowlingStats.dot_balls !== undefined && bowlingStats.dot_balls !== null
+        ? Number(bowlingStats.dot_balls)
+        : NaN;
+      const wickets = Number.isFinite(rawWickets) ? Math.max(0, rawWickets) : 0;
+      const runsConceded = Number.isFinite(rawRunsConceded) ? Math.max(0, rawRunsConceded) : 0;
+      const maidens = Number.isFinite(rawMaidens) ? Math.max(0, rawMaidens) : 0;
+      const dotBalls = Number.isFinite(rawDotBalls) ? Math.max(0, rawDotBalls) : null;
 
       const decimalOvers = legalBalls > 0 ? (legalBalls / 6) : oversBowled;
       const economy = decimalOvers > 0 ? (runsConceded / decimalOvers) : 0;
 
-      // 1. Wicket Penetration
-      let wicketScore = 3.5;
-      if (wickets === 1) wicketScore = 5.5;
-      else if (wickets === 2) wicketScore = 7.5;
-      else if (wickets === 3) wicketScore = 8.8;
-      else if (wickets === 4) wicketScore = 9.5;
-      else if (wickets >= 5) wicketScore = 10.0;
-      else if (wickets === 0 && decimalOvers >= 2.0) wicketScore = 3.0;
+      // 1. Wicket Penetration scaled by expected wickets (legalBalls / parBallsPerWicket)
+      const expectedWickets = Math.max(1.0, legalBalls / benchmark.parBallsPerWicket);
+      let wicketScore = BOWLING_WICKET_SCALING.ZERO_WICKETS_BASE;
+      if (wickets === 0) {
+        if (decimalOvers >= BOWLING_WICKET_SCALING.ZERO_WICKETS_MIN_OVERS) {
+          wicketScore = BOWLING_WICKET_SCALING.ZERO_WICKETS_2OV_BASE;
+        }
+      } else {
+        wicketScore = Math.min(
+          10.0,
+          BOWLING_WICKET_SCALING.PAR_SCORE * Math.pow(wickets / expectedWickets, BOWLING_WICKET_SCALING.WICKET_POWER)
+        );
+      }
 
       // 2. Economy Containment relative to par, weighted by overs bowled (min 1 over for full weight)
       const rawEconScore = Math.max(1.0, Math.min(10.0, 5.5 * (benchmark.parEconomy / Math.max(economy, 0.5))));
       const econWeight = Math.min(1.0, decimalOvers / 1.0);
       const economyScore = (rawEconScore * econWeight) + (5.5 * (1 - econWeight));
 
-      // 3. Dot ball pressure from Delivery records (fallback 0.40 only when deliveries unavailable)
+      // 3. Dot ball pressure relative to format parDotRatio (fallback parDotRatio when deliveries unavailable)
+      const parDotRatio = Number.isFinite(Number(benchmark.parDotRatio)) && Number(benchmark.parDotRatio) > 0
+        ? Number(benchmark.parDotRatio)
+        : 0.40;
       const hasDotData = dotBalls !== null && (bowlingStats.has_delivery_dots !== false);
-      const dotRatio = legalBalls > 0 && hasDotData ? Math.min(1.0, dotBalls / legalBalls) : 0.40;
-      const dotScore = dotRatio * 10.0;
+      const dotRatio = legalBalls > 0 && hasDotData ? Math.min(1.0, dotBalls / legalBalls) : parDotRatio;
+      const dotScore = Math.min(10.0, (dotRatio / parDotRatio) * 5.5);
 
-      // Base Bowling Score (weights sum to 1.0: 50% wickets, 35% economy, 15% dots)
-      const baseBowl = (wicketScore * 0.50) + (economyScore * 0.35) + (dotScore * 0.15);
+      // Base Bowling Score (weights sum to 1.0: 50% wickets, 40% economy, 10% dots)
+      const baseBowl = (wicketScore * BOWLING_COMPONENT_WEIGHTS.WICKETS) +
+        (economyScore * BOWLING_COMPONENT_WEIGHTS.ECONOMY) +
+        (dotScore * BOWLING_COMPONENT_WEIGHTS.DOTS);
 
-      // Bonuses
-      const maidenBonus = maidens * 0.5;
+      // Bonuses scaled by expected wickets so T10 and Multi-Day remain fair
+      const maidenBonus = (maidens * BOWLING_WICKET_SCALING.MAIDEN_BONUS_PER_MAIDEN) / expectedWickets;
       let haulBonus = 0;
-      if (wickets >= 5) haulBonus = 1.2;
-      else if (wickets >= 3) haulBonus = 0.6;
-      else if (wickets >= 2) haulBonus = 0.3;
+      if (wickets >= BOWLING_WICKET_SCALING.HAUL_MULT_5W * expectedWickets) {
+        haulBonus = BOWLING_WICKET_SCALING.HAUL_BONUS_5W;
+      } else if (wickets >= BOWLING_WICKET_SCALING.HAUL_MULT_3W * expectedWickets) {
+        haulBonus = BOWLING_WICKET_SCALING.HAUL_BONUS_3W;
+      } else if (wickets >= BOWLING_WICKET_SCALING.HAUL_MULT_2W * expectedWickets) {
+        haulBonus = BOWLING_WICKET_SCALING.HAUL_BONUS_2W;
+      }
 
       const rawBowl = baseBowl + maidenBonus + haulBonus;
       rBowl = Math.max(0.0, Math.min(10.0, Number(rawBowl.toFixed(1))));
@@ -207,66 +317,98 @@ class PlayerRatingService {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // D. MATCH IMPACT RATING (0.0 to 10.0)
+    // D. MATCH IMPACT RATING (0.0 to 10.0) — 3c: Base, Team Won, POTM only
     // ─────────────────────────────────────────────────────────────
     if (availability.batting || availability.bowling || availability.fielding) {
       availability.impact = true;
-      let rawImpact = 5.0;
+      let rawImpact = IMPACT_BONUSES.BASE;
 
-      if (matchContext.team_won) rawImpact += 1.5;
-      if (matchContext.player_of_the_match) rawImpact += 2.5;
-
-      if (rBat !== null && rBat >= 6.5) rawImpact += 0.8;
-      if (rBowl !== null && rBowl >= 6.5) rawImpact += 0.8;
-      if (rBat !== null && rBat >= 6.0 && rBowl !== null && rBowl >= 6.0) {
-        rawImpact += 1.2;
-      }
+      if (matchContext.team_won) rawImpact += IMPACT_BONUSES.TEAM_WON;
+      if (matchContext.player_of_the_match) rawImpact += IMPACT_BONUSES.POTM;
 
       rImpact = Math.max(0.0, Math.min(10.0, Number(rawImpact.toFixed(1))));
     }
 
     // ─────────────────────────────────────────────────────────────
-    // E. INFER PER-MATCH ROLE & WEIGHT RENORMALIZATION
+    // E. WORKLOAD-BASED WEIGHTS & RENORMALIZATION (3a, 3b, 3f)
     // ─────────────────────────────────────────────────────────────
-    let roleKey = priorRoleKey;
-    const bowledMeaningfully = availability.bowling && (legalBalls >= 12 || oversBowled >= 2);
-    if (availability.batting && bowledMeaningfully) {
-      roleKey = 'ALL_ROUNDER';
-    } else if (availability.bowling && (ROLE_WEIGHTS[roleKey]?.bowling || 0) === 0) {
-      // Never give zero weight to bowling when player actually bowled
-      roleKey = availability.batting ? 'ALL_ROUNDER' : 'BOWLER';
-    } else if (availability.batting && (ROLE_WEIGHTS[roleKey]?.batting || 0) === 0) {
-      roleKey = availability.bowling ? 'ALL_ROUNDER' : 'BATSMAN';
-    }
-
+    const roleKey = priorRoleKey;
     const baseWeights = { ...(ROLE_WEIGHTS[roleKey] || ROLE_WEIGHTS.BATSMAN) };
-    let activeWeightSum = 0;
-    let weightedScoreSum = 0;
 
-    if (availability.batting && rBat !== null) {
-      activeWeightSum += baseWeights.batting;
-      weightedScoreSum += (baseWeights.batting * rBat);
+    if (availability.batting && baseWeights.batting === 0) {
+      const expectedBatBalls = Math.max(1, (benchmark.parRuns / benchmark.parSR) * 100);
+      const battingWorkload = Math.min(1, batBalls / expectedBatBalls);
+      baseWeights.batting = WORKLOAD_WEIGHT_CONFIG.SECONDARY_MAX_WEIGHT * battingWorkload;
     }
-    if (availability.bowling && rBowl !== null) {
-      activeWeightSum += baseWeights.bowling;
-      weightedScoreSum += (baseWeights.bowling * rBowl);
-    }
-    if (availability.impact && rImpact !== null) {
-      activeWeightSum += baseWeights.impact;
-      weightedScoreSum += (baseWeights.impact * rImpact);
+    if (availability.bowling && baseWeights.bowling === 0) {
+      const decOversForWorkload = legalBalls > 0 ? (legalBalls / 6) : oversBowled;
+      const fullBowlingOvers = Math.max(1, stdOvers / WORKLOAD_WEIGHT_CONFIG.BOWLING_FULL_WORKLOAD_OVERS_DIVISOR);
+      const bowlingWorkload = Math.min(1, decOversForWorkload / fullBowlingOvers);
+      baseWeights.bowling = WORKLOAD_WEIGHT_CONFIG.SECONDARY_MAX_WEIGHT * bowlingWorkload;
     }
 
     let overallRating = null;
-    if (activeWeightSum > 0) {
-      let normalizedScore = weightedScoreSum / activeWeightSum;
-      if (roleKey === 'ALL_ROUNDER' && rBat !== null && rBat >= 6.0 && rBowl !== null && rBowl >= 6.0) {
-        normalizedScore += 0.4;
+    let contributions = null;
+    const hasPrimaryBatOrBowl = (availability.batting && rBat !== null) || (availability.bowling && rBowl !== null);
+    const isKeeperWithFielding = roleKey === 'WICKETKEEPER' && availability.fielding && rField !== null;
+
+    if (hasPrimaryBatOrBowl || isKeeperWithFielding) {
+      let activeWeightSum = 0;
+      let weightedScoreSum = 0;
+
+      if (availability.batting && rBat !== null) {
+        activeWeightSum += baseWeights.batting;
+        weightedScoreSum += (baseWeights.batting * rBat);
       }
-      // Apply fielding as an additive bonus after weighted overall (capped at +1.0)
-      normalizedScore += fieldingAdditiveBonus;
-      overallRating = Math.max(0.0, Math.min(10.0, Number(normalizedScore.toFixed(1))));
-    } else if (availability.fielding && rField !== null) {
-      overallRating = Math.max(0.0, Math.min(10.0, Number(rField.toFixed(1))));
+      if (availability.bowling && rBowl !== null) {
+        activeWeightSum += baseWeights.bowling;
+        weightedScoreSum += (baseWeights.bowling * rBowl);
+      }
+      if (roleKey === 'WICKETKEEPER' && availability.fielding && rField !== null) {
+        activeWeightSum += baseWeights.fielding;
+        weightedScoreSum += (baseWeights.fielding * rField);
+      }
+      if (availability.impact && rImpact !== null) {
+        activeWeightSum += baseWeights.impact;
+        weightedScoreSum += (baseWeights.impact * rImpact);
+      }
+
+      if (activeWeightSum > 0) {
+        let normalizedScore = weightedScoreSum / activeWeightSum;
+        let synergyApplied = 0;
+        if (roleKey === 'ALL_ROUNDER' && rBat !== null && rBat >= 6.0 && rBowl !== null && rBowl >= 6.0) {
+          synergyApplied = ALL_ROUNDER_SYNERGY_BONUS;
+          normalizedScore += synergyApplied;
+        }
+        const fieldingApplied = roleKey !== 'WICKETKEEPER'
+          ? fieldingAdditiveBonus
+          : ((availability.fielding && rField !== null) ? ((baseWeights.fielding * rField) / activeWeightSum) : 0);
+        if (roleKey !== 'WICKETKEEPER') {
+          normalizedScore += fieldingAdditiveBonus;
+        }
+        overallRating = Math.max(0.0, Math.min(10.0, Number(normalizedScore.toFixed(1))));
+
+        const cBat = (availability.batting && rBat !== null)
+          ? Number(((baseWeights.batting * rBat) / activeWeightSum).toFixed(3))
+          : 0;
+        const cBowl = (availability.bowling && rBowl !== null)
+          ? Number(((baseWeights.bowling * rBowl) / activeWeightSum).toFixed(3))
+          : 0;
+        const cImpact = (availability.impact && rImpact !== null)
+          ? Number(((baseWeights.impact * rImpact) / activeWeightSum).toFixed(3))
+          : 0;
+        const cFieldBonus = Number(fieldingApplied.toFixed(3));
+        const cSynergy = Number(synergyApplied.toFixed(3));
+        const cClamp = Number((overallRating - (cBat + cBowl + cImpact + cFieldBonus + cSynergy)).toFixed(3));
+        contributions = {
+          batting: cBat,
+          bowling: cBowl,
+          impact: cImpact,
+          fielding_bonus: cFieldBonus,
+          synergy: cSynergy,
+          clamp_adjustment: cClamp
+        };
+      }
     }
 
     return {
@@ -275,13 +417,17 @@ class PlayerRatingService {
       fielding_rating: rField,
       impact_rating: rImpact,
       overall_rating: overallRating,
+      contributions,
       component_availability: availability,
       role: roleKey,
-      format: normFormat
+      format: normFormat,
+      data_quality_flag: dataQualityReasons.length > 0,
+      data_quality_reasons: dataQualityReasons
     };
   }
 
   invalidateCareerRatingsCache(playerId = null) {
+    _districtBenchmarkCache.clear();
     if (!playerId) {
       _careerRatingsCache.clear();
       return;
@@ -314,7 +460,8 @@ class PlayerRatingService {
     const query = {
       $or: [{ player_id: playerId }, { player_name: playerId }],
       overall_rating: { $ne: null },
-      verification_status: 'VERIFIED'
+      verification_status: 'VERIFIED',
+      data_quality_flag: { $ne: true }
     };
     if (normFormat) query.format = normFormat;
     if (tournamentId) query.tournament_id = tournamentId;
@@ -322,16 +469,18 @@ class PlayerRatingService {
     const ratings = await db.models.PlayerMatchRating.find(query).sort({ match_date: -1 }).lean();
     const matchesCount = ratings.length;
 
-    // Confidence label based on data volume (1-2 Provisional, 3-4 Developing, 5+ Established)
+    // Confidence label based on data volume (1-4 Provisional, 5-9 Developing, 10+ Established)
     let confidence = 'No Data';
     if (matchesCount >= CONFIDENCE_THRESHOLDS.ESTABLISHED_MIN_MATCHES) confidence = 'Established';
     else if (matchesCount >= CONFIDENCE_THRESHOLDS.DEVELOPING_MIN_MATCHES) confidence = 'Developing';
-    else if (matchesCount >= 1) confidence = 'Provisional';
+    else if (matchesCount >= CONFIDENCE_THRESHOLDS.PROVISIONAL_MIN_MATCHES) confidence = 'Provisional';
 
     if (matchesCount === 0) {
       const emptyResult = {
         overall_rating: null,
+        raw_overall: null,
         raw_overall_rating: null,
+        shrinkage_adjustment: null,
         confidence,
         matches_count: 0,
         formats: {
@@ -346,7 +495,10 @@ class PlayerRatingService {
           bowling: null,
           fielding: null,
           impact: null
-        }
+        },
+        contributions: null,
+        contributions_coverage: 0,
+        contributions_count: 0
       };
       _careerRatingsCache.set(cacheKey, { value: emptyResult, expiresAt: Date.now() + CAREER_RATINGS_CACHE_TTL_MS });
       return emptyResult;
@@ -357,102 +509,145 @@ class PlayerRatingService {
     let totalOverallWeight = 0;
     let weightedOverallSum = 0;
 
-    let batSum = 0; let batCount = 0;
-    let bowlSum = 0; let bowlCount = 0;
-    let fieldSum = 0; let fieldCount = 0;
-    let impactSum = 0; let impactCount = 0;
+    let batSum = 0; let batWeight = 0;
+    let bowlSum = 0; let bowlWeight = 0;
+    let fieldSum = 0; let fieldWeight = 0;
+    let impactSum = 0; let impactWeight = 0;
+
+    let contribBatSum = 0;
+    let contribBowlSum = 0;
+    let contribImpactSum = 0;
+    let contribFieldSum = 0;
+    let contribSynergySum = 0;
+    let contribClampSum = 0;
+    let contribWeightSum = 0;
+    let contribRowCount = 0;
 
     const formatBuckets = {
-      T20: { sum: 0, count: 0 },
-      ONE_DAY: { sum: 0, count: 0 },
-      MULTI_DAY: { sum: 0, count: 0 },
-      T10: { sum: 0, count: 0 },
-      CUSTOM: { sum: 0, count: 0 }
+      T20: { sum: 0, weight: 0, count: 0 },
+      ONE_DAY: { sum: 0, weight: 0, count: 0 },
+      MULTI_DAY: { sum: 0, weight: 0, count: 0 },
+      T10: { sum: 0, weight: 0, count: 0 },
+      CUSTOM: { sum: 0, weight: 0, count: 0 }
     };
 
     ratings.forEach((r, idx) => {
-      const recencyMultiplier = idx < 5 ? 1.25 : 1.0;
-      if (r.overall_rating !== null) {
+      const recencyMultiplier = idx < CAREER_CONFIG.RECENCY_MATCHES ? CAREER_CONFIG.RECENCY_MULTIPLIER : 1.0;
+      if (r.overall_rating !== null && r.overall_rating !== undefined) {
         weightedOverallSum += (r.overall_rating * recencyMultiplier);
         totalOverallWeight += recencyMultiplier;
       }
 
-      if (r.batting_rating !== null) {
-        batSum += r.batting_rating;
-        batCount++;
+      if (r.batting_rating !== null && r.batting_rating !== undefined) {
+        batSum += (r.batting_rating * recencyMultiplier);
+        batWeight += recencyMultiplier;
       }
-      if (r.bowling_rating !== null) {
-        bowlSum += r.bowling_rating;
-        bowlCount++;
+      if (r.bowling_rating !== null && r.bowling_rating !== undefined) {
+        bowlSum += (r.bowling_rating * recencyMultiplier);
+        bowlWeight += recencyMultiplier;
       }
-      if (r.fielding_rating !== null) {
-        fieldSum += r.fielding_rating;
-        fieldCount++;
+      if (r.fielding_rating !== null && r.fielding_rating !== undefined) {
+        fieldSum += (r.fielding_rating * recencyMultiplier);
+        fieldWeight += recencyMultiplier;
       }
-      if (r.impact_rating !== null) {
-        impactSum += r.impact_rating;
-        impactCount++;
+      if (r.impact_rating !== null && r.impact_rating !== undefined) {
+        impactSum += (r.impact_rating * recencyMultiplier);
+        impactWeight += recencyMultiplier;
+      }
+
+      if (r.contributions && typeof r.contributions === 'object') {
+        contribBatSum += Number(r.contributions.batting || 0) * recencyMultiplier;
+        contribBowlSum += Number(r.contributions.bowling || 0) * recencyMultiplier;
+        contribImpactSum += Number(r.contributions.impact || 0) * recencyMultiplier;
+        contribFieldSum += Number(r.contributions.fielding_bonus || 0) * recencyMultiplier;
+        contribSynergySum += Number(r.contributions.synergy || 0) * recencyMultiplier;
+        contribClampSum += Number(r.contributions.clamp_adjustment || 0) * recencyMultiplier;
+        contribWeightSum += recencyMultiplier;
+        contribRowCount++;
       }
 
       const fKey = (r.format || 'T20').toUpperCase();
       if (formatBuckets[fKey]) {
-        formatBuckets[fKey].sum += (r.overall_rating || 0);
+        if (r.overall_rating !== null && r.overall_rating !== undefined) {
+          formatBuckets[fKey].sum += (r.overall_rating * recencyMultiplier);
+          formatBuckets[fKey].weight += recencyMultiplier;
+        }
         formatBuckets[fKey].count++;
       }
     });
 
     const rawOverallCareerRating = totalOverallWeight > 0 ? Number((weightedOverallSum / totalOverallWeight).toFixed(1)) : null;
 
-    // Bayesian shrinkage toward league average (k = 3, prior from DB, default 5.5)
+    // Bayesian shrinkage (k = CAREER_CONFIG.BAYESIAN_K, per-format prior if >= PRIOR_MIN_SAMPLE else DEFAULT_PRIOR)
     let overallCareerRating = rawOverallCareerRating;
     if (rawOverallCareerRating !== null) {
-      let prior = 5.5;
+      let prior = CAREER_CONFIG.DEFAULT_PRIOR;
       try {
+        const priorMatch = { verification_status: 'VERIFIED', overall_rating: { $ne: null }, data_quality_flag: { $ne: true } };
+        if (normFormat) priorMatch.format = normFormat;
         const leagueAgg = await db.models.PlayerMatchRating.aggregate([
-          { $match: { verification_status: 'VERIFIED', overall_rating: { $ne: null } } },
-          { $group: { _id: null, avg: { $avg: '$overall_rating' } } }
+          { $match: priorMatch },
+          { $group: { _id: null, avg: { $avg: '$overall_rating' }, count: { $sum: 1 } } }
         ]);
-        if (leagueAgg && leagueAgg[0] && typeof leagueAgg[0].avg === 'number') {
+        if (leagueAgg && leagueAgg[0] && leagueAgg[0].count >= CAREER_CONFIG.PRIOR_MIN_SAMPLE && typeof leagueAgg[0].avg === 'number') {
           prior = Number(leagueAgg[0].avg.toFixed(2));
         }
       } catch (_e) {}
-      const k = 3;
+      const k = CAREER_CONFIG.BAYESIAN_K;
       overallCareerRating = Number((((matchesCount * rawOverallCareerRating) + (k * prior)) / (matchesCount + k)).toFixed(1));
     }
 
+    const shrinkageAdjustment = (overallCareerRating !== null && rawOverallCareerRating !== null)
+      ? Number((overallCareerRating - rawOverallCareerRating).toFixed(1))
+      : 0;
+
     const result = {
       overall_rating: overallCareerRating,
+      raw_overall: rawOverallCareerRating,
       raw_overall_rating: rawOverallCareerRating,
+      shrinkage_adjustment: shrinkageAdjustment,
       confidence,
       matches_count: matchesCount,
       formats: {
         T20: {
-          rating: formatBuckets.T20.count > 0 ? Number((formatBuckets.T20.sum / formatBuckets.T20.count).toFixed(1)) : null,
+          rating: formatBuckets.T20.weight > 0 ? Number((formatBuckets.T20.sum / formatBuckets.T20.weight).toFixed(1)) : null,
           matches: formatBuckets.T20.count
         },
         ONE_DAY: {
-          rating: formatBuckets.ONE_DAY.count > 0 ? Number((formatBuckets.ONE_DAY.sum / formatBuckets.ONE_DAY.count).toFixed(1)) : null,
+          rating: formatBuckets.ONE_DAY.weight > 0 ? Number((formatBuckets.ONE_DAY.sum / formatBuckets.ONE_DAY.weight).toFixed(1)) : null,
           matches: formatBuckets.ONE_DAY.count
         },
         MULTI_DAY: {
-          rating: formatBuckets.MULTI_DAY.count > 0 ? Number((formatBuckets.MULTI_DAY.sum / formatBuckets.MULTI_DAY.count).toFixed(1)) : null,
+          rating: formatBuckets.MULTI_DAY.weight > 0 ? Number((formatBuckets.MULTI_DAY.sum / formatBuckets.MULTI_DAY.weight).toFixed(1)) : null,
           matches: formatBuckets.MULTI_DAY.count
         },
         T10: {
-          rating: formatBuckets.T10.count > 0 ? Number((formatBuckets.T10.sum / formatBuckets.T10.count).toFixed(1)) : null,
+          rating: formatBuckets.T10.weight > 0 ? Number((formatBuckets.T10.sum / formatBuckets.T10.weight).toFixed(1)) : null,
           matches: formatBuckets.T10.count
         },
         CUSTOM: {
-          rating: formatBuckets.CUSTOM.count > 0 ? Number((formatBuckets.CUSTOM.sum / formatBuckets.CUSTOM.count).toFixed(1)) : null,
+          rating: formatBuckets.CUSTOM.weight > 0 ? Number((formatBuckets.CUSTOM.sum / formatBuckets.CUSTOM.weight).toFixed(1)) : null,
           matches: formatBuckets.CUSTOM.count
         }
       },
       components: {
-        batting: batCount > 0 ? Number((batSum / batCount).toFixed(1)) : null,
-        bowling: bowlCount > 0 ? Number((bowlSum / bowlCount).toFixed(1)) : null,
-        fielding: fieldCount > 0 ? Number((fieldSum / fieldCount).toFixed(1)) : null,
-        impact: impactCount > 0 ? Number((impactSum / impactCount).toFixed(1)) : null
-      }
+        batting: batWeight > 0 ? Number((batSum / batWeight).toFixed(1)) : null,
+        bowling: bowlWeight > 0 ? Number((bowlSum / bowlWeight).toFixed(1)) : null,
+        fielding: fieldWeight > 0 ? Number((fieldSum / fieldWeight).toFixed(1)) : null,
+        impact: impactWeight > 0 ? Number((impactSum / impactWeight).toFixed(1)) : null
+      },
+      contributions: contribWeightSum > 0
+        ? {
+            batting: Number((contribBatSum / contribWeightSum).toFixed(2)),
+            bowling: Number((contribBowlSum / contribWeightSum).toFixed(2)),
+            impact: Number((contribImpactSum / contribWeightSum).toFixed(2)),
+            fielding_bonus: Number((contribFieldSum / contribWeightSum).toFixed(2)),
+            synergy: Number((contribSynergySum / contribWeightSum).toFixed(2)),
+            clamp_adjustment: Number((contribClampSum / contribWeightSum).toFixed(2))
+          }
+        : null,
+      contributions_coverage: matchesCount > 0 ? Number((contribRowCount / matchesCount).toFixed(2)) : 0,
+      contributions_count: contribRowCount
     };
     _careerRatingsCache.set(cacheKey, { value: result, expiresAt: Date.now() + CAREER_RATINGS_CACHE_TTL_MS });
     return result;
@@ -468,7 +663,11 @@ class PlayerRatingService {
     };
 
     const limit = Math.min(20, Math.max(1, Number(matchLimit || 5)));
-    const ratings = await db.models.PlayerMatchRating.find({ ...baseQuery, verification_status: 'VERIFIED' })
+    const ratings = await db.models.PlayerMatchRating.find({
+      ...baseQuery,
+      verification_status: 'VERIFIED',
+      data_quality_flag: { $ne: true }
+    })
       .sort({ match_date: -1 })
       .limit(limit)
       .lean();
@@ -554,24 +753,29 @@ class PlayerRatingService {
       };
     });
 
-    // Calculate Average Rating in this window
+    const computeTrend = (vals) => {
+      if (vals.length < 4) return 'STEADY';
+      const half = Math.floor(vals.length / 2);
+      const recentAvg = vals.slice(0, half).reduce((a, b) => a + b, 0) / half;
+      const olderAvg = vals.slice(half).reduce((a, b) => a + b, 0) / (vals.length - half);
+      if (recentAvg - olderAvg >= 0.5) return 'IMPROVING';
+      if (olderAvg - recentAvg >= 0.5) return 'DECLINING';
+      return 'STEADY';
+    };
+
     const validRatings = formattedMatches.filter(m => m.raw_rating !== null).map(m => m.raw_rating);
     const avgRating = validRatings.length > 0 ? Number((validRatings.reduce((a, b) => a + b, 0) / validRatings.length).toFixed(1)) : null;
 
-    // Calculate Trend (Comparing recent half vs older half)
-    let ratingTrend = 'STEADY';
-    if (validRatings.length >= 4) {
-      const half = Math.floor(validRatings.length / 2);
-      const recentAvg = validRatings.slice(0, half).reduce((a, b) => a + b, 0) / half;
-      const olderAvg = validRatings.slice(half).reduce((a, b) => a + b, 0) / (validRatings.length - half);
-      if (recentAvg - olderAvg >= 0.5) ratingTrend = 'IMPROVING';
-      else if (olderAvg - recentAvg >= 0.5) ratingTrend = 'DECLINING';
-    }
+    const ratingTrend = computeTrend(validRatings);
+    const battingTrend = computeTrend(formattedMatches.filter(m => m.batting_rating !== null).map(m => m.batting_rating));
+    const bowlingTrend = computeTrend(formattedMatches.filter(m => m.bowling_rating !== null).map(m => m.bowling_rating));
 
     return {
       playerId,
       matches: formattedMatches,
       average_rating: avgRating,
+      batting_trend: battingTrend,
+      bowling_trend: bowlingTrend,
       rating_trend: ratingTrend,
       matches_evaluated: formattedMatches.length
     };
@@ -590,7 +794,11 @@ class PlayerRatingService {
       .sort({ match_date: -1 })
       .limit(maxLimit)
       .lean();
-    return docs;
+    return docs.map(d => ({
+      ...d,
+      data_quality_flag: Boolean(d.data_quality_flag),
+      data_quality_reasons: Array.isArray(d.data_quality_reasons) ? d.data_quality_reasons : []
+    }));
   }
 
   /**
@@ -637,7 +845,8 @@ class PlayerRatingService {
     if (!Array.isArray(playerIds) || playerIds.length === 0) return;
     const allRatings = await db.models.PlayerMatchRating.find({
       player_id: { $in: playerIds },
-      verification_status: 'VERIFIED'
+      verification_status: 'VERIFIED',
+      data_quality_flag: { $ne: true }
     }).lean();
 
     const byPlayer = new Map();
@@ -762,7 +971,7 @@ class PlayerRatingService {
    * - Players who neither batted, bowled, nor fielded receive no rating.
    * - Batch-fetches players ($in) and queries only dismissal deliveries.
    */
-  async recalculateMatchRatings(matchId) {
+  async recalculateMatchRatings(matchId, { notify = true } = {}) {
     await db.initDb();
     const match = await db.models.Match.findOne({ id: matchId })
       .select('id status winner_id is_abandoned team_a_id team_b_id tournament_id tournament_name match_date match_type overs_per_side player_of_the_match')
@@ -915,8 +1124,8 @@ class PlayerRatingService {
         prev.fours = Number(prev.fours || 0) + Number(b.fours || 0);
         prev.sixes = Number(prev.sixes || 0) + Number(b.sixes || 0);
         if (battedInInnings) prev.innings_batted = Number(prev.innings_batted || 0) + 1;
-        // is_out reflects whether dismissed in the final innings batted
-        prev.is_out = Boolean(b.is_out);
+        // Dismissed in ANY innings batted => is_out = true (finish bonus only if not dismissed in any innings)
+        prev.is_out = Boolean(prev.is_out) || Boolean(b.is_out);
         prev.strike_rate = prev.balls > 0 ? Number(((prev.runs / prev.balls) * 100).toFixed(2)) : 0;
       }
     }
@@ -1003,6 +1212,8 @@ class PlayerRatingService {
         bowlingStats: didBowl ? bwStat : null,
         fieldingStats: didField ? fStat : null,
         matchContext: {
+          match_id: matchId,
+          player_id: pId,
           team_total_runs: (matchTeamId && teamTotalRunsMap.get(matchTeamId)) || 0,
           overs_per_side: match.overs_per_side || null,
           team_won: isWinner,
@@ -1048,6 +1259,10 @@ class PlayerRatingService {
           stumpings: fStat?.stumpings || 0
         },
         calculation_version: 'v2.0',
+        rating_formula_version: RATING_FORMULA_VERSION,
+        data_quality_flag: Boolean(ratingResult.data_quality_flag),
+        data_quality_reasons: ratingResult.data_quality_reasons || [],
+        contributions: ratingResult.contributions || null,
         verification_status: 'VERIFIED',
         calculated_at: new Date()
       };
@@ -1071,17 +1286,20 @@ class PlayerRatingService {
       await this._syncPlayerCareerStats(ratedPlayerIds);
       ratedPlayerIds.forEach(id => this.invalidateCareerRatingsCache(id));
 
-      // Emit notification "Your rating was updated" to each rated player
-      if (db.models.Notification) {
-        const notifDocs = updatedRatings.map(r => ({
-          id: `NOTIF-RAT-${matchId}-${r.player_id}-${Date.now()}`,
-          type: 'RATING_UPDATED',
-          title: 'Your rating was updated',
-          message: `Your match rating (${r.overall_rating ?? '—'} ★) was updated for ${r.tournament_name}.`,
-          reference_id: r.player_id,
-          status: 'UNREAD'
-        }));
-        await db.models.Notification.insertMany(notifDocs, { ordered: false }).catch(() => {});
+      // Emit notification "Your rating was updated" only on live completion and never for data-quality flagged rows
+      if (notify && db.models.Notification) {
+        const cleanRatings = updatedRatings.filter(r => !r.data_quality_flag);
+        if (cleanRatings.length > 0) {
+          const notifDocs = cleanRatings.map(r => ({
+            id: `NOTIF-RAT-${matchId}-${r.player_id}-${Date.now()}`,
+            type: 'RATING_UPDATED',
+            title: 'Your rating was updated',
+            message: `Your match rating (${r.overall_rating ?? '—'} ★) was updated for ${r.tournament_name}.`,
+            reference_id: r.player_id,
+            status: 'UNREAD'
+          }));
+          await db.models.Notification.insertMany(notifDocs, { ordered: false }).catch(() => {});
+        }
       }
     }
 
@@ -1111,7 +1329,27 @@ class PlayerRatingService {
     const existing = matchIds.length > 0
       ? await db.models.PlayerMatchRating.aggregate([
           { $match: { match_id: { $in: matchIds } } },
-          { $group: { _id: '$match_id', count: { $sum: 1 }, latestCalc: { $max: '$calculated_at' } } }
+          {
+            $group: {
+              _id: '$match_id',
+              count: { $sum: 1 },
+              minFormulaVersion: { $min: { $ifNull: ['$rating_formula_version', 1] } },
+              missingContributionsCount: {
+                $sum: {
+                  $cond: [
+                    {
+                      $and: [
+                        { $ne: ['$overall_rating', null] },
+                        { $eq: [{ $ifNull: ['$contributions', null] }, null] }
+                      ]
+                    },
+                    1,
+                    0
+                  ]
+                }
+              }
+            }
+          }
         ])
       : [];
 
@@ -1121,9 +1359,10 @@ class PlayerRatingService {
     for (const m of completedMatches) {
       const info = existingMap.get(m.id);
       const isMissing = !info || info.count === 0;
-      const isStale = info && m.updatedAt && info.latestCalc && new Date(m.updatedAt) > new Date(info.latestCalc);
-      if (isMissing || isStale) {
-        await this.recalculateMatchRatings(m.id);
+      const isOutdatedVersion = info && Number(info.minFormulaVersion || 1) < RATING_FORMULA_VERSION;
+      const lacksContributions = info && Number(info.missingContributionsCount || 0) > 0;
+      if (isMissing || isOutdatedVersion || lacksContributions) {
+        await this.recalculateMatchRatings(m.id, { notify: false });
         processedCount++;
       }
     }
@@ -1137,23 +1376,26 @@ class PlayerRatingService {
    */
   async getRatingsLeaderboard({ category = 'overall', format = 'ALL', limit = 10 } = {}) {
     await db.initDb();
-    const matchFilter = { verification_status: 'VERIFIED' };
-    if (format && format !== 'ALL') {
-      matchFilter.format = format.toUpperCase();
+    const matchFilter = { verification_status: 'VERIFIED', data_quality_flag: { $ne: true }, overall_rating: { $ne: null } };
+    const normFmt = format && format !== 'ALL' ? format.toUpperCase() : null;
+    if (normFmt) {
+      matchFilter.format = normFmt;
     }
 
-    let prior = 5.5;
+    let prior = CAREER_CONFIG.DEFAULT_PRIOR;
     try {
+      const priorMatch = { verification_status: 'VERIFIED', overall_rating: { $ne: null }, data_quality_flag: { $ne: true } };
+      if (normFmt) priorMatch.format = normFmt;
       const leagueAgg = await db.models.PlayerMatchRating.aggregate([
-        { $match: { verification_status: 'VERIFIED', overall_rating: { $ne: null } } },
-        { $group: { _id: null, avg: { $avg: '$overall_rating' } } }
+        { $match: priorMatch },
+        { $group: { _id: null, avg: { $avg: '$overall_rating' }, count: { $sum: 1 } } }
       ]);
-      if (leagueAgg && leagueAgg[0] && typeof leagueAgg[0].avg === 'number') {
+      if (leagueAgg && leagueAgg[0] && leagueAgg[0].count >= CAREER_CONFIG.PRIOR_MIN_SAMPLE && typeof leagueAgg[0].avg === 'number') {
         prior = Number(leagueAgg[0].avg.toFixed(2));
       }
     } catch (_e) {}
 
-    const k = 3;
+    const k = CAREER_CONFIG.BAYESIAN_K;
     const pipeline = [
       { $match: matchFilter },
       {
@@ -1215,6 +1457,83 @@ class PlayerRatingService {
       }
     }
     return leaders || [];
+  }
+
+  /**
+   * 6. District Benchmark Endpoint Helper (Read-only, 5-min cached)
+   * Returns overall_avg and components_median ONLY if sample_count >= DISTRICT_BENCHMARK_MIN_SAMPLE (30).
+   */
+  async getDistrictBenchmarks(format = 'ALL') {
+    await db.initDb();
+    const rawFmt = String(format || 'ALL').toUpperCase().replace(/[\s-]/g, '_');
+    const validFormats = ['T20', 'ONE_DAY', 'MULTI_DAY', 'T10', 'CUSTOM', 'ALL'];
+    const normFormat = validFormats.includes(rawFmt) ? rawFmt : 'ALL';
+
+    const cached = _districtBenchmarkCache.get(normFormat);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+
+    const query = {
+      verification_status: 'VERIFIED',
+      data_quality_flag: { $ne: true },
+      overall_rating: { $ne: null }
+    };
+    if (normFormat !== 'ALL') {
+      query.format = normFormat;
+    }
+
+    const rawRows = await db.models.PlayerMatchRating.find(query)
+      .select('match_id tournament_name overall_rating batting_rating bowling_rating fielding_rating impact_rating')
+      .lean();
+
+    const rows = rawRows.filter(r => !isTestMatch(r));
+
+    const sampleCount = rows.length;
+    const medianOf = (arr) => {
+      const vals = arr.filter(v => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+      if (!vals.length) return null;
+      const mid = Math.floor(vals.length / 2);
+      const med = vals.length % 2 !== 0 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+      return Number(med.toFixed(1));
+    };
+
+    let result;
+    if (sampleCount >= CAREER_CONFIG.DISTRICT_BENCHMARK_MIN_SAMPLE) {
+      const ovVals = rows.map(r => r.overall_rating).filter(v => typeof v === 'number' && Number.isFinite(v));
+      const overallAvg = ovVals.length > 0
+        ? Number((ovVals.reduce((a, b) => a + b, 0) / ovVals.length).toFixed(1))
+        : null;
+      result = {
+        format: normFormat,
+        sample_count: sampleCount,
+        overall_avg: overallAvg,
+        components_median: {
+          batting: medianOf(rows.map(r => r.batting_rating)),
+          bowling: medianOf(rows.map(r => r.bowling_rating)),
+          fielding: medianOf(rows.map(r => r.fielding_rating)),
+          impact: medianOf(rows.map(r => r.impact_rating))
+        }
+      };
+    } else {
+      result = {
+        format: normFormat,
+        sample_count: sampleCount,
+        overall_avg: null,
+        components_median: {
+          batting: null,
+          bowling: null,
+          fielding: null,
+          impact: null
+        }
+      };
+    }
+
+    _districtBenchmarkCache.set(normFormat, {
+      value: result,
+      expiresAt: Date.now() + CAREER_CONFIG.DISTRICT_BENCHMARK_CACHE_TTL_MS
+    });
+    return result;
   }
 }
 

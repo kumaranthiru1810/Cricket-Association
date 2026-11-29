@@ -250,6 +250,16 @@ class PasswordResetAuth {
       };
     }
 
+    if (user.google_sub) {
+      return {
+        success: true,
+        requiresGoogleReauth: true,
+        googleLinked: true,
+        message: 'This account is linked with Google. Please verify with Google to reset your password.',
+        email: cleanEmail
+      };
+    }
+
     // 2. Generate 6-digit OTP
     const rawOtp = otpService.generateOtpCode();
     const otpHash = otpService.hashOtp(rawOtp);

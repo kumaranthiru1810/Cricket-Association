@@ -250,6 +250,7 @@ function getCorsOptions() {
       'Authorization',
       'X-Requested-With',
       'X-Webhook-Signature',
+      'x-lookup-token',
       'Accept',
       'Origin',
       ...(require('../config/env').isDevelopment ? ['x-user-role', 'x-user-email', 'x-user-id', 'scorer-id', 'role'] : [])

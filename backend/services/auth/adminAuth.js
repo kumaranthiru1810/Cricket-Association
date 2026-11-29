@@ -321,23 +321,35 @@ class AdminAuth {
     // Status check
     if (user.status === 'PENDING') {
       let pendingTeam = null;
-      if ((user.role || '').toUpperCase() === 'PLAYER') {
+      const isPlayerRole = (user.role || '').toUpperCase() === 'PLAYER';
+      if (isPlayerRole) {
         try {
           const regs = await db.models.TeamRegistration.find({}).lean();
           for (const reg of regs) {
-            const found = (reg.players || []).find(p => p.email?.toLowerCase() === cleanEmail);
-            if (found) { pendingTeam = reg.team_name; break; }
+            const regStatus = (reg.status || 'PENDING').toUpperCase();
+            if (regStatus === 'PENDING') {
+              const found = (reg.players || []).find(p => p.email?.toLowerCase() === cleanEmail);
+              if (found) { pendingTeam = reg.team_name; break; }
+            }
           }
         } catch (_e) { }
       }
-      throw {
-        status: 403,
-        pendingApproval: true,
-        teamName: pendingTeam,
-        message: pendingTeam
-          ? `⏳ Team "${pendingTeam}" is pending admin approval. Players can only login after the admin approves the team.`
-          : 'Your account registration is PENDING admin approval. Please wait for an administrator to activate your account.'
-      };
+      if (isPlayerRole && !pendingTeam) {
+        // Individual player accounts do not require admin account approval (only photo review)
+        try {
+          await db.models.User.updateOne({ _id: user._id }, { $set: { status: 'ACTIVE', approval_status: 'APPROVED' } });
+          user.status = 'ACTIVE';
+        } catch (_e) { }
+      } else {
+        throw {
+          status: 403,
+          pendingApproval: true,
+          teamName: pendingTeam,
+          message: pendingTeam
+            ? `⏳ Team "${pendingTeam}" is pending admin approval. Players can only login after the admin approves the team.`
+            : 'Your account registration is PENDING admin approval. Please wait for an administrator to activate your account.'
+        };
+      }
     }
     if (user.status === 'REJECTED' || user.status === 'SUSPENDED') {
       throw { status: 403, message: `Your account was ${user.status} by the administrator.` };
