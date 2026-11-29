@@ -156,7 +156,7 @@ async function getTournamentRoadmap(requestedTournamentId = null) {
     groupsSnapshot = alloc.groups || [];
   }
 
-  // Fallback: if tournament has matches with group_key/stage GROUP_* but no groups_snapshot
+  // Fallback: if tournament has matches with group_key/stage GROUP_* or teams/registrations
   if (groupsSnapshot.length === 0) {
     const discovered = {};
     (allMatches || []).forEach((m) => {
@@ -173,8 +173,22 @@ async function getTournamentRoadmap(requestedTournamentId = null) {
         name: k.replace('_', ' '),
         teams: Array.from(discovered[k])
       }));
-    } else if (Array.isArray(tournament.teams) && tournament.teams.length > 0) {
-      groupsSnapshot = [{ key: 'GROUP_A', name: 'Group A', teams: tournament.teams }];
+    } else {
+      const matchTeamIds = new Set(Array.isArray(tournament.teams) ? tournament.teams : []);
+      (allMatches || []).forEach((m) => {
+        if (m.team_a_id) matchTeamIds.add(m.team_a_id);
+        if (m.team_b_id) matchTeamIds.add(m.team_b_id);
+      });
+      const fallbackTeams = Array.from(matchTeamIds);
+      if (fallbackTeams.length > 0) {
+        const alloc = tournamentEngine.allocateGroups(fallbackTeams, {
+          ...fmtCfg,
+          group_count: fmtCfg.group_count || (fallbackTeams.length >= 16 ? 4 : Math.min(2, Math.max(1, Math.floor(fallbackTeams.length / 4))))
+        });
+        groupsSnapshot = alloc.groups && alloc.groups.length > 0
+          ? alloc.groups
+          : [{ key: 'GROUP_A', name: 'Group A', teams: fallbackTeams }];
+      }
     }
   }
 

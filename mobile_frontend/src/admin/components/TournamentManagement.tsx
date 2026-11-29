@@ -28,6 +28,7 @@ import { showSuccess, showError, showWarning, showConfirm } from '../../utils/sw
 import { useDebounce } from '../../utils/debounce';
 import { Ionicons } from '@expo/vector-icons';
 import TournamentAdvancedTabs from './TournamentAdvancedTabs';
+import ChampionshipTreeRoadmap, { RoadmapResponse } from '../../components/portal/ChampionshipTreeRoadmap';
 
 export interface TournamentManagementProps {
   onOpenScheduler?: (tournament: any, match?: any) => void;
@@ -161,7 +162,8 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   const { width: winWidth } = useWindowDimensions();
   const isMobile = winWidth < 640;
   const [wizardOpen, setWizardOpen] = useState<boolean>(false);
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [treePreviewMaximized, setTreePreviewMaximized] = useState(false);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [editingTournamentId, setEditingTournamentId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -2724,7 +2726,8 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 { step: 1, label: '1. Basic Information' },
                 { step: 2, label: '2. Schedule & Rules' },
                 { step: 3, label: `3. Team Selection (${selectedTeamIds.length}/${formMaxTeams || 8})` },
-                { step: 4, label: '4. Format Configuration' }
+                { step: 4, label: '4. Format Configuration' },
+                { step: 5, label: '5. Tree Roadmap Preview' }
               ].map(item => {
                 const active = wizardStep === item.step;
                 const completed = wizardStep > item.step;
@@ -2741,6 +2744,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       else if (item.step === 2 && formName.trim() && formShortName.trim()) setWizardStep(2);
                       else if (item.step === 3 && formName.trim() && formShortName.trim()) setWizardStep(3);
                       else if (item.step === 4 && selectedTeamIds.length >= 2) setWizardStep(4);
+                      else if (item.step === 5 && selectedTeamIds.length >= 2) setWizardStep(5);
                     }}
                   >
                     <Text
@@ -4002,6 +4006,106 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                   })()}
                 </View>
               )}
+              {/* STEP 5: INTERACTIVE TREE ROADMAP PREVIEW (MAXIMIZE / MINIMIZE) */}
+              {wizardStep === 5 && (() => {
+                const n = selectedTeamIds.length;
+                const isRR = formTournamentType === 'SINGLE_ROUND_ROBIN' || formTournamentType === 'DOUBLE_ROUND_ROBIN';
+                const isGK = formTournamentType === 'GROUP_KNOCKOUT';
+                const gCount = isGK ? Math.max(1, Math.min(6, parseInt(formGroupCount, 10) || 2)) : (isRR ? 1 : Math.min(4, Math.max(1, Math.floor(n / 4))));
+                const buckets: string[][] = Array.from({ length: gCount }, () => []);
+                selectedTeamIds.forEach((tid, idx) => {
+                  buckets[idx % gCount].push(tid);
+                });
+                const qPerG = isRR ? Math.min(4, n) : Math.max(1, parseInt(formQualifiersPerGroup, 10) || 2);
+
+                const previewData: RoadmapResponse = {
+                  success: true,
+                  tournaments: [],
+                  tournament: {
+                    id: 'PREVIEW',
+                    name: formName || 'New Tournament',
+                    short_name: formShortName || 'NEW',
+                    season: formSeason || '2026',
+                    status: 'PREVIEW',
+                    tournament_type: formTournamentType,
+                    venue: formVenue || 'CFVD Ground'
+                  },
+                  groupStage: buckets.map((b, bIdx) => ({
+                    key: `GROUP_${String.fromCharCode(65 + bIdx)}`,
+                    name: isRR ? `Round Robin League (${formTournamentType === 'DOUBLE_ROUND_ROBIN' ? 'Double Leg' : 'Single Leg'})` : `Group ${String.fromCharCode(65 + bIdx)}`,
+                    teams: b.map((tid, tIdx) => ({
+                      team_id: tid,
+                      team_name: (dbTeams.find((tm: any) => tm.id === tid)?.name) || tid,
+                      logo_url: dbTeams.find((tm: any) => tm.id === tid)?.logo_url || '',
+                      played: 0,
+                      won: 0,
+                      lost: 0,
+                      points: 0,
+                      nrr: 0,
+                      qualified: tIdx < qPerG
+                    })),
+                    matches: []
+                  })),
+                  superLeague: ['A', 'B', 'C', 'D'].map((ltr, sIdx) => ({
+                    key: `SUPER_GROUP_${ltr}`,
+                    name: isRR ? `League Rank ${sIdx + 1} Slot` : `Super Group ${ltr}`,
+                    sourceGroups: [`GROUP_${ltr}`],
+                    standings: [],
+                    matches: [],
+                    winner: null
+                  })),
+                  semiFinals: [1, 2].map((num) => ({
+                    id: null,
+                    label: `SEMI-FINAL ${num}`,
+                    status: 'UPCOMING',
+                    venue: formVenue || 'CFVD Stadium',
+                    result_summary: isRR ? 'Top 4 League Qualifiers' : 'Awaiting Super League Winners',
+                    teamA: { id: null, name: num === 1 ? 'Qualifier 1 / Group A Winner' : 'Qualifier 3 / Group C Winner' },
+                    teamB: { id: null, name: num === 1 ? 'Qualifier 2 / Group B Winner' : 'Qualifier 4 / Group D Winner' }
+                  })),
+                  grandFinal: {
+                    id: null,
+                    label: 'GRAND FINAL',
+                    status: 'UPCOMING',
+                    venue: formVenue || 'Kamarajar District Stadium',
+                    result_summary: 'Championship Decider',
+                    teamA: { id: null, name: 'Semi-Final 1 Winner' },
+                    teamB: { id: null, name: 'Semi-Final 2 Winner' }
+                  },
+                  trophy: {
+                    unlocked: false,
+                    title: `CFVD DISTRICT CHAMPION ${formSeason || '2026'}`,
+                    champion: null,
+                    runnerUp: null,
+                    finalResult: 'Trophy unlocks upon Grand Final completion'
+                  }
+                };
+
+                return (
+                  <View style={{ gap: 12 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, backgroundColor: '#FFFBEB', padding: 12, borderRadius: 12, borderWidth: 1.5, borderColor: '#F59E0B' }}>
+                      <View style={{ flex: 1, minWidth: 200 }}>
+                        <Text style={{ fontSize: 14, fontWeight: '900', color: '#B91C1C' }}>
+                          🌳 Step 5: Live Tournament Progression Tree ({formTournamentType.replace(/_/g, ' ')})
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
+                          Visual preview of how your {n} selected teams progress from {isRR ? 'Round Robin League' : 'Group Stage'} to the Trophy.
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => setTreePreviewMaximized(prev => !prev)}
+                        style={{ backgroundColor: treePreviewMaximized ? '#DC2626' : '#F59E0B', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
+                      >
+                        <Text style={{ color: treePreviewMaximized ? '#FEF9C3' : '#0F172A', fontWeight: '900', fontSize: 12 }}>
+                          {treePreviewMaximized ? '🗕 Minimize View' : '⛶ Maximize View'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <ChampionshipTreeRoadmap previewData={previewData} compact={!treePreviewMaximized} />
+                  </View>
+                );
+              })()}
             </ScrollView>
 
             {/* Modal Footer */}
@@ -4024,16 +4128,17 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 <Text style={styles.btnCancelText}>Cancel</Text>
               </TouchableOpacity>
 
-              {wizardStep < 4 ? (
+              {wizardStep < 5 ? (
                 <TouchableOpacity
                   style={styles.btnPrimary}
                   onPress={() => {
                     if (wizardStep === 1) handleProceedToStep2();
                     else if (wizardStep === 2) handleProceedToStep3();
                     else if (wizardStep === 3) handleProceedToStep4();
+                    else if (wizardStep === 4) setWizardStep(5);
                   }}
                 >
-                  <Text style={styles.btnPrimaryText}>Continue →</Text>
+                  <Text style={styles.btnPrimaryText}>{wizardStep === 4 ? 'Preview Tree (Step 5) →' : 'Continue →'}</Text>
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity

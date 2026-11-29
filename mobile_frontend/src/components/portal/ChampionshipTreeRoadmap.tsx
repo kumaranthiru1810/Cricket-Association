@@ -18,14 +18,14 @@ import { router } from 'expo-router';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { ScorerApi, resolveImageUrl } from '../../services/api';
 
-interface TeamBrief {
+export interface TeamBrief {
   id: string | null;
   name: string;
   logo_url?: string;
   captain_name?: string;
 }
 
-interface MatchNode {
+export interface MatchNode {
   id: string | null;
   label?: string;
   status: string;
@@ -41,7 +41,7 @@ interface MatchNode {
   teamB: TeamBrief;
 }
 
-interface GroupTeamRow {
+export interface GroupTeamRow {
   team_id: string;
   team_name: string;
   logo_url?: string;
@@ -54,14 +54,14 @@ interface GroupTeamRow {
   qualified: boolean;
 }
 
-interface GroupNode {
+export interface GroupNode {
   key: string;
   name: string;
   teams: GroupTeamRow[];
   matches: MatchNode[];
 }
 
-interface SuperBranchNode {
+export interface SuperBranchNode {
   key: string;
   name: string;
   sourceGroups: string[];
@@ -80,7 +80,7 @@ interface SuperBranchNode {
   winner: TeamBrief | null;
 }
 
-interface RoadmapResponse {
+export interface RoadmapResponse {
   success: boolean;
   tournaments: Array<{ id: string; name: string; short_name: string; season: string; status: string }>;
   tournament: { id: string; name: string; short_name: string; season: string; status: string; tournament_type: string; venue: string } | null;
@@ -97,12 +97,13 @@ interface RoadmapResponse {
   };
 }
 
+// Wide Bright White + Yellow + Crimson Red Sports Palette (No Dark Theme)
 const STAGE_COLORS = {
-  trophy: '#E7BE49',
-  grandFinal: '#D69A24',
-  semiFinal: '#A16ADB',
-  superLeague: '#159B83',
-  groupStage: '#2878D0'
+  trophy: '#D97706',
+  grandFinal: '#B91C1C',
+  semiFinal: '#DC2626',
+  superLeague: '#EA580C',
+  groupStage: '#CA8A04'
 };
 
 const TeamCrest: React.FC<{ logoUrl?: string; name?: string; size?: number }> = ({ logoUrl, name, size = 24 }) => {
@@ -111,21 +112,22 @@ const TeamCrest: React.FC<{ logoUrl?: string; name?: string; size?: number }> = 
     return (
       <Image
         source={{ uri: resolved }}
-        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#0f172a', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' }}
+        style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B' }}
         resizeMode="cover"
       />
     );
   }
   const initials = String(name || 'T').trim().slice(0, 2).toUpperCase();
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#1e293b', borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ fontSize: Math.max(9, size * 0.4), fontWeight: '800', color: '#e2e8f0' }}>{initials}</Text>
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#FEF3C7', borderWidth: 1.2, borderColor: '#DC2626', alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontSize: Math.max(9, size * 0.4), fontWeight: '900', color: '#991B1B' }}>{initials}</Text>
     </View>
   );
 };
 
 /**
- * SVG Tree Connector between tiers (Desktop & Tablet)
+ * Improved SVG Tree Connector between tiers (Desktop & Tablet)
+ * Supports explicit Group-to-Super-League multi-branch mapping when bottomCount > topCount.
  */
 const TreeConnectorLayer: React.FC<{
   topCount: number;
@@ -133,18 +135,35 @@ const TreeConnectorLayer: React.FC<{
   strokeColor: string;
   active?: boolean;
   height?: number;
-}> = ({ topCount, bottomCount, strokeColor, active = false, height = 46 }) => {
+  groupToSuper?: boolean;
+}> = ({ topCount, bottomCount, strokeColor, active = false, height = 48, groupToSuper = false }) => {
   const w = 1000;
-  const topXs = Array.from({ length: topCount }, (_, i) => ((i + 0.5) / topCount) * w);
-  const botXs = Array.from({ length: bottomCount }, (_, i) => ((i + 0.5) / bottomCount) * w);
+  const safeTop = Math.max(1, topCount);
+  const safeBot = Math.max(1, bottomCount);
+  const topXs = Array.from({ length: safeTop }, (_, i) => ((i + 0.5) / safeTop) * w);
+  const botXs = Array.from({ length: safeBot }, (_, i) => ((i + 0.5) / safeBot) * w);
 
   const paths: string[] = [];
-  botXs.forEach((bx, bIdx) => {
-    const tIdx = Math.min(topCount - 1, Math.floor((bIdx / bottomCount) * topCount));
-    const tx = topXs[tIdx];
-    const midY = height * 0.5;
-    paths.push(`M ${bx} ${height} C ${bx} ${midY}, ${tx} ${midY}, ${tx} 0`);
-  });
+  const midY = height * 0.5;
+
+  if (groupToSuper && safeTop === 4 && safeBot >= 2) {
+    // Connect each Group card cleanly to its Super League branches
+    botXs.forEach((bx, bIdx) => {
+      const targets = safeBot === 6
+        ? (bIdx === 0 ? [0] : bIdx === 1 ? [0, 1] : bIdx === 2 ? [1] : bIdx === 3 ? [2] : bIdx === 4 ? [2, 3] : [3])
+        : [Math.min(safeTop - 1, Math.floor((bIdx / safeBot) * safeTop))];
+      targets.forEach((tIdx) => {
+        const tx = topXs[tIdx];
+        paths.push(`M ${bx} ${height} C ${bx} ${midY}, ${tx} ${midY}, ${tx} 0`);
+      });
+    });
+  } else {
+    botXs.forEach((bx, bIdx) => {
+      const tIdx = Math.min(safeTop - 1, Math.floor((bIdx / safeBot) * safeTop));
+      const tx = topXs[tIdx];
+      paths.push(`M ${bx} ${height} C ${bx} ${midY}, ${tx} ${midY}, ${tx} 0`);
+    });
+  }
 
   return (
     <View style={{ width: '100%', height, alignItems: 'center', justifyContent: 'center' }} pointerEvents="none">
@@ -154,16 +173,16 @@ const TreeConnectorLayer: React.FC<{
             key={idx}
             d={d}
             stroke={strokeColor}
-            strokeOpacity={active ? 0.92 : 0.45}
-            strokeWidth={active ? 3.2 : 2.2}
+            strokeOpacity={active ? 0.95 : 0.65}
+            strokeWidth={active ? 3.2 : 2.4}
             fill="none"
           />
         ))}
         {topXs.map((tx, i) => (
-          <Circle key={`t-${i}`} cx={tx} cy={3} r={3.5} fill={strokeColor} />
+          <Circle key={`t-${i}`} cx={tx} cy={3.5} r={4} fill={strokeColor} />
         ))}
         {botXs.map((bx, i) => (
-          <Circle key={`b-${i}`} cx={bx} cy={height - 3} r={3.5} fill={strokeColor} />
+          <Circle key={`b-${i}`} cx={bx} cy={height - 3.5} r={4} fill={strokeColor} />
         ))}
       </Svg>
     </View>
@@ -172,28 +191,32 @@ const TreeConnectorLayer: React.FC<{
 
 const MobileVerticalConnector: React.FC<{ color: string; label?: string }> = ({ color, label }) => (
   <View style={{ alignItems: 'center', paddingVertical: 4 }} pointerEvents="none">
-    <View style={{ width: 2.5, height: 14, backgroundColor: color, opacity: 0.7 }} />
+    <View style={{ width: 2.5, height: 12, backgroundColor: color, opacity: 0.75 }} />
     {label ? (
-      <View style={{ paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, backgroundColor: 'rgba(15,23,42,0.9)', borderWidth: 1, borderColor: color }}>
-        <Text style={{ fontSize: 10, fontWeight: '800', color }}>{label}</Text>
+      <View style={{ paddingHorizontal: 12, paddingVertical: 3, borderRadius: 999, backgroundColor: '#FEF3C7', borderWidth: 1.5, borderColor: color }}>
+        <Text style={{ fontSize: 10, fontWeight: '900', color }}>{label}</Text>
       </View>
     ) : null}
-    <View style={{ width: 2.5, height: 14, backgroundColor: color, opacity: 0.7 }} />
+    <View style={{ width: 2.5, height: 12, backgroundColor: color, opacity: 0.75 }} />
   </View>
 );
 
-export const ChampionshipTreeRoadmap: React.FC = () => {
+export const ChampionshipTreeRoadmap: React.FC<{
+  previewData?: RoadmapResponse | null;
+  compact?: boolean;
+}> = ({ previewData = null, compact = false }) => {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const isTablet = width >= 768 && width < 1180;
 
-  const [data, setData] = useState<RoadmapResponse | null>(null);
+  const [fetchedData, setFetchedData] = useState<RoadmapResponse | null>(null);
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(!previewData);
   const [error, setError] = useState<string>('');
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
 
-  // Interactive Modal for Group / Super League details
+  const data = previewData || fetchedData;
+
   const [detailModal, setDetailModal] = useState<{
     title: string;
     accent: string;
@@ -201,7 +224,6 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
     matches: MatchNode[];
   } | null>(null);
 
-  // Mobile expandable cards
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const glowAnim = useRef(new Animated.Value(0)).current;
 
@@ -215,12 +237,13 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
   }, []);
 
   const loadRoadmap = async (tid?: string) => {
+    if (previewData) return;
     setLoading(true);
     setError('');
     try {
       const res: any = await ScorerApi.getTournamentRoadmap(tid);
       if (res && res.success) {
-        setData(res);
+        setFetchedData(res);
         if (res.tournament?.id && !tid) {
           setSelectedTournamentId(res.tournament.id);
         }
@@ -235,15 +258,15 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
   };
 
   useEffect(() => {
-    loadRoadmap();
-  }, []);
+    if (!previewData) loadRoadmap();
+  }, [previewData]);
 
   useEffect(() => {
     if (reducedMotion || !data?.trophy?.unlocked) return;
     const loop = Animated.loop(
       Animated.sequence([
-        Animated.timing(glowAnim, { toValue: 1, duration: 1600, useNativeDriver: Platform.OS !== 'web' }),
-        Animated.timing(glowAnim, { toValue: 0, duration: 1600, useNativeDriver: Platform.OS !== 'web' })
+        Animated.timing(glowAnim, { toValue: 1, duration: 1500, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(glowAnim, { toValue: 0, duration: 1500, useNativeDriver: Platform.OS !== 'web' })
       ])
     );
     loop.start();
@@ -251,12 +274,12 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
   }, [data?.trophy?.unlocked, reducedMotion, glowAnim]);
 
   const openTeamProfile = (teamId?: string | null) => {
-    if (!teamId) return;
+    if (!teamId || previewData) return;
     router.push(`/team/${teamId}` as any);
   };
 
   const openMatchScorecard = (matchId?: string | null) => {
-    if (!matchId) return;
+    if (!matchId || previewData) return;
     router.push(`/scorecard/${matchId}` as any);
   };
 
@@ -267,7 +290,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
   const web3DCardStyle = Platform.OS === 'web'
     ? ({
         transform: [{ perspective: 1000 }],
-        boxShadow: '0 14px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+        boxShadow: '0 10px 24px rgba(180, 83, 9, 0.14), 0 4px 10px rgba(220, 38, 38, 0.08)'
       } as any)
     : {};
 
@@ -279,15 +302,15 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
         key={m.id || m.label}
         activeOpacity={0.88}
         onPress={() => openMatchScorecard(m.id)}
-        disabled={!m.id}
+        disabled={!m.id || Boolean(previewData)}
         style={[
           s.matchCard,
           web3DCardStyle,
           {
             borderColor: accentColor,
             borderBottomColor: accentColor,
-            padding: isGrandFinal ? 16 : 12,
-            backgroundColor: isGrandFinal ? 'rgba(24, 18, 8, 0.92)' : 'rgba(13, 24, 52, 0.9)'
+            padding: isGrandFinal ? (compact ? 12 : 16) : (compact ? 10 : 12),
+            backgroundColor: isGrandFinal ? '#FFFBEB' : '#FFFFFF'
           }
         ]}
       >
@@ -301,7 +324,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
         {/* Team A */}
         <TouchableOpacity
           activeOpacity={0.8}
-          disabled={!m.teamA?.id}
+          disabled={!m.teamA?.id || Boolean(previewData)}
           onPress={() => openTeamProfile(m.teamA?.id)}
           style={[s.matchTeamRow, m.winner_id && m.winner_id === m.teamA?.id && s.winnerHighlightRow]}
         >
@@ -328,7 +351,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
         {/* Team B */}
         <TouchableOpacity
           activeOpacity={0.8}
-          disabled={!m.teamB?.id}
+          disabled={!m.teamB?.id || Boolean(previewData)}
           onPress={() => openTeamProfile(m.teamB?.id)}
           style={[s.matchTeamRow, m.winner_id && m.winner_id === m.teamB?.id && s.winnerHighlightRow]}
         >
@@ -363,7 +386,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
   const renderTrophyStage = () => {
     const trophy = data?.trophy;
     if (!trophy) return null;
-    const glowOpacity = glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0.95] });
+    const glowOpacity = glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 0.75] });
 
     return (
       <View style={s.trophyWrapper}>
@@ -371,29 +394,29 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
           style={[
             s.trophyCard,
             web3DCardStyle,
+            compact && { padding: 12, maxWidth: 380 },
             {
               borderColor: STAGE_COLORS.trophy,
-              opacity: trophy.unlocked ? 1 : 0.92,
-              shadowOpacity: trophy.unlocked ? (glowOpacity as any) : 0.35
+              shadowOpacity: trophy.unlocked ? (glowOpacity as any) : 0.2
             }
           ]}
         >
-          <View style={[s.trophyOrb, { borderColor: STAGE_COLORS.trophy }]}>
+          <View style={[s.trophyOrb, compact && { width: 52, height: 52, borderRadius: 26 }, { borderColor: STAGE_COLORS.trophy }]}>
             <MaterialCommunityIcons
               name="trophy-award"
-              size={44}
-              color={trophy.unlocked ? '#E7BE49' : '#94a3b8'}
+              size={compact ? 30 : 42}
+              color={trophy.unlocked ? '#D97706' : '#B45309'}
             />
           </View>
           <Text style={s.trophyKicker}>{trophy.title}</Text>
 
           {trophy.unlocked && trophy.champion ? (
-            <View style={{ alignItems: 'center', marginTop: 8, gap: 6 }}>
+            <View style={{ alignItems: 'center', marginTop: 8, gap: 5 }}>
               <TouchableOpacity
                 onPress={() => openTeamProfile(trophy.champion?.id)}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
               >
-                <TeamCrest logoUrl={trophy.champion.logo_url} name={trophy.champion.name} size={36} />
+                <TeamCrest logoUrl={trophy.champion.logo_url} name={trophy.champion.name} size={34} />
                 <Text style={s.championName}>{trophy.champion.name}</Text>
               </TouchableOpacity>
               {trophy.champion.captain_name ? (
@@ -408,8 +431,8 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
               <Text style={s.trophyResultText}>{trophy.finalResult}</Text>
             </View>
           ) : (
-            <View style={{ alignItems: 'center', marginTop: 6 }}>
-              <Text style={s.trophyPendingTitle}>CHAMPIONSHIP TROPHY LOCKED</Text>
+            <View style={{ alignItems: 'center', marginTop: 4 }}>
+              <Text style={s.trophyPendingTitle}>CHAMPIONSHIP TROPHY UPCOMING</Text>
               <Text style={s.trophySubText}>Official champion will be crowned upon Grand Final completion</Text>
             </View>
           )}
@@ -426,11 +449,11 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
     const grandFinal = data.grandFinal;
 
     const treeContent = (
-      <View style={{ width: isTablet ? 1080 : '100%', gap: 2 }}>
+      <View style={{ width: isTablet ? 1040 : '100%', alignItems: 'stretch', gap: 2 }}>
         {/* STAGE 5: CHAMPION TROPHY (TOP) */}
         <View style={s.stageHeaderRow}>
-          <View style={[s.stagePill, { borderColor: STAGE_COLORS.trophy }]}>
-            <Text style={[s.stagePillText, { color: STAGE_COLORS.trophy }]}>STAGE 5 • CHAMPION TROPHY</Text>
+          <View style={[s.stagePill, { borderColor: STAGE_COLORS.trophy, backgroundColor: '#FEF3C7' }]}>
+            <Text style={[s.stagePillText, { color: '#92400E' }]}>STAGE 5 • CHAMPION TROPHY</Text>
           </View>
         </View>
         {renderTrophyStage()}
@@ -438,16 +461,16 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
         {isMobile ? (
           <MobileVerticalConnector color={STAGE_COLORS.trophy} label="▲ CHAMPIONS" />
         ) : (
-          <TreeConnectorLayer topCount={1} bottomCount={1} strokeColor={STAGE_COLORS.trophy} active={Boolean(data.trophy?.unlocked)} height={36} />
+          <TreeConnectorLayer topCount={1} bottomCount={1} strokeColor={STAGE_COLORS.trophy} active={Boolean(data.trophy?.unlocked)} height={compact ? 26 : 36} />
         )}
 
         {/* STAGE 4: GRAND FINAL */}
         <View style={s.stageHeaderRow}>
-          <View style={[s.stagePill, { borderColor: STAGE_COLORS.grandFinal }]}>
-            <Text style={[s.stagePillText, { color: STAGE_COLORS.grandFinal }]}>STAGE 4 • GRAND FINAL</Text>
+          <View style={[s.stagePill, { borderColor: STAGE_COLORS.grandFinal, backgroundColor: '#FEE2E2' }]}>
+            <Text style={[s.stagePillText, { color: '#991B1B' }]}>STAGE 4 • GRAND FINAL</Text>
           </View>
         </View>
-        <View style={{ alignItems: 'center' }}>
+        <View style={{ alignItems: 'center', width: '100%' }}>
           <View style={{ width: isMobile ? '100%' : 420 }}>
             {grandFinal ? renderMatchCard(grandFinal, STAGE_COLORS.grandFinal, true) : null}
           </View>
@@ -461,17 +484,17 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
             bottomCount={2}
             strokeColor={STAGE_COLORS.grandFinal}
             active={Boolean(semiFinals.some((sf) => sf.winner_id))}
-            height={44}
+            height={compact ? 30 : 42}
           />
         )}
 
         {/* STAGE 3: SEMI-FINALS */}
         <View style={s.stageHeaderRow}>
-          <View style={[s.stagePill, { borderColor: STAGE_COLORS.semiFinal }]}>
-            <Text style={[s.stagePillText, { color: STAGE_COLORS.semiFinal }]}>STAGE 3 • SEMI-FINALS</Text>
+          <View style={[s.stagePill, { borderColor: STAGE_COLORS.semiFinal, backgroundColor: '#FEE2E2' }]}>
+            <Text style={[s.stagePillText, { color: '#991B1B' }]}>STAGE 3 • SEMI-FINALS</Text>
           </View>
         </View>
-        <View style={[s.stageGrid, isMobile && { flexDirection: 'column' }]}>
+        <View style={[s.stageGrid, isMobile && { flexDirection: 'column', alignItems: 'stretch' }]}>
           {semiFinals.map((sf, idx) => (
             <View key={sf.id || `sf-${idx}`} style={{ flex: 1, maxWidth: isMobile ? '100%' : 420 }}>
               {renderMatchCard(sf, STAGE_COLORS.semiFinal)}
@@ -487,17 +510,17 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
             bottomCount={Math.max(1, superGroups.length)}
             strokeColor={STAGE_COLORS.semiFinal}
             active={Boolean(superGroups.some((sg) => sg.winner))}
-            height={46}
+            height={compact ? 30 : 44}
           />
         )}
 
         {/* STAGE 2: SUPER LEAGUE */}
         <View style={s.stageHeaderRow}>
-          <View style={[s.stagePill, { borderColor: STAGE_COLORS.superLeague }]}>
-            <Text style={[s.stagePillText, { color: STAGE_COLORS.superLeague }]}>STAGE 2 • SUPER LEAGUE</Text>
+          <View style={[s.stagePill, { borderColor: STAGE_COLORS.superLeague, backgroundColor: '#FFEDD5' }]}>
+            <Text style={[s.stagePillText, { color: '#9A3412' }]}>STAGE 2 • SUPER LEAGUE</Text>
           </View>
         </View>
-        <View style={[s.stageGrid, isMobile && { flexDirection: 'column' }]}>
+        <View style={[s.stageGrid, isMobile && { flexDirection: 'column', alignItems: 'stretch' }]}>
           {superGroups.map((sg) => {
             const expanded = Boolean(expandedKeys[sg.key]);
             return (
@@ -522,7 +545,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
                 ]}
               >
                 <View style={s.branchCardHead}>
-                  <Text style={[s.branchTitle, { color: '#34d399' }]}>{sg.name}</Text>
+                  <Text style={[s.branchTitle, { color: '#B45309' }]}>{sg.name}</Text>
                   <Text style={s.branchHint}>{isMobile ? (expanded ? '▲' : '▼') : 'View →'}</Text>
                 </View>
 
@@ -535,7 +558,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
                     <TouchableOpacity
                       key={st.team_id}
                       onPress={() => openTeamProfile(st.team_id)}
-                      style={[s.miniTeamRow, st.isWinner && { backgroundColor: 'rgba(21, 155, 131, 0.25)' }]}
+                      style={[s.miniTeamRow, st.isWinner && { backgroundColor: '#FEF3C7' }]}
                     >
                       <View style={s.teamNameWrap}>
                         <Text style={s.rankNum}>{idx + 1}</Text>
@@ -561,7 +584,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
                     }
                     style={[s.mobileDetailBtn, { borderColor: STAGE_COLORS.superLeague }]}
                   >
-                    <Text style={{ color: '#34d399', fontSize: 11, fontWeight: '800' }}>Open Fixtures &amp; Results</Text>
+                    <Text style={{ color: '#B45309', fontSize: 11, fontWeight: '800' }}>Open Fixtures &amp; Results</Text>
                   </TouchableOpacity>
                 ) : null}
               </TouchableOpacity>
@@ -570,111 +593,124 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
         </View>
 
         {isMobile ? (
-          <MobileVerticalConnector color={STAGE_COLORS.superLeague} label="▲ TOP 2 QUALIFY" />
+          <MobileVerticalConnector color={STAGE_COLORS.groupStage} label="▲ TOP 2 QUALIFY" />
         ) : (
           <TreeConnectorLayer
             topCount={Math.max(1, superGroups.length)}
             bottomCount={Math.max(1, groups.length)}
             strokeColor={STAGE_COLORS.groupStage}
             active={Boolean(groups.some((g) => g.teams.some((t) => t.qualified)))}
-            height={46}
+            height={compact ? 34 : 48}
+            groupToSuper
           />
         )}
 
         {/* STAGE 1: GROUP STAGE (BOTTOM) */}
         <View style={s.stageHeaderRow}>
-          <View style={[s.stagePill, { borderColor: STAGE_COLORS.groupStage }]}>
-            <Text style={[s.stagePillText, { color: '#60a5fa' }]}>STAGE 1 • GROUP STAGE ({groups.length} GROUPS)</Text>
+          <View style={[s.stagePill, { borderColor: STAGE_COLORS.groupStage, backgroundColor: '#FEF9C3' }]}>
+            <Text style={[s.stagePillText, { color: '#92400E' }]}>STAGE 1 • GROUP STAGE ({groups.length} GROUPS)</Text>
           </View>
         </View>
-        <View style={[s.groupGrid, isMobile && { flexDirection: 'column' }]}>
-          {groups.map((grp) => {
-            const expanded = Boolean(expandedKeys[grp.key]);
-            const visibleTeams = isMobile && !expanded ? grp.teams.slice(0, 3) : grp.teams;
-            return (
-              <TouchableOpacity
-                key={grp.key}
-                activeOpacity={0.9}
-                onPress={() => {
-                  if (isMobile) toggleExpand(grp.key);
-                  else {
-                    setDetailModal({
-                      title: `${grp.name} — Standings & Fixtures`,
-                      accent: STAGE_COLORS.groupStage,
-                      teams: grp.teams.map((t) => ({ ...t, badge: t.qualified ? 'Q' : undefined })),
-                      matches: grp.matches
-                    });
-                  }
-                }}
-                style={[
-                  s.groupCard,
-                  web3DCardStyle,
-                  {
-                    borderColor: STAGE_COLORS.groupStage,
-                    flexBasis: isMobile ? '100%' : '31.5%',
-                    minWidth: isMobile ? '100%' : 240
-                  }
-                ]}
-              >
-                <View style={s.branchCardHead}>
-                  <Text style={[s.branchTitle, { color: '#60a5fa' }]}>{grp.name} ({grp.teams.length})</Text>
-                  <Text style={s.branchHint}>{isMobile ? (expanded ? '▲' : '▼') : 'Standings →'}</Text>
-                </View>
 
-                <View style={s.miniHeaderRow}>
-                  <Text style={[s.miniHeaderCol, { flex: 1 }]}>Team</Text>
-                  <Text style={[s.miniHeaderCol, { width: 22, textAlign: 'center' }]}>P</Text>
-                  <Text style={[s.miniHeaderCol, { width: 22, textAlign: 'center' }]}>W</Text>
-                  <Text style={[s.miniHeaderCol, { width: 22, textAlign: 'center' }]}>L</Text>
-                  <Text style={[s.miniHeaderCol, { width: 28, textAlign: 'center' }]}>Pts</Text>
-                  <Text style={[s.miniHeaderCol, { width: 44, textAlign: 'right' }]}>NRR</Text>
-                </View>
-
-                {visibleTeams.map((tm, rIdx) => (
-                  <TouchableOpacity
-                    key={tm.team_id}
-                    onPress={() => openTeamProfile(tm.team_id)}
-                    style={[s.miniTeamRow, tm.qualified && s.qualifiedRow]}
-                  >
-                    <View style={[s.teamNameWrap, { flex: 1 }]}>
-                      <Text style={s.rankNum}>{rIdx + 1}</Text>
-                      <TeamCrest logoUrl={tm.logo_url} name={tm.team_name} size={18} />
-                      <Text style={s.miniTeamName} numberOfLines={1}>{tm.team_name}</Text>
-                      {tm.qualified ? (
-                        <View style={s.qualBadge}><Text style={s.qualBadgeText}>Q</Text></View>
-                      ) : null}
-                    </View>
-                    <Text style={[s.miniCell, { width: 22 }]}>{tm.played}</Text>
-                    <Text style={[s.miniCell, { width: 22 }]}>{tm.won}</Text>
-                    <Text style={[s.miniCell, { width: 22 }]}>{tm.lost}</Text>
-                    <Text style={[s.miniCellBold, { width: 28 }]}>{tm.points}</Text>
-                    <Text style={[s.miniCell, { width: 44, textAlign: 'right', color: tm.nrr >= 0 ? '#4ade80' : '#f87171' }]}>
-                      {tm.nrr >= 0 ? '+' : ''}{Number(tm.nrr).toFixed(2)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-
-                {isMobile && grp.teams.length > 3 ? (
-                  <TouchableOpacity
-                    onPress={() =>
+        {groups.length === 0 ? (
+          <View style={[s.branchCard, web3DCardStyle, { borderColor: STAGE_COLORS.groupStage, alignItems: 'center', padding: 18 }]}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: '#92400E' }}>
+              No group allocations published for this tournament yet.
+            </Text>
+            <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 4, textAlign: 'center' }}>
+              Once teams are assigned to groups in Tournament Management, all Group A–F tables and qualification paths will appear here automatically.
+            </Text>
+          </View>
+        ) : (
+          <View style={[s.groupGrid, isMobile && { flexDirection: 'column', alignItems: 'stretch' }]}>
+            {groups.map((grp) => {
+              const expanded = Boolean(expandedKeys[grp.key]);
+              const visibleTeams = isMobile && !expanded ? grp.teams.slice(0, 3) : (compact ? grp.teams.slice(0, 4) : grp.teams);
+              return (
+                <TouchableOpacity
+                  key={grp.key}
+                  activeOpacity={0.9}
+                  onPress={() => {
+                    if (isMobile) toggleExpand(grp.key);
+                    else {
                       setDetailModal({
                         title: `${grp.name} — Standings & Fixtures`,
                         accent: STAGE_COLORS.groupStage,
                         teams: grp.teams.map((t) => ({ ...t, badge: t.qualified ? 'Q' : undefined })),
                         matches: grp.matches
-                      })
+                      });
                     }
-                    style={[s.mobileDetailBtn, { borderColor: STAGE_COLORS.groupStage }]}
-                  >
-                    <Text style={{ color: '#60a5fa', fontSize: 11, fontWeight: '800' }}>
-                      {expanded ? 'Open Full Fixtures & Results' : `Show All ${grp.teams.length} Teams & Fixtures`}
-                    </Text>
-                  </TouchableOpacity>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+                  }}
+                  style={[
+                    s.groupCard,
+                    web3DCardStyle,
+                    {
+                      borderColor: STAGE_COLORS.groupStage,
+                      flexBasis: isMobile ? '100%' : (groups.length <= 2 ? '48%' : '31.5%'),
+                      minWidth: isMobile ? '100%' : 240
+                    }
+                  ]}
+                >
+                  <View style={s.branchCardHead}>
+                    <Text style={[s.branchTitle, { color: '#B91C1C' }]}>{grp.name} ({grp.teams.length})</Text>
+                    <Text style={s.branchHint}>{isMobile ? (expanded ? '▲' : '▼') : 'Standings →'}</Text>
+                  </View>
+
+                  <View style={s.miniHeaderRow}>
+                    <Text style={[s.miniHeaderCol, { flex: 1 }]}>Team</Text>
+                    <Text style={[s.miniHeaderCol, { width: 22, textAlign: 'center' }]}>P</Text>
+                    <Text style={[s.miniHeaderCol, { width: 22, textAlign: 'center' }]}>W</Text>
+                    <Text style={[s.miniHeaderCol, { width: 22, textAlign: 'center' }]}>L</Text>
+                    <Text style={[s.miniHeaderCol, { width: 28, textAlign: 'center' }]}>Pts</Text>
+                    <Text style={[s.miniHeaderCol, { width: 44, textAlign: 'right' }]}>NRR</Text>
+                  </View>
+
+                  {visibleTeams.map((tm, rIdx) => (
+                    <TouchableOpacity
+                      key={tm.team_id}
+                      onPress={() => openTeamProfile(tm.team_id)}
+                      style={[s.miniTeamRow, tm.qualified && s.qualifiedRow]}
+                    >
+                      <View style={[s.teamNameWrap, { flex: 1 }]}>
+                        <Text style={s.rankNum}>{rIdx + 1}</Text>
+                        <TeamCrest logoUrl={tm.logo_url} name={tm.team_name} size={18} />
+                        <Text style={s.miniTeamName} numberOfLines={1}>{tm.team_name}</Text>
+                        {tm.qualified ? (
+                          <View style={s.qualBadge}><Text style={s.qualBadgeText}>Q</Text></View>
+                        ) : null}
+                      </View>
+                      <Text style={[s.miniCell, { width: 22 }]}>{tm.played}</Text>
+                      <Text style={[s.miniCell, { width: 22 }]}>{tm.won}</Text>
+                      <Text style={[s.miniCell, { width: 22 }]}>{tm.lost}</Text>
+                      <Text style={[s.miniCellBold, { width: 28 }]}>{tm.points}</Text>
+                      <Text style={[s.miniCell, { width: 44, textAlign: 'right', color: tm.nrr >= 0 ? '#15803d' : '#dc2626' }]}>
+                        {tm.nrr >= 0 ? '+' : ''}{Number(tm.nrr).toFixed(2)}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+
+                  {isMobile && grp.teams.length > 3 ? (
+                    <TouchableOpacity
+                      onPress={() =>
+                        setDetailModal({
+                          title: `${grp.name} — Standings & Fixtures`,
+                          accent: STAGE_COLORS.groupStage,
+                          teams: grp.teams.map((t) => ({ ...t, badge: t.qualified ? 'Q' : undefined })),
+                          matches: grp.matches
+                        })
+                      }
+                      style={[s.mobileDetailBtn, { borderColor: STAGE_COLORS.groupStage }]}
+                    >
+                      <Text style={{ color: '#B45309', fontSize: 11, fontWeight: '800' }}>
+                        {expanded ? 'Open Full Fixtures & Results' : `Show All ${grp.teams.length} Teams & Fixtures`}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
       </View>
     );
 
@@ -689,22 +725,22 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
   };
 
   return (
-    <View style={s.sectionWrap}>
+    <View style={[s.sectionWrap, compact && { paddingVertical: 14, paddingHorizontal: 10, borderRadius: 14 }]}>
       <View style={s.stadiumBg}>
         {/* Header & Tournament Switcher */}
-        <View style={s.headerBlock}>
+        <View style={[s.headerBlock, compact && { marginBottom: 12 }]}>
           <View style={s.kickerBadge}>
-            <MaterialCommunityIcons name="tournament" size={14} color="#E7BE49" />
+            <MaterialCommunityIcons name="tournament" size={14} color="#DC2626" />
             <Text style={s.kickerText}>IPL-STYLE 3D CHAMPIONSHIP ROADMAP</Text>
           </View>
-          <Text style={[s.mainTitle, isMobile && { fontSize: 22 }]}>
-            CFVD Championship Progression Tree
+          <Text style={[s.mainTitle, isMobile && { fontSize: 21 }, compact && { fontSize: 18 }]}>
+            {previewData ? `${data?.tournament?.name || 'Tournament'} — Live Tree Preview` : 'CFVD Championship Progression Tree'}
           </Text>
           <Text style={s.mainSubtitle}>
             Live tournament tree growing from Group Stage to Super League, Semi-Finals, Grand Final &amp; Championship Trophy
           </Text>
 
-          {data?.tournaments && data.tournaments.length > 0 ? (
+          {!previewData && data?.tournaments && data.tournaments.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tourSelectorRow}>
               {data.tournaments.map((t) => {
                 const active = t.id === (selectedTournamentId || data.tournament?.id);
@@ -727,15 +763,14 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
           ) : null}
         </View>
 
-        {/* Loading / Error / Empty / Tree */}
         {loading ? (
           <View style={s.stateBox}>
-            <ActivityIndicator size="large" color="#E7BE49" />
+            <ActivityIndicator size="large" color="#DC2626" />
             <Text style={s.stateText}>Loading live tournament tree...</Text>
           </View>
         ) : error ? (
           <View style={s.stateBox}>
-            <Text style={[s.stateText, { color: '#fca5a5' }]}>{error}</Text>
+            <Text style={[s.stateText, { color: '#B91C1C' }]}>{error}</Text>
             <TouchableOpacity onPress={() => loadRoadmap(selectedTournamentId)} style={s.retryBtn}>
               <Text style={s.retryBtnText}>Retry</Text>
             </TouchableOpacity>
@@ -752,13 +787,13 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
       {/* Group / Super League Standings & Fixtures Modal */}
       <Modal visible={Boolean(detailModal)} transparent animationType="fade" onRequestClose={() => setDetailModal(null)}>
         <View style={s.modalBackdrop}>
-          <View style={[s.modalCard, { borderColor: detailModal?.accent || '#2878D0' }]}>
+          <View style={[s.modalCard, { borderColor: detailModal?.accent || '#F59E0B' }]}>
             <View style={s.modalHeader}>
-              <Text style={[s.modalTitle, { color: detailModal?.accent || '#60a5fa' }]} numberOfLines={2}>
+              <Text style={[s.modalTitle, { color: '#B91C1C' }]} numberOfLines={2}>
                 {detailModal?.title}
               </Text>
               <TouchableOpacity onPress={() => setDetailModal(null)} style={s.modalCloseBtn}>
-                <Ionicons name="close" size={18} color="#f8fafc" />
+                <Ionicons name="close" size={18} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
 
@@ -809,7 +844,7 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
                       {m.status} • {m.match_date || 'TBA'} • {m.venue || 'CFVD Ground'}
                     </Text>
                     {m.result_summary ? (
-                      <Text style={{ color: '#fbbf24', fontSize: 11.5, fontWeight: '700', marginTop: 2 }}>{m.result_summary}</Text>
+                      <Text style={{ color: '#B45309', fontSize: 11.5, fontWeight: '800', marginTop: 2 }}>{m.result_summary}</Text>
                     ) : null}
                   </TouchableOpacity>
                 ))
@@ -825,12 +860,12 @@ export const ChampionshipTreeRoadmap: React.FC = () => {
 const s = StyleSheet.create({
   sectionWrap: {
     width: '100%',
-    backgroundColor: '#050c1d',
-    paddingVertical: 34,
+    backgroundColor: '#FFFDF5',
+    paddingVertical: 32,
     paddingHorizontal: 14,
-    borderTopWidth: 2,
-    borderBottomWidth: 2,
-    borderColor: 'rgba(231, 190, 73, 0.35)'
+    borderTopWidth: 3,
+    borderBottomWidth: 3,
+    borderColor: '#F59E0B'
   },
   stadiumBg: {
     maxWidth: 1380,
@@ -839,15 +874,15 @@ const s = StyleSheet.create({
   },
   headerBlock: {
     alignItems: 'center',
-    marginBottom: 22
+    marginBottom: 20
   },
   kickerBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(231, 190, 73, 0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(231, 190, 73, 0.45)',
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1.5,
+    borderColor: '#DC2626',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 999,
@@ -855,19 +890,19 @@ const s = StyleSheet.create({
   },
   kickerText: {
     fontSize: 11,
-    fontWeight: '800',
-    color: '#E7BE49',
+    fontWeight: '900',
+    color: '#B91C1C',
     letterSpacing: 0.8
   },
   mainTitle: {
     fontSize: 28,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#0F172A',
     textAlign: 'center'
   },
   mainSubtitle: {
     fontSize: 13,
-    color: '#94a3b8',
+    color: '#475569',
     textAlign: 'center',
     marginTop: 4,
     maxWidth: 680
@@ -882,21 +917,21 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: 'rgba(15, 23, 42, 0.9)',
-    borderWidth: 1,
-    borderColor: '#334155'
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B'
   },
   tourPillActive: {
-    backgroundColor: '#0f2452',
-    borderColor: '#E7BE49'
+    backgroundColor: '#DC2626',
+    borderColor: '#B91C1C'
   },
   tourPillText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#94a3b8'
+    fontWeight: '800',
+    color: '#92400E'
   },
   tourPillTextActive: {
-    color: '#E7BE49'
+    color: '#FEF9C3'
   },
   stageHeaderRow: {
     alignItems: 'center',
@@ -907,8 +942,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 4,
     borderRadius: 999,
-    borderWidth: 1,
-    backgroundColor: 'rgba(9, 19, 38, 0.92)'
+    borderWidth: 1.5
   },
   stagePillText: {
     fontSize: 11,
@@ -916,27 +950,28 @@ const s = StyleSheet.create({
     letterSpacing: 0.8
   },
   trophyWrapper: {
-    alignItems: 'center'
+    alignItems: 'center',
+    width: '100%'
   },
   trophyCard: {
     width: '100%',
     maxWidth: 460,
-    backgroundColor: 'rgba(22, 18, 8, 0.94)',
+    backgroundColor: '#FFFBEB',
     borderRadius: 18,
     padding: 18,
     borderWidth: 2,
     borderBottomWidth: 5,
     alignItems: 'center',
-    shadowColor: '#E7BE49',
+    shadowColor: '#D97706',
     shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 18,
-    elevation: 8
+    shadowRadius: 16,
+    elevation: 6
   },
   trophyOrb: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: 'rgba(231, 190, 73, 0.14)',
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: '#FEF3C7',
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center'
@@ -944,7 +979,7 @@ const s = StyleSheet.create({
   trophyKicker: {
     fontSize: 13,
     fontWeight: '900',
-    color: '#E7BE49',
+    color: '#B91C1C',
     marginTop: 10,
     letterSpacing: 0.8,
     textAlign: 'center'
@@ -952,46 +987,49 @@ const s = StyleSheet.create({
   championName: {
     fontSize: 20,
     fontWeight: '900',
-    color: '#ffffff'
+    color: '#0F172A'
   },
   trophyPendingTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#cbd5e1',
-    marginTop: 2
+    fontSize: 13.5,
+    fontWeight: '900',
+    color: '#92400E',
+    marginTop: 2,
+    textAlign: 'center'
   },
   trophySubText: {
     fontSize: 12,
-    color: '#94a3b8',
+    color: '#64748B',
     textAlign: 'center',
     marginTop: 2
   },
   trophyScoreBadge: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#fbbf24',
-    backgroundColor: 'rgba(231,190,73,0.16)',
+    color: '#991B1B',
+    backgroundColor: '#FEE2E2',
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 6
   },
   trophyResultText: {
     fontSize: 12.5,
-    fontWeight: '700',
-    color: '#fde68a',
+    fontWeight: '800',
+    color: '#B45309',
     textAlign: 'center'
   },
   stageGrid: {
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 12,
-    flexWrap: 'wrap'
+    flexWrap: 'wrap',
+    width: '100%'
   },
   groupGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    gap: 12
+    gap: 12,
+    width: '100%'
   },
   matchCard: {
     borderRadius: 14,
@@ -1014,13 +1052,13 @@ const s = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 999
   },
-  statusLive: { backgroundColor: '#dc2626' },
-  statusDone: { backgroundColor: '#15803d' },
-  statusUpcoming: { backgroundColor: '#334155' },
+  statusLive: { backgroundColor: '#DC2626' },
+  statusDone: { backgroundColor: '#15803D' },
+  statusUpcoming: { backgroundColor: '#F59E0B' },
   statusPillText: {
     fontSize: 10,
-    fontWeight: '800',
-    color: '#ffffff'
+    fontWeight: '900',
+    color: '#FFFFFF'
   },
   matchTeamRow: {
     flexDirection: 'row',
@@ -1029,12 +1067,14 @@ const s = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 8,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)'
+    backgroundColor: '#FFFDF5',
+    borderWidth: 1,
+    borderColor: '#FEF3C7'
   },
   winnerHighlightRow: {
-    backgroundColor: 'rgba(231, 190, 73, 0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(231, 190, 73, 0.5)'
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1.5,
+    borderColor: '#F59E0B'
   },
   teamNameWrap: {
     flexDirection: 'row',
@@ -1046,16 +1086,16 @@ const s = StyleSheet.create({
   matchTeamName: {
     fontSize: 13.5,
     fontWeight: '800',
-    color: '#f8fafc'
+    color: '#0F172A'
   },
   captainText: {
     fontSize: 10.5,
-    color: '#94a3b8'
+    color: '#64748B'
   },
   matchScoreText: {
     fontSize: 13,
     fontWeight: '900',
-    color: '#fbbf24'
+    color: '#B91C1C'
   },
   vsDivider: {
     flexDirection: 'row',
@@ -1065,7 +1105,7 @@ const s = StyleSheet.create({
   vsLine: {
     flex: 1,
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.12)'
+    backgroundColor: '#FDE68A'
   },
   vsText: {
     fontSize: 10,
@@ -1073,12 +1113,12 @@ const s = StyleSheet.create({
   },
   matchFooter: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.08)',
+    borderTopColor: '#FEF3C7',
     paddingTop: 6
   },
   matchMetaText: {
     fontSize: 10.5,
-    color: '#94a3b8'
+    color: '#64748B'
   },
   matchResultText: {
     fontSize: 11.5,
@@ -1086,7 +1126,7 @@ const s = StyleSheet.create({
     marginTop: 2
   },
   branchCard: {
-    backgroundColor: 'rgba(11, 24, 54, 0.92)',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 12,
     borderWidth: 1.5,
@@ -1095,7 +1135,7 @@ const s = StyleSheet.create({
   },
   groupCard: {
     flexGrow: 1,
-    backgroundColor: 'rgba(11, 24, 54, 0.92)',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 12,
     borderWidth: 1.5,
@@ -1114,21 +1154,21 @@ const s = StyleSheet.create({
   },
   branchHint: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#94a3b8'
+    fontWeight: '800',
+    color: '#B45309'
   },
   miniHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 4,
     paddingBottom: 4,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.12)'
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#FEF3C7'
   },
   miniHeaderCol: {
     fontSize: 10,
-    fontWeight: '800',
-    color: '#94a3b8'
+    fontWeight: '900',
+    color: '#92400E'
   },
   miniTeamRow: {
     flexDirection: 'row',
@@ -1139,24 +1179,24 @@ const s = StyleSheet.create({
     borderRadius: 6
   },
   qualifiedRow: {
-    backgroundColor: 'rgba(40, 120, 208, 0.22)',
+    backgroundColor: '#FEF9C3',
     borderLeftWidth: 3,
-    borderLeftColor: '#4ade80'
+    borderLeftColor: '#DC2626'
   },
   rankNum: {
     fontSize: 10.5,
-    fontWeight: '800',
-    color: '#94a3b8',
+    fontWeight: '900',
+    color: '#64748B',
     width: 14
   },
   miniTeamName: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#f1f5f9',
+    color: '#0F172A',
     flexShrink: 1
   },
   qualBadge: {
-    backgroundColor: '#16a34a',
+    backgroundColor: '#DC2626',
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: 4
@@ -1164,37 +1204,37 @@ const s = StyleSheet.create({
   qualBadgeText: {
     fontSize: 9,
     fontWeight: '900',
-    color: '#ffffff'
+    color: '#FEF9C3'
   },
   miniCell: {
     fontSize: 11,
-    color: '#cbd5e1',
+    color: '#334155',
     textAlign: 'center'
   },
   miniCellBold: {
     fontSize: 11.5,
     fontWeight: '900',
-    color: '#fbbf24',
+    color: '#B91C1C',
     textAlign: 'center'
   },
   miniStatText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#cbd5e1'
+    color: '#334155'
   },
   awaitingText: {
     fontSize: 11.5,
-    color: '#94a3b8',
+    color: '#64748B',
     fontStyle: 'italic',
-    paddingVertical: 8
+    paddingVertical: 6
   },
   mobileDetailBtn: {
     marginTop: 4,
     paddingVertical: 7,
     borderRadius: 8,
-    borderWidth: 1,
+    borderWidth: 1.2,
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)'
+    backgroundColor: '#FFFBEB'
   },
   stateBox: {
     padding: 36,
@@ -1203,24 +1243,24 @@ const s = StyleSheet.create({
   },
   stateText: {
     fontSize: 13.5,
-    color: '#cbd5e1',
-    fontWeight: '600',
+    color: '#334155',
+    fontWeight: '700',
     textAlign: 'center'
   },
   retryBtn: {
-    backgroundColor: '#E7BE49',
+    backgroundColor: '#DC2626',
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8
   },
   retryBtnText: {
-    color: '#091326',
+    color: '#FEF9C3',
     fontWeight: '800',
     fontSize: 12.5
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(5, 12, 29, 0.82)',
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 16
@@ -1228,10 +1268,10 @@ const s = StyleSheet.create({
   modalCard: {
     width: '100%',
     maxWidth: 620,
-    backgroundColor: '#0b1836',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 16,
-    borderWidth: 1.5
+    borderWidth: 2
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1246,33 +1286,33 @@ const s = StyleSheet.create({
     flex: 1
   },
   modalCloseBtn: {
-    backgroundColor: '#1e293b',
+    backgroundColor: '#DC2626',
     padding: 6,
     borderRadius: 8
   },
   modalSubHead: {
     fontSize: 12,
-    fontWeight: '800',
-    color: '#E7BE49',
+    fontWeight: '900',
+    color: '#B45309',
     textTransform: 'uppercase',
     marginBottom: 6
   },
   modalMatchRow: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    backgroundColor: '#FFFBEB',
     borderRadius: 10,
     padding: 10,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)'
+    borderColor: '#FDE68A'
   },
   modalMatchTeams: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#f8fafc'
+    color: '#0F172A'
   },
   modalMatchMeta: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: '#64748B',
     marginTop: 2
   }
 });
