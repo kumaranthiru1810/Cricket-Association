@@ -220,14 +220,14 @@ export const adminApi = {
     return adminRequest('/admin/administrators');
   },
 
-  createAdministrator: async (data: { name: string; email: string; mobile?: string; password: string; admin_level?: string }) => {
+  createAdministrator: async (data: { name: string; email: string; mobile?: string; password: string; admin_level?: string; is_super_admin?: boolean }) => {
     return adminRequest('/admin/administrators', {
       method: 'POST',
       body: JSON.stringify(data)
     });
   },
 
-  updateAdministrator: async (id: string, data: { name?: string; email?: string; mobile?: string; password?: string; admin_level?: string; status?: string }) => {
+  updateAdministrator: async (id: string, data: { name?: string; email?: string; mobile?: string; password?: string; admin_level?: string; status?: string; is_super_admin?: boolean }) => {
     return adminRequest(`/admin/administrators/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(data)

@@ -790,7 +790,7 @@ router.post('/administrators', async (req, res) => {
       return res.status(403).json({ success: false, message: 'Forbidden: Only Super Administrators can add new admins.' });
     }
 
-    const { name, email, mobile, password, admin_level } = req.body || {};
+    const { name, email, mobile, password, admin_level, is_super_admin } = req.body || {};
     if (!name || !email || !password) {
       return res.status(400).json({ success: false, message: 'Name, email, and password are required.' });
     }
@@ -809,17 +809,18 @@ router.post('/administrators', async (req, res) => {
 
     const bcrypt = require('bcryptjs');
     const passwordHash = await bcrypt.hash(String(password).trim(), 12);
-    const newId = `ADM-${Date.now()}`;
+    const makeSuper = Boolean(is_super_admin);
+    const newId = `${makeSuper ? 'SADM' : 'ADM'}-${Date.now()}`;
 
     const created = await db.models.User.create({
       id: newId,
       name: String(name).trim(),
       email: cleanEmail,
       mobile: mobile ? String(mobile).trim() : '',
-      role: 'ADMIN',
+      role: makeSuper ? 'SUPER_ADMIN' : 'ADMIN',
       status: 'ACTIVE',
-      is_super_admin: false,
-      admin_level: (admin_level && String(admin_level).trim()) || 'District Administrator',
+      is_super_admin: makeSuper,
+      admin_level: (admin_level && String(admin_level).trim()) || (makeSuper ? 'Super Administrator' : 'District Administrator'),
       password_hash: passwordHash
     });
 
@@ -848,7 +849,7 @@ router.put('/administrators/:id', async (req, res) => {
     }
 
     const { id } = req.params;
-    const { name, email, mobile, password, admin_level, status } = req.body || {};
+    const { name, email, mobile, password, admin_level, status, is_super_admin } = req.body || {};
 
     const db = require('../config/db');
     await db.initDb();
@@ -856,9 +857,6 @@ router.put('/administrators/:id', async (req, res) => {
     const target = await db.models.User.findOne({ id });
     if (!target) {
       return res.status(404).json({ success: false, message: 'Administrator not found.' });
-    }
-    if (target.is_super_admin || (target.email || '').toLowerCase() === superAdminOtpService.SUPER_ADMIN_EMAIL) {
-      return res.status(403).json({ success: false, message: 'Cannot modify the permanent Super Administrator account.' });
     }
 
     if (name !== undefined) {
@@ -887,6 +885,11 @@ router.put('/administrators/:id', async (req, res) => {
     }
     if (admin_level !== undefined) {
       target.admin_level = String(admin_level).trim() || 'District Administrator';
+    }
+    if (is_super_admin !== undefined) {
+      const makeSuper = Boolean(is_super_admin);
+      target.is_super_admin = makeSuper;
+      target.role = makeSuper ? 'SUPER_ADMIN' : 'ADMIN';
     }
     if (status !== undefined && ['ACTIVE', 'INACTIVE', 'SUSPENDED'].includes(String(status).toUpperCase())) {
       target.status = String(status).toUpperCase();
@@ -932,9 +935,6 @@ router.delete('/administrators/:id', async (req, res) => {
     const target = await db.models.User.findOne({ id }).lean();
     if (!target) {
       return res.status(404).json({ success: false, message: 'Administrator not found.' });
-    }
-    if (target.is_super_admin || (target.email || '').toLowerCase() === superAdminOtpService.SUPER_ADMIN_EMAIL) {
-      return res.status(403).json({ success: false, message: 'Cannot delete a Super Administrator account.' });
     }
     if (caller.id && caller.id === target.id) {
       return res.status(403).json({ success: false, message: 'You cannot delete your own active account.' });

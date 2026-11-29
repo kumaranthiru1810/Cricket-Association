@@ -323,12 +323,7 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
 
       {/* List / Table */}
       <View style={styles.listCard}>
-        {loading ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color="#0e184e" />
-            <Text style={styles.centerText}>Loading inquiries...</Text>
-          </View>
-        ) : filteredInquiries.length === 0 ? (
+        {filteredInquiries.length === 0 ? (
           <View style={styles.centerBox}>
             <Ionicons name="mail-open-outline" size={40} color="#94a3b8" />
             <Text style={styles.emptyTitle}>No Inquiries Found</Text>
