@@ -240,7 +240,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       return;
     }
     const role = (user.role || '').toUpperCase();
-    if (role !== 'ADMIN') {
+    if (role !== 'ADMIN' && role !== 'SUPER_ADMIN' && !user.is_super_admin) {
       if (onExit) onExit();
       return;
     }
@@ -339,9 +339,17 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       try {
         localStorage.setItem('cfvd_admin_active_tab', activeTab);
         const url = new URL(window.location.href);
+        let changed = false;
+        if (url.searchParams.get('user') === '[object Object]') {
+          url.searchParams.delete('user');
+          changed = true;
+        }
         if (url.searchParams.get('tab') !== activeTab) {
           url.searchParams.set('tab', activeTab);
-          window.history.replaceState({ appScreen: 'Admin', tab: activeTab }, '', url.toString());
+          changed = true;
+        }
+        if (changed) {
+          window.history.replaceState({ appScreen: isSuperAdmin ? 'SuperAdmin' : 'Admin', tab: activeTab }, '', url.toString());
         }
       } catch (e) { }
     }
