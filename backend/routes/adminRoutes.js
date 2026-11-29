@@ -1992,6 +1992,10 @@ router.patch('/inquiries/:id/read', async (req, res) => {
     if (!inquiry) {
       return res.status(404).json({ success: false, error: 'Inquiry not found.' });
     }
+    try {
+      const { broadcastInquiryEvent } = require('../services/socketService');
+      broadcastInquiryEvent('inquiry:read', { inquiry });
+    } catch (_sockErr) {}
     return res.json({ success: true, inquiry });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
@@ -2012,6 +2016,10 @@ router.delete('/inquiries/:id', async (req, res) => {
     if (!deleted) {
       return res.status(404).json({ success: false, error: 'Inquiry not found.' });
     }
+    try {
+      const { broadcastInquiryEvent } = require('../services/socketService');
+      broadcastInquiryEvent('inquiry:deleted', { id: deleted.id || String(deleted._id) });
+    } catch (_sockErr) {}
     return res.json({ success: true, message: 'Inquiry deleted successfully.', id: deleted.id });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });

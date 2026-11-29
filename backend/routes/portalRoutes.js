@@ -1398,6 +1398,12 @@ router.post('/inquiries', contactRateLimiter, async (req, res) => {
       status: 'UNREAD'
     });
 
+    try {
+      const { broadcastInquiryEvent } = require('../services/socketService');
+      const inquiryData = inquiry.toObject ? inquiry.toObject() : inquiry;
+      broadcastInquiryEvent('inquiry:new', { inquiry: inquiryData });
+    } catch (_sockErr) {}
+
     return res.status(201).json({
       success: true,
       message: 'Thank you! Your communication has been transmitted to the CFVD Secretariat.',

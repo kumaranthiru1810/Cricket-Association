@@ -95,6 +95,7 @@ export type AdminRouteKey =
   | 'statistics'
   | 'notifications'
   | 'content'
+  | 'inquiries'
   | 'master-settings'
   | 'settings';
 
@@ -212,6 +213,11 @@ export const AdminSidebar: React.FC<Props> = ({
       key: 'content',
       label: 'Content Management',
       icon: c => <ContentIcon size={18} color={c} />
+    },
+    {
+      key: 'inquiries',
+      label: 'Inquiries',
+      icon: c => <NotificationsIcon size={18} color={c} />
     },
     {
       key: 'settings',

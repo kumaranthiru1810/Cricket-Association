@@ -287,6 +287,44 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         }
       })
       .catch(() => {});
+
+    const token =
+      Platform.OS === 'web' && typeof window !== 'undefined'
+        ? (localStorage.getItem('cfvd_admin_token') || sessionStorage.getItem('cfvd_admin_token'))
+        : null;
+    const inqSocket = io(SOCKET_URL, {
+      auth: token ? { token } : undefined,
+      transports: ['websocket', 'polling']
+    });
+
+    inqSocket.on('connect', () => {
+      inqSocket.emit('join:admin');
+      inqSocket.emit('inquiries:fetch');
+    });
+    inqSocket.on('inquiries:list', (payload: any) => {
+      if (payload && Array.isArray(payload.inquiries)) {
+        setInquiriesTotalCount(payload.inquiries.length);
+        setInquiriesUnreadCount(
+          typeof payload.unreadCount === 'number'
+            ? payload.unreadCount
+            : payload.inquiries.filter((i: any) => i.status === 'UNREAD').length
+        );
+      }
+    });
+    inqSocket.on('inquiry:new', () => {
+      setInquiriesTotalCount(prev => prev + 1);
+      setInquiriesUnreadCount(prev => prev + 1);
+    });
+    inqSocket.on('inquiry:read', () => {
+      setInquiriesUnreadCount(prev => Math.max(0, prev - 1));
+    });
+    inqSocket.on('inquiry:deleted', () => {
+      inqSocket.emit('inquiries:fetch');
+    });
+
+    return () => {
+      inqSocket.disconnect();
+    };
   }, []);
 
   useEffect(() => {

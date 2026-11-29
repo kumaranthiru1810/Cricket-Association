@@ -48,6 +48,7 @@ export const AdminTopbar: React.FC<Props> = ({
     statistics: 'Federation Analytics & Statistics',
     notifications: 'Notifications & Announcements',
     content: 'Website Content Management',
+    inquiries: 'Secretariat Contact Inquiries',
     'master-settings': 'Master Settings (Dynamic Categories)',
     settings: 'Association Settings & Preferences'
   };

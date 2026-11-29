@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,8 @@ import {
   useWindowDimensions
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { adminApi } from '../services/adminApi';
+import { io, Socket } from 'socket.io-client';
+import { adminApi, API_URL, getStoredAdminToken, getStoredSuperAdminToken } from '../services/adminApi';
 
 export interface InquiryItem {
   _id?: string;
@@ -63,25 +64,121 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
   const [deleteTarget, setDeleteTarget] = useState<InquiryItem | null>(null);
   const [deleting, setDeleting] = useState<boolean>(false);
 
+  const socketRef = useRef<Socket | null>(null);
+  const socketLoadedRef = useRef<boolean>(false);
+
+  const syncCounts = useCallback(
+    (list: InquiryItem[]) => {
+      if (onCountChange) {
+        const unread = list.filter(i => i.status === 'UNREAD').length;
+        onCountChange(list.length, unread);
+      }
+    },
+    [onCountChange]
+  );
+
   const loadInquiries = useCallback(async () => {
     setLoading(true);
     setError(null);
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('inquiries:fetch');
+    }
     try {
       const res = await adminApi.getInquiries();
       const list: InquiryItem[] = Array.isArray(res?.inquiries) ? res.inquiries : [];
       setInquiries(list);
-      const unread = list.filter(i => i.status === 'UNREAD').length;
-      if (onCountChange) onCountChange(list.length, unread);
+      syncCounts(list);
+      setError(null);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load inquiries.');
+      if (!socketLoadedRef.current) {
+        const rawMsg = String(err?.message || '');
+        const isTechnical = /\/api\/|Cannot (GET|POST|PUT|PATCH|DELETE)|404 Not Found|HTTP \d{3}|Cannot read properties/i.test(rawMsg);
+        setError(isTechnical || !rawMsg ? 'Unable to load inquiries right now. Please try again.' : rawMsg);
+      }
     } finally {
       setLoading(false);
     }
-  }, [onCountChange]);
+  }, [syncCounts]);
 
   useEffect(() => {
     loadInquiries();
   }, [loadInquiries]);
+
+  useEffect(() => {
+    const token = getStoredSuperAdminToken() || getStoredAdminToken();
+    const socketBase = API_URL.replace(/\/api\/?$/, '');
+    const socket = io(socketBase, {
+      auth: token ? { token } : undefined,
+      transports: ['websocket', 'polling']
+    });
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      socket.emit('join:admin');
+      socket.emit('join:super-admin');
+      socket.emit('inquiries:fetch');
+    });
+
+    socket.on('inquiries:list', (payload: any) => {
+      const list: InquiryItem[] = Array.isArray(payload?.inquiries) ? payload.inquiries : [];
+      socketLoadedRef.current = true;
+      setInquiries(list);
+      syncCounts(list);
+      setError(null);
+      setLoading(false);
+    });
+
+    socket.on('inquiry:new', (payload: any) => {
+      const incoming: InquiryItem | undefined = payload?.inquiry;
+      if (!incoming) return;
+      const incomingId = incoming.id || incoming._id;
+      setInquiries(prev => {
+        if (incomingId && prev.some(r => (r.id || r._id) === incomingId)) {
+          return prev;
+        }
+        const next = [incoming, ...prev];
+        syncCounts(next);
+        return next;
+      });
+      setError(null);
+    });
+
+    socket.on('inquiry:read', (payload: any) => {
+      const updated: InquiryItem | undefined = payload?.inquiry;
+      if (!updated) return;
+      const targetId = updated.id || updated._id;
+      setInquiries(prev => {
+        const next = prev.map(row =>
+          (row.id || row._id) === targetId
+            ? { ...row, status: 'READ' as const, readAt: updated.readAt || new Date().toISOString(), readBy: updated.readBy }
+            : row
+        );
+        syncCounts(next);
+        return next;
+      });
+      setSelectedInquiry(prev =>
+        prev && (prev.id || prev._id) === targetId
+          ? { ...prev, status: 'READ', readAt: updated.readAt || prev.readAt, readBy: updated.readBy || prev.readBy }
+          : prev
+      );
+    });
+
+    socket.on('inquiry:deleted', (payload: any) => {
+      const deletedId = payload?.id;
+      if (!deletedId) return;
+      setInquiries(prev => {
+        const next = prev.filter(row => row.id !== deletedId && row._id !== deletedId);
+        syncCounts(next);
+        return next;
+      });
+      setSelectedInquiry(prev => (prev && (prev.id === deletedId || prev._id === deletedId) ? null : prev));
+    });
+
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [syncCounts]);
 
   const handleOpenViewModal = async (item: InquiryItem) => {
     setSelectedInquiry(item);

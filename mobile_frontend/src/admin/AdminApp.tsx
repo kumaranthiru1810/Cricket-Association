@@ -24,6 +24,7 @@ import { StatisticsPage } from './pages/StatisticsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { ContentPage } from './pages/ContentPage';
 import { SettingsPage } from './pages/SettingsPage';
+import AdminInquiriesPanel from './components/AdminInquiriesPanel';
 import CricketLawsManagement from './components/CricketLawsManagement';
 import CalculationSettingsManagement from './components/CalculationSettingsManagement';
 
@@ -97,6 +98,8 @@ const AdminRoutingShell: React.FC<{ onExitAdmin?: () => void }> = ({ onExitAdmin
         return <NotificationsPage />;
       case '/admin/content':
         return <ContentPage />;
+      case '/admin/inquiries':
+        return <AdminInquiriesPanel />;
       default:
         if (currentPath.startsWith('/admin/settings')) {
           const rawSub = currentPath.replace(/^\/admin\/settings\/?/, '').replace(/\?.*/, '');
