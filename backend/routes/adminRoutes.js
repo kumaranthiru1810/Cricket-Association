@@ -13,6 +13,7 @@ const { requireAdminAuth, requireSuperAdmin } = require('../middleware/authMiddl
 
 const masterSettingController = require('../controllers/masterSettingController');
 const { sendListResponse } = require('../utils/responseHelper');
+const db = require('../config/db');
 
 /**
  * Public/Accredited Directory Reads:

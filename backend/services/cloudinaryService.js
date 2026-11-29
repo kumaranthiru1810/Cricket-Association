@@ -60,7 +60,7 @@ async function uploadImage(input, options = {}) {
   }
 
   try {
-    const form = new FormData();
+    const form = new globalThis.FormData();
     form.append('file', fileDataUri);
     form.append('api_key', apiKey);
     form.append('timestamp', String(timestamp));
