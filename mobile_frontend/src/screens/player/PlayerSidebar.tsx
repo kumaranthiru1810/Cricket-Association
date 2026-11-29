@@ -5,7 +5,7 @@
  * Supports:
  * - Desktop collapsible sidebar — WHITE background, golden active/hover accents
  * - Mobile drawer overlay with backdrop, header, and close action
- * - Player profile header (avatar initial, player name, role, jersey number, CFVD official badge)
+ * - Player profile header (avatar initial, player name, role, jersey number, Cricket Association badge)
  * - Navigation links with vector SVG icons & live badges (Squad, Matches, Notices)
  * - Logout button with red accent & confirmation trigger
  * - Desktop sidebar collapse/expand toggle
@@ -21,6 +21,7 @@ import {
   useWindowDimensions,
   Platform
 } from 'react-native';
+import { OVERVIEW_COLORS, OVERVIEW_FONTS } from '../../components/player/overview/overviewTheme';
 import {
   DashboardIcon,
   PlayersIcon,
@@ -153,10 +154,10 @@ export const PlayerSidebar: React.FC<PlayerSidebarProps> = ({
     const style = document.createElement('style');
     style.id = styleId;
     style.textContent = `
-      /* Player Sidebar — golden hover for nav items */
+      /* Player Sidebar — Overview theme hover for nav items */
       .player-sidebar-nav-item:hover {
-        background-color: rgba(212, 175, 55, 0.12) !important;
-        border-color: rgba(212, 175, 55, 0.45) !important;
+        background-color: #FFF6D6 !important;
+        border-color: #E9E4D2 !important;
         transition: background-color 0.18s ease, border-color 0.18s ease;
       }
       .player-sidebar-nav-item {
@@ -200,11 +201,8 @@ export const PlayerSidebar: React.FC<PlayerSidebarProps> = ({
                 {playerName}
               </Text>
               <Text style={styles.sidebarPlayerRole} numberOfLines={1}>
-                {playerRole || 'Player'}{jerseyNumber ? ` • #${jerseyNumber}` : ''}
+                Cricket Association • {playerRole || 'Player'}{jerseyNumber ? ` • #${jerseyNumber}` : ''}
               </Text>
-              {/* <View style={styles.playerDistrictBadge}>
-                <Text style={styles.playerDistrictBadgeText}>CFVD OFFICIAL</Text>
-              </View> */}
             </View>
           )}
         </View>
@@ -241,7 +239,7 @@ export const PlayerSidebar: React.FC<PlayerSidebarProps> = ({
               >
                 <View style={styles.sidebarNavLeftGroup}>
                   <View style={[styles.sidebarIconBox, isCollapsed && { marginRight: 0 }]}>
-                    {item.icon(isActive ? '#ffffff' : '#475569')}
+                    {item.icon(isActive ? OVERVIEW_COLORS.ink : OVERVIEW_COLORS.grey)}
                   </View>
                   {!isCollapsed && (
                     <Text style={[styles.sidebarNavLabel, isActive && styles.sidebarNavLabelActive]}>
@@ -298,7 +296,7 @@ export const PlayerSidebar: React.FC<PlayerSidebarProps> = ({
           accessibilityRole="button"
           accessibilityLabel="Logout"
         >
-          <LogoutIcon size={16} color="#ef4444" style={!isCollapsed ? { marginRight: 8 } : undefined} />
+          <LogoutIcon size={16} color={OVERVIEW_COLORS.red} style={!isCollapsed ? { marginRight: 8 } : undefined} />
           {!isCollapsed && (
             <Text style={styles.sidebarLogoutBtnText}>Logout</Text>
           )}
@@ -315,10 +313,10 @@ export const PlayerSidebar: React.FC<PlayerSidebarProps> = ({
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
               {isCollapsed ? (
-                <ChevronRightIcon size={14} color="#94a3b8" />
+                <ChevronRightIcon size={14} color={OVERVIEW_COLORS.grey} />
               ) : (
                 <>
-                  <ChevronLeftIcon size={14} color="#94a3b8" />
+                  <ChevronLeftIcon size={14} color={OVERVIEW_COLORS.grey} />
                   <Text style={styles.sidebarCollapseToggleText}>Collapse Sidebar</Text>
                 </>
               )}
@@ -348,7 +346,7 @@ export const PlayerSidebar: React.FC<PlayerSidebarProps> = ({
               style={styles.mobileDrawerCloseBtn}
               accessibilityLabel="Close Menu"
             >
-              <CloseIcon size={18} color="#e2e8f0" />
+              <CloseIcon size={18} color={OVERVIEW_COLORS.ink} />
             </TouchableOpacity>
           </View>
           <View style={{ flex: 1, minHeight: 0 }}>
@@ -364,20 +362,16 @@ export const PlayerSidebar: React.FC<PlayerSidebarProps> = ({
 };
 
 const styles = StyleSheet.create({
-  // 1. SIDEBAR CONTAINER — WHITE background, golden accents
+  // 1. SIDEBAR CONTAINER — WHITE background, #E9E4D2 border
   sidebarContainer: {
     width: 250,
     alignSelf: 'stretch',
-    backgroundColor: '#ffffff',
+    backgroundColor: OVERVIEW_COLORS.surface,
     borderRightWidth: 1,
-    borderRightColor: '#e2e8f0',
+    borderRightColor: OVERVIEW_COLORS.border,
     flexDirection: 'column',
     justifyContent: 'space-between',
     zIndex: 40,
-    shadowColor: '#000',
-    shadowOffset: { width: 2, height: 0 },
-    shadowOpacity: 0.08,
-    elevation: 4,
     flexShrink: 0,
     minHeight: 0,
     overflow: 'hidden',
@@ -392,14 +386,14 @@ const styles = StyleSheet.create({
   sidebarCollapsed: {
     width: 76
   },
-  // Player profile card — light cream/gold tint
+  // Player profile card — #FBFAF5 surface, #E9E4D2 border
   sidebarPlayerCard: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 16,
-    backgroundColor: '#fffbeb',
+    backgroundColor: OVERVIEW_COLORS.pageBg,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(212, 175, 55, 0.35)',
+    borderBottomColor: OVERVIEW_COLORS.border,
     gap: 12,
     flexShrink: 0
   },
@@ -412,58 +406,58 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 6,
-    backgroundColor: '#071026',
-    borderWidth: 2,
-    borderColor: '#d4af37',
+    backgroundColor: OVERVIEW_COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: OVERVIEW_COLORS.accent,
     justifyContent: 'center',
     alignItems: 'center',
-    overflow: 'hidden',
-    shadowColor: '#d4af37',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.4,
-    elevation: 2
+    overflow: 'hidden'
   },
   playerAvatarText: {
-    color: '#f59e0b',
+    color: OVERVIEW_COLORS.accentDarkText,
     fontSize: 18,
-    fontWeight: '900'
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.heading
   },
   sidebarPlayerInfo: {
     flex: 1
   },
   sidebarPlayerName: {
-    color: '#0f172a',
+    color: OVERVIEW_COLORS.ink,
     fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 0.3
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.heading,
+    letterSpacing: 0.2
   },
   sidebarPlayerRole: {
-    color: '#64748b',
+    color: OVERVIEW_COLORS.grey,
     fontSize: 11,
-    fontWeight: '600',
+    fontWeight: '500',
+    fontFamily: OVERVIEW_FONTS.body,
     marginTop: 1
   },
   playerDistrictBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(212, 175, 55, 0.18)',
+    backgroundColor: OVERVIEW_COLORS.accentSoft,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     marginTop: 4,
     borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.5)'
+    borderColor: OVERVIEW_COLORS.border
   },
   playerDistrictBadgeText: {
-    color: '#92400e',
+    color: OVERVIEW_COLORS.accentDarkText,
     fontSize: 8.5,
-    fontWeight: '900',
+    fontWeight: '700',
     letterSpacing: 0.6
   },
   sidebarSectionTitle: {
-    color: '#94a3b8',
+    color: OVERVIEW_COLORS.grey,
     fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.4,
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.body,
+    letterSpacing: 1.2,
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 6
@@ -472,28 +466,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4
   },
-  // Inactive nav item — white bg, subtle border
+  // Inactive nav item — transparent, #5B5B5B text
   sidebarNavItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 10,
     paddingHorizontal: 12,
-    borderRadius: 10,
+    borderRadius: 8,
     marginVertical: 3,
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: 'transparent',
     ...(Platform.OS === 'web' ? ({ cursor: 'pointer' } as any) : {})
   },
-  // Active nav item — solid gold background
+  // Active nav item — #FFF6D6 background + 3px #F5B800 left bar
   sidebarNavItemActive: {
-    backgroundColor: '#d4af37',
-    borderColor: '#b8960c',
-    shadowColor: '#d4af37',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.4,
-    elevation: 4
+    backgroundColor: '#FFF6D6',
+    borderColor: OVERVIEW_COLORS.border,
+    borderLeftWidth: 3,
+    borderLeftColor: OVERVIEW_COLORS.accent
   },
   sidebarNavItemCollapsed: {
     justifyContent: 'center',
@@ -512,16 +504,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 10
   },
-  // Inactive label — dark slate
   sidebarNavLabel: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#334155'
+    fontWeight: '600',
+    fontFamily: OVERVIEW_FONTS.body,
+    color: OVERVIEW_COLORS.grey
   },
-  // Active label — white on gold
   sidebarNavLabelActive: {
-    color: '#ffffff',
-    fontWeight: '900'
+    color: OVERVIEW_COLORS.ink,
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.body
   },
   tabBadgeBase: {
     paddingHorizontal: 7,
@@ -531,40 +523,40 @@ const styles = StyleSheet.create({
   },
   tabBadgeTextBase: {
     fontSize: 10.5,
-    fontWeight: '800'
+    fontWeight: '700',
+    fontVariant: ['tabular-nums']
   },
   tabBadgeBlue: {
-    backgroundColor: 'rgba(59, 130, 246, 0.15)',
+    backgroundColor: OVERVIEW_COLORS.pageBg,
     borderWidth: 1,
-    borderColor: '#3b82f6'
+    borderColor: OVERVIEW_COLORS.border
   },
   tabBadgeBlueText: {
-    color: '#1d4ed8'
+    color: OVERVIEW_COLORS.grey
   },
   tabBadgeOrange: {
-    backgroundColor: 'rgba(249, 115, 22, 0.15)',
+    backgroundColor: OVERVIEW_COLORS.accentSoft,
     borderWidth: 1,
-    borderColor: '#f97316'
+    borderColor: OVERVIEW_COLORS.border
   },
   tabBadgeOrangeText: {
-    color: '#c2410c'
+    color: OVERVIEW_COLORS.accentDarkText
   },
   tabBadgeGold: {
-    backgroundColor: 'rgba(212, 175, 55, 0.18)',
+    backgroundColor: OVERVIEW_COLORS.accentSoft,
     borderWidth: 1,
-    borderColor: '#d4af37'
+    borderColor: OVERVIEW_COLORS.border
   },
   tabBadgeGoldText: {
-    color: '#92400e'
+    color: OVERVIEW_COLORS.accentDarkText
   },
-  // Badge on active (gold bg) item
   tabBadgeActive: {
-    backgroundColor: 'rgba(7, 16, 38, 0.18)',
+    backgroundColor: OVERVIEW_COLORS.surface,
     borderWidth: 1,
-    borderColor: 'rgba(7,16,38,0.3)'
+    borderColor: OVERVIEW_COLORS.border
   },
   tabBadgeActiveText: {
-    color: '#ffffff'
+    color: OVERVIEW_COLORS.ink
   },
   collapsedBadgeDot: {
     position: 'absolute',
@@ -573,15 +565,15 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#d4af37'
+    backgroundColor: OVERVIEW_COLORS.accent
   },
 
-  // Sidebar Footer — very light grey
+  // Sidebar Footer — #FBFAF5 with #E9E4D2 border
   sidebarFooter: {
     borderTopWidth: 1,
-    borderTopColor: '#e2e8f0',
+    borderTopColor: OVERVIEW_COLORS.border,
     padding: 12,
-    backgroundColor: '#f8fafc',
+    backgroundColor: OVERVIEW_COLORS.pageBg,
     gap: 8,
     flexShrink: 0
   },
@@ -594,11 +586,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.4)',
+    borderColor: OVERVIEW_COLORS.border,
     paddingVertical: 9,
     paddingHorizontal: 12,
     borderRadius: 8,
-    backgroundColor: '#fff5f5'
+    backgroundColor: OVERVIEW_COLORS.surface
   },
   sidebarLogoutBtnCollapsed: {
     paddingHorizontal: 0,
@@ -608,27 +600,29 @@ const styles = StyleSheet.create({
     alignSelf: 'center'
   },
   sidebarLogoutBtnText: {
-    color: '#dc2626',
+    color: OVERVIEW_COLORS.red,
     fontSize: 12.5,
-    fontWeight: '800'
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.body
   },
   sidebarCollapseToggleBtn: {
     paddingVertical: 7,
     paddingHorizontal: 10,
     borderRadius: 6,
-    backgroundColor: '#f1f5f9',
+    backgroundColor: OVERVIEW_COLORS.surface,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: OVERVIEW_COLORS.border,
     alignItems: 'center',
     justifyContent: 'center'
   },
   sidebarCollapseToggleText: {
-    color: '#64748b',
+    color: OVERVIEW_COLORS.grey,
     fontSize: 11,
-    fontWeight: '700'
+    fontWeight: '600',
+    fontFamily: OVERVIEW_FONTS.body
   },
 
-  // Mobile Drawer Specific Styles
+  // Mobile Drawer Specific Styles (white/cream, no navy)
   mobileDrawerOverlay: {
     position: 'absolute',
     top: 0,
@@ -644,19 +638,17 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(7, 16, 38, 0.65)'
+    backgroundColor: 'rgba(23, 23, 23, 0.35)'
   },
   mobileDrawerContainer: {
     width: 270,
     maxWidth: '85%',
     height: '100%',
-    backgroundColor: '#071026',
+    backgroundColor: OVERVIEW_COLORS.surface,
     flexDirection: 'column',
     zIndex: 1000,
-    shadowColor: '#000',
-    shadowOffset: { width: 4, height: 0 },
-    shadowOpacity: 0.2,
-    elevation: 10,
+    borderRightWidth: 1,
+    borderRightColor: OVERVIEW_COLORS.border,
     minHeight: 0,
     overflow: 'hidden'
   },
@@ -666,16 +658,17 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#071026',
+    backgroundColor: OVERVIEW_COLORS.pageBg,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(212, 175, 55, 0.3)',
+    borderBottomColor: OVERVIEW_COLORS.border,
     flexShrink: 0
   },
   mobileDrawerHeaderTitle: {
-    color: '#f59e0b',
+    color: OVERVIEW_COLORS.ink,
     fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 0.5
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.heading,
+    letterSpacing: 0.3
   },
   mobileDrawerCloseBtn: {
     padding: 6

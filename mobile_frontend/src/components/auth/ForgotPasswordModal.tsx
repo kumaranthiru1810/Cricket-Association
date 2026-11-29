@@ -14,8 +14,16 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { ScorerApi } from '../../services/api';
 import { showSuccess, showError, showWarning } from '../../utils/sweetalert';
-import { validateEmail } from '../../utils/validation';
+import { validateEmail, validatePassword } from '../../utils/validation';
 import EmailDomainSuggestions from '../common/EmailDomainSuggestions';
+import { TurnstileWidget } from '../common/TurnstileWidget';
+import {
+  detectInAppBrowser,
+  generateGoogleNonce,
+  getGoogleWebClientId,
+  isGoogleAuthAvailableOnPlatform,
+  renderGoogleSignInButton,
+} from '../../utils/googleAuth';
 
 export interface ForgotPasswordModalProps {
   visible: boolean;
@@ -59,6 +67,13 @@ export default function ForgotPasswordModal({
   const [confirmPasswordError, setConfirmPasswordError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [requiresGoogleReauth, setRequiresGoogleReauth] = useState(false);
+  const [googleResetToken, setGoogleResetToken] = useState<string | null>(null);
+  const googleResetBtnRef = useRef<any>(null);
+  const googleResetNonceRef = useRef<string>(generateGoogleNonce());
+  const turnstileTokenRef = useRef<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const inAppBrowser = Platform.OS === 'web' ? detectInAppBrowser() : { isInApp: false, appName: null };
 
   useEffect(() => {
     if (visible) {
@@ -72,8 +87,64 @@ export default function ForgotPasswordModal({
       setConfirmPasswordError(null);
       setCurrentStep(1);
       setErrorMessage(null);
+      setRequiresGoogleReauth(false);
+      setGoogleResetToken(null);
     }
   }, [visible, initialEmail]);
+
+  const handleGoogleReauth = async (credential: string) => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    const activeTurnstile = turnstileTokenRef.current || undefined;
+    try {
+      const res = await ScorerApi.verifyGoogleAuth({
+        credential,
+        purpose: 'reset_password',
+        nonce: googleResetNonceRef.current,
+        turnstileToken: activeTurnstile,
+      });
+      turnstileTokenRef.current = null;
+      setTurnstileKey((k) => k + 1);
+      if (res?.success && res?.googleResetToken) {
+        setGoogleResetToken(res.googleResetToken);
+        if (res.email) setEmail(res.email);
+        setRequiresGoogleReauth(false);
+        await showSuccess('Google Verified!', 'Re-authentication complete. Please set your new password below.', 1800);
+        setCurrentStep(3);
+      } else {
+        setErrorMessage(res?.message || 'Google re-authentication failed.');
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Google re-authentication failed.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      !visible ||
+      currentStep !== 1 ||
+      !requiresGoogleReauth ||
+      Platform.OS !== 'web' ||
+      inAppBrowser.isInApp ||
+      !getGoogleWebClientId()
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (googleResetBtnRef.current) {
+        renderGoogleSignInButton(googleResetBtnRef.current as HTMLElement, {
+          nonce: googleResetNonceRef.current,
+          text: 'continue_with',
+          onCredential: handleGoogleReauth,
+          onError: (friendlyMsg) => setErrorMessage(friendlyMsg),
+        });
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, currentStep, requiresGoogleReauth, inAppBrowser.isInApp]);
 
   // Auto-focus first box when navigating to Step 2
   useEffect(() => {
@@ -101,6 +172,16 @@ export default function ForgotPasswordModal({
     setIsLoading(true);
     try {
       const res = await ScorerApi.requestForgotPasswordOtp(cleanEmail, role);
+
+      if (res?.requiresGoogleReauth) {
+        setRequiresGoogleReauth(true);
+        await showSuccess(
+          'Google Re-Authentication Required',
+          res?.message || 'This account is linked with Google. Please verify with Google below to reset your password.',
+          2600
+        );
+        return;
+      }
 
       // SweetAlert at end of Step 1
       await showSuccess(
@@ -256,9 +337,27 @@ export default function ForgotPasswordModal({
       return;
     }
 
+    if (googleResetToken) {
+      const strongCheck = validatePassword(pass);
+      if (!strongCheck.isValid) {
+        const err = strongCheck.error || 'Password must be at least 8 characters with 1 uppercase letter and 1 special character.';
+        setNewPasswordError(err);
+        setErrorMessage(err);
+        showWarning('Password Requirements', err);
+        return;
+      }
+    }
+
     setIsLoading(true);
     try {
-      const res = await ScorerApi.resetPassword(email.trim(), combinedOtp, pass, conf);
+      const res = googleResetToken
+        ? await ScorerApi.resetPasswordWithGoogle({
+            googleResetToken,
+            newPassword: pass,
+            confirmPassword: conf,
+            turnstileToken: turnstileTokenRef.current || undefined,
+          })
+        : await ScorerApi.resetPassword(email.trim(), combinedOtp, pass, conf);
 
       // SweetAlert at end of Step 3
       await showSuccess(
@@ -364,8 +463,33 @@ export default function ForgotPasswordModal({
                   }}
                 />
                 <Text style={styles.inputHint}>
-                  A 4-digit One-Time Password (OTP) will be sent to this email via the Association mail server.
+                  A 4-digit One-Time Password (OTP) will be sent to this email via the Association mail server (or Google re-authentication if linked with Google).
                 </Text>
+
+                {requiresGoogleReauth && (
+                  <View style={{ marginVertical: 10, padding: 12, borderRadius: 8, backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#1e3a8a', marginBottom: 8, textAlign: 'center' }}>
+                      Verify your Google account to reset password:
+                    </Text>
+                    {Platform.OS === 'web' && !inAppBrowser.isInApp && isGoogleAuthAvailableOnPlatform() ? (
+                      <View style={{ alignItems: 'center', minHeight: 44, gap: 6 }}>
+                        <TurnstileWidget
+                          key={turnstileKey}
+                          onToken={(tok) => {
+                            turnstileTokenRef.current = tok;
+                          }}
+                        />
+                        <div ref={googleResetBtnRef} />
+                      </View>
+                    ) : (
+                      <Text style={{ fontSize: 11.5, color: '#92400e', textAlign: 'center' }}>
+                        {inAppBrowser.isInApp
+                          ? `Open in Chrome or Safari to verify with Google (${inAppBrowser.appName} detected).`
+                          : 'Google Sign-In is not configured on this device.'}
+                      </Text>
+                    )}
+                  </View>
+                )}
 
                 <TouchableOpacity
                   style={[styles.primaryBtn, isLoading && styles.btnDisabled]}
@@ -457,6 +581,16 @@ export default function ForgotPasswordModal({
             {/* STEP 3: NEW PASSWORD FORM */}
             {currentStep === 3 && (
               <View style={styles.stepContent}>
+                {googleResetToken && Platform.OS === 'web' && (
+                  <View style={{ alignItems: 'center', marginBottom: 6 }}>
+                    <TurnstileWidget
+                      key={turnstileKey}
+                      onToken={(tok) => {
+                        turnstileTokenRef.current = tok;
+                      }}
+                    />
+                  </View>
+                )}
                 <View style={styles.infoBoxSuccess}>
                   <Text style={styles.infoBoxSuccessText}>
                     ✓ Identity confirmed for: <Text style={styles.boldText}>{email}</Text>

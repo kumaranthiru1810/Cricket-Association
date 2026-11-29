@@ -154,6 +154,20 @@ const PlayerMatchRatingSchema = new mongoose.Schema({
     stumpings: { type: Number, default: 0 }
   },
   calculation_version: { type: String, default: 'v2.0' },
+  rating_formula_version: { type: Number, default: 1 },
+  data_quality_flag: { type: Boolean, default: false, index: true },
+  data_quality_reasons: { type: [String], default: [] },
+  contributions: {
+    type: {
+      batting: { type: Number, default: 0 },
+      bowling: { type: Number, default: 0 },
+      impact: { type: Number, default: 0 },
+      fielding_bonus: { type: Number, default: 0 },
+      synergy: { type: Number, default: 0 },
+      clamp_adjustment: { type: Number, default: 0 }
+    },
+    default: null
+  },
   verification_status: { type: String, enum: ['VERIFIED', 'PROVISIONAL', 'INVALIDATED'], default: 'VERIFIED' },
   calculated_at: { type: Date, default: Date.now }
 }, { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } });

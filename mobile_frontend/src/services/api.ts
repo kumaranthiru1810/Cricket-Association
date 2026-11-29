@@ -536,7 +536,7 @@ export const ScorerApi = {
     return currentUser;
   },
 
-  checkRegistrationExists: async (params: { role?: string; email?: string; name?: string; teamName?: string; mobile?: string }) => {
+  checkRegistrationExists: async (params: { role?: string; email?: string; name?: string; teamName?: string; mobile?: string; turnstileToken?: string }) => {
     return request('/auth/check-registration-exists', {
       method: 'POST',
       body: JSON.stringify(params)
@@ -567,6 +567,38 @@ export const ScorerApi = {
     return request('/auth/verify-registration-otp', {
       method: 'POST',
       body: JSON.stringify({ email, otp })
+    });
+  },
+
+  verifyGoogleAuth: async (payload: {
+    credential: string;
+    purpose?: 'register' | 'login' | 'reset_password';
+    nonce?: string;
+    turnstileToken?: string;
+    rememberDevice?: boolean;
+  }) => {
+    const res = await request('/auth/google/verify', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (res.token && payload.purpose === 'login') {
+      const role = res.user?.role || 'PLAYER';
+      setAuthToken(res.token, role);
+      if (res.user) setCurrentUser(res.user);
+    }
+    return res;
+  },
+
+  resetPasswordWithGoogle: async (payload: {
+    credential?: string;
+    googleResetToken?: string;
+    newPassword: string;
+    confirmPassword?: string;
+    turnstileToken?: string;
+  }) => {
+    return request('/auth/forgot-password/google-reset', {
+      method: 'POST',
+      body: JSON.stringify(payload)
     });
   },
 
@@ -634,6 +666,17 @@ export const ScorerApi = {
     return request('/auth/check-player-email', {
       method: 'POST',
       body: JSON.stringify({ email })
+    });
+  },
+
+  searchRegisteredPlayers: async (query: string) => {
+    return request(`/auth/search-registered-players?q=${encodeURIComponent(query)}`);
+  },
+
+  getLookupSession: async () => {
+    return request('/auth/lookup-session', {
+      method: 'POST',
+      body: JSON.stringify({})
     });
   },
 
@@ -749,6 +792,10 @@ export const ScorerApi = {
     photo?: string;
     clientFaceAnalysis?: any;
     otp?: string;
+    googleVerificationToken?: string;
+    googleConsent?: boolean;
+    guardianConsent?: boolean;
+    turnstileToken?: string;
   }) => {
     const res = await request('/auth/register-player', {
       method: 'POST',
@@ -1828,6 +1875,23 @@ export const PlayerApi = {
 
   getPlayerForm: async (playerId?: string, matches: number = 5) => {
     return request(playerId ? `/players/${playerId}/form?matches=${matches}` : `/player/form?matches=${matches}`);
+  },
+
+  getDistrictBenchmarks: async (format: string = 'ALL') => {
+    return request(`/player/rating-benchmarks/district?format=${encodeURIComponent(format)}`);
+  },
+
+  searchByEmail: async (email: string, signal?: AbortSignal) => {
+    return request(`/players/search?email=${encodeURIComponent(email)}`, { signal });
+  },
+
+  getProfileByEmail: async (email: string, lookupToken?: string | null, signal?: AbortSignal) => {
+    const headers: Record<string, string> = {};
+    if (lookupToken) headers['x-lookup-token'] = lookupToken;
+    return request(`/players/profile-by-email?email=${encodeURIComponent(email)}`, {
+      headers,
+      signal
+    });
   },
 
   getPlayerRatings: async (playerId?: string) => {

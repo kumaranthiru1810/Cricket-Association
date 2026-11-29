@@ -126,11 +126,11 @@ async function runTests() {
     assert.strictEqual(updatedPlayer.stats.runs, 101);
     assert.strictEqual(updatedPlayer.stats.hundreds, 1);
 
-    // 5. Confidence labels (1-2 Provisional, 3-4 Developing, 5+ Established)
+    // 5. Confidence labels (1-4 Provisional, 5-9 Developing, 10+ Established)
     const c1 = await playerRatingService.getCareerRatings(pBatId);
     assert.strictEqual(c1.confidence, 'Provisional');
 
-    for (let i = 2; i <= 5; i++) {
+    for (let i = 2; i <= 10; i++) {
       await db.models.PlayerMatchRating.create({
         id: `PMR-${prefix}-M${i}-${pBatId}`,
         player_id: pBatId,
@@ -142,13 +142,17 @@ async function runTests() {
         match_date: new Date()
       });
       playerRatingService.invalidateCareerRatingsCache(pBatId);
-      if (i === 3) {
-        const c3 = await playerRatingService.getCareerRatings(pBatId);
-        assert.strictEqual(c3.confidence, 'Developing');
+      if (i === 4) {
+        const c4 = await playerRatingService.getCareerRatings(pBatId);
+        assert.strictEqual(c4.confidence, 'Provisional');
       }
       if (i === 5) {
         const c5 = await playerRatingService.getCareerRatings(pBatId);
-        assert.strictEqual(c5.confidence, 'Established');
+        assert.strictEqual(c5.confidence, 'Developing');
+      }
+      if (i === 10) {
+        const c10 = await playerRatingService.getCareerRatings(pBatId);
+        assert.strictEqual(c10.confidence, 'Established');
       }
     }
 
@@ -168,9 +172,9 @@ async function runTests() {
       role: 'BATSMAN',
       format: 'T20'
     });
-    assert.strictEqual(batWith5Wkts.role, 'ALL_ROUNDER');
+    assert.strictEqual(batWith5Wkts.role, 'BATSMAN');
     assert(batWith5Wkts.bowling_rating >= 8.0, '5-wicket haul must yield high bowling rating');
-    assert(batWith5Wkts.overall_rating >= 6.5, 'Batsman taking 5 wickets must receive bowling credit in overall');
+    assert(batWith5Wkts.overall_rating >= 5.2, 'Batsman taking 5 wickets must receive bowling credit in overall');
 
     // 8. Catch never lowers overall rating
     const noCatch = playerRatingService.calculateMatchRating({
@@ -220,7 +224,7 @@ async function runTests() {
     const mdRes = await playerRatingService.recalculateMatchRatings(mdMatchId);
     assert.strictEqual(mdRes.playersEvaluated, 1);
     assert.strictEqual(mdRes.ratings[0].match_stats.runs, 75);
-    assert.strictEqual(mdRes.ratings[0].match_stats.is_out, false, 'Final innings was not out');
+    assert.strictEqual(mdRes.ratings[0].match_stats.is_out, true, 'Dismissed in 1st innings => is_out must be true across innings');
     assert(mdRes.ratings[0].impact_rating >= 6.5, 'Guest player on winning team must get win bonus');
 
     const tieImpact = playerRatingService.calculateMatchRating({

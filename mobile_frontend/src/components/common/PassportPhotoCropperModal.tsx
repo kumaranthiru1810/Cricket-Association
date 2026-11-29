@@ -56,11 +56,23 @@ export const PassportPhotoCropperModal: React.FC<PassportPhotoCropperModalProps>
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const dragIdxRef = useRef<number | null>(null);
+  const cameraReqIdRef = useRef<number>(0);
 
   const stopCamera = () => {
+    cameraReqIdRef.current += 1;
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch (_e) {}
+      });
       streamRef.current = null;
+    }
+    if (videoRef.current) {
+      try {
+        videoRef.current.pause?.();
+        videoRef.current.srcObject = null;
+      } catch (_e) {}
     }
     setCameraActive(false);
   };
@@ -75,6 +87,9 @@ export const PassportPhotoCropperModal: React.FC<PassportPhotoCropperModalProps>
       setErrorMsg('');
       setStatusMsg('');
     }
+    return () => {
+      stopCamera();
+    };
   }, [visible]);
 
   const loadImageIntoEditor = async (uri: string) => {
@@ -168,6 +183,7 @@ export const PassportPhotoCropperModal: React.FC<PassportPhotoCropperModalProps>
   }, [sourceUri, corners, rotationDeg]);
 
   const handleWebFilePick = async (e: any) => {
+    stopCamera();
     const file = e?.target?.files?.[0];
     if (!file) return;
     const type = String(file.type || '').toLowerCase();
@@ -180,26 +196,41 @@ export const PassportPhotoCropperModal: React.FC<PassportPhotoCropperModalProps>
   };
 
   const handleStartWebCamera = async () => {
+    stopCamera();
+    setSourceUri('');
+    setPreviewUri('');
+    setCorners(null);
     setErrorMsg('');
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setErrorMsg('Live camera is not supported in this browser. Please choose a photo file instead.');
       return;
     }
+    const reqId = ++cameraReqIdRef.current;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' } },
         audio: false
       });
+      if (reqId !== cameraReqIdRef.current || !visible) {
+        stream.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch (_e) {}
+        });
+        return;
+      }
       streamRef.current = stream;
       setCameraActive(true);
       setTimeout(() => {
-        if (videoRef.current) {
+        if (videoRef.current && reqId === cameraReqIdRef.current) {
           videoRef.current.srcObject = stream;
           videoRef.current.play().catch(() => {});
         }
       }, 60);
     } catch (_err) {
-      setErrorMsg('Camera permission denied or unavailable. Use "Choose Photo" to select or take a photo.');
+      if (reqId === cameraReqIdRef.current) {
+        setErrorMsg('Camera permission denied or unavailable. Use "Choose Photo" to select or take a photo.');
+      }
     }
   };
 

@@ -111,7 +111,7 @@ export function validateEmail(email: string, customEmptyMessage?: string): Valid
   return { isValid: true };
 }
 
-const NAME_REGEX = /^[\p{L}\s.'-]+$/u;
+const NAME_REGEX = /^[\p{L}][\p{L}\s.]*$/u;
 
 function getInvalidNameMessage(fieldName: string): string {
   if (fieldName === 'Player Full Name') return 'Please enter a valid player name.';
@@ -149,6 +149,13 @@ export function validateName(name: string, fieldName = 'Name'): ValidationResult
     return {
       isValid: false,
       error: getInvalidNameMessage(fieldName)
+    };
+  }
+
+  if (/\.\./.test(clean)) {
+    return {
+      isValid: false,
+      error: `${fieldName} cannot contain consecutive dots ("..").`
     };
   }
 
@@ -318,6 +325,13 @@ export function validatePhone(phone: string, fieldName = 'Phone Number'): Valida
     };
   }
 
+  if (/^(\d)\1{9}$/.test(raw)) {
+    return {
+      isValid: false,
+      error: `Please enter a valid ${fieldName.toLowerCase()} (all identical digits are not allowed).`
+    };
+  }
+
   return { isValid: true };
 }
 
@@ -463,7 +477,7 @@ export function preventSpaceKey(e: any): void {
  * Blocks the Spacebar key when the input is currently empty so leading spaces cannot be typed.
  */
 export function preventLeadingSpaceKey(e: any, currentValue: string): void {
-  if (e?.nativeEvent?.key === ' ' && !currentValue && typeof e?.preventDefault === 'function') {
+  if (e?.nativeEvent?.key === ' ' && (!currentValue || currentValue.endsWith(' ')) && typeof e?.preventDefault === 'function') {
     e.preventDefault();
   }
 }
@@ -498,6 +512,169 @@ export function sanitizeSpaceCollapsedInput(value: string): string {
     .replace(/\n+/g, ' ')
     .replace(/ {2,}/g, ' ')
     .replace(/^\s+/, '');
+}
+
+/**
+ * Blocks printable digits and disallowed special characters on person-name inputs,
+ * allowing letters, space, and "." (multiple initials allowed, but no leading "." or "..").
+ */
+export function preventInvalidNameKey(e: any, currentValue = ''): void {
+  preventLeadingSpaceKey(e, currentValue);
+  const key = e?.nativeEvent?.key;
+  if (!key || key.length !== 1) return;
+  if (e?.ctrlKey || e?.metaKey || e?.altKey) return;
+  if (key === '.' && (!/\p{L}/u.test(currentValue || '') || (currentValue || '').endsWith('.'))) {
+    if (typeof e?.preventDefault === 'function') e.preventDefault();
+    return;
+  }
+  if (!/^[\p{L}\s.]$/u.test(key) && typeof e?.preventDefault === 'function') {
+    e.preventDefault();
+  }
+}
+
+/**
+ * Strips disallowed special characters/numbers from name input (allowing letters, spaces,
+ * and "." for initials — no leading "." or consecutive ".."), collapses spaces, uppercases.
+ */
+export function processNameInput(
+  rawValue: string,
+  fieldName = 'Name',
+  required = true
+): { value: string; error?: string } {
+  const raw = rawValue || '';
+  const hasLeadingDot = /^\s*\./.test(raw);
+  const hasConsecutiveDots = /\.{2,}/.test(raw);
+  const hasInvalidChars = /[^\p{L}\s.]/u.test(raw) || hasLeadingDot || hasConsecutiveDots;
+  const stripped = raw
+    .replace(/[^\p{L}\s.]/gu, '')
+    .replace(/^[\s.]+/, '')
+    .replace(/\.{2,}/g, '.');
+  const value = sanitizeSpaceCollapsedInput(stripped).toUpperCase();
+  if (hasInvalidChars) {
+    return {
+      value,
+      error: hasLeadingDot
+        ? `${fieldName} cannot start with "." — type a letter first.`
+        : hasConsecutiveDots
+          ? `${fieldName} cannot contain consecutive dots ("..").`
+          : `${fieldName} can only contain letters, spaces, and "." (no numbers or special characters).`
+    };
+  }
+  if (!value.trim() && !required) {
+    return { value, error: undefined };
+  }
+  const res = validateName(value, fieldName);
+  return { value, error: res.isValid ? undefined : res.error };
+}
+
+/**
+ * Blocks disallowed special characters on Team Name inputs (allows letters, digits, spaces, _).
+ */
+export function preventInvalidTeamNameKey(e: any, currentValue = ''): void {
+  preventLeadingSpaceKey(e, currentValue);
+  const key = e?.nativeEvent?.key;
+  if (!key || key.length !== 1) return;
+  if (e?.ctrlKey || e?.metaKey || e?.altKey) return;
+  if (/[^a-zA-Z0-9_\s]/.test(key) && typeof e?.preventDefault === 'function') {
+    e.preventDefault();
+  }
+}
+
+/**
+ * Strips disallowed special characters from Team Name input, collapses spaces,
+ * uppercases, and returns both the clean value and any inline validation error.
+ */
+export function processTeamNameInput(
+  rawValue: string,
+  fieldName = 'Team Name'
+): { value: string; error?: string } {
+  const hasInvalidChars = /[^a-zA-Z0-9_\s]/.test(rawValue || '');
+  const stripped = (rawValue || '').replace(/[^a-zA-Z0-9_\s]/g, '');
+  const value = sanitizeSpaceCollapsedInput(stripped).toUpperCase();
+  if (hasInvalidChars) {
+    return {
+      value,
+      error: `${fieldName} can only contain letters, numbers, spaces, and underscore (_). Other special characters are not allowed.`
+    };
+  }
+  const res = validateTeamName(value, fieldName);
+  return { value, error: res.isValid ? undefined : res.error };
+}
+
+/**
+ * Blocks non-letter keys (special chars, digits, ".") and leading space on Taluk Name inputs.
+ */
+export function preventInvalidTalukKey(e: any, currentValue = ''): void {
+  preventLeadingSpaceKey(e, currentValue);
+  const key = e?.nativeEvent?.key;
+  if (!key || key.length !== 1) return;
+  if (e?.ctrlKey || e?.metaKey || e?.altKey) return;
+  if (/[^a-zA-Z\s]/.test(key) && typeof e?.preventDefault === 'function') {
+    e.preventDefault();
+  }
+}
+
+/**
+ * Strips special characters/digits from Taluk Name input, prevents leading space,
+ * uppercases, and returns clean value + inline validation error.
+ */
+export function processTalukInput(
+  rawValue: string,
+  fieldLabel = 'Taluk name'
+): { value: string; error?: string } {
+  const raw = rawValue || '';
+  const hasInvalidChars = /[^a-zA-Z\s]/.test(raw);
+  const stripped = raw.replace(/[^a-zA-Z\s]/g, '');
+  const value = sanitizeSpaceCollapsedInput(stripped).toUpperCase();
+  if (hasInvalidChars) {
+    return {
+      value,
+      error: `${fieldLabel} can only contain letters and a single space between words (no special characters or ".").`
+    };
+  }
+  return {
+    value,
+    error: value.trim() ? undefined : `Please enter your ${fieldLabel}.`
+  };
+}
+
+/**
+ * Blocks spaces and disallowed special characters on email inputs (allows a-z, A-Z, 0-9, _, ., @).
+ */
+export function preventInvalidEmailKey(e: any, currentValue = ''): void {
+  const key = e?.nativeEvent?.key;
+  if (!key || key.length !== 1) return;
+  if (e?.ctrlKey || e?.metaKey || e?.altKey) return;
+  if (key === '@' && (currentValue || '').includes('@')) {
+    if (typeof e?.preventDefault === 'function') e.preventDefault();
+    return;
+  }
+  if (/[^a-zA-Z0-9_.@]/.test(key) && typeof e?.preventDefault === 'function') {
+    e.preventDefault();
+  }
+}
+
+/**
+ * Sanitizes live email input (strips spaces & disallowed chars, lowercases) and returns inline error.
+ */
+export function processEmailInput(
+  rawValue: string,
+  validatePartial = true
+): { value: string; error?: string } {
+  const raw = rawValue || '';
+  const hasInvalidChars = /[^a-zA-Z0-9_.@]/.test(raw);
+  const value = raw.replace(/\s+/g, '').replace(/[^a-zA-Z0-9_.@]/g, '').toLowerCase();
+  if (hasInvalidChars) {
+    return {
+      value,
+      error: 'Email can only contain letters, numbers, "_", ".", and "@" (no spaces or special characters).'
+    };
+  }
+  if (!validatePartial || !value || !value.includes('@') || value.endsWith('@')) {
+    return { value, error: undefined };
+  }
+  const res = validateEmail(value);
+  return { value, error: res.isValid ? undefined : res.error };
 }
 
 /**

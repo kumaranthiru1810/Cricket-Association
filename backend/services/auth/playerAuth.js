@@ -12,6 +12,8 @@ const { sendOtpEmail, sendPlayerTeamEmail } = require('../../config/mailer');
 const db = require('../../config/db');
 
 const { JWT_SECRET } = require('../../config/env');
+const googleAuth = require('./googleAuth');
+const { validatePasswordStrength } = googleAuth;
 const { normalizeAddress, validateAddress } = require('../../utils/addressValidation');
 const {
   validatePersonName,
@@ -20,6 +22,7 @@ const {
   validateStudyLevel,
   validateStudyBranchOrClass,
   validateWorkingInstitution,
+  getTodayYyyyMmDd,
   validateDeclarationDate,
   validateDeclarationPlace,
   validateIndianMobile
@@ -295,10 +298,18 @@ class PlayerAuth {
       declarationDate,
       declarationAgreed,
       photo,
-      clientFaceAnalysis
+      clientFaceAnalysis,
+      googleVerificationToken,
+      googleConsent,
+      guardianConsent
     } = payload || {};
 
-    if (!name || !email) {
+    let googleProof = null;
+    if (googleVerificationToken) {
+      googleProof = googleAuth.verifyRegistrationProofToken(googleVerificationToken);
+    }
+
+    if (!name || (!email && !googleProof)) {
       throw { status: 400, message: 'Player name and email are required.' };
     }
 
@@ -314,14 +325,29 @@ class PlayerAuth {
     }
     const cleanFatherName = fatherNameCheck.normalized;
 
-    const cleanEmail = email.trim().toLowerCase();
-    const existing = await userModel.findByEmail(cleanEmail);
-    if (existing) {
-      throw { status: 409, message: 'An account with this email address already exists. Two players cannot use the same email.' };
-    }
+    // Never trust client-sent email when Google verified the email
+    const cleanEmail = googleProof ? googleProof.email : email.trim().toLowerCase();
     await db.initDb();
+
+    if (googleProof) {
+      const existingBySub = await db.models.User.findOne({ google_sub: googleProof.sub }).lean();
+      if (existingBySub) {
+        throw { status: 409, message: 'An account with this Google account is already registered. Please sign in.' };
+      }
+    }
+
+    const existing = await userModel.findByEmail(cleanEmail);
+    let linkingUnverifiedUser = null;
+    if (existing) {
+      if (googleProof && existing.email_verified === false && !existing.google_sub) {
+        // Pre-hijacking protection: allow linking ONLY after Google verified the email AND require setting a new password
+        linkingUnverifiedUser = existing;
+      } else {
+        throw { status: 409, message: 'An account with this email address already exists. Two players cannot use the same email.' };
+      }
+    }
     const existingPlayerDoc = await db.models.Player.findOne({ email: cleanEmail }).lean();
-    if (existingPlayerDoc) {
+    if (existingPlayerDoc && !linkingUnverifiedUser) {
       throw { status: 409, message: 'A player with this email address is already registered. Two players cannot use the same email.' };
     }
 
@@ -369,7 +395,9 @@ class PlayerAuth {
     }
     const cleanDeclarationPlace = declPlaceCheck.normalized;
 
-    const declDateCheck = validateDeclarationDate(declarationDate);
+    // Always use server's current date (YYYY-MM-DD) — never accept a modified declarationDate from frontend
+    const serverToday = getTodayYyyyMmDd();
+    const declDateCheck = validateDeclarationDate(serverToday);
     if (!declDateCheck.isValid) {
       throw { status: 400, message: declDateCheck.error };
     }
@@ -418,11 +446,22 @@ class PlayerAuth {
     const cleanAadhaar = (aadhaar || aadhaarNumber || aadhaar_number) ? String(aadhaar || aadhaarNumber || aadhaar_number).replace(/\D/g, '') : null;
 
     let passwordHash = password ? String(password).trim() : null;
+    if (googleProof || payload?.otp) {
+      const strength = validatePasswordStrength(passwordHash);
+      if (!strength.valid) {
+        throw { status: 400, message: strength.message };
+      }
+    }
     if (passwordHash) {
-      try {
-        const bcrypt = require('bcryptjs');
-        passwordHash = await bcrypt.hash(passwordHash, 10);
-      } catch (_e) { }
+      const bcrypt = require('bcryptjs');
+      passwordHash = await bcrypt.hash(passwordHash, 12);
+    }
+
+    // Guardian consent check for players under 18
+    const parsedAge = age ? Number(String(age).trim()) : NaN;
+    const isMinor = !Number.isNaN(parsedAge) && parsedAge > 0 && parsedAge < 18;
+    if (isMinor && googleProof && guardianConsent === false) {
+      throw { status: 400, message: 'Parent/Guardian consent is required for players under 18 years old.' };
     }
 
     await db.initDb();
@@ -456,23 +495,7 @@ class PlayerAuth {
       photoMetadata = verified.metadata;
     }
 
-    const user = await userModel.create({
-      id: playerId,
-      name: cleanPlayerName,
-      email: cleanEmail,
-      mobile: cleanPhone,
-      phone: cleanPhone,
-      aadhaar: cleanAadhaar,
-      aadhaar_number: cleanAadhaar,
-      password_hash: passwordHash,
-      role: 'PLAYER',
-      status: 'ACTIVE',
-      photo: storedPhoto,
-      image_path: storedPhoto,
-      photo_phash: photoPhash,
-      photo_verification_status: photoVerificationStatus,
-      photo_verification_reason: photoVerificationReason,
-      player_details: {
+    const playerDetailsPayload = {
         role: role || 'Batsman',
         playing_role: role || 'Batsman',
         category: category || 'Senior Men',
@@ -493,7 +516,7 @@ class PlayerAuth {
         photo_verification_status: photoVerificationStatus,
         photo_verification_reason: photoVerificationReason,
         photo_metadata: photoMetadata,
-        consent_at: (payload.photoConsent || payload.guardianConsent || payload.declarationAgreed) ? new Date() : null,
+        consent_at: (googleConsent || payload.photoConsent || guardianConsent || declarationAgreed) ? new Date() : null,
         father_name: cleanFatherName,
         date_of_birth: dateOfBirth ? String(dateOfBirth).trim() : '',
         age: age ? String(age).trim() : '',
@@ -513,18 +536,83 @@ class PlayerAuth {
         declaration_place: cleanDeclarationPlace,
         declaration_date: cleanDeclarationDate,
         declaration_agreed: Boolean(declarationAgreed)
-      }
-    });
+      };
+
+    let user;
+    if (linkingUnverifiedUser) {
+      // Link google_sub to unverified account, invalidate old password hash & bump token_version, require new password
+      await db.models.User.updateOne(
+        { _id: linkingUnverifiedUser._id },
+        {
+          $set: {
+            name: cleanPlayerName,
+            mobile: cleanPhone,
+            phone: cleanPhone,
+            aadhaar: cleanAadhaar,
+            aadhaar_number: cleanAadhaar,
+            password_hash: passwordHash,
+            role: 'PLAYER',
+            status: 'ACTIVE',
+            approval_status: 'APPROVED',
+            email_verified: true,
+            google_sub: googleProof.sub,
+            auth_provider: 'GOOGLE',
+            google_linked_at: new Date(),
+            consent_at: (googleConsent || declarationAgreed) ? new Date() : null,
+            guardian_consent_at: (isMinor && guardianConsent) ? new Date() : null,
+            token_version: Number(linkingUnverifiedUser.token_version || 0) + 1,
+            photo: storedPhoto,
+            image_path: storedPhoto,
+            photo_phash: photoPhash,
+            photo_verification_status: photoVerificationStatus,
+            photo_verification_reason: photoVerificationReason,
+            player_details: playerDetailsPayload
+          }
+        }
+      );
+      playerId = linkingUnverifiedUser.id;
+      user = await db.models.User.findOne({ _id: linkingUnverifiedUser._id }).lean();
+    } else {
+      user = await userModel.create({
+        id: playerId,
+        name: cleanPlayerName,
+        email: cleanEmail,
+        mobile: cleanPhone,
+        phone: cleanPhone,
+        aadhaar: cleanAadhaar,
+        aadhaar_number: cleanAadhaar,
+        password_hash: passwordHash,
+        role: 'PLAYER',
+        status: 'ACTIVE',
+        approval_status: 'APPROVED',
+        email_verified: true,
+        ...(googleProof ? {
+          google_sub: googleProof.sub,
+          auth_provider: 'GOOGLE',
+          google_linked_at: new Date()
+        } : {
+          auth_provider: 'EMAIL_OTP'
+        }),
+        consent_at: (googleConsent || payload.photoConsent || guardianConsent || declarationAgreed) ? new Date() : null,
+        guardian_consent_at: (isMinor && guardianConsent) ? new Date() : null,
+        photo: storedPhoto,
+        image_path: storedPhoto,
+        photo_phash: photoPhash,
+        photo_verification_status: photoVerificationStatus,
+        photo_verification_reason: photoVerificationReason,
+        player_details: playerDetailsPayload
+      });
+    }
 
     await notificationModel.create({
       type: 'PLAYER_REGISTRATION',
-      title: `New Player Registration: ${name.trim()}`,
-      message: `Player ${name.trim()} (${cleanEmail}) registered for ${role || 'Player'} in category ${category || 'Senior'}.`,
+      title: `New Player Registration: ${cleanPlayerName}`,
+      message: `Player ${cleanPlayerName} (${cleanEmail}) registered for ${role || 'Player'} in category ${category || 'Senior'} via ${googleProof ? 'Google' : 'Email OTP'}.`,
       reference_id: playerId,
       status: 'UNREAD'
     });
 
-    console.log(`\n🏏 [PLAYER REGISTERED] ID: ${playerId} | Player: "${name.trim()}" | Email: ${cleanEmail} | Role: ${role || 'Player'} | Status: ACTIVE\n`);
+    console.log(`\n🏏 [PLAYER REGISTERED] ID: ${playerId} | Player: "${cleanPlayerName}" | Auth: ${googleProof ? 'GOOGLE' : 'EMAIL_OTP'} | Role: ${role || 'Player'} | Status: ACTIVE\n`);
 
     return {
       success: true,
@@ -537,7 +625,8 @@ class PlayerAuth {
         role: role || 'Batter',
         category: category || 'Senior Men',
         taluk: taluk || 'Virudhunagar',
-        status: 'ACTIVE'
+        status: 'ACTIVE',
+        auth_provider: googleProof ? 'GOOGLE' : 'EMAIL_OTP'
       }
     };
   }

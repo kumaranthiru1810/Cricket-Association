@@ -16,8 +16,17 @@ const playerAuth = require('./auth/playerAuth');
 const umpireAuth = require('./auth/umpireAuth');
 const adminAuth = require('./auth/adminAuth');
 const passwordResetAuth = require('./auth/passwordResetAuth');
+const googleAuth = require('./auth/googleAuth');
 
 class AuthService {
+  // Google Identity Services Auth
+  async verifyGoogleAuth(payload) {
+    return googleAuth.verifyEndpoint(payload);
+  }
+
+  async resetPasswordWithGoogle(payload) {
+    return googleAuth.resetPasswordWithGoogle(payload);
+  }
   // Password Reset & Registration OTPs
   async requestRegistrationOtp(email, name, role, teamName) {
     return passwordResetAuth.requestRegistrationOtp(

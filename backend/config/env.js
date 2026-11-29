@@ -116,6 +116,10 @@ if (isProduction) {
     missing.push('TURNSTILE_SECRET is required outside development/test');
   }
 
+  if (!process.env.GOOGLE_CLIENT_ID || !String(process.env.GOOGLE_CLIENT_ID).trim()) {
+    missing.push('GOOGLE_CLIENT_ID is required outside development/test');
+  }
+
   if (missing.length > 0) {
     console.error('FATAL CONFIGURATION ERROR: The server cannot start due to missing or insecure environment variables:');
     missing.forEach(err => console.error(`  - ${err}`));
@@ -153,6 +157,9 @@ module.exports = {
   SMTP_SECURE: process.env.SMTP_SECURE === 'true',
   SMTP_USER: process.env.SMTP_USER,
   SMTP_PASSWORD: process.env.SMTP_PASSWORD,
-  SMTP_FROM: process.env.SMTP_FROM
+  SMTP_FROM: process.env.SMTP_FROM,
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ? String(process.env.GOOGLE_CLIENT_ID).trim() : '',
+  GOOGLE_IOS_CLIENT_ID: process.env.GOOGLE_IOS_CLIENT_ID ? String(process.env.GOOGLE_IOS_CLIENT_ID).trim() : '',
+  GOOGLE_ANDROID_CLIENT_ID: process.env.GOOGLE_ANDROID_CLIENT_ID ? String(process.env.GOOGLE_ANDROID_CLIENT_ID).trim() : ''
 };
 

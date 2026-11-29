@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -19,6 +19,14 @@ import { validateEmail, preventLeadingSpaceKey } from '../../utils/validation';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
 import FindTeamModal from '../../components/auth/FindTeamModal';
 import EmailDomainSuggestions from '../../components/common/EmailDomainSuggestions';
+import { TurnstileWidget } from '../../components/common/TurnstileWidget';
+import {
+  detectInAppBrowser,
+  generateGoogleNonce,
+  getGoogleWebClientId,
+  isGoogleAuthAvailableOnPlatform,
+  renderGoogleSignInButton,
+} from '../../utils/googleAuth';
 
 export type UserRole = 'PLAYER' | 'TEAM' | 'SCORER' | 'UMPIRE';
 
@@ -49,9 +57,88 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
 
   // Loading & Feedback States
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusType, setStatusType] = useState<'info' | 'success' | 'error' | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ identifier?: string; password?: string }>({});
+  const googleLoginBtnRef = useRef<any>(null);
+  const googleLoginNonceRef = useRef<string>(generateGoogleNonce());
+  const turnstileTokenRef = useRef<string | null>(null);
+  const [turnstileKey, setTurnstileKey] = useState(0);
+  const inAppBrowser = Platform.OS === 'web' ? detectInAppBrowser() : { isInApp: false, appName: null };
+
+  const handleGoogleSignIn = async (credential: string) => {
+    setIsGoogleLoading(true);
+    setStatusMessage('Signing in with Google...');
+    setStatusType('info');
+    const activeTurnstile = turnstileTokenRef.current || undefined;
+    try {
+      const res = await ScorerApi.verifyGoogleAuth({
+        credential,
+        purpose: 'login',
+        nonce: googleLoginNonceRef.current,
+        turnstileToken: activeTurnstile,
+        rememberDevice,
+      });
+      turnstileTokenRef.current = null;
+      setTurnstileKey((k) => k + 1);
+      if (res?.success && res?.token && res?.user) {
+        setStatusMessage(res.message || 'Signed in with Google!');
+        setStatusType('success');
+        await showSuccess('Signed in with Google!', `Welcome, ${res.user.name || 'Player'}!`, 1400);
+        const userRole = String(res.user.role || 'PLAYER').toUpperCase();
+        if (userRole === 'PLAYER') {
+          navigate('Player', { user: res.user, playerName: res.user.name });
+        } else if (userRole === 'SCORER') {
+          navigate('Scorer', { user: res.user });
+        } else if (userRole === 'UMPIRE') {
+          navigate('Umpire', { user: res.user });
+        } else {
+          navigate('Team', { user: res.user });
+        }
+      } else {
+        const msg = res?.message || 'Unable to sign in with Google.';
+        setStatusMessage(msg);
+        setStatusType('error');
+        showError('Google Sign-In', msg);
+      }
+    } catch (err: any) {
+      turnstileTokenRef.current = null;
+      setTurnstileKey((k) => k + 1);
+      const msg = err?.message || 'Unable to sign in with Google. Try your email and password.';
+      setStatusMessage(msg);
+      setStatusType('error');
+      showError('Google Sign-In', msg);
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      Platform.OS !== 'web' ||
+      activeRole !== 'PLAYER' ||
+      inAppBrowser.isInApp ||
+      !getGoogleWebClientId()
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (googleLoginBtnRef.current) {
+        renderGoogleSignInButton(googleLoginBtnRef.current as HTMLElement, {
+          nonce: googleLoginNonceRef.current,
+          text: 'signin_with',
+          onCredential: handleGoogleSignIn,
+          onError: (friendlyMsg) => {
+            setStatusMessage(friendlyMsg);
+            setStatusType('error');
+          },
+        });
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRole, inAppBrowser.isInApp]);
 
   // Modal Dropdown State (matching RegistrationScreen)
   const [pickerState, setPickerState] = useState<{
@@ -426,6 +513,40 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
                 </Text>
               )}
             </TouchableOpacity>
+
+            {/* Optional Sign in with Google for Google-linked Player Accounts */}
+            {activeRole === 'PLAYER' && (Platform.OS === 'web' && inAppBrowser.isInApp ? (
+              <View style={{ marginTop: 12, padding: 10, borderRadius: 8, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d' }}>
+                <Text style={{ fontSize: 11.5, color: '#92400e', fontWeight: '600', textAlign: 'center' }}>
+                  🌐 Open in Chrome / Safari to use Sign in with Google, or sign in with your email and password above.
+                </Text>
+              </View>
+            ) : isGoogleAuthAvailableOnPlatform() ? (
+              <View style={{ marginTop: 12, alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%', marginBottom: 10 }}>
+                  <View style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b' }}>OR</Text>
+                  <View style={{ flex: 1, height: 1, backgroundColor: '#e2e8f0' }} />
+                </View>
+                {Platform.OS === 'web' && (
+                  <View style={{ alignItems: 'center', minHeight: 44, gap: 6 }}>
+                    <TurnstileWidget
+                      key={turnstileKey}
+                      onToken={(tok) => {
+                        turnstileTokenRef.current = tok;
+                      }}
+                    />
+                    <div ref={googleLoginBtnRef} />
+                  </View>
+                )}
+                {isGoogleLoading && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                    <ActivityIndicator size="small" color="#1e3a8a" />
+                    <Text style={{ fontSize: 12, color: '#1e3a8a', fontWeight: '600' }}>Signing in with Google...</Text>
+                  </View>
+                )}
+              </View>
+            ) : null)}
 
             {/* Register Prompt Link Row */}
             <View style={styles.registerPromptRow}>

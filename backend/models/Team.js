@@ -88,6 +88,7 @@ const TeamRegistrationSchema = new mongoose.Schema({
   approved_at: { type: Date, default: null },
   rejection_reason: { type: String, default: null },
   players: [{
+    player_id: { type: String, default: null },
     jersey_number: { type: Number },
     name: { type: String, required: true },
     email: { type: String, required: true, lowercase: true, trim: true },

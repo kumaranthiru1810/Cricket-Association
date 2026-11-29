@@ -1,7 +1,7 @@
 /**
  * src/screens/player/PlayerDashboardScreen.tsx
  *
- * Official Player Management Portal for Cricket Federation of Virudhunagar District (CFVD).
+ * Official Player Management Portal for Cricket Association of Virudhunagar District.
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
@@ -22,10 +22,33 @@ import {
   PanResponder
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { router } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import CricketLoader from '../../components/common/CricketLoader';
-import { validateName, validatePhone, validateAadhaar } from '../../utils/validation';
-import { Ionicons, MaterialIcons, FontAwesome5 } from '@expo/vector-icons';
+import {
+  validateName,
+  validatePhone,
+  validateAadhaar,
+  validateClubOrAcademyName,
+  validateAddress,
+  validateStudyingInstitution,
+  validateStudyBranchOrClass,
+  validateWorkingInstitution,
+  sanitizeSpaceCollapsedInput,
+  normalizeSpaces,
+  sanitizeAddressInput,
+  normalizeAddress,
+  preventLeadingSpaceKey,
+  preventNonDigitKey,
+  preventInvalidNameKey,
+  processNameInput,
+  preventInvalidTalukKey,
+  processTalukInput,
+  formatPhone,
+  formatAadhaar
+} from '../../utils/validation';
+import { Ionicons, MaterialIcons, FontAwesome5, FontAwesome } from '@expo/vector-icons';
+import { CalendarPickerModal } from '../../components/common/CFVDDatePickerModal';
 
 const EDIT_PLAYER_ROLES = ['Batsman', 'Bowler', 'All-Rounder', 'Wicket Keeper', 'Captain', 'Vice Captain'];
 const EDIT_AGE_CATEGORIES = ['Senior Men', "Women's Senior", 'Under-23', 'Under-19', 'Under-16', 'Under-14', 'Under-12'];
@@ -47,7 +70,10 @@ const EDIT_TALUKS = [
   'Virudhunagar', 'Sivakasi', 'Rajapalayam', 'Srivilliputhur',
   'Aruppukottai', 'Sattur', 'Kariapatti', 'Tiruchuli', 'Vembakottai'
 ];
-import { PlayerApi, ScorerApi, getCurrentUser, setCurrentUser, setAuthToken, SOCKET_URL, resolveImageUrl } from '../../services/api';
+import { PlayerApi, ScorerApi, getCurrentUser, setCurrentUser, setAuthToken, getAuthToken, SOCKET_URL, resolveImageUrl } from '../../services/api';
+import { PlayerOverviewTab } from '../../components/player/overview/PlayerOverviewTab';
+import { OVERVIEW_COLORS, OVERVIEW_FONTS, getOverviewMockData, OverviewMockScenario } from '../../components/player/overview/overviewTheme';
+import { PassportPhotoCropperModal } from '../../components/common/PassportPhotoCropperModal';
 import {
   RefreshIcon,
   MenuIcon,
@@ -131,15 +157,36 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
   const [statistics, setStatistics] = useState<any>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
 
-  // Player Performance & Career Ratings (TNCA Benchmarked)
+  // Player Performance & Career Ratings (Association Benchmarked)
   const [careerRatings, setCareerRatings] = useState<any>(null);
   const [playerForm, setPlayerForm] = useState<any>(null);
+  const [matchRatings, setMatchRatings] = useState<any[]>([]);
+  const [districtBenchmarks, setDistrictBenchmarks] = useState<any>(null);
+  const [overviewLoading, setOverviewLoading] = useState({
+    profile: true,
+    career: true,
+    matches: true,
+    stats: true,
+    district: true,
+  });
+  const [overviewErrors, setOverviewErrors] = useState<{
+    career: string | null;
+    matches: string | null;
+    stats: string | null;
+    district: string | null;
+  }>({
+    career: null,
+    matches: null,
+    stats: null,
+    district: null,
+  });
   const [formMatchLimit, setFormMatchLimit] = useState<5 | 10>(5);
   const [isLoadingRatings, setIsLoadingRatings] = useState<boolean>(false);
   const [showHowRatingsWork, setShowHowRatingsWork] = useState<boolean>(false);
   const [expandedFormMatchId, setExpandedFormMatchId] = useState<string | null>(null);
   const [showPhotoRejectedModal, setShowPhotoRejectedModal] = useState<boolean>(false);
   const [photoReuploadModalOpen, setPhotoReuploadModalOpen] = useState<boolean>(false);
+  const [showReuploadCropper, setShowReuploadCropper] = useState<boolean>(false);
   const [reuploadPhotoUri, setReuploadPhotoUri] = useState<string | null>(null);
   const [reuploadFileName, setReuploadFileName] = useState<string>('');
   const [reuploadError, setReuploadError] = useState<string | null>(null);
@@ -164,6 +211,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
   const [editClub, setEditClub] = useState<string>('');
   const [editFatherName, setEditFatherName] = useState<string>('');
   const [editDob, setEditDob] = useState<string>('');
+  const [showEditDobPicker, setShowEditDobPicker] = useState<boolean>(false);
   const [editAge, setEditAge] = useState<string>('');
   const [editPlaceOfBirth, setEditPlaceOfBirth] = useState<string>('');
   const [editAddress, setEditAddress] = useState<string>('');
@@ -188,6 +236,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
   const [editPhoto, setEditPhoto] = useState<string | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
   const [profileFeedback, setProfileFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [editFieldErrors, setEditFieldErrors] = useState<Record<string, string | undefined>>({});
 
   // Photo Crop Modal State
   const [isCropModalVisible, setIsCropModalVisible] = useState<boolean>(false);
@@ -232,21 +281,89 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
 
+  const getDevMockScenarioFromUrl = (): OverviewMockScenario | null => {
+    if (!__DEV__ || Platform.OS !== 'web' || typeof window === 'undefined') return null;
+    try {
+      const val = new URLSearchParams(window.location.search).get('mock');
+      const allowed: OverviewMockScenario[] = [
+        'no_matches',
+        'one_match',
+        'three_matches',
+        'twelve_matches',
+        'flagged_row',
+        'api_error',
+        'slow_api',
+        'photo_rejected',
+        'photo_under_review',
+        'photo_approved',
+        'district_below',
+        'district_above',
+      ];
+      return val && allowed.includes(val as OverviewMockScenario) ? (val as OverviewMockScenario) : null;
+    } catch {
+      return null;
+    }
+  };
+
   // Load all Player Data from MongoDB
   const loadPlayerData = async () => {
+    const devScenario = getDevMockScenarioFromUrl();
+    if (devScenario) {
+      const mock = getOverviewMockData(devScenario);
+      if (mock) {
+        setErrorMessage(null);
+        setProfile(mock.profile);
+        setMatches(mock.matches);
+        setStatistics(mock.statistics);
+        setCareerRatings(mock.careerRatings);
+        setMatchRatings(mock.matchRatings);
+        setDistrictBenchmarks(mock.districtBenchmarks);
+        setOverviewErrors({
+          career: mock.simulateError ? 'Simulated career ratings error' : null,
+          matches: null,
+          stats: null,
+          district: null,
+        });
+        setOverviewLoading({
+          profile: Boolean(mock.simulateSlow),
+          career: Boolean(mock.simulateSlow),
+          matches: Boolean(mock.simulateSlow),
+          stats: Boolean(mock.simulateSlow),
+          district: Boolean(mock.simulateSlow),
+        });
+        setIsLoading(false);
+        setIsRefreshing(false);
+        return;
+      }
+    }
+
     try {
       setErrorMessage(null);
       setIsLoading(true);
+      setOverviewLoading({ profile: true, career: true, matches: true, stats: true, district: true });
+      setOverviewErrors({ career: null, matches: null, stats: null, district: null });
 
       // Run all API calls in parallel for speed
-      const [profileRes, teamRes, matchesRes, statsRes, notifRes, careerRes, formRes] = await Promise.allSettled([
+      const [
+        profileRes,
+        teamRes,
+        matchesRes,
+        statsRes,
+        notifRes,
+        careerRes,
+        formRes,
+        ratingsRes,
+        districtRes,
+      ] = await Promise.allSettled([
         PlayerApi.getProfile(),
         PlayerApi.getTeam(),
         PlayerApi.getMatches(),
         PlayerApi.getStatistics(),
         PlayerApi.getNotifications(),
         PlayerApi.getCareerRatings(),
-        PlayerApi.getPlayerForm(undefined, formMatchLimit)
+        PlayerApi.getPlayerForm(undefined, formMatchLimit),
+        PlayerApi.getPlayerRatings(),
+        PlayerApi.getDistrictBenchmarks('ALL'),
       ]);
 
       // Profile
@@ -276,15 +393,15 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
       // Matches
       if (matchesRes.status === 'fulfilled' && matchesRes.value?.matches) {
         setMatches(matchesRes.value.matches);
-      } else {
-        console.warn('Matches fetch note:', matchesRes.status === 'rejected' ? matchesRes.reason?.message : 'No data');
+      } else if (matchesRes.status === 'rejected') {
+        setOverviewErrors(prev => ({ ...prev, matches: matchesRes.reason?.message || 'Failed to load matches' }));
       }
 
       // Statistics
       if (statsRes.status === 'fulfilled' && statsRes.value?.statistics) {
         setStatistics(statsRes.value.statistics);
-      } else {
-        console.warn('Statistics fetch note:', statsRes.status === 'rejected' ? statsRes.reason?.message : 'No data');
+      } else if (statsRes.status === 'rejected') {
+        setOverviewErrors(prev => ({ ...prev, stats: statsRes.reason?.message || 'Failed to load statistics' }));
       }
 
       // Notifications
@@ -294,20 +411,89 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
         console.warn('Notifications fetch note:', notifRes.status === 'rejected' ? notifRes.reason?.message : 'No data');
       }
 
-      // Career Ratings & Form
+      // Career Ratings, Match Ratings & Form
       if (careerRes.status === 'fulfilled' && careerRes.value?.career) {
         setCareerRatings(careerRes.value.career);
+      } else if (careerRes.status === 'rejected') {
+        setOverviewErrors(prev => ({ ...prev, career: careerRes.reason?.message || 'Failed to load career ratings' }));
       }
+
       if (formRes.status === 'fulfilled' && formRes.value?.form) {
         setPlayerForm(formRes.value.form);
+      }
+
+      if (ratingsRes.status === 'fulfilled') {
+        setMatchRatings(ratingsRes.value?.ratings || ratingsRes.value?.data || []);
+      } else if (ratingsRes.status === 'rejected') {
+        setOverviewErrors(prev => ({ ...prev, career: prev.career || ratingsRes.reason?.message || 'Failed to load match ratings' }));
+      }
+
+      if (districtRes.status === 'fulfilled') {
+        setDistrictBenchmarks(districtRes.value || null);
+      } else if (districtRes.status === 'rejected') {
+        setOverviewErrors(prev => ({ ...prev, district: districtRes.reason?.message || 'Failed to load district benchmarks' }));
       }
 
     } catch (err: any) {
       console.error('Failed to load player data:', err);
       setErrorMessage(err?.message || 'Failed to load player data. Please check connection.');
     } finally {
+      setOverviewLoading({ profile: false, career: false, matches: false, stats: false, district: false });
       setIsLoading(false);
       setIsRefreshing(false);
+    }
+  };
+
+  const retryCareerCard = async () => {
+    setOverviewLoading(prev => ({ ...prev, career: true }));
+    setOverviewErrors(prev => ({ ...prev, career: null }));
+    try {
+      const [c, r] = await Promise.all([PlayerApi.getCareerRatings(), PlayerApi.getPlayerRatings()]);
+      if (c?.career) setCareerRatings(c.career);
+      setMatchRatings(r?.ratings || r?.data || []);
+    } catch (e: any) {
+      setOverviewErrors(prev => ({ ...prev, career: e?.message || 'Failed to load career ratings' }));
+    } finally {
+      setOverviewLoading(prev => ({ ...prev, career: false }));
+    }
+  };
+
+  const retryMatchesCard = async () => {
+    setOverviewLoading(prev => ({ ...prev, matches: true }));
+    setOverviewErrors(prev => ({ ...prev, matches: null }));
+    try {
+      const res = await PlayerApi.getMatches();
+      if (res?.matches) setMatches(res.matches);
+    } catch (e: any) {
+      setOverviewErrors(prev => ({ ...prev, matches: e?.message || 'Failed to load matches' }));
+    } finally {
+      setOverviewLoading(prev => ({ ...prev, matches: false }));
+    }
+  };
+
+  const retryStatsCard = async () => {
+    setOverviewLoading(prev => ({ ...prev, stats: true }));
+    setOverviewErrors(prev => ({ ...prev, stats: null }));
+    try {
+      const res = await PlayerApi.getStatistics();
+      if (res?.statistics) setStatistics(res.statistics);
+    } catch (e: any) {
+      setOverviewErrors(prev => ({ ...prev, stats: e?.message || 'Failed to load statistics' }));
+    } finally {
+      setOverviewLoading(prev => ({ ...prev, stats: false }));
+    }
+  };
+
+  const retryDistrictCard = async () => {
+    setOverviewLoading(prev => ({ ...prev, district: true }));
+    setOverviewErrors(prev => ({ ...prev, district: null }));
+    try {
+      const res = await PlayerApi.getDistrictBenchmarks('ALL');
+      setDistrictBenchmarks(res || null);
+    } catch (e: any) {
+      setOverviewErrors(prev => ({ ...prev, district: e?.message || 'Failed to load district benchmarks' }));
+    } finally {
+      setOverviewLoading(prev => ({ ...prev, district: false }));
     }
   };
 
@@ -324,9 +510,17 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
     }
   };
 
-  // Web: prevent body scrolling — only ScrollView should scroll
+  // Web: prevent body scrolling, load Inter + Space Grotesk fonts, and set page title
   useEffect(() => {
     if (Platform.OS === 'web') {
+      document.title = 'Cricket Association of Virudhunagar District — Player Portal';
+      if (!document.getElementById('cavd-overview-fonts')) {
+        const link = document.createElement('link');
+        link.id = 'cavd-overview-fonts';
+        link.rel = 'stylesheet';
+        link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';
+        document.head.appendChild(link);
+      }
       const prev = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       document.documentElement.style.overflow = 'hidden';
@@ -342,15 +536,30 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
   }, []);
 
   useEffect(() => {
-    const user = getCurrentUser();
-    if (!user) {
-      if (onExit) onExit();
+    if (getDevMockScenarioFromUrl()) {
+      loadPlayerData();
       return;
+    }
+    const user = getCurrentUser();
+    const token = getAuthToken();
+    if (!user || !token) {
+      try {
+        router.replace('/login');
+        return;
+      } catch {
+        if (onExit) onExit();
+        return;
+      }
     }
     const role = (user.role || '').toUpperCase();
     if (role !== 'PLAYER' && role !== 'ADMIN') {
-      if (onExit) onExit();
-      return;
+      try {
+        router.replace('/login');
+        return;
+      } catch {
+        if (onExit) onExit();
+        return;
+      }
     }
     loadPlayerData();
   }, [onExit]);
@@ -544,37 +753,8 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
     setReuploadSuccess(null);
     const MAX_BYTES = 5 * 1024 * 1024;
     if (Platform.OS === 'web') {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.jpg,.jpeg,.png,image/jpeg,image/png';
-      input.onchange = (e: any) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const mime = String(file.type || '').toLowerCase();
-        const ext = String(file.name || '').toLowerCase();
-        const validMime = ['image/jpeg', 'image/jpg', 'image/png'].includes(mime);
-        const validExt = /\.(jpe?g|png)$/i.test(ext);
-        if (!validMime && !validExt) {
-          setReuploadError('Invalid file type. Please select a JPG, JPEG, or PNG image.');
-          return;
-        }
-        if (file.size > MAX_BYTES) {
-          setReuploadError('File size exceeds 5 MB. Please choose a smaller image.');
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const raw = ev.target?.result as string;
-          if (!raw || !/^data:image\/(jpeg|jpg|png);base64,/i.test(raw)) {
-            setReuploadError('Invalid image data. Only JPG, JPEG, and PNG files are supported.');
-            return;
-          }
-          setReuploadPhotoUri(raw);
-          setReuploadFileName(file.name || 'passport_photo.jpg');
-        };
-        reader.readAsDataURL(file);
-      };
-      input.click();
+      setPhotoReuploadModalOpen(false);
+      setShowReuploadCropper(true);
       return;
     }
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -637,7 +817,15 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
     }
   };
 
+  const isAdminCancelledForEdit = [
+    profile?.photo_verification_status,
+    profile?.photo_status,
+    profile?.approval_status,
+    profile?.status
+  ].some((s) => String(s || '').toUpperCase() === 'REJECTED');
+
   const handleOpenEditProfile = () => {
+    if (!isAdminCancelledForEdit) return;
     const cu = getCurrentUser();
     const pd = profile?.player_details || cu?.player_details || {};
     const fallbackPhoto = profile?.photo || profile?.image_path || cu?.photo || cu?.image_path || null;
@@ -675,6 +863,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
     } else if (fallbackPhoto) {
       setEditPhoto(fallbackPhoto);
     }
+    setEditFieldErrors({});
     setProfileFeedback(null);
     setIsEditProfileVisible(true);
   };
@@ -753,70 +942,95 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
 
   const handleSaveProfile = async () => {
     setProfileFeedback(null);
+    const errs: Record<string, string | undefined> = {};
 
     const nameCheck = validateName(editName, 'Player Full Name');
-    if (!nameCheck.isValid) {
-      setProfileFeedback({ message: nameCheck.error || 'Please enter a valid Player Full Name.', type: 'error' });
-      return;
-    }
-
-    if (editFatherName.trim()) {
-      const fatherCheck = validateName(editFatherName, "Father's Name");
-      if (!fatherCheck.isValid) {
-        setProfileFeedback({ message: fatherCheck.error || "Please enter a valid Father's Name.", type: 'error' });
-        return;
-      }
-    }
-
-    const cleanMob = editMobile.replace(/\D/g, '');
-    if (cleanMob) {
-      const phoneCheck = validatePhone(cleanMob, 'Mobile Number');
-      if (!phoneCheck.isValid) {
-        setProfileFeedback({ message: phoneCheck.error || 'Please enter a valid 10-digit mobile number.', type: 'error' });
-        return;
-      }
-    }
+    if (!nameCheck.isValid) errs.name = nameCheck.error || 'Please enter a valid player name.';
 
     const cleanAadhaar = editAadhaar.replace(/\D/g, '');
     if (cleanAadhaar) {
       const aadhaarCheck = validateAadhaar(cleanAadhaar);
-      if (!aadhaarCheck.isValid) {
-        setProfileFeedback({ message: aadhaarCheck.error || 'Please enter a valid 12-digit Aadhaar number.', type: 'error' });
-        return;
-      }
+      if (!aadhaarCheck.isValid) errs.aadhaar = aadhaarCheck.error || 'Please enter a valid 12-digit Aadhaar number.';
+    }
+
+    if (editClub.trim()) {
+      const clubCheck = validateClubOrAcademyName(editClub);
+      if (!clubCheck.isValid) errs.club = clubCheck.error || 'Please enter a valid club / academy name.';
+    }
+
+    if (editFatherName.trim()) {
+      const fatherCheck = validateName(editFatherName, "Father's Name");
+      if (!fatherCheck.isValid) errs.fatherName = fatherCheck.error || 'Please enter a valid father name.';
     }
 
     if (editDob.trim()) {
       const dobMatch = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(editDob.trim());
       if (!dobMatch) {
-        setProfileFeedback({ message: 'Date of Birth must be in DD/MM/YYYY format.', type: 'error' });
-        return;
-      }
-      const d = Number(dobMatch[1]);
-      const m = Number(dobMatch[2]);
-      const y = Number(dobMatch[3]);
-      const dt = new Date(y, m - 1, d);
-      if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d || y < 1940 || y > new Date().getFullYear() - 5) {
-        setProfileFeedback({ message: 'Please enter a valid Date of Birth.', type: 'error' });
-        return;
+        errs.dob = 'Date of Birth must be in DD/MM/YYYY format.';
+      } else {
+        const d = Number(dobMatch[1]);
+        const m = Number(dobMatch[2]);
+        const y = Number(dobMatch[3]);
+        const dt = new Date(y, m - 1, d);
+        if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d || y < 1940 || y > new Date().getFullYear() - 5) {
+          errs.dob = 'Please enter a valid Date of Birth.';
+        }
       }
     }
 
     if (editAge.trim()) {
       const ageNum = Number(editAge.trim());
       if (isNaN(ageNum) || ageNum < 5 || ageNum > 80) {
-        setProfileFeedback({ message: 'Age must be a valid number between 5 and 80.', type: 'error' });
-        return;
+        errs.age = 'Age must be a valid number between 5 and 80.';
+      }
+    }
+
+    if (editPlaceOfBirth.trim()) {
+      const pobCheck = processTalukInput(editPlaceOfBirth, 'Place of birth');
+      if (pobCheck.error) errs.placeOfBirth = pobCheck.error;
+    }
+
+    if (editAddress.trim()) {
+      const addrCheck = validateAddress(editAddress);
+      if (!addrCheck.isValid) errs.address = addrCheck.error || 'Please enter a valid residential address.';
+    }
+
+    if (editOccupationType === 'WORKING' && editWorkingInst.trim()) {
+      const workCheck = validateWorkingInstitution(editWorkingInst);
+      if (!workCheck.isValid) errs.workingInst = workCheck.error || 'Please enter a valid working institution.';
+    }
+
+    if (editOccupationType === 'STUDYING') {
+      if (editStudyingInst.trim()) {
+        const studyCheck = validateStudyingInstitution(editStudyingInst);
+        if (!studyCheck.isValid) errs.studyingInst = studyCheck.error || 'Please enter a valid institution name.';
+      }
+      const studyVal = editStudyLevel === 'COLLEGE' ? editBranchYearSec : editClassSection;
+      if (studyVal.trim()) {
+        const branchCheck = validateStudyBranchOrClass(studyVal, editStudyLevel);
+        if (!branchCheck.isValid) errs.studyBranch = branchCheck.error || 'Please enter valid branch/class details.';
       }
     }
 
     if (editJerseyNumber.trim()) {
       const jNum = Number(editJerseyNumber.trim());
       if (isNaN(jNum) || jNum < 0 || jNum > 999) {
-        setProfileFeedback({ message: 'Jersey Number must be between 0 and 999.', type: 'error' });
-        return;
+        errs.jerseyNumber = 'Jersey Number must be between 0 and 999.';
       }
     }
+
+    const cleanMob = editMobile.replace(/\D/g, '');
+    if (cleanMob) {
+      const phoneCheck = validatePhone(cleanMob, 'Mobile Number');
+      if (!phoneCheck.isValid) errs.mobile = phoneCheck.error || 'Please enter a valid 10-digit mobile number.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setEditFieldErrors(errs);
+      setProfileFeedback({ message: Object.values(errs).find(Boolean) || 'Please fix the highlighted fields.', type: 'error' });
+      return;
+    }
+    setEditFieldErrors({});
 
     setIsSavingProfile(true);
 
@@ -968,15 +1182,6 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
     return patchesList.filter((p: any) => p.category === patchCategoryFilter);
   }, [patchesList, patchCategoryFilter]);
 
-  const donutSegments = useMemo(() => {
-    const total = runsScored + (wicketsTaken * 10) + (catchesTaken * 5);
-    if (total === 0) return { runsPct: 0, wktsPct: 0, catchPct: 0 };
-    const runsPct = Math.round((runsScored / total) * 100);
-    const wktsPct = Math.round(((wicketsTaken * 10) / total) * 100);
-    const catchPct = 100 - runsPct - wktsPct;
-    return { runsPct, wktsPct, catchPct };
-  }, [runsScored, wicketsTaken, catchesTaken]);
-
   const filteredMatches = useMemo(() => {
     return matches.filter(m => {
       const statusUpper = (m.status || 'SCHEDULED').toUpperCase();
@@ -1032,7 +1237,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
 
   return (
     <View style={styles.rootContainer}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
 
       <View style={styles.layoutRoot}>
         <PlayerSidebar
@@ -1070,7 +1275,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                   activeOpacity={0.7}
                   accessibilityLabel="Toggle Menu"
                 >
-                  <MenuIcon size={isMobileS ? 17 : 20} color="#f59e0b" />
+                  <MenuIcon size={isMobileS ? 17 : 20} color={OVERVIEW_COLORS.ink} />
                 </TouchableOpacity>
               )}
               <Image
@@ -1130,7 +1335,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                     activeOpacity={0.8}
                     accessibilityLabel="Logout Player Portal"
                   >
-                    <LogoutIcon size={isMobileS ? 15 : 18} color="#ffffff" />
+                    <LogoutIcon size={isMobileS ? 15 : 18} color={OVERVIEW_COLORS.red} />
                   </TouchableOpacity>
                 </>
               ) : (
@@ -1142,7 +1347,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                     accessibilityLabel="View Profile"
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                    <Ionicons name="person-outline" size={12} color="#fde68a" />
+                    <Ionicons name="person-outline" size={12} color={OVERVIEW_COLORS.ink} />
                     <Text style={styles.userBadgePillText} numberOfLines={1}>{playerName || 'Player'}</Text>
                   </View>
                   </TouchableOpacity>
@@ -1152,7 +1357,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                     activeOpacity={0.8}
                     accessibilityLabel="Logout Player Portal"
                   >
-                    <LogoutIcon size={14} color="#ffffff" style={{ marginRight: 6 }} />
+                    <LogoutIcon size={14} color={OVERVIEW_COLORS.red} style={{ marginRight: 6 }} />
                     <Text style={styles.exitBtnPillText}>Logout</Text>
                   </TouchableOpacity>
                 </>
@@ -1161,10 +1366,15 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
           </View>
 
           <ScrollView
-            style={styles.rightContentScrollView}
+            style={[
+              styles.rightContentScrollView,
+              activeTab === 'overview' && { backgroundColor: OVERVIEW_COLORS.pageBg },
+            ]}
             contentContainerStyle={[
               styles.scrollContentContainer,
-              isMobileS && { paddingHorizontal: 10, paddingVertical: 12 }
+              activeTab === 'overview' && { padding: isDesktop ? 16 : 12 },
+              !isDesktop && { paddingBottom: 84 },
+              isMobileS && { paddingHorizontal: 10, paddingVertical: 12 },
             ]}
             showsVerticalScrollIndicator={true}
             keyboardShouldPersistTaps="handled"
@@ -1180,897 +1390,79 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
               </View>
             )}
 
-            <View style={styles.contentSectionHeader}>
-              <View style={styles.contentSectionHeaderLeft}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  {navItems.find(i => i.key === activeTab)?.icon('#000000')}
-                  <Text style={styles.contentSectionHeaderTitle}>
-                    {navItems.find(i => i.key === activeTab)?.label}
+            {activeTab !== 'overview' && (
+              <View style={styles.contentSectionHeader}>
+                <View style={styles.contentSectionHeaderLeft}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    {navItems.find(i => i.key === activeTab)?.icon('#000000')}
+                    <Text style={styles.contentSectionHeaderTitle}>
+                      {navItems.find(i => i.key === activeTab)?.label}
+                    </Text>
+                  </View>
+                  <Text style={styles.contentSectionHeaderSub}>
+                    Cricket Association of Virudhunagar District — Official Player Portal
                   </Text>
                 </View>
-                <Text style={styles.contentSectionHeaderSub}>
-                  CFVD Official Player Management Portal
-                </Text>
+                <TouchableOpacity
+                  style={styles.refreshPillBtn}
+                  onPress={loadPlayerData}
+                  disabled={isLoading}
+                  activeOpacity={0.8}
+                >
+                  <RefreshIcon size={14} color="#334155" style={{ marginRight: 6 }} />
+                  <Text style={styles.refreshPillBtnText}>Refresh Data</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                style={styles.refreshPillBtn}
-                onPress={loadPlayerData}
-                disabled={isLoading}
-                activeOpacity={0.8}
-              >
-                <RefreshIcon size={14} color="#334155" style={{ marginRight: 6 }} />
-                <Text style={styles.refreshPillBtnText}>Refresh Data</Text>
-              </TouchableOpacity>
-            </View>
+            )}
 
-            {isLoading ? (
+            {isLoading && activeTab !== 'overview' ? (
               <CricketLoader fullScreen={false} />
             ) : null}
-          {!isLoading && activeTab === 'overview' && (
-            <View>
-              {(() => {
-                const pStatus = String(profile?.photo_verification_status || profile?.player_details?.photo_verification_status || '').toUpperCase();
-                const pReason = profile?.photo_verification_reason || profile?.player_details?.photo_verification_reason || '';
-                if (!pStatus || pStatus === 'NONE' || pStatus === 'VERIFIED') return null;
-                const isRejected = pStatus === 'REJECTED';
-                return (
-                  <View style={{
-                    backgroundColor: isRejected ? '#fef2f2' : '#fff7ed',
-                    borderWidth: 1.5,
-                    borderColor: isRejected ? '#ef4444' : '#f97316',
-                    borderRadius: 12,
-                    padding: 14,
-                    marginBottom: 14,
-                    gap: 8
-                  }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <View style={{ backgroundColor: isRejected ? '#dc2626' : '#ea580c', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 5 }}>
-                          <Text style={{ color: '#fff', fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 }}>
-                            {isRejected ? 'ACTION REQUIRED' : 'PENDING REVIEW'}
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 13.5, fontWeight: '800', color: isRejected ? '#991b1b' : '#9a3412' }}>
-                          {isRejected ? 'Passport Photo Rejected' : 'Passport Photo Under Admin Review'}
-                        </Text>
-                      </View>
-                      <View style={{ backgroundColor: isRejected ? '#fee2e2' : '#ffedd5', borderWidth: 1, borderColor: isRejected ? '#fca5a5' : '#fdba74', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
-                        <Text style={{ fontSize: 10.5, fontWeight: '800', color: isRejected ? '#b91c1c' : '#c2410c' }}>
-                          {isRejected ? 'REJECTED' : 'PENDING REVIEW'}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={{ fontSize: 12.5, color: '#334155', lineHeight: 18 }}>
-                      {isRejected
-                        ? `Reason: ${pReason || 'Please upload a clear passport-size portrait photo.'}`
-                        : 'Your replacement photo has been submitted and is awaiting Administrator approval.'}
-                    </Text>
-                    {isRejected && (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 }}>
-                        <TouchableOpacity
-                          onPress={handleOpenPhotoReupload}
-                          activeOpacity={0.85}
-                          style={{ backgroundColor: '#dc2626', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
-                        >
-                          <Text style={{ color: '#fff', fontSize: 12, fontWeight: '800' }}>📸 Upload New Photo</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                );
-              })()}
-              {/* MODULE 4: CAREER PERFORMANCE & MATCH FORM RATINGS */}
-              <View style={styles.ratingsCardContainer}>
-                {/* Header: Title + Confidence Badge */}
-                <View style={styles.ratingsHeaderRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Text style={{ fontSize: 20, marginRight: 8 }}>⭐</Text>
-                    <View>
-                      <Text style={styles.ratingsCardTitle}>PLAYER PERFORMANCE & CAREER RATING</Text>
-                      <Text style={styles.ratingsCardSubtitle}>Official format-aware rating benchmarked against format averages</Text>
-                    </View>
-                  </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <TouchableOpacity onPress={() => setShowHowRatingsWork(true)} activeOpacity={0.7}>
-                      <Text style={{ color: '#93c5fd', fontSize: 11.5, fontWeight: '700', textDecorationLine: 'underline' }}>
-                        ? How ratings work
-                      </Text>
-                    </TouchableOpacity>
-                    <View style={[
-                      styles.confidenceBadge,
-                      careerRatings?.confidence === 'Established' ? styles.confidenceEstablished :
-                      careerRatings?.confidence === 'Developing' ? styles.confidenceDeveloping : styles.confidenceProvisional
-                    ]}>
-                      <Text style={styles.confidenceBadgeText}>
-                        ● {careerRatings?.matches_count ? careerRatings.confidence : 'No Matches Yet'}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* Rating Pillars: Overall Hero + Format Breakdown + Star Disciplines */}
-                <View style={styles.ratingsGridRow}>
-                  {/* Hero Overall Star Rating */}
-                  <View style={styles.overallRatingHeroCard}>
-                    <Text style={styles.overallRatingLabel}>OVERALL RATING</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'baseline', marginVertical: 6 }}>
-                      <Text style={styles.overallRatingValue}>
-                        {careerRatings?.overall_rating !== null && careerRatings?.overall_rating !== undefined ? Number(careerRatings.overall_rating).toFixed(1) : '—'}
-                      </Text>
-                      {careerRatings?.overall_rating !== null && careerRatings?.overall_rating !== undefined ? (
-                        <Text style={styles.overallRatingMax}> / 10 ★</Text>
-                      ) : null}
-                    </View>
-                    <Text style={styles.overallRatingMatches}>
-                      {(careerRatings?.matches_count || 0) > 0
-                        ? `Based on ${careerRatings.matches_count} evaluated match${careerRatings.matches_count === 1 ? '' : 'es'}`
-                        : 'Your rating will appear after your first completed match'}
-                    </Text>
-                    {(careerRatings?.matches_count || 0) > 0 && (careerRatings?.matches_count || 0) < 5 && careerRatings?.raw_overall_rating !== null && careerRatings?.raw_overall_rating !== undefined ? (
-                      <Text style={{ fontSize: 11, color: '#cbd5e1', marginTop: 3, fontWeight: '600' }}>
-                        raw avg {Number(careerRatings.raw_overall_rating).toFixed(1)} (provisional)
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  {/* Format Ratings (T20, One Day, Multi-Day) */}
-                  <View style={styles.formatRatingCol}>
-                    <View style={styles.formatRatingPill}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={styles.formatBadgeT20}>T20</Text>
-                        <Text style={styles.formatMatchesText}>({careerRatings?.formats?.T20?.matches ?? 0} matches)</Text>
-                      </View>
-                      <Text style={styles.formatScoreText}>
-                        {careerRatings?.formats?.T20?.rating !== null && careerRatings?.formats?.T20?.rating !== undefined ? `${Number(careerRatings.formats.T20.rating).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-
-                    <View style={styles.formatRatingPill}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={styles.formatBadgeODI}>ONE-DAY</Text>
-                        <Text style={styles.formatMatchesText}>({careerRatings?.formats?.ONE_DAY?.matches ?? 0} matches)</Text>
-                      </View>
-                      <Text style={styles.formatScoreText}>
-                        {careerRatings?.formats?.ONE_DAY?.rating !== null && careerRatings?.formats?.ONE_DAY?.rating !== undefined ? `${Number(careerRatings.formats.ONE_DAY.rating).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-
-                    <View style={styles.formatRatingPill}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={styles.formatBadgeMD}>MULTI-DAY</Text>
-                        <Text style={styles.formatMatchesText}>({careerRatings?.formats?.MULTI_DAY?.matches ?? 0} matches)</Text>
-                      </View>
-                      <Text style={styles.formatScoreText}>
-                        {careerRatings?.formats?.MULTI_DAY?.rating !== null && careerRatings?.formats?.MULTI_DAY?.rating !== undefined ? `${Number(careerRatings.formats.MULTI_DAY.rating).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-
-                    <View style={styles.formatRatingPill}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={styles.formatBadgeT20}>T10</Text>
-                        <Text style={styles.formatMatchesText}>({careerRatings?.formats?.T10?.matches ?? 0} matches)</Text>
-                      </View>
-                      <Text style={styles.formatScoreText}>
-                        {careerRatings?.formats?.T10?.rating !== null && careerRatings?.formats?.T10?.rating !== undefined ? `${Number(careerRatings.formats.T10.rating).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-
-                    <View style={styles.formatRatingPill}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={styles.formatBadgeODI}>CUSTOM</Text>
-                        <Text style={styles.formatMatchesText}>({careerRatings?.formats?.CUSTOM?.matches ?? 0} matches)</Text>
-                      </View>
-                      <Text style={styles.formatScoreText}>
-                        {careerRatings?.formats?.CUSTOM?.rating !== null && careerRatings?.formats?.CUSTOM?.rating !== undefined ? `${Number(careerRatings.formats.CUSTOM.rating).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Discipline Star Breakdown (Batting, Bowling, Fielding, Impact) */}
-                  <View style={styles.disciplineCol}>
-                    <View style={styles.disciplineItem}>
-                      <Text style={styles.disciplineLabel}>🏏 BATTING</Text>
-                      <Text style={styles.disciplineScore}>
-                        {careerRatings?.components?.batting !== null && careerRatings?.components?.batting !== undefined ? `${Number(careerRatings.components.batting).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-                    <View style={styles.disciplineItem}>
-                      <Text style={styles.disciplineLabel}>🎯 BOWLING</Text>
-                      <Text style={styles.disciplineScore}>
-                        {careerRatings?.components?.bowling !== null && careerRatings?.components?.bowling !== undefined ? `${Number(careerRatings.components.bowling).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-                    <View style={styles.disciplineItem}>
-                      <Text style={styles.disciplineLabel}>🧤 FIELDING</Text>
-                      <Text style={styles.disciplineScore}>
-                        {careerRatings?.components?.fielding !== null && careerRatings?.components?.fielding !== undefined ? `${Number(careerRatings.components.fielding).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-                    <View style={styles.disciplineItem}>
-                      <Text style={styles.disciplineLabel}>⚡ MATCH IMPACT</Text>
-                      <Text style={styles.disciplineScore}>
-                        {careerRatings?.components?.impact !== null && careerRatings?.components?.impact !== undefined ? `${Number(careerRatings.components.impact).toFixed(1)} ★` : '—'}
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* LAST 5 / LAST 10 MATCH FORM GUIDE */}
-                <View style={styles.formSectionBox}>
-                  <View style={styles.formHeaderRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Text style={styles.formTitle}>MATCH FORM GUIDE</Text>
-                      {playerForm?.rating_trend && (
-                        <View style={[
-                          styles.trendPill,
-                          playerForm.rating_trend === 'IMPROVING' ? styles.trendImproving :
-                          playerForm.rating_trend === 'DECLINING' ? styles.trendDeclining : styles.trendSteady
-                        ]}>
-                          <Text style={styles.trendText}>
-                            {playerForm.rating_trend === 'IMPROVING' ? '📈 FORM IMPROVING' :
-                             playerForm.rating_trend === 'DECLINING' ? '📉 FORM DECLINING' : '⚖️ FORM STEADY'}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-
-                    {/* Toggle: Last 5 vs Last 10 */}
-                    <View style={styles.formToggleGroup}>
-                      <TouchableOpacity
-                        style={[styles.formToggleBtn, formMatchLimit === 5 && styles.formToggleBtnActive]}
-                        onPress={() => handleToggleFormLimit(5)}
-                      >
-                        <Text style={[styles.formToggleText, formMatchLimit === 5 && styles.formToggleTextActive]}>Last 5</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.formToggleBtn, formMatchLimit === 10 && styles.formToggleBtnActive]}
-                        onPress={() => handleToggleFormLimit(10)}
-                      >
-                        <Text style={[styles.formToggleText, formMatchLimit === 10 && styles.formToggleTextActive]}>Last 10</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* Form Match Cards Horizontal Scroll */}
-                  {isLoadingRatings ? (
-                    <ActivityIndicator size="small" color="#f59e0b" style={{ marginVertical: 20 }} />
-                  ) : (playerForm?.matches && playerForm.matches.length > 0) ? (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.formMatchesScroll}>
-                      {playerForm.matches.map((m: any, idx: number) => (
-                        <TouchableOpacity
-                          key={idx}
-                          style={styles.formMatchCard}
-                          onPress={() => m.match_id && handleOpenScorecard(m.match_id)}
-                        >
-                          <View style={styles.formMatchCardHeader}>
-                            <Text style={styles.formMatchTournament} numberOfLines={1}>{m.tournament_name || 'Match'}</Text>
-                            <Text style={styles.formMatchRating}>{m.rating || '—'}</Text>
-                          </View>
-                          <Text style={styles.formMatchDate}>{m.match_date} • {m.format}</Text>
-
-                          {/* Chips Row */}
-                          <View style={styles.formChipsRow}>
-                            {/* Batting Chip */}
-                            <View style={[
-                              styles.scoreChip,
-                              m.batting_chip?.color === 'gold' ? styles.chipGold :
-                              m.batting_chip?.color === 'green' ? styles.chipGreen :
-                              m.batting_chip?.color === 'red' ? styles.chipRed : styles.chipNeutral
-                            ]}>
-                              <Text style={styles.scoreChipText}>{m.batting_chip?.text || 'DNB'}</Text>
-                            </View>
-
-                            {/* Bowling Chip */}
-                            <View style={[
-                              styles.scoreChip,
-                              m.bowling_chip?.color === 'gold' ? styles.chipGold :
-                              m.bowling_chip?.color === 'green' ? styles.chipGreen :
-                              m.bowling_chip?.color === 'red' ? styles.chipRed : styles.chipNeutral
-                            ]}>
-                              <Text style={styles.scoreChipText}>{m.bowling_chip?.text || 'DNBowl'}</Text>
-                            </View>
-                          </View>
-
-                          {/* Fielding Icons */}
-                          {m.fielding_summary && (m.fielding_summary.catches > 0 || m.fielding_summary.run_outs > 0 || m.fielding_summary.stumpings > 0) && (
-                            <Text style={styles.formFieldingText}>
-                              🧤 {[
-                                m.fielding_summary.catches > 0 ? `${m.fielding_summary.catches}c` : null,
-                                m.fielding_summary.run_outs > 0 ? `${m.fielding_summary.run_outs}ro` : null,
-                                m.fielding_summary.stumpings > 0 ? `${m.fielding_summary.stumpings}st` : null
-                              ].filter(Boolean).join(' • ')}
-                            </Text>
-                          )}
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                            <Text style={styles.formTapScorecardText}>Tap for Scorecard ›</Text>
-                            <TouchableOpacity
-                              onPress={(e: any) => {
-                                if (e?.stopPropagation) e.stopPropagation();
-                                setExpandedFormMatchId(prev => prev === m.match_id ? null : m.match_id);
-                              }}
-                            >
-                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#93c5fd' }}>
-                                {expandedFormMatchId === m.match_id ? 'Hide Breakdown ▴' : 'Breakdown ▾'}
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
-                          {expandedFormMatchId === m.match_id && (
-                            <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)', gap: 3 }}>
-                              <Text style={{ fontSize: 10, color: '#cbd5e1', fontWeight: '700' }}>Role Used: {m.role || 'BATSMAN'}</Text>
-                              <Text style={{ fontSize: 10, color: '#e2e8f0' }}>
-                                Bat: {m.batting_rating ?? '—'} • Bowl: {m.bowling_rating ?? '—'} • Field: {m.fielding_rating ?? '—'}
-                              </Text>
-                              <Text style={{ fontSize: 10, color: '#fbbf24', fontWeight: '700' }}>
-                                Impact: {m.impact_rating ?? '—'} • Overall: {m.raw_rating ?? '—'} ★
-                              </Text>
-                            </View>
-                          )}
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  ) : (
-                    <View style={styles.noFormBox}>
-                      <Text style={styles.noFormDataText}>No verified match ratings recorded yet. Ratings calculate automatically upon match completion.</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              {/* How Ratings Work Modal (from docs/RATING_METHOD.md) */}
-              <Modal visible={showHowRatingsWork} transparent animationType="fade" onRequestClose={() => setShowHowRatingsWork(false)}>
-                <View style={styles.modalBackdrop}>
-                  <View style={[styles.modalCardContainer, { maxWidth: 560 }]}>
-                    <View style={styles.modalHeaderRow}>
-                      <Text style={styles.modalMainTitle}>How Player Ratings Work</Text>
-                      <TouchableOpacity onPress={() => setShowHowRatingsWork(false)}>
-                        <CloseIcon size={18} color="#64748b" />
-                      </TouchableOpacity>
-                    </View>
-                    <ScrollView style={{ padding: 18, maxHeight: 460 }} contentContainerStyle={{ gap: 12 }}>
-                      <View style={{ backgroundColor: '#f8fafc', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0' }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a', marginBottom: 4 }}>
-                          1. When Your Rating Updates
-                        </Text>
-                        <Text style={{ fontSize: 12.5, color: '#334155', lineHeight: 19 }}>
-                          Your rating is calculated automatically as soon as a match is officially marked Completed. Abandoned or no-result matches never affect your rating.
-                        </Text>
-                      </View>
-
-                      <View style={{ backgroundColor: '#f8fafc', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0' }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a', marginBottom: 4 }}>
-                          2. Batting Score (Out of 10)
-                        </Text>
-                        <Text style={{ fontSize: 12.5, color: '#334155', lineHeight: 19 }}>
-                          • Based on Runs Scored (55%), Strike Rate (30%), and Boundaries 4s &amp; 6s (15%) compared to the match format average (T20, One-Day, Multi-Day, T10).{'\n'}
-                          • Big milestones and staying Not Out add bonus points.{'\n'}
-                          • If you faced fewer than 6 balls, scored under 10 runs, and were not out, it counts as Did Not Bat (DNB) so a short cameo never hurts your score.
-                        </Text>
-                      </View>
-
-                      <View style={{ backgroundColor: '#f8fafc', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0' }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a', marginBottom: 4 }}>
-                          3. Bowling Score (Out of 10)
-                        </Text>
-                        <Text style={{ fontSize: 12.5, color: '#334155', lineHeight: 19 }}>
-                          • Based on Wickets (50%), Economy Rate (35%), and Dot Balls (15%).{'\n'}
-                          • Any legal ball with 0 runs off the bat/wides/no-balls counts as a dot ball (byes and leg-byes still count as dots for the bowler).{'\n'}
-                          • Maiden overs (+0.5 each) and 2+, 3+, or 5+ wicket hauls add extra bonus points.
-                        </Text>
-                      </View>
-
-                      <View style={{ backgroundColor: '#f8fafc', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0' }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a', marginBottom: 4 }}>
-                          4. Fielding Bonus (Up to +1.0)
-                        </Text>
-                        <Text style={{ fontSize: 12.5, color: '#334155', lineHeight: 19 }}>
-                          Catches (+0.3), assisted run-outs (+0.3), stumpings (+0.4), and direct-hit run-outs (+0.6) are added directly on top of your overall score. Fielding can only increase your rating—it never lowers it.
-                        </Text>
-                      </View>
-
-                      <View style={{ backgroundColor: '#f8fafc', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#e2e8f0' }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a', marginBottom: 4 }}>
-                          5. Match Impact &amp; Fair Role Weights
-                        </Text>
-                        <Text style={{ fontSize: 12.5, color: '#334155', lineHeight: 19 }}>
-                          Winning the match (+1.5) and Player of the Match (+2.5) boost your Impact score. Your overall match rating combines Batting, Bowling, and Impact based on what you actually did—if you didn&apos;t bat or didn&apos;t bowl, that part is skipped fairly.
-                        </Text>
-                      </View>
-
-                      <View style={{ backgroundColor: '#eff6ff', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#bfdbfe' }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#1e3a8a', marginBottom: 4 }}>
-                          6. Career Rating &amp; Confidence Badge
-                        </Text>
-                        <Text style={{ fontSize: 12.5, color: '#1e40af', lineHeight: 19 }}>
-                          • Your last 5 matches carry slightly higher weight (1.25×) so recent form matters.{'\n'}
-                          • With fewer than 5 matches, your career rating is gently blended with the league average so 1 lucky match doesn&apos;t skew the leaderboard—your raw average is shown right below it.{'\n'}
-                          • Confidence levels: 1–2 matches = Provisional, 3–4 = Developing, 5+ = Established.
-                        </Text>
-                      </View>
-                    </ScrollView>
-                  </View>
-                </View>
-              </Modal>
-
-              <View style={styles.highlightCardsRow}>
-                <View style={styles.navyStatCard}>
-                  <View style={styles.statCardHeader}>
-                    <View style={styles.blueIconBox}>
-                      <CricketBatIcon size={18} color="#ffffff" />
-                    </View>
-                    <Text style={styles.statCardTitle}>Player Summary</Text>
-                  </View>
-                  <Text style={styles.statCardSubtitle}>
-                    Official career match statistics and live performance records across Virudhunagar District.
-                  </Text>
-
-                  <View style={styles.pillRowsContainer}>
-                    <View style={[styles.statRowPill, styles.rowPillGreen]}>
-                      <View style={styles.pillLeftGroup}>
-                        <View style={[styles.glowingDot, { backgroundColor: '#10b981' }]} />
-                        <Text style={[styles.pillLabel, { color: '#a7f3d0' }]}>Matches Played</Text>
-                      </View>
-                      <Text style={[styles.pillCount, { color: '#4ade80' }]}>{matchesPlayed}</Text>
-                    </View>
-
-                    <View style={[styles.statRowPill, styles.rowPillAmber]}>
-                      <View style={styles.pillLeftGroup}>
-                        <View style={[styles.glowingDot, { backgroundColor: '#eab308' }]} />
-                        <Text style={[styles.pillLabel, { color: '#fde68a' }]}>Runs Scored</Text>
-                      </View>
-                      <Text style={[styles.pillCount, { color: '#fbbf24' }]}>{runsScored}</Text>
-                    </View>
-
-                    <View style={[styles.statRowPill, styles.rowPillRed]}>
-                      <View style={styles.pillLeftGroup}>
-                        <View style={[styles.glowingDot, { backgroundColor: '#ef4444' }]} />
-                        <Text style={[styles.pillLabel, { color: '#fca5a5' }]}>Wickets Taken</Text>
-                      </View>
-                      <Text style={[styles.pillCount, { color: '#f87171' }]}>{wicketsTaken}</Text>
-                    </View>
-
-                    <View style={[styles.statRowPill, styles.rowPillIndigo]}>
-                      <View style={styles.pillLeftGroup}>
-                        <View style={[styles.glowingDot, { backgroundColor: '#818cf8' }]} />
-                        <Text style={[styles.pillLabel, { color: '#c7d2fe' }]}>Batting Average</Text>
-                      </View>
-                      <Text style={[styles.pillCount, { color: '#a5b4fc' }]}>{battingAvg}</Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={[styles.navyStatCard, styles.donutCardAlign]}>
-                  <View style={styles.donutHeader}>
-                    <StatisticsIcon size={16} color="#94a3b8" style={{ marginRight: 6 }} />
-                    <Text style={styles.statCardTitle}>Status & Distribution</Text>
-                  </View>
-
-                  <View style={styles.donutWrapper}>
-                    <View
-                      style={[
-                        styles.donutOuterRing,
-                        Platform.OS === 'web' &&
-                          ({
-                            background: `conic-gradient(#10b981 0% ${donutSegments.runsPct}%, #f59e0b ${donutSegments.runsPct}% ${donutSegments.runsPct + donutSegments.wktsPct}%, #ef4444 ${donutSegments.runsPct + donutSegments.wktsPct}% 100%)`,
-                            backgroundImage: `conic-gradient(#10b981 0% ${donutSegments.runsPct}%, #f59e0b ${donutSegments.runsPct}% ${donutSegments.runsPct + donutSegments.wktsPct}%, #ef4444 ${donutSegments.runsPct + donutSegments.wktsPct}% 100%)`
-                          } as any)
-                      ]}
-                    >
-                      <View style={styles.donutHole}>
-                        <Text style={styles.donutNumber}>{matchesPlayed}</Text>
-                        <Text style={styles.donutUnitLabel}>MATCHES</Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={styles.donutLegendRow}>
-                    <View style={styles.legendItem}>
-                      <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-                      <Text style={[styles.legendText, { color: '#6ee7b7' }]}>Runs ({runsScored})</Text>
-                    </View>
-                    <View style={styles.legendItem}>
-                      <View style={[styles.legendDot, { backgroundColor: '#f59e0b' }]} />
-                      <Text style={[styles.legendText, { color: '#fde68a' }]}>Wickets ({wicketsTaken})</Text>
-                    </View>
-                    <View style={styles.legendItem}>
-                      <View style={[styles.legendDot, { backgroundColor: '#ef4444' }]} />
-                      <Text style={[styles.legendText, { color: '#fca5a5' }]}>Catches ({catchesTaken})</Text>
-                    </View>
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.toolbarCard}>
-                <View style={styles.searchBox}>
-                  <SearchIcon size={14} color="#94a3b8" style={{ marginRight: 6 }} />
-                  <TextInput
-                    style={styles.searchInput}
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    placeholder="Search player details, matches, team or club..."
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
-
-                <View style={styles.filterPillsGroup}>
-                  <Text style={styles.filterStatusLabel}>Filter:</Text>
-                  <TouchableOpacity
-                    style={[styles.filterPill, matchFilter === 'ALL' && styles.filterPillActive]}
-                    onPress={() => setMatchFilter('ALL')}
-                  >
-                    <Text style={[styles.filterPillText, matchFilter === 'ALL' && styles.filterPillTextActive]}>
-                      All
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.filterPill, matchFilter === 'SCHEDULED' && styles.filterPillActive]}
-                    onPress={() => setMatchFilter('SCHEDULED')}
-                  >
-                    <Text style={[styles.filterPillText, matchFilter === 'SCHEDULED' && styles.filterPillTextActive]}>
-                      Scheduled
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.filterPill, matchFilter === 'LIVE' && styles.filterPillActive]}
-                    onPress={() => setMatchFilter('LIVE')}
-                  >
-                    <Text style={[styles.filterPillText, matchFilter === 'LIVE' && styles.filterPillTextActive]}>
-                      Live
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.filterPill, matchFilter === 'COMPLETED' && styles.filterPillActive]}
-                    onPress={() => setMatchFilter('COMPLETED')}
-                  >
-                    <Text style={[styles.filterPillText, matchFilter === 'COMPLETED' && styles.filterPillTextActive]}>
-                      Completed
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <View style={[styles.whiteItemCard, styles.cardApprovedBorder]}>
-                <View style={styles.itemCardHeaderRow}>
-                  <View style={styles.itemTitleGroup}>
-                    <View style={styles.itemTitleBadgeRow}>
-                      <Text style={styles.itemNameText}>Thiru. {playerName}</Text>
-                      <View style={styles.badgeConfirmed}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <CheckIcon size={11} color="#16a34a" />
-                          <Text style={styles.badgeConfirmedText}>{approvalStatus}</Text>
-                        </View>
-                      </View>
-                      <View style={styles.tierBadgeGoldSmall}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                          <Ionicons name="star" size={10} color="#b45309" />
-                          <Text style={styles.tierBadgeGoldSmallText}>{performancePoints} PTS • {playerTierTitle}</Text>
-                        </View>
-                      </View>
-                    </View>
-                    <Text style={styles.itemIdGradeText}>
-                      ID: {playerId || '-'}{profile?.jerseyNumber !== undefined && profile?.jerseyNumber !== null ? ` • Jersey: #${profile.jerseyNumber}` : ''}
-                    </Text>
-                  </View>
-
-                  <View style={styles.actionButtonsRow}>
-                      <View style={styles.btnActionView}>
-                      <EyeIcon size={12} color="#b45309" style={{ marginRight: 4 }} />
-                      <Text style={styles.btnActionViewText}>View Profile</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={styles.btnActionEdit}
-                      onPress={handleOpenEditProfile}
-                      activeOpacity={0.8}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                        <EditIcon size={12} color="#b45309" />
-                        <Text style={styles.btnActionEditText}>Edit Profile</Text>
-                      </View>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                <View style={styles.metaDetailsGrid}>
-                  <View style={styles.metaCol}>
-                    <Text style={styles.metaLabel}>EMAIL ADDRESS</Text>
-                    <Text style={styles.metaValue} numberOfLines={1}>{playerEmail || '-'}</Text>
-                  </View>
-                  <View style={styles.metaCol}>
-                    <Text style={styles.metaLabel}>CONTACT PHONE</Text>
-                    <Text style={styles.metaValue}>{profile?.mobile || '-'}</Text>
-                  </View>
-                  <View style={styles.metaCol}>
-                    <Text style={styles.metaLabel}>TALUK / JURISDICTION</Text>
-                    <Text style={styles.metaValue}>{profile?.taluk || '-'}</Text>
-                  </View>
-                  <View style={styles.metaCol}>
-                    <Text style={styles.metaLabel}>CLUB &amp; PLAYING STYLE</Text>
-                    <Text style={styles.metaValue}>{playerTeam || 'No Team Assigned'}{profile?.battingStyle ? ` (${profile.battingStyle})` : ''}</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* ── Official Match Highlights & Player Milestone Achievements ── */}
-              <MatchHighlightsBanner
-                title="🌟 DISTRICT MATCH HIGHLIGHTS & MILESTONES"
-                subtitle="Hall of Fame: Centuries, 5-Wicket Hauls, Spectacular Catches & Match Heroes"
-              />
-
-              {/* ── Incoming Matches Section for this Player ── */}
-              <View style={{ marginTop: 14 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <CricketBatIcon size={16} color="#1e293b" />
-                      <Text style={styles.cardHeaderTitle}>Incoming Matches</Text>
-                    </View>
-                    {incomingMatches.length > 0 && (
-                      <View style={styles.badgeGold}>
-                        <Text style={styles.badgeGoldText}>
-                          {incomingMatches.length} {incomingMatches.length === 1 ? 'Fixture' : 'Fixtures'} Scheduled
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      setMatchFilter('ALL');
-                      setActiveTab('matches');
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={{ color: '#b45309', fontSize: 12.5, fontWeight: '700' }}>
-                      View All Fixtures →
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {incomingMatches.length === 0 ? (
-                  <View style={[styles.whiteItemCard, { alignItems: 'center', paddingVertical: 24, borderLeftColor: '#cbd5e1' }]}>
-                    <Text style={{ fontSize: 30, marginBottom: 8 }}>📅</Text>
-                    <Text style={styles.emptyCardTitle}>No Incoming Matches</Text>
-                    <Text style={[styles.emptyCardSub, { textAlign: 'center', maxWidth: 460, marginTop: 4 }]}>
-                      There are currently no upcoming or live match fixtures scheduled for your squad. Upcoming fixtures will automatically appear here once scheduled by tournament officials.
-                    </Text>
-                    <TouchableOpacity
-                      style={[styles.btnActionView, { marginTop: 14 }]}
-                      onPress={() => setActiveTab('matches')}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.btnActionViewText}>Browse All District Matches →</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  incomingMatches.map(matchItem => {
-                    const statusUpper = (matchItem.status || 'SCHEDULED').toUpperCase();
-                    const isLive = statusUpper === 'LIVE' || statusUpper === 'INNINGS_BREAK';
-
-                    const teamAName = matchItem.teamA?.name || matchItem.team_a_name || 'Team A';
-                    const teamBName = matchItem.teamB?.name || matchItem.team_b_name || 'Team B';
-
-                    const isTeamAUser = Boolean(
-                      (matchItem.teamA?.id && profile?.teamId && matchItem.teamA?.id === profile?.teamId) ||
-                      (playerTeam && teamAName.toLowerCase().includes(playerTeam.toLowerCase()))
-                    );
-                    const isTeamBUser = Boolean(
-                      (matchItem.teamB?.id && profile?.teamId && matchItem.teamB?.id === profile?.teamId) ||
-                      (playerTeam && teamBName.toLowerCase().includes(playerTeam.toLowerCase()))
-                    );
-
-                    let formattedDate = matchItem.date || 'TBA';
-                    if (matchItem.date) {
-                      try {
-                        const d = new Date(matchItem.date);
-                        if (!isNaN(d.getTime())) {
-                          formattedDate = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-                        }
-                      } catch (_e) {}
-                    }
-
-                    return (
-                      <View
-                        key={matchItem.id}
-                        style={[
-                          styles.whiteItemCard,
-                          { marginBottom: 12, borderLeftWidth: 4, borderLeftColor: isLive ? '#ef4444' : '#3b82f6' }
-                        ]}
-                      >
-                        <View style={styles.itemCardHeaderRow}>
-                          <View style={styles.itemTitleGroup}>
-                            <View style={styles.itemTitleBadgeRow}>
-                              <Text style={styles.itemNameText}>{matchItem.tournament || 'Tournament Fixture'}</Text>
-                              <View style={[styles.badgeBase, isLive ? styles.badgeLive : styles.badgeScheduled]}>
-                                <Text style={[styles.badgeBaseText, isLive ? styles.badgeLiveText : styles.badgeScheduledText]}>
-                                  {isLive ? '🔴 LIVE NOW' : '📅 SCHEDULED'}
-                                </Text>
-                              </View>
-                              <View style={styles.badgeGold}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                                  <Ionicons name="star" size={10} color="#b45309" />
-                                  <Text style={styles.badgeGoldText}>Your Match</Text>
-                                </View>
-                              </View>
-                              {matchItem.isPlayerSelectedInPlayingXI && (
-                                <View style={[styles.badgeBase, { backgroundColor: '#dcfce7', borderColor: '#86efac', borderWidth: 1 }]}>
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                                    <Ionicons name="shield-checkmark" size={10} color="#166534" />
-                                    <Text style={[styles.badgeBaseText, { color: '#166534', fontWeight: '800' }]}>PLAYING XI</Text>
-                                  </View>
-                                </View>
-                              )}
-                              {matchItem.isPlayerSelectedAsSubstitute && (
-                                <View style={[styles.badgeBase, { backgroundColor: '#dbeafe', borderColor: '#93c5fd', borderWidth: 1 }]}>
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                                    <Ionicons name="swap-horizontal" size={10} color="#1d4ed8" />
-                                    <Text style={[styles.badgeBaseText, { color: '#1d4ed8', fontWeight: '800' }]}>SUBSTITUTE</Text>
-                                  </View>
-                                </View>
-                              )}
-                              {!isLive && (
-                                (matchItem.schedule_confirmation_status === 'CONFIRMED' || matchItem.is_schedule_confirmed) ? (
-                                  <View style={[styles.badgeBase, { backgroundColor: '#dcfce7', borderColor: '#86efac', borderWidth: 1 }]}>
-                                    <Text style={[styles.badgeBaseText, { color: '#166534', fontWeight: '700' }]}>✓ Schedule Confirmed</Text>
-                                  </View>
-                                ) : (
-                                  <View style={[styles.badgeBase, { backgroundColor: '#fef3c7', borderColor: '#fde68a', borderWidth: 1 }]}>
-                                    <Text style={[styles.badgeBaseText, { color: '#b45309', fontWeight: '700' }]}>⏳ Pending Allocation</Text>
-                                  </View>
-                                )
-                              )}
-                            </View>
-                            <Text style={styles.itemIdGradeText}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}><Ionicons name="location-outline" size={11} color="#94a3b8" /><Text style={styles.itemIdGradeText}>{matchItem.venue || 'Venue TBA'}</Text><Ionicons name="calendar-outline" size={11} color="#94a3b8" /><Text style={styles.itemIdGradeText}>{formattedDate}{matchItem.time ? ` • ${matchItem.time}` : ''} • {matchItem.format || 'T20'}</Text></View>
-                            </Text>
-                          </View>
-
-                          <TouchableOpacity
-                            style={styles.btnActionView}
-                            onPress={() => {
-                              if (isLive) {
-                                handleOpenScorecard(matchItem.id);
-                              } else {
-                                setActiveTab('matches');
-                              }
-                            }}
-                            activeOpacity={0.8}
-                          >
-                            <Text style={styles.btnActionViewText}>
-                              {isLive ? '🔴 View Live Scorecard →' : 'View Fixture Details →'}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-
-                        <View style={styles.matchTeamsRow}>
-                          <View style={styles.matchTeamSide}>
-                            {isTeamAUser && (
-                              <View style={[styles.youPillBadge, { marginBottom: 4, alignSelf: 'center' }]}>
-                                <Text style={styles.youPillBadgeText}>YOUR SQUAD</Text>
-                              </View>
-                            )}
-                            <Text
-                              style={[
-                                styles.matchTeamTitle,
-                                isTeamAUser && { color: '#b45309' },
-                                isMobileS && { fontSize: 13 }
-                              ]}
-                              numberOfLines={2}
-                            >
-                              {teamAName}
-                            </Text>
-                            {matchItem.scoreA ? (
-                              <Text style={styles.matchScoreText}>{matchItem.scoreA}</Text>
-                            ) : (
-                              <Text style={[styles.matchScoreText, { color: '#94a3b8', fontWeight: '500' }]}>Yet to bat</Text>
-                            )}
-                          </View>
-
-                          <View style={styles.vsCircle}>
-                            <Text style={styles.vsCircleText}>VS</Text>
-                          </View>
-
-                          <View style={styles.matchTeamSide}>
-                            {isTeamBUser && (
-                              <View style={[styles.youPillBadge, { marginBottom: 4, alignSelf: 'center' }]}>
-                                <Text style={styles.youPillBadgeText}>YOUR SQUAD</Text>
-                              </View>
-                            )}
-                            <Text
-                              style={[
-                                styles.matchTeamTitle,
-                                isTeamBUser && { color: '#b45309' },
-                                isMobileS && { fontSize: 13 }
-                              ]}
-                              numberOfLines={2}
-                            >
-                              {teamBName}
-                            </Text>
-                            {matchItem.scoreB ? (
-                              <Text style={styles.matchScoreText}>{matchItem.scoreB}</Text>
-                            ) : (
-                              <Text style={[styles.matchScoreText, { color: '#94a3b8', fontWeight: '500' }]}>Yet to bat</Text>
-                            )}
-                          </View>
-                        </View>
-
-                        {matchItem.result ? (
-                          <View style={styles.resultBannerBox}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Ionicons name="megaphone-outline" size={13} color="#b45309" /><Text style={styles.resultBannerText}>{matchItem.result}</Text></View>
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })
-                )}
-              </View>
-
-              {notifications.length > 0 && (
-                <View style={[styles.whiteItemCard, { marginTop: 14, borderLeftColor: '#d4af37' }]}>
-                  <View style={styles.itemCardHeaderRow}>
-                    <View style={styles.itemTitleGroup}>
-                      <View style={styles.itemTitleBadgeRow}>
-                        <Text style={styles.itemNameText}>Latest Federation Notice &amp; Match Schedule</Text>
-                        <View style={styles.badgeGold}>
-                          <Text style={styles.badgeGoldText}>📢 Official Inbox</Text>
-                        </View>
-                      </View>
-                      <Text style={styles.itemIdGradeText}>
-                        {new Date(notifications[0]?.createdAt || Date.now()).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={styles.noticeTitleBold}>{notifications[0]?.title}</Text>
-                  <Text style={styles.noticeBodyText}>{notifications[0]?.message}</Text>
-
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }}>
-                    <TouchableOpacity
-                      style={{ backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 }}
-                      onPress={() => setActiveTab('notifications')}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1e293b' }}>
-                        📬 Open Inbox / All Notices ({notifications.length}) →
-                      </Text>
-                    </TouchableOpacity>
-
-                    {notifications[0]?.link ? (
-                      <TouchableOpacity
-                        style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5 }}
-                        onPress={() => {
-                          if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                            window.open(notifications[0].link, '_blank');
-                          } else {
-                            Linking.openURL(notifications[0].link).catch(() => {});
-                          }
-                        }}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#2563eb' }}>
-                          📍 View Venue Map ↗
-                        </Text>
-                      </TouchableOpacity>
-                    ) : null}
-                  </View>
-                </View>
-              )}
-            </View>
+          {activeTab === 'overview' && (
+            <PlayerOverviewTab
+              profile={profile}
+              photoUrl={resolvePhotoUrl(profile?.photo || profile?.image_path || profile?.avatar || getCurrentUser()?.photo || getCurrentUser()?.image_path)}
+              careerRatings={careerRatings}
+              matchRatings={matchRatings}
+              matches={matches}
+              statistics={statistics}
+              districtBenchmarks={districtBenchmarks}
+              loading={overviewLoading}
+              errors={overviewErrors}
+              onRetryCareer={retryCareerCard}
+              onRetryMatches={retryMatchesCard}
+              onRetryStats={retryStatsCard}
+              onRetryDistrict={retryDistrictCard}
+              onUploadPhoto={handleOpenPhotoReupload}
+              onOpenHowRatingsWork={() => setShowHowRatingsWork(true)}
+              onSelectTab={(tab) => setActiveTab(tab)}
+            />
           )}
-
           {!isLoading && activeTab === 'profile' && (
             <View>
               <View style={styles.whiteItemCard}>
                 <View style={styles.itemCardHeaderRow}>
                   <View>
                     <Text style={styles.cardHeaderTitle}>Official Player Dossier</Text>
-                    <Text style={styles.cardHeaderSubtitle}>Registered credentials certified under Tamil Nadu Cricket Federation</Text>
+                    <Text style={styles.cardHeaderSubtitle}>Registered credentials certified under Cricket Association of Virudhunagar District</Text>
                   </View>
-                  <TouchableOpacity
-                    style={styles.btnActionEdit}
-                    onPress={handleOpenEditProfile}
-                  >
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <EditIcon size={12} color="#b45309" />
-                      <Text style={styles.btnActionEditText}>Edit Profile</Text>
+                  {isAdminCancelledForEdit ? (
+                    <TouchableOpacity
+                      style={styles.btnActionEdit}
+                      onPress={handleOpenEditProfile}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                        <EditIcon size={12} color="#b45309" />
+                        <Text style={styles.btnActionEditText}>Edit Profile</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>
+                        🔒 Profile Fixed
+                      </Text>
                     </View>
-                  </TouchableOpacity>
+                  )}
                 </View>
 
                 {/* Profile Photo & Player Identity Showcase */}
@@ -2185,7 +1577,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                     <Text style={styles.profileVal}>{profile?.mobile || '-'}</Text>
                   </View>
                   <View style={styles.profileRowItem}>
-                    <Text style={styles.profileKey}>Federation ID</Text>
+                    <Text style={styles.profileKey}>Association ID</Text>
                     <Text style={styles.profileVal}>{playerId}</Text>
                   </View>
                   <View style={styles.profileRowItem}>
@@ -2235,7 +1627,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                       </View>
                     </View>
                     <Text style={[styles.cardHeaderSubtitle, { marginTop: 4 }]}>
-                      {unlockedPatchesCount} of {patchesList.length} Milestone Patches Unlocked under Federation Standards
+                      {unlockedPatchesCount} of {patchesList.length} Milestone Patches Unlocked under Association Standards
                     </Text>
                   </View>
                   <TouchableOpacity
@@ -2258,7 +1650,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                         <Ionicons name="star" size={16} color="#d4af37" />
                         <Text style={styles.pointsBigText}>{performancePoints} PTS</Text>
                       </View>
-                      <Text style={styles.pointsSubText}>Federation Performance Rating</Text>
+                      <Text style={styles.pointsSubText}>Association Performance Rating</Text>
                     </View>
                     <View style={styles.tierBadgeGold}>
                       <Text style={styles.tierBadgeGoldText}>
@@ -2288,7 +1680,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
               <View style={[styles.whiteItemCard, { marginTop: 14 }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Ionicons name="lock-closed-outline" size={16} color="#1e293b" /><Text style={styles.cardHeaderTitle}>Authentication &amp; Role Clearance</Text></View>
                 <Text style={styles.securityExplanation}>
-                  Your account is protected under CFVD Player Role clearance.
+                  Your account is protected under Cricket Association of Virudhunagar District Player Role clearance.
                   As an authenticated Player, you can view your squad roster, fixtures, live scorecards, and performance statistics.
                   Role clearances, team ownership, and match scoring rights are governed exclusively by district administrators and BCCI-certified scorers.
                 </Text>
@@ -2720,7 +2112,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                       </View>
                     </View>
                     <Text style={[styles.cardHeaderSubtitle, { marginTop: 4 }]}>
-                      Certified match milestones, performance points, and earned award patches under CFVD Federation Standards
+                      Certified match milestones, performance points, and earned award patches under Cricket Association of Virudhunagar District Standards
                     </Text>
                   </View>
                   <View style={styles.badgeConfirmed}>
@@ -2738,7 +2130,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                         <Ionicons name="star" size={16} color="#d4af37" />
                         <Text style={styles.pointsBigText}>{performancePoints} PTS</Text>
                       </View>
-                      <Text style={styles.pointsSubText}>Federation Performance Rating Points</Text>
+                      <Text style={styles.pointsSubText}>Association Performance Rating Points</Text>
                     </View>
                     <View style={styles.tierBadgeGold}>
                       <Text style={styles.tierBadgeGoldText}>
@@ -2898,7 +2290,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
             <View>
               <View style={styles.whiteItemCard}>
                 <Text style={styles.cardHeaderTitle}>Association Bulletins & Alerts</Text>
-                <Text style={styles.cardHeaderSubtitle}>Official notifications published by Cricket Federation of Virudhunagar District</Text>
+                <Text style={styles.cardHeaderSubtitle}>Official notifications published by Cricket Association of Virudhunagar District</Text>
 
                 <View style={{ marginTop: 12 }}>
                   {notifications.length === 0 ? (
@@ -2944,8 +2336,115 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
 
             </View>
           </ScrollView>
+
+          {!isDesktop && (
+            <View
+              style={{
+                flexDirection: 'row',
+                backgroundColor: '#FFFFFF',
+                borderTopWidth: 1,
+                borderTopColor: '#E9E4D2',
+                paddingBottom: Platform.OS === 'ios' ? 16 : 6,
+                paddingTop: 6,
+                paddingHorizontal: 8,
+              }}
+            >
+              {(
+                [
+                  { key: 'overview', label: 'Overview', icon: 'grid-outline', activeIcon: 'grid' },
+                  { key: 'matches', label: 'Matches', icon: 'calendar-outline', activeIcon: 'calendar' },
+                  { key: 'statistics', label: 'Stats', icon: 'bar-chart-outline', activeIcon: 'bar-chart' },
+                  { key: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
+                ] as const
+              ).map((item) => {
+                const isActive = activeTab === item.key;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
+                    onPress={() => setActiveTab(item.key)}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.label}
+                    style={{
+                      flex: 1,
+                      minHeight: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 2,
+                    }}
+                  >
+                    <Ionicons
+                      name={(isActive ? item.activeIcon : item.icon) as any}
+                      size={20}
+                      color={isActive ? OVERVIEW_COLORS.accentDarkText : OVERVIEW_COLORS.grey}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        fontWeight: isActive ? '700' : '500',
+                        color: isActive ? OVERVIEW_COLORS.accentDarkText : OVERVIEW_COLORS.grey,
+                      }}
+                    >
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
         </View>
       </View>
+
+      {/* How Ratings Work Modal */}
+      <Modal
+        visible={showHowRatingsWork}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowHowRatingsWork(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCardContainer, { maxWidth: 480 }]}>
+            <View style={[styles.modalHeaderRow, { backgroundColor: '#FBFAF5', borderBottomColor: '#E9E4D2' }]}>
+              <View>
+                <Text style={[styles.modalMainTitle, { color: '#171717', fontSize: 15 }]}>
+                  How Career Ratings Are Built
+                </Text>
+                <Text style={{ fontSize: 11.5, color: '#5B5B5B', marginTop: 2 }}>
+                  Cricket Association of Virudhunagar District — Match Rating System
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowHowRatingsWork(false)} accessibilityLabel="Close rating info">
+                <CloseIcon size={18} color="#171717" />
+              </TouchableOpacity>
+            </View>
+            <View style={{ padding: 16, gap: 10 }}>
+              <Text style={{ fontSize: 13, color: '#171717', lineHeight: 19 }}>
+                Every completed match is scored from 0 to 10 across Batting, Bowling, Fielding, and Impact against format benchmarks.
+              </Text>
+              <Text style={{ fontSize: 13, color: '#5B5B5B', lineHeight: 19 }}>
+                Career rating uses recency-weighted match ratings with early-career shrinkage toward the district prior (k = 5) so small samples are not overstated.
+              </Text>
+              <Text style={{ fontSize: 13, color: '#5B5B5B', lineHeight: 19 }}>
+                Confidence levels: 1–4 matches Provisional, 5–9 Developing, 10+ Established.
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowHowRatingsWork(false)}
+                style={{
+                  alignSelf: 'flex-end',
+                  backgroundColor: OVERVIEW_COLORS.accent,
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  borderRadius: 8,
+                  minHeight: 44,
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#171717' }}>Got it</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Dedicated Photo Re-upload Modal */}
       <Modal
@@ -3054,6 +2553,29 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
           </View>
         </View>
       </Modal>
+
+      <PassportPhotoCropperModal
+        visible={showReuploadCropper}
+        onClose={() => {
+          setShowReuploadCropper(false);
+          setPhotoReuploadModalOpen(true);
+        }}
+        onConfirm={(res) => {
+          setShowReuploadCropper(false);
+          setPhotoReuploadModalOpen(true);
+          if (!res.valid || !res.dataUri) {
+            if (res.error) setReuploadError(res.error);
+            return;
+          }
+          setReuploadError(null);
+          setReuploadPhotoUri(res.dataUri);
+          setReuploadFileName(
+            res.clientFaceAnalysis?.supported && res.clientFaceAnalysis.faceCount === 1
+              ? `Cropped portrait (${res.width}×${res.height}px) • 1 human face detected`
+              : `Cropped portrait (${res.width}×${res.height}px) • Ready for verification`
+          );
+        }}
+      />
 
       {/* Edit Profile Modal */}
       {/* Photo Rejected Notification Popup (shown on every login while photo is REJECTED) */}
@@ -3205,118 +2727,229 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Player Full Name</Text>
+                <Text style={styles.formLabel}>Player Full Name *</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, editFieldErrors.name && styles.formInputError]}
                   value={editName}
-                  onChangeText={setEditName}
+                  onChangeText={(val) => {
+                    const { value, error } = processNameInput(val, 'Player Full Name');
+                    setEditName(value);
+                    setEditFieldErrors((prev) => ({ ...prev, name: error }));
+                  }}
+                  onBlur={() => {
+                    const normalized = normalizeSpaces(editName).toUpperCase();
+                    if (normalized !== editName) setEditName(normalized);
+                    const res = validateName(normalized, 'Player Full Name');
+                    setEditFieldErrors((prev) => ({ ...prev, name: res.isValid ? undefined : res.error }));
+                  }}
+                  onKeyPress={(e) => preventInvalidNameKey(e, editName)}
                   placeholder="Full Name"
                   placeholderTextColor="#94a3b8"
+                  autoCapitalize="characters"
                 />
+                {editFieldErrors.name ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.name}</Text>
+                ) : null}
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Aadhaar Number (12 Digits)</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.formLabel}>Aadhaar Number (12 Digits)</Text>
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: editAadhaar.replace(/\D/g, '').length === 12 ? '#16a34a' : '#64748b' }}>
+                    {editAadhaar.replace(/\D/g, '').length === 12 ? '✓ 12/12 Digits' : `(${editAadhaar.replace(/\D/g, '').length}/12)`}
+                  </Text>
+                </View>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, editFieldErrors.aadhaar && styles.formInputError]}
                   value={editAadhaar}
-                  onChangeText={(t) => setEditAadhaar(t.replace(/\D/g, '').slice(0, 12))}
+                  onKeyPress={preventNonDigitKey}
+                  onChangeText={(t) => {
+                    const cleaned = formatAadhaar(t).replace(/\D/g, '').slice(0, 12);
+                    setEditAadhaar(cleaned);
+                    if (/[^0-9\s]/.test(t)) {
+                      setEditFieldErrors((prev) => ({ ...prev, aadhaar: 'Aadhaar number must contain digits only (0-9).' }));
+                    } else if (cleaned.length === 12) {
+                      const res = validateAadhaar(cleaned);
+                      setEditFieldErrors((prev) => ({ ...prev, aadhaar: res.isValid ? undefined : res.error }));
+                    } else {
+                      setEditFieldErrors((prev) => ({ ...prev, aadhaar: undefined }));
+                    }
+                  }}
+                  onBlur={() => {
+                    if (editAadhaar.trim()) {
+                      const res = validateAadhaar(editAadhaar);
+                      setEditFieldErrors((prev) => ({ ...prev, aadhaar: res.isValid ? undefined : res.error }));
+                    }
+                  }}
                   keyboardType="number-pad"
                   maxLength={12}
                   placeholder="12-digit Aadhaar"
                   placeholderTextColor="#94a3b8"
                 />
+                {editFieldErrors.aadhaar ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.aadhaar}</Text>
+                ) : null}
               </View>
 
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>Name of Club / School / College / Academy</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, editFieldErrors.club && styles.formInputError]}
                   value={editClub}
-                  onChangeText={setEditClub}
+                  onChangeText={(val) => {
+                    const sanitized = sanitizeSpaceCollapsedInput(val).toUpperCase();
+                    setEditClub(sanitized);
+                    if (sanitized.trim()) {
+                      const res = validateClubOrAcademyName(sanitized);
+                      setEditFieldErrors((prev) => ({ ...prev, club: res.isValid ? undefined : res.error }));
+                    } else {
+                      setEditFieldErrors((prev) => ({ ...prev, club: undefined }));
+                    }
+                  }}
+                  onBlur={() => {
+                    const normalized = normalizeSpaces(editClub).toUpperCase();
+                    if (normalized !== editClub) setEditClub(normalized);
+                    if (normalized.trim()) {
+                      const res = validateClubOrAcademyName(normalized);
+                      setEditFieldErrors((prev) => ({ ...prev, club: res.isValid ? undefined : res.error }));
+                    }
+                  }}
+                  onKeyPress={(e) => preventLeadingSpaceKey(e, editClub)}
                   placeholder="Club / School / College / Academy"
                   placeholderTextColor="#94a3b8"
+                  autoCapitalize="characters"
                 />
+                {editFieldErrors.club ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.club}</Text>
+                ) : null}
               </View>
 
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>Father&apos;s Name</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, editFieldErrors.fatherName && styles.formInputError]}
                   value={editFatherName}
-                  onChangeText={setEditFatherName}
+                  onChangeText={(val) => {
+                    const { value, error } = processNameInput(val, "Father's Name", false);
+                    setEditFatherName(value);
+                    setEditFieldErrors((prev) => ({ ...prev, fatherName: error }));
+                  }}
+                  onBlur={() => {
+                    const normalized = normalizeSpaces(editFatherName).toUpperCase();
+                    if (normalized !== editFatherName) setEditFatherName(normalized);
+                    if (normalized.trim()) {
+                      const res = validateName(normalized, "Father's Name");
+                      setEditFieldErrors((prev) => ({ ...prev, fatherName: res.isValid ? undefined : res.error }));
+                    }
+                  }}
+                  onKeyPress={(e) => preventInvalidNameKey(e, editFatherName)}
                   placeholder="Father's Name"
                   placeholderTextColor="#94a3b8"
+                  autoCapitalize="characters"
                 />
+                {editFieldErrors.fatherName ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.fatherName}</Text>
+                ) : null}
               </View>
 
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={[styles.formGroup, { flex: 1 }]}>
                   <Text style={styles.formLabel}>Date of Birth (DD/MM/YYYY)</Text>
-                  <TextInput
-                    style={styles.formInput}
-                    value={editDob}
-                    onChangeText={(txt) => {
-                      const digits = txt.replace(/\D/g, '').slice(0, 8);
-                      let formatted = digits;
-                      if (digits.length > 4) formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-                      else if (digits.length > 2) formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
-                      setEditDob(formatted);
-                      if (digits.length === 8) {
-                        const dd = Number(digits.slice(0, 2));
-                        const mm = Number(digits.slice(2, 4));
-                        const yyyy = Number(digits.slice(4, 8));
-                        const dobDate = new Date(yyyy, mm - 1, dd);
-                        if (dobDate.getFullYear() === yyyy && dobDate.getMonth() === mm - 1 && dobDate.getDate() === dd) {
-                          const today = new Date();
-                          let calcAge = today.getFullYear() - yyyy;
-                          const mDiff = today.getMonth() - (mm - 1);
-                          if (mDiff < 0 || (mDiff === 0 && today.getDate() < dd)) calcAge--;
-                          if (calcAge >= 5 && calcAge <= 80) setEditAge(String(calcAge));
-                        }
-                      }
-                    }}
-                    keyboardType="number-pad"
-                    maxLength={10}
-                    placeholder="DD/MM/YYYY"
-                    placeholderTextColor="#94a3b8"
-                  />
+                  <TouchableOpacity
+                    onPress={() => setShowEditDobPicker(true)}
+                    activeOpacity={0.8}
+                    style={[
+                      styles.formInput,
+                      { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+                      editFieldErrors.dob && styles.formInputError
+                    ]}
+                  >
+                    <Text style={{ fontSize: 13.5, color: editDob ? '#0f172a' : '#94a3b8', fontWeight: editDob ? '700' : '400' }}>
+                      {editDob || 'Select Date of Birth'}
+                    </Text>
+                    <FontAwesome name="calendar" size={15} color="#0f2452" />
+                  </TouchableOpacity>
+                  {editFieldErrors.dob ? (
+                    <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.dob}</Text>
+                  ) : null}
                 </View>
                 <View style={[styles.formGroup, { flex: 0.6 }]}>
-                  <Text style={styles.formLabel}>Age</Text>
+                  <Text style={styles.formLabel}>Age (Auto)</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, { backgroundColor: '#f1f5f9', color: '#0f2452', fontWeight: '700' }, editFieldErrors.age && styles.formInputError]}
                     value={editAge}
-                    onChangeText={(t) => setEditAge(t.replace(/\D/g, '').slice(0, 2))}
-                    keyboardType="numeric"
-                    maxLength={2}
-                    placeholder="Age"
+                    editable={false}
+                    selectTextOnFocus={false}
+                    placeholder="Auto"
                     placeholderTextColor="#94a3b8"
                   />
+                  {editFieldErrors.age ? (
+                    <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.age}</Text>
+                  ) : null}
                 </View>
               </View>
 
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>Place of Birth</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, editFieldErrors.placeOfBirth && styles.formInputError]}
                   value={editPlaceOfBirth}
-                  onChangeText={setEditPlaceOfBirth}
+                  onChangeText={(val) => {
+                    const { value, error } = processTalukInput(val, 'Place of birth');
+                    setEditPlaceOfBirth(value);
+                    setEditFieldErrors((prev) => ({ ...prev, placeOfBirth: error }));
+                  }}
+                  onBlur={() => {
+                    const normalized = normalizeSpaces(editPlaceOfBirth).toUpperCase();
+                    if (normalized !== editPlaceOfBirth) setEditPlaceOfBirth(normalized);
+                    if (normalized.trim()) {
+                      const res = processTalukInput(normalized, 'Place of birth');
+                      setEditFieldErrors((prev) => ({ ...prev, placeOfBirth: res.error }));
+                    } else {
+                      setEditFieldErrors((prev) => ({ ...prev, placeOfBirth: undefined }));
+                    }
+                  }}
+                  onKeyPress={(e) => preventInvalidTalukKey(e, editPlaceOfBirth)}
                   placeholder="Place of Birth"
                   placeholderTextColor="#94a3b8"
+                  autoCapitalize="characters"
                 />
+                {editFieldErrors.placeOfBirth ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.placeOfBirth}</Text>
+                ) : null}
               </View>
 
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>Address for Communication</Text>
                 <TextInput
-                  style={[styles.formInput, { minHeight: 56 }]}
+                  style={[styles.formInput, { minHeight: 56 }, editFieldErrors.address && styles.formInputError]}
                   multiline
                   value={editAddress}
-                  onChangeText={setEditAddress}
+                  onChangeText={(val) => {
+                    const sanitized = sanitizeAddressInput(val);
+                    setEditAddress(sanitized);
+                    if (sanitized.trim()) {
+                      const res = validateAddress(sanitized);
+                      setEditFieldErrors((prev) => ({ ...prev, address: res.isValid ? undefined : res.error }));
+                    } else {
+                      setEditFieldErrors((prev) => ({ ...prev, address: undefined }));
+                    }
+                  }}
+                  onBlur={() => {
+                    const normalized = normalizeAddress(editAddress);
+                    if (normalized !== editAddress) setEditAddress(normalized);
+                    if (normalized.trim()) {
+                      const res = validateAddress(normalized);
+                      setEditFieldErrors((prev) => ({ ...prev, address: res.isValid ? undefined : res.error }));
+                    }
+                  }}
+                  onKeyPress={(e) => preventLeadingSpaceKey(e, editAddress)}
                   placeholder="Full residential address"
                   placeholderTextColor="#94a3b8"
                 />
+                {editFieldErrors.address ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.address}</Text>
+                ) : null}
               </View>
 
               <View style={styles.formGroup}>
@@ -3395,12 +3028,29 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                 <View style={styles.formGroup}>
                   <Text style={styles.formLabel}>Working Institution / Bank / Govt Office</Text>
                   <TextInput
-                    style={styles.formInput}
+                    style={[styles.formInput, editFieldErrors.workingInst && styles.formInputError]}
                     value={editWorkingInst}
-                    onChangeText={setEditWorkingInst}
+                    onChangeText={(val) => {
+                      const sanitized = sanitizeSpaceCollapsedInput(val);
+                      setEditWorkingInst(sanitized);
+                      if (sanitized.trim()) {
+                        const res = validateWorkingInstitution(sanitized);
+                        setEditFieldErrors((prev) => ({ ...prev, workingInst: res.isValid ? undefined : res.error }));
+                      } else {
+                        setEditFieldErrors((prev) => ({ ...prev, workingInst: undefined }));
+                      }
+                    }}
+                    onBlur={() => {
+                      const normalized = normalizeSpaces(editWorkingInst);
+                      if (normalized !== editWorkingInst) setEditWorkingInst(normalized);
+                    }}
+                    onKeyPress={(e) => preventLeadingSpaceKey(e, editWorkingInst)}
                     placeholder="Institution Name"
                     placeholderTextColor="#94a3b8"
                   />
+                  {editFieldErrors.workingInst ? (
+                    <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.workingInst}</Text>
+                  ) : null}
                 </View>
               )}
 
@@ -3429,22 +3079,52 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                   <View style={styles.formGroup}>
                     <Text style={styles.formLabel}>{editStudyLevel === 'COLLEGE' ? 'College Name' : 'School Name'}</Text>
                     <TextInput
-                      style={styles.formInput}
+                      style={[styles.formInput, editFieldErrors.studyingInst && styles.formInputError]}
                       value={editStudyingInst}
-                      onChangeText={setEditStudyingInst}
+                      onChangeText={(val) => {
+                        const sanitized = sanitizeSpaceCollapsedInput(val);
+                        setEditStudyingInst(sanitized);
+                        if (sanitized.trim()) {
+                          const res = validateStudyingInstitution(sanitized);
+                          setEditFieldErrors((prev) => ({ ...prev, studyingInst: res.isValid ? undefined : res.error }));
+                        } else {
+                          setEditFieldErrors((prev) => ({ ...prev, studyingInst: undefined }));
+                        }
+                      }}
+                      onBlur={() => {
+                        const normalized = normalizeSpaces(editStudyingInst);
+                        if (normalized !== editStudyingInst) setEditStudyingInst(normalized);
+                      }}
+                      onKeyPress={(e) => preventLeadingSpaceKey(e, editStudyingInst)}
                       placeholder="School / College Name"
                       placeholderTextColor="#94a3b8"
                     />
+                    {editFieldErrors.studyingInst ? (
+                      <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.studyingInst}</Text>
+                    ) : null}
                   </View>
                   <View style={styles.formGroup}>
                     <Text style={styles.formLabel}>{editStudyLevel === 'COLLEGE' ? 'Branch & Year & Sec' : 'Class & Section'}</Text>
                     <TextInput
-                      style={styles.formInput}
+                      style={[styles.formInput, editFieldErrors.studyBranch && styles.formInputError]}
                       value={editStudyLevel === 'COLLEGE' ? editBranchYearSec : editClassSection}
-                      onChangeText={editStudyLevel === 'COLLEGE' ? setEditBranchYearSec : setEditClassSection}
+                      onChangeText={(val) => {
+                        const sanitized = sanitizeSpaceCollapsedInput(val);
+                        if (editStudyLevel === 'COLLEGE') setEditBranchYearSec(sanitized);
+                        else setEditClassSection(sanitized);
+                        if (sanitized.trim()) {
+                          const res = validateStudyBranchOrClass(sanitized, editStudyLevel);
+                          setEditFieldErrors((prev) => ({ ...prev, studyBranch: res.isValid ? undefined : res.error }));
+                        } else {
+                          setEditFieldErrors((prev) => ({ ...prev, studyBranch: undefined }));
+                        }
+                      }}
                       placeholder={editStudyLevel === 'COLLEGE' ? 'e.g. B.Sc CS / II Yr / A' : 'e.g. 10th / B'}
                       placeholderTextColor="#94a3b8"
                     />
+                    {editFieldErrors.studyBranch ? (
+                      <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.studyBranch}</Text>
+                    ) : null}
                   </View>
                 </>
               )}
@@ -3561,27 +3241,67 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
               <View style={styles.formGroup}>
                 <Text style={styles.formLabel}>Preferred Jersey Number (0–999)</Text>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, editFieldErrors.jerseyNumber && styles.formInputError]}
                   value={editJerseyNumber}
-                  onChangeText={(t) => setEditJerseyNumber(t.replace(/\D/g, '').slice(0, 3))}
+                  onKeyPress={preventNonDigitKey}
+                  onChangeText={(t) => {
+                    const clean = t.replace(/\D/g, '').slice(0, 3);
+                    setEditJerseyNumber(clean);
+                    if (/[^0-9]/.test(t)) {
+                      setEditFieldErrors((prev) => ({ ...prev, jerseyNumber: 'Jersey number must contain digits only.' }));
+                    } else {
+                      setEditFieldErrors((prev) => ({ ...prev, jerseyNumber: undefined }));
+                    }
+                  }}
                   keyboardType="number-pad"
                   maxLength={3}
                   placeholder="e.g. 7, 10, 18"
                   placeholderTextColor="#94a3b8"
                 />
+                {editFieldErrors.jerseyNumber ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.jerseyNumber}</Text>
+                ) : null}
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Mobile Number (10 Digits)</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.formLabel}>Mobile Number (10 Digits)</Text>
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: editMobile.replace(/\D/g, '').length === 10 ? '#16a34a' : '#64748b' }}>
+                    {editMobile.replace(/\D/g, '').length === 10 ? '✓ 10/10 Digits' : `(${editMobile.replace(/\D/g, '').length}/10)`}
+                  </Text>
+                </View>
                 <TextInput
-                  style={styles.formInput}
+                  style={[styles.formInput, editFieldErrors.mobile && styles.formInputError]}
                   value={editMobile}
-                  onChangeText={(t) => setEditMobile(t.replace(/\D/g, '').slice(0, 10))}
+                  onKeyPress={preventNonDigitKey}
+                  onChangeText={(t) => {
+                    const cleaned = formatPhone(t);
+                    setEditMobile(cleaned);
+                    if (cleaned.length > 0 && !/^[6-9]/.test(cleaned)) {
+                      setEditFieldErrors((prev) => ({ ...prev, mobile: 'Indian mobile number must start with 6, 7, 8, or 9.' }));
+                    } else if (cleaned.length === 10) {
+                      const res = validatePhone(cleaned, 'Mobile Number');
+                      setEditFieldErrors((prev) => ({ ...prev, mobile: res.isValid ? undefined : res.error }));
+                    } else if (/[^0-9]/.test(t)) {
+                      setEditFieldErrors((prev) => ({ ...prev, mobile: 'Mobile number must contain digits only (0-9).' }));
+                    } else {
+                      setEditFieldErrors((prev) => ({ ...prev, mobile: undefined }));
+                    }
+                  }}
+                  onBlur={() => {
+                    if (editMobile.trim()) {
+                      const res = validatePhone(editMobile, 'Mobile Number');
+                      setEditFieldErrors((prev) => ({ ...prev, mobile: res.isValid ? undefined : res.error }));
+                    }
+                  }}
                   keyboardType="phone-pad"
                   maxLength={10}
                   placeholder="e.g. 9876543210"
                   placeholderTextColor="#94a3b8"
                 />
+                {editFieldErrors.mobile ? (
+                  <Text style={styles.editFieldErrorText}>⚠️ {editFieldErrors.mobile}</Text>
+                ) : null}
               </View>
 
               <View style={styles.formGroup}>
@@ -3631,6 +3351,28 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
           </View>
         </View>
       </Modal>
+
+      <CalendarPickerModal
+        visible={showEditDobPicker}
+        title="Select Date of Birth (Min Age 5+)"
+        value={editDob}
+        showToday={false}
+        maxDate={new Date(new Date().getFullYear() - 5, new Date().getMonth(), new Date().getDate())}
+        onClose={() => setShowEditDobPicker(false)}
+        onSelect={(ddmmyyyy) => {
+          setEditDob(ddmmyyyy);
+          const m = ddmmyyyy.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+          if (m) {
+            const birth = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+            const now = new Date();
+            let age = now.getFullYear() - birth.getFullYear();
+            const mDiff = now.getMonth() - birth.getMonth();
+            if (mDiff < 0 || (mDiff === 0 && now.getDate() < birth.getDate())) age--;
+            setEditAge(age >= 0 ? String(age) : '');
+          }
+          setEditFieldErrors((prev) => ({ ...prev, dob: undefined, age: undefined }));
+        }}
+      />
 
       {/* Read-Only Scorecard Modal */}
       <Modal
@@ -4081,12 +3823,12 @@ const styles = StyleSheet.create({
       : { height: '100%', width: '100%', overflow: 'hidden' })
   },
 
-  // 1. TOP HEADER BAR — flexShrink:0 keeps it pinned at top of mainColumn
+  // 1. TOP HEADER BAR — white/cream Overview shell, 1px #E9E4D2 border
   topHeaderBar: {
     width: '100%',
-    backgroundColor: '#071026',
-    borderBottomWidth: 2,
-    borderBottomColor: 'rgba(212, 175, 55, 0.4)',
+    backgroundColor: OVERVIEW_COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: OVERVIEW_COLORS.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -4101,14 +3843,14 @@ const styles = StyleSheet.create({
     padding: 8,
     marginRight: 8,
     borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: OVERVIEW_COLORS.pageBg,
     borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.3)'
+    borderColor: OVERVIEW_COLORS.border
   },
   mobileHamburgerText: {
-    color: '#f59e0b',
+    color: OVERVIEW_COLORS.ink,
     fontSize: 18,
-    fontWeight: '800'
+    fontWeight: '700'
   },
   brandRow: {
     flexDirection: 'row',
@@ -4120,16 +3862,18 @@ const styles = StyleSheet.create({
     height: 44
   },
   brandTitleMain: {
-    color: '#f59e0b',
+    color: OVERVIEW_COLORS.ink,
     fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 0.8
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.heading,
+    letterSpacing: 0.5
   },
   brandTitleSub: {
-    color: '#d4af37',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.5
+    color: OVERVIEW_COLORS.grey,
+    fontSize: 10.5,
+    fontWeight: '600',
+    fontFamily: OVERVIEW_FONTS.body,
+    letterSpacing: 0.3
   },
   headerRightActions: {
     flexDirection: 'row',
@@ -4140,17 +3884,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: 'rgba(212, 175, 55, 0.12)',
+    backgroundColor: OVERVIEW_COLORS.pageBg,
     borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.4)'
+    borderColor: OVERVIEW_COLORS.border
   },
   userBadgePillText: {
-    color: '#fde68a',
+    color: OVERVIEW_COLORS.ink,
     fontSize: 11.5,
-    fontWeight: '700'
+    fontWeight: '600',
+    fontFamily: OVERVIEW_FONTS.body
   },
   exitBtnPill: {
-    backgroundColor: '#dc2626',
+    backgroundColor: OVERVIEW_COLORS.surface,
+    borderWidth: 1,
+    borderColor: OVERVIEW_COLORS.border,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
@@ -4158,9 +3905,10 @@ const styles = StyleSheet.create({
     borderRadius: 8
   },
   exitBtnPillText: {
-    color: '#ffffff',
+    color: OVERVIEW_COLORS.red,
     fontSize: 12,
-    fontWeight: '800'
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.body
   },
   headerAvatarBtn: {
     borderRadius: 19
@@ -4169,27 +3917,28 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#071026',
-    borderWidth: 2,
-    borderColor: '#d4af37',
+    backgroundColor: OVERVIEW_COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: OVERVIEW_COLORS.accent,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden'
   },
   headerAvatarText: {
-    color: '#f59e0b',
+    color: OVERVIEW_COLORS.accentDarkText,
     fontSize: 16,
-    fontWeight: '900'
+    fontWeight: '700',
+    fontFamily: OVERVIEW_FONTS.heading
   },
   exitBtnIconOnly: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#dc2626',
+    backgroundColor: OVERVIEW_COLORS.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#ef4444'
+    borderColor: OVERVIEW_COLORS.border
   },
 
   // FIX 2: layoutRoot — flex row, fills all remaining height below header area
@@ -5093,6 +4842,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 13,
     color: '#0f172a'
+  },
+  formInputError: {
+    borderColor: '#ef4444',
+    borderWidth: 1.5,
+    backgroundColor: '#fff5f5'
+  },
+  editFieldErrorText: {
+    color: '#dc2626',
+    fontSize: 11.5,
+    fontWeight: '700',
+    marginTop: 4
   },
   modalActionButtonsRow: {
     flexDirection: 'row',

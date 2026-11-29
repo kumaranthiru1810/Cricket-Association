@@ -23,6 +23,18 @@ import { resolveImageUrl } from '../../services/api';
 import { useAdminLayout } from '../components/AdminLayout';
 import DualAdminSecurityModal from '../../components/admin/DualAdminSecurityModal';
 import RegistrationScreen from '../../screens/auth/RegistrationScreen';
+import {
+  preventInvalidNameKey,
+  processNameInput,
+  preventInvalidEmailKey,
+  processEmailInput,
+  preventNonDigitKey,
+  formatPhone,
+  validatePhone,
+  validateEmail,
+  validateName,
+  normalizeSpaces,
+} from '../../utils/validation';
 
 const PERMANENT_SUPER_ADMIN = 'Super Administrator';
 
@@ -88,6 +100,7 @@ export const UsersPage: React.FC = () => {
   const [newAdminMobile, setNewAdminMobile] = useState('');
   const [newAdminPassword, setNewAdminPassword] = useState('Admin@2026!');
   const [newAdminRoleLevel, setNewAdminRoleLevel] = useState('Match & Scoring Administrator');
+  const [adminFieldErrors, setAdminFieldErrors] = useState<{ name?: string; email?: string; mobile?: string }>({});
   const [isRequestingAuth, setIsRequestingAuth] = useState(false);
 
   // Super Admin Nodemailer OTP Modal State
@@ -226,10 +239,25 @@ export const UsersPage: React.FC = () => {
 
   // 1. Initiate Add New Administrator (Triggers Nodemailer OTP to Super Administrator)
   const handleInitiateAddAdmin = async () => {
-    if (!newAdminName.trim() || !newAdminEmail.trim()) {
-      showToast('Administrator Name and Email are required.', 'error');
+    const errs: { name?: string; email?: string; mobile?: string } = {};
+    const nameRes = validateName(newAdminName, 'Administrator Full Name');
+    if (!nameRes.isValid) errs.name = nameRes.error;
+
+    const emailRes = validateEmail(newAdminEmail, 'Official Email Address is required.');
+    if (!emailRes.isValid) errs.email = emailRes.error;
+
+    if (newAdminMobile.trim()) {
+      const mobileRes = validatePhone(newAdminMobile, 'Mobile number');
+      if (!mobileRes.isValid) errs.mobile = mobileRes.error;
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setAdminFieldErrors(errs);
+      const firstErr = errs.name || errs.email || errs.mobile || 'Please fix the highlighted fields.';
+      showToast(firstErr, 'error');
       return;
     }
+    setAdminFieldErrors({});
     setIsRequestingAuth(true);
     try {
       const res = await adminApi.createAdminAccount({
@@ -1691,39 +1719,93 @@ export const UsersPage: React.FC = () => {
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Administrator Full Name *</Text>
                   <TextInput
-                    style={styles.fieldInput}
+                    style={[styles.fieldInput, adminFieldErrors.name && styles.fieldInputError]}
                     value={newAdminName}
-                    onChangeText={setNewAdminName}
-                    placeholder="e.g. K. Senthil Kumar"
+                    onChangeText={(val) => {
+                      const { value, error } = processNameInput(val, 'Administrator Full Name', true);
+                      setNewAdminName(value);
+                      setAdminFieldErrors((prev) => ({ ...prev, name: error }));
+                    }}
+                    onBlur={() => {
+                      const normalized = normalizeSpaces(newAdminName).toUpperCase();
+                      if (normalized !== newAdminName) setNewAdminName(normalized);
+                      const res = validateName(normalized, 'Administrator Full Name');
+                      setAdminFieldErrors((prev) => ({ ...prev, name: res.isValid ? undefined : res.error }));
+                    }}
+                    onKeyPress={(e) => preventInvalidNameKey(e, newAdminName)}
+                    placeholder="e.g. K. SENTHIL KUMAR"
                     placeholderTextColor="#94a3b8"
+                    autoCapitalize="characters"
                   />
+                  {adminFieldErrors.name ? (
+                    <Text style={styles.fieldErrorText}>⚠️ {adminFieldErrors.name}</Text>
+                  ) : null}
                 </View>
 
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Official Email Address *</Text>
                   <TextInput
-                    style={styles.fieldInput}
+                    style={[styles.fieldInput, adminFieldErrors.email && styles.fieldInputError]}
                     value={newAdminEmail}
-                    onChangeText={setNewAdminEmail}
-                    placeholder="e.g. senthil.Super Administrator"
+                    onChangeText={(val) => {
+                      const { value, error } = processEmailInput(val, true);
+                      setNewAdminEmail(value);
+                      setAdminFieldErrors((prev) => ({ ...prev, email: error }));
+                    }}
+                    onBlur={() => {
+                      const trimmed = newAdminEmail.trim().toLowerCase();
+                      if (trimmed !== newAdminEmail) setNewAdminEmail(trimmed);
+                      const res = validateEmail(trimmed, 'Official Email Address is required.');
+                      setAdminFieldErrors((prev) => ({ ...prev, email: res.isValid ? undefined : res.error }));
+                    }}
+                    onKeyPress={(e) => preventInvalidEmailKey(e, newAdminEmail)}
+                    placeholder="e.g. senthil.admin@cricket.org"
                     keyboardType="email-address"
                     autoCapitalize="none"
                     placeholderTextColor="#94a3b8"
                   />
+                  {adminFieldErrors.email ? (
+                    <Text style={styles.fieldErrorText}>⚠️ {adminFieldErrors.email}</Text>
+                  ) : null}
                 </View>
 
                 <View style={[styles.fieldRow, isMobile && { flexDirection: 'column', gap: 12 }]}>
                   <View style={[styles.fieldGroup, { flex: 1 }]}>
                     <Text style={styles.fieldLabel}>Mobile Number (10 Digits)</Text>
                     <TextInput
-                      style={styles.fieldInput}
+                      style={[styles.fieldInput, adminFieldErrors.mobile && styles.fieldInputError]}
                       value={newAdminMobile}
-                      onChangeText={setNewAdminMobile}
+                      onChangeText={(val) => {
+                        const cleaned = formatPhone(val);
+                        setNewAdminMobile(cleaned);
+                        if (!cleaned) {
+                          setAdminFieldErrors((prev) => ({ ...prev, mobile: undefined }));
+                        } else if (!/^[6-9]/.test(cleaned)) {
+                          setAdminFieldErrors((prev) => ({ ...prev, mobile: 'Mobile number must start with 6, 7, 8, or 9.' }));
+                        } else if (cleaned.length === 10) {
+                          const res = validatePhone(cleaned, 'Mobile number');
+                          setAdminFieldErrors((prev) => ({ ...prev, mobile: res.isValid ? undefined : res.error }));
+                        } else {
+                          setAdminFieldErrors((prev) => ({ ...prev, mobile: undefined }));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (newAdminMobile.trim()) {
+                          const res = validatePhone(newAdminMobile, 'Mobile number');
+                          setAdminFieldErrors((prev) => ({ ...prev, mobile: res.isValid ? undefined : res.error }));
+                        } else {
+                          setAdminFieldErrors((prev) => ({ ...prev, mobile: undefined }));
+                        }
+                      }}
+                      onKeyPress={preventNonDigitKey}
                       placeholder="e.g. 9876543210"
                       keyboardType="phone-pad"
                       maxLength={10}
                       placeholderTextColor="#94a3b8"
                     />
+                    {adminFieldErrors.mobile ? (
+                      <Text style={styles.fieldErrorText}>⚠️ {adminFieldErrors.mobile}</Text>
+                    ) : null}
                   </View>
 
                   <View style={[styles.fieldGroup, { flex: 1 }]}>
@@ -2358,6 +2440,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#0f172a',
     backgroundColor: '#f8fafc'
+  },
+  fieldInputError: {
+    borderColor: '#dc2626',
+    backgroundColor: '#fef2f2'
+  },
+  fieldErrorText: {
+    marginTop: 4,
+    fontSize: 11.5,
+    color: '#dc2626',
+    fontWeight: '600'
   },
   roleSelectRow: {
     flexDirection: 'row',

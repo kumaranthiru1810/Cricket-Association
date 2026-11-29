@@ -345,7 +345,7 @@ router.get('/leaderboards/ratings', async (req, res) => {
  */
 router.post('/matches/:matchId/recalculate-ratings', requireAdminAuth, async (req, res) => {
   try {
-    const result = await playerRatingService.recalculateMatchRatings(req.params.matchId);
+    const result = await playerRatingService.recalculateMatchRatings(req.params.matchId, { notify: false });
     res.status(result.success ? 200 : 400).json(result);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -387,7 +387,70 @@ router.get('/form', requirePlayerAuth, async (req, res) => {
   }
 });
 
+/**
+ * GET /api/players/rating-benchmarks/district?format=T20|ONE_DAY|MULTI_DAY|T10|CUSTOM|ALL
+ * Read-only district benchmark averages/medians (returns null metrics if sample_count < 30).
+ */
+router.get('/rating-benchmarks/district', requirePlayerAuth, async (req, res) => {
+  try {
+    const benchmark = await playerRatingService.getDistrictBenchmarks(req.query.format || 'ALL');
+    res.set('Cache-Control', 'private, max-age=300');
+    res.status(200).json({ success: true, ...benchmark });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 const historyService = require('../services/historyService');
+const playerLookupService = require('../services/playerLookupService');
+const { authRateLimiter } = require('../middleware/securityMiddleware');
+
+/**
+ * GET /api/players/search?email=athi
+ * Fast prefix autocomplete for verified registered players (min 3 chars, max 5 results)
+ */
+router.get('/search', authRateLimiter, async (req, res) => {
+  try {
+    const q = String(req.query.email || req.query.q || '').trim();
+    if (q.length < 3) {
+      return res.status(200).json({ success: true, players: [] });
+    }
+    const players = await playerLookupService.searchVerifiedPlayers(q, 5);
+    return res.status(200).json({ success: true, players });
+  } catch (err) {
+    return res.status(500).json({ success: false, players: [], message: err.message || 'Player search failed.' });
+  }
+});
+
+/**
+ * GET /api/players/profile-by-email?email=athi@gmail.com
+ * Authorized retrieval of verified player profile with masked Aadhaar
+ */
+router.get('/profile-by-email', authRateLimiter, playerLookupService.requirePlayerLookupAuth, async (req, res) => {
+  try {
+    const result = await playerLookupService.getVerifiedPlayerProfileByEmail(req.query.email);
+    if (!result.found) {
+      return res.status(result.code === 'INVALID_EMAIL' ? 400 : 404).json({
+        success: false,
+        code: result.code,
+        message: result.message
+      });
+    }
+    if (!result.verified) {
+      return res.status(403).json({
+        success: false,
+        code: result.code,
+        message: result.message
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      player: result.player
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to retrieve player profile.' });
+  }
+});
 
 router.get('/compare', async (req, res) => {
   try {
