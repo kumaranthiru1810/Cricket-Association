@@ -971,6 +971,38 @@ class AdminAuth {
     }
 
     const user = await db.models.User.findOne(query);
+    if (!user && upperType === 'SCORER') {
+      const scorerQuery = {
+        $or: [
+          { id: cleanId },
+          { scorerId: cleanId },
+          { email: cleanEmail },
+          { email: cleanId },
+          ...(mongoose.Types.ObjectId.isValid(cleanId) ? [{ _id: cleanId }] : [])
+        ]
+      };
+      const scorerDoc = await db.models.Scorer.findOne(scorerQuery);
+      if (!scorerDoc) throw { status: 404, message: `Registration '${id}' not found.` };
+
+      scorerDoc.previous_status = scorerDoc.status || 'PENDING';
+      scorerDoc.status = 'DELETED';
+      scorerDoc.deleted_at = new Date();
+      await scorerDoc.save();
+
+      await notificationModel.create({
+        type: 'USER_DELETED',
+        title: `SCORER Deleted: ${scorerDoc.full_name || scorerDoc.name || id}`,
+        message: `Scorer ${scorerDoc.full_name || scorerDoc.name || id} (${scorerDoc.email || '—'}) was deleted by ${adminId}.`,
+        reference_id: scorerDoc.id || cleanId,
+        status: 'UNREAD'
+      });
+
+      return {
+        success: true,
+        message: `✓ SCORER "${scorerDoc.full_name || scorerDoc.name || id}" has been deleted.`,
+        data: scorerDoc.toObject()
+      };
+    }
     if (!user) throw { status: 404, message: `Registration '${id}' not found.` };
 
     user.previous_status = user.status || 'PENDING';
@@ -979,9 +1011,17 @@ class AdminAuth {
     user.deleted_by = adminId;
     await user.save();
 
-    if (user.role === 'SCORER') {
-      await db.models.Scorer.updateOne(
-        { $or: [{ id: cleanId }, { email: cleanEmail }, { scorerId: cleanId }] },
+    if (user.role === 'SCORER' || upperType === 'SCORER') {
+      await db.models.Scorer.updateMany(
+        {
+          $or: [
+            { id: cleanId },
+            { scorerId: cleanId },
+            { email: cleanEmail },
+            ...(user.email ? [{ email: user.email.toLowerCase() }] : []),
+            ...(mongoose.Types.ObjectId.isValid(cleanId) ? [{ _id: cleanId }] : [])
+          ]
+        },
         { $set: { status: 'DELETED', previous_status: 'APPROVED', deleted_at: new Date() } }
       );
     } else if (user.role === 'PLAYER') {
