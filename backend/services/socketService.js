@@ -78,7 +78,18 @@ function initSocket(server) {
       socket.leave('live');
     });
 
-    // Super Admin real-time notification room
+    // Admin & Super Admin real-time rooms
+    const isAdminUser = Boolean(
+      socket.user &&
+      (socket.user.is_super_admin ||
+        socket.user.role === 'SUPER_ADMIN' ||
+        socket.user.role === 'ADMIN')
+    );
+
+    if (isAdminUser) {
+      socket.join('admin-inquiries');
+    }
+
     if (socket.user && (socket.user.is_super_admin || socket.user.role === 'SUPER_ADMIN')) {
       socket.join('super-admin');
     }
@@ -88,6 +99,37 @@ function initSocket(server) {
       if (eventCount > 30) return;
       if (socket.user && (socket.user.is_super_admin || socket.user.role === 'SUPER_ADMIN')) {
         socket.join('super-admin');
+        socket.join('admin-inquiries');
+      }
+    });
+
+    socket.on('join:admin', () => {
+      eventCount += 1;
+      if (eventCount > 30) return;
+      if (isAdminUser) {
+        socket.join('admin-inquiries');
+      }
+    });
+
+    socket.on('inquiries:fetch', async () => {
+      eventCount += 1;
+      if (eventCount > 30 || !isAdminUser) return;
+      try {
+        const db = require('../config/db');
+        await db.initDb();
+        if (!db.models?.Inquiry) return;
+        const inquiries = await db.models.Inquiry.find({})
+          .sort({ createdAt: -1 })
+          .lean();
+        const unreadCount = inquiries.filter(item => item.status === 'UNREAD').length;
+        socket.emit('inquiries:list', {
+          success: true,
+          inquiries,
+          total: inquiries.length,
+          unreadCount
+        });
+      } catch (_err) {
+        // Non-blocking
       }
     });
   });
@@ -107,10 +149,16 @@ function broadcastSuperAdminNotification(notification) {
   io.to('super-admin').emit('super-admin:notification', notification);
 }
 
+function broadcastInquiryEvent(eventName, payload) {
+  if (!io || !eventName) return;
+  io.to('admin-inquiries').to('super-admin').emit(eventName, payload);
+}
+
 module.exports = {
   initSocket,
   broadcastScoreUpdate,
   emitScoreUpdate: broadcastScoreUpdate,
   broadcastSuperAdminNotification,
+  broadcastInquiryEvent,
   getIO: () => io
 };

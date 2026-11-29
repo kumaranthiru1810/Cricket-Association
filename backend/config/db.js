@@ -50,6 +50,7 @@ const {
   AdminRequest,
   EmailDailyCounter,
   SuperAdminNotification,
+  Inquiry,
   models
 } = require('../models');
 
@@ -710,6 +711,7 @@ module.exports = {
     AdminActionOtp,
     AdminRequest,
     EmailDailyCounter,
-    SuperAdminNotification
+    SuperAdminNotification,
+    Inquiry
   }
 };

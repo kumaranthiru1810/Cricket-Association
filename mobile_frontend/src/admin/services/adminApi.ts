@@ -157,7 +157,18 @@ async function adminRequest(endpoint: string, options: RequestInit = {}) {
     }
 
     if (!res.ok) {
-      const err: any = new Error(data.message || data.error || `HTTP ${res.status}`);
+      const rawError = String(data.message || data.error || '');
+      const isRawApiError =
+        !rawError ||
+        /\/api\/|Cannot (GET|POST|PUT|PATCH|DELETE)|404 Not Found|HTTP \d{3}|Cannot read properties/i.test(rawError);
+      const friendlyMessage = isRawApiError
+        ? (res.status === 404
+            ? 'Requested service is currently unavailable. Please try again.'
+            : res.status >= 500
+              ? 'Server error occurred. Please try again later.'
+              : 'Request could not be completed. Please try again.')
+        : rawError;
+      const err: any = new Error(friendlyMessage);
       err.status = res.status;
       err.data = data;
       throw err;
