@@ -534,6 +534,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
           seenIds.add(key);
           const s = (status || 'PENDING').toUpperCase();
           const isApproved = s === 'APPROVED' || s === 'ACTIVE';
+          if (!isApproved) return;
           allTeams.push({
             id: tid || `TM-${allTeams.length + 1}`,
             team_id: tid,
@@ -542,7 +543,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
             coach_name: coachName || 'Official',
             coach_email: coachEmail || '',
             taluk: taluk || 'Virudhunagar',
-            status: isApproved ? 'Approved' : 'Pending',
+            status: 'Approved',
             created_at: createdAt || null,
             players: teamPlayersMap[key] || []
           });
@@ -605,17 +606,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         return va - vb;
       });
 
-      if (allTeams.length > 0) {
-        setDbTeams(allTeams);
-      } else {
-        // Fallback default clubs only if database is completely empty
-        setDbTeams([
-          { id: 'TM-01', name: 'Sattur Spartans', coach_name: 'K. Muthu', taluk: 'Virudhunagar', status: 'Approved' },
-          { id: 'TM-02', name: 'Virudhunagar Strikers', coach_name: 'S. Ganesan', taluk: 'Sivakasi', status: 'Approved' },
-          { id: 'TM-03', name: 'Rajapalayam Royals', coach_name: 'R. Subramanian', taluk: 'Rajapalayam', status: 'Approved' },
-          { id: 'TM-04', name: 'Aruppukottai Aces', coach_name: 'V. Raman', taluk: 'Aruppukottai', status: 'Approved' }
-        ]);
-      }
+      setDbTeams(allTeams);
     } catch (err) {
       console.warn('Load teams error:', err);
     }
@@ -939,6 +930,12 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         return;
       }
     }
+    const currentYr = new Date().getFullYear();
+    const seasonYr = parseInt(formSeason.trim(), 10);
+    if (formSeason.trim() && (isNaN(seasonYr) || seasonYr < currentYr)) {
+      await showWarning('Invalid Season Year', `Season year cannot be before ${currentYr}.`);
+      return;
+    }
     setFormNameError(null);
     setFormShortNameError(null);
     setFormCustomBallTypeError(null);
@@ -1174,6 +1171,35 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       if (!formOvers.trim() || isNaN(oversNum) || oversNum <= 0) {
         setWizardStep(1);
         await showWarning('Invalid Custom Overs', 'Please enter a valid number of overs per match (greater than 0).');
+        return;
+      }
+    }
+    const currentYr = new Date().getFullYear();
+    const seasonYr = parseInt(formSeason.trim(), 10);
+    if (formSeason.trim() && (isNaN(seasonYr) || seasonYr < currentYr)) {
+      setWizardStep(1);
+      await showWarning('Invalid Season Year', `Season year cannot be before ${currentYr}.`);
+      return;
+    }
+    if (formTournamentType === 'LEAGUE_PLAYOFFS') {
+      const qCount = parseInt(formQualifyingTeamsCount, 10);
+      const maxEligible = selectedTeamIds.length > 0 ? selectedTeamIds.length : (parseInt(formMaxTeams, 10) || 4);
+      if (!formQualifyingTeamsCount.trim() || isNaN(qCount) || qCount < 2) {
+        setWizardStep(4);
+        await showWarning('Invalid Qualifying Teams', 'Number of Qualifying Teams must be at least 2.');
+        return;
+      }
+      if (qCount > maxEligible) {
+        setWizardStep(4);
+        await showWarning(
+          'Invalid Qualifying Teams',
+          `Number of Qualifying Teams (${qCount}) cannot exceed selected teams (${maxEligible}).`
+        );
+        return;
+      }
+      if (!formQualificationRules.trim() || formQualificationRules.trim().length < 3) {
+        setWizardStep(4);
+        await showWarning('Invalid Qualification Rules', 'Please enter a valid Qualification Criteria / Rule Description (at least 3 characters).');
         return;
       }
     }
@@ -2786,8 +2812,9 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                         <TouchableOpacity
                           style={styles.seasonCalendarBtn}
                           onPress={() => {
-                            const yr = parseInt(formSeason, 10) || new Date().getFullYear();
-                            setPickerDecadeStart(Math.floor(yr / 10) * 10);
+                            const currentYr = new Date().getFullYear();
+                            const yr = Math.max(currentYr, parseInt(formSeason, 10) || currentYr);
+                            setPickerDecadeStart(yr);
                             setShowYearPicker(true);
                           }}
                           activeOpacity={0.7}
@@ -2914,7 +2941,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                         >
                           <option value="Men">Men</option>
                           <option value="Women">Women</option>
-                          <option value="Open">Open</option>
                         </select>
                         <View style={styles.selectChevron}>
                           <Text style={styles.selectChevronText}>▾</Text>
@@ -3080,12 +3106,12 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       {step2RuleErrors.maxTeams ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.maxTeams}</Text> : null}
                     </View>
                     <View style={styles.formColFourth}>
-                      <Text style={styles.inputLabel}>Overs / Match</Text>
+                      <Text style={styles.inputLabel}>Overs / Match (Read Only)</Text>
                       <TextInput
-                        style={[styles.textInput, step2RuleErrors.overs && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}
+                        style={[styles.textInput, { backgroundColor: '#F1F5F9', color: '#475569' }, step2RuleErrors.overs && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}
                         keyboardType="numeric"
                         value={formOvers}
-                        onChangeText={(v) => setFormOvers(sanitizeUnsignedInt(v))}
+                        editable={false}
                       />
                       {step2RuleErrors.overs ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.overs}</Text> : null}
                     </View>
@@ -3680,30 +3706,51 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                     </View>
                   )}
 
-                  {formTournamentType === 'LEAGUE_PLAYOFFS' && (
-                    <View style={styles.formatConfigBox}>
-                      <Text style={styles.configBoxTitle}>League + Playoffs Configuration</Text>
-                      <View style={{ marginTop: 10, gap: 12 }}>
-                        <View>
-                          <Text style={styles.inputLabel}>Number of Qualifying Teams to Knockouts</Text>
-                          <TextInput
-                            style={styles.textInput}
-                            keyboardType="numeric"
-                            value={formQualifyingTeamsCount}
-                            onChangeText={setFormQualifyingTeamsCount}
-                          />
-                        </View>
-                        <View>
-                          <Text style={styles.inputLabel}>Qualification Criteria / Rule Description</Text>
-                          <TextInput
-                            style={styles.textInput}
-                            value={formQualificationRules}
-                            onChangeText={setFormQualificationRules}
-                          />
+                  {formTournamentType === 'LEAGUE_PLAYOFFS' && (() => {
+                    const qNum = parseInt(formQualifyingTeamsCount, 10);
+                    const maxEligible = selectedTeamIds.length > 0 ? selectedTeamIds.length : (parseInt(formMaxTeams, 10) || 4);
+                    const qCountErr = !formQualifyingTeamsCount.trim() || isNaN(qNum) || qNum < 2
+                      ? 'Qualifying teams must be at least 2.'
+                      : qNum > maxEligible
+                        ? `Cannot exceed selected teams (${maxEligible}).`
+                        : null;
+                    const qRulesErr = !formQualificationRules.trim() || formQualificationRules.trim().length < 3
+                      ? 'Qualification criteria description is required (min 3 characters).'
+                      : null;
+
+                    return (
+                      <View style={styles.formatConfigBox}>
+                        <Text style={styles.configBoxTitle}>League + Playoffs Configuration</Text>
+                        <View style={{ marginTop: 10, gap: 12 }}>
+                          <View>
+                            <Text style={styles.inputLabel}>Number of Qualifying Teams to Knockouts *</Text>
+                            <TextInput
+                              style={[styles.textInput, qCountErr && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}
+                              keyboardType="numeric"
+                              value={formQualifyingTeamsCount}
+                              onChangeText={(v) => setFormQualifyingTeamsCount(sanitizeUnsignedInt(v))}
+                            />
+                            {qCountErr ? (
+                              <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {qCountErr}</Text>
+                            ) : null}
+                          </View>
+                          <View>
+                            <Text style={styles.inputLabel}>Qualification Criteria / Rule Description *</Text>
+                            <TextInput
+                              style={[styles.textInput, qRulesErr && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}
+                              value={formQualificationRules}
+                              onChangeText={setFormQualificationRules}
+                              placeholder="e.g. Top 4 teams advance to playoffs"
+                              placeholderTextColor="#94a3b8"
+                            />
+                            {qRulesErr ? (
+                              <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {qRulesErr}</Text>
+                            ) : null}
+                          </View>
                         </View>
                       </View>
-                    </View>
-                  )}
+                    );
+                  })()}
 
                   {/* Live Fixture Preview Summary (Yellow-Themed Review Box) */}
                   {(() => {
@@ -3748,8 +3795,9 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       rounds = rPerLeg;
                       byes = n % 2 === 1 ? rounds : 0;
                       groupMatches = Math.floor((n * (n - 1)) / 2);
-                      qualifiers = n >= 4 ? 4 : 0;
-                      koMatches = n >= 4 ? 4 : 0;
+                      const parsedQ = parseInt(formQualifyingTeamsCount, 10);
+                      qualifiers = !isNaN(parsedQ) && parsedQ >= 2 ? Math.min(n, parsedQ) : (n >= 4 ? 4 : Math.min(2, n));
+                      koMatches = qualifiers === 4 ? 4 : (qualifiers >= 2 ? qualifiers - 1 : 0);
                       totalMatches = groupMatches + koMatches;
                     }
 
@@ -5225,74 +5273,83 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
               style={styles.yearPickerCard}
               onStartShouldSetResponder={() => true}
             >
-              <View style={styles.yearPickerHeader}>
-                <TouchableOpacity
-                  style={styles.yearPickerNavBtn}
-                  onPress={() => setPickerDecadeStart(pickerDecadeStart - 12)}
-                >
-                  <Ionicons name="chevron-back" size={16} color="#334155" />
-                </TouchableOpacity>
-                <Text style={styles.yearPickerTitle}>
-                  {pickerDecadeStart} – {pickerDecadeStart + 11}
-                </Text>
-                <TouchableOpacity
-                  style={styles.yearPickerNavBtn}
-                  onPress={() => setPickerDecadeStart(pickerDecadeStart + 12)}
-                >
-                  <Ionicons name="chevron-forward" size={16} color="#334155" />
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.yearPickerGrid}>
-                {Array.from({ length: 12 }, (_, i) => pickerDecadeStart + i).map((yr) => {
-                  const isSelected = String(yr) === String(formSeason);
-                  const isCurrentYear = yr === new Date().getFullYear();
-                  return (
-                    <TouchableOpacity
-                      key={yr}
-                      style={[
-                        styles.yearPickerCell,
-                        isSelected && styles.yearPickerCellSelected,
-                        isCurrentYear && !isSelected && styles.yearPickerCellCurrent
-                      ]}
-                      onPress={() => {
-                        setFormSeason(String(yr));
-                        setShowYearPicker(false);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.yearPickerCellText,
-                          isSelected && styles.yearPickerCellTextSelected,
-                          isCurrentYear && !isSelected && styles.yearPickerCellTextCurrent
-                        ]}
+              {(() => {
+                const currentYear = new Date().getFullYear();
+                const startYr = Math.max(currentYear, pickerDecadeStart);
+                const canGoPrev = startYr > currentYear;
+                return (
+                  <>
+                    <View style={styles.yearPickerHeader}>
+                      <TouchableOpacity
+                        style={[styles.yearPickerNavBtn, !canGoPrev && { opacity: 0.35 }]}
+                        disabled={!canGoPrev}
+                        onPress={() => setPickerDecadeStart(Math.max(currentYear, startYr - 12))}
                       >
-                        {yr}
+                        <Ionicons name="chevron-back" size={16} color="#334155" />
+                      </TouchableOpacity>
+                      <Text style={styles.yearPickerTitle}>
+                        {startYr} – {startYr + 11}
                       </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+                      <TouchableOpacity
+                        style={styles.yearPickerNavBtn}
+                        onPress={() => setPickerDecadeStart(startYr + 12)}
+                      >
+                        <Ionicons name="chevron-forward" size={16} color="#334155" />
+                      </TouchableOpacity>
+                    </View>
 
-              <View style={styles.yearPickerFooter}>
-                <TouchableOpacity
-                  style={styles.yearPickerQuickBtn}
-                  onPress={() => {
-                    const thisYr = new Date().getFullYear();
-                    setFormSeason(String(thisYr));
-                    setPickerDecadeStart(Math.floor(thisYr / 10) * 10);
-                    setShowYearPicker(false);
-                  }}
-                >
-                  <Text style={styles.yearPickerQuickText}>Current Year ({new Date().getFullYear()})</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.yearPickerCloseBtn}
-                  onPress={() => setShowYearPicker(false)}
-                >
-                  <Text style={styles.yearPickerCloseText}>Close</Text>
-                </TouchableOpacity>
-              </View>
+                    <View style={styles.yearPickerGrid}>
+                      {Array.from({ length: 12 }, (_, i) => startYr + i).map((yr) => {
+                        const isSelected = String(yr) === String(formSeason);
+                        const isCurrentYear = yr === currentYear;
+                        return (
+                          <TouchableOpacity
+                            key={yr}
+                            style={[
+                              styles.yearPickerCell,
+                              isSelected && styles.yearPickerCellSelected,
+                              isCurrentYear && !isSelected && styles.yearPickerCellCurrent
+                            ]}
+                            onPress={() => {
+                              setFormSeason(String(yr));
+                              setShowYearPicker(false);
+                            }}
+                          >
+                            <Text
+                              style={[
+                                styles.yearPickerCellText,
+                                isSelected && styles.yearPickerCellTextSelected,
+                                isCurrentYear && !isSelected && styles.yearPickerCellTextCurrent
+                              ]}
+                            >
+                              {yr}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    <View style={styles.yearPickerFooter}>
+                      <TouchableOpacity
+                        style={styles.yearPickerQuickBtn}
+                        onPress={() => {
+                          setFormSeason(String(currentYear));
+                          setPickerDecadeStart(currentYear);
+                          setShowYearPicker(false);
+                        }}
+                      >
+                        <Text style={styles.yearPickerQuickText}>Current Year ({currentYear})</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.yearPickerCloseBtn}
+                        onPress={() => setShowYearPicker(false)}
+                      >
+                        <Text style={styles.yearPickerCloseText}>Close</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </>
+                );
+              })()}
             </View>
           </TouchableOpacity>
         </Modal>

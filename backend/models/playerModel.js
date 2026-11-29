@@ -50,14 +50,26 @@ class PlayerModel {
     const cleanEmail = data.email ? data.email.trim().toLowerCase() : null;
     const photo = data.photo || data.image_path || data.imagePath || null;
     const image_path = data.image_path || data.imagePath || data.photo || null;
+    const teamId = data.team_id || data.teamId || 'TM-01';
+    const jerseyNum = data.jersey_number ?? data.jerseyNumber ?? 0;
+
+    if (jerseyNum && Number(jerseyNum) > 0 && teamId) {
+      const existing = await this.Model.findOne({
+        team_id: teamId,
+        jersey_number: Number(jerseyNum)
+      }).lean();
+      if (existing) {
+        throw new Error(`Jersey number #${jerseyNum} is already assigned to another player in this team.`);
+      }
+    }
 
     const player = await this.Model.create({
       id: data.id || `PLY-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
-      team_id: data.team_id || data.teamId || 'TM-01',
+      team_id: teamId,
       name: (data.name || 'Player').trim(),
       email: cleanEmail,
       role: data.role || 'BATTER',
-      jersey_number: data.jersey_number ?? data.jerseyNumber ?? 0,
+      jersey_number: jerseyNum,
       batting_style: data.batting_style || data.battingStyle || 'Right Hand Bat',
       bowling_style: data.bowling_style || data.bowlingStyle || 'Right Arm Medium',
       photo,
@@ -95,6 +107,19 @@ class PlayerModel {
     if (updates.jersey_number !== undefined || updates.jerseyNumber !== undefined) {
       const num = parseInt(updates.jersey_number ?? updates.jerseyNumber, 10);
       if (!isNaN(num) && num >= 0 && num <= 999) {
+        if (num > 0) {
+          const currentPlayer = await this.Model.findOne({ $or: [{ id: cleanId }, { email: cleanEmail }] }).lean();
+          if (currentPlayer && currentPlayer.team_id) {
+            const duplicate = await this.Model.findOne({
+              team_id: currentPlayer.team_id,
+              jersey_number: num,
+              id: { $ne: currentPlayer.id }
+            }).lean();
+            if (duplicate) {
+              throw new Error(`Jersey number #${num} is already assigned to another player in this team.`);
+            }
+          }
+        }
         updateDoc.jersey_number = num;
       }
     }

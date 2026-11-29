@@ -87,35 +87,50 @@ export default function AdminReportsPanel() {
       return;
     }
 
+    const getStatusBadgeHtml = (status: any) => {
+      const sVal = String(status || '—').toUpperCase();
+      let bg = '#f1f5f9';
+      let color = '#475569';
+      let border = '#cbd5e1';
+      if (sVal === 'COMPLETED' || sVal === 'FINISHED') {
+        bg = '#dcfce7'; color = '#166534'; border = '#86efac';
+      } else if (sVal === 'LIVE' || sVal === 'ACTIVE' || sVal === 'ONGOING') {
+        bg = '#fee2e2'; color = '#b91c1c'; border = '#fca5a5';
+      } else if (sVal === 'SCHEDULED' || sVal === 'UPCOMING') {
+        bg = '#dbeafe'; color = '#1d4ed8'; border = '#93c5fd';
+      }
+      return `<span class="status-pill" style="background:${bg};color:${color};border:1px solid ${border};">${escapeHtml(status || '—')}</span>`;
+    };
+
     const toursHtml = (report.tournaments || []).length > 0
       ? (report.tournaments || []).map((t: any, i: number) => `
           <tr>
-            <td>${i + 1}</td>
+            <td style="text-align:center;font-weight:700;color:#64748b">${i + 1}</td>
             <td><strong>${escapeHtml(t.name)}</strong></td>
             <td>${escapeHtml(t.format)}</td>
-            <td>${escapeHtml(t.start_date)} to ${escapeHtml(t.end_date)}</td>
-            <td style="text-align:center">${t.teams_count}</td>
-            <td style="text-align:center">${t.matches_in_period}</td>
-            <td>${escapeHtml(t.status)}</td>
-            <td>${escapeHtml(t.champion)}</td>
+            <td>${escapeHtml(t.start_date)} &rarr; ${escapeHtml(t.end_date)}</td>
+            <td style="text-align:center;font-weight:700">${t.teams_count}</td>
+            <td style="text-align:center;font-weight:700">${t.matches_in_period}</td>
+            <td>${getStatusBadgeHtml(t.status)}</td>
+            <td><strong style="color:#b45309">${escapeHtml(t.champion || '—')}</strong></td>
           </tr>
         `).join('')
-      : `<tr><td colspan="8" style="text-align:center;color:#64748b;">No tournaments recorded in this period.</td></tr>`;
+      : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:14px;">No tournaments recorded in this period.</td></tr>`;
 
     const matchesHtml = (report.matches || []).length > 0
       ? (report.matches || []).map((m: any, i: number) => `
           <tr>
-            <td>${i + 1}</td>
-            <td>${escapeHtml(m.match_date)}<br/><small style="color:#64748b">${escapeHtml(m.match_time)}</small></td>
+            <td style="text-align:center;font-weight:700;color:#64748b">${i + 1}</td>
+            <td><strong>${escapeHtml(m.match_date)}</strong><br/><small style="color:#64748b">${escapeHtml(m.match_time)}</small></td>
             <td>${escapeHtml(m.tournament_name)}</td>
             <td><strong>${escapeHtml(m.team_a_name)}</strong> vs <strong>${escapeHtml(m.team_b_name)}</strong><br/><small style="color:#475569">${escapeHtml(m.score_a)} | ${escapeHtml(m.score_b)}</small></td>
             <td>${escapeHtml(m.result_summary)}</td>
             <td><strong style="color:#b45309">${escapeHtml(m.player_of_match || '—')}</strong></td>
             <td><strong style="color:#0369a1">${escapeHtml(m.points_summary || '—')}</strong></td>
-            <td>${escapeHtml(m.status)}</td>
+            <td>${getStatusBadgeHtml(m.status)}</td>
           </tr>
         `).join('')
-      : `<tr><td colspan="8" style="text-align:center;color:#64748b;">No matches recorded in this period.</td></tr>`;
+      : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:14px;">No matches recorded in this period.</td></tr>`;
 
     const html = `<!DOCTYPE html>
 <html>
@@ -123,50 +138,91 @@ export default function AdminReportsPanel() {
   <meta charset="utf-8" />
   <title>CFVD Official Activity Report - ${escapeHtml(period.toUpperCase())} (${escapeHtml(dateValue)})</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; padding: 24px; }
-    .header { border-bottom: 3px solid #0e184e; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
-    .title { font-size: 20px; font-weight: 900; color: #0e184e; margin: 0; }
-    .sub { font-size: 12px; color: #475569; margin-top: 4px; }
-    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
-    .kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
-    .kpi-lbl { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; }
-    .kpi-val { font-size: 20px; font-weight: 900; color: #0e184e; margin-top: 4px; }
-    h2 { font-size: 14px; font-weight: 800; color: #0e184e; margin: 18px 0 8px; border-left: 4px solid #f59e0b; padding-left: 8px; }
-    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 16px; }
-    th { background: #0e184e; color: #ffffff; text-align: left; padding: 7px 8px; font-weight: 700; }
-    td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; vertical-align: top; }
+    @page { size: A4 landscape; margin: 12mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 0; padding: 20px; background: #f8fafc; }
+    .sheet { max-width: 1120px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; padding: 22px 24px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06); }
+    .toolbar { max-width: 1120px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }
+    .toolbar-btn { background: #0e184e; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .toolbar-btn.secondary { background: #e2e8f0; color: #1e293b; }
+    .header { border-bottom: 3px solid #0e184e; padding-bottom: 14px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .brand-left { display: flex; align-items: center; gap: 12px; }
+    .crest { width: 44px; height: 44px; border-radius: 10px; background: #0e184e; color: #f59e0b; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; letter-spacing: 0.5px; }
+    .title { font-size: 18px; font-weight: 900; color: #0e184e; margin: 0; letter-spacing: 0.3px; }
+    .sub { font-size: 12px; color: #475569; margin-top: 3px; }
+    .meta-right { text-align: right; }
+    .period-badge { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .kpi { border: 1px solid #cbd5e1; border-left: 4px solid #0e184e; border-radius: 8px; padding: 10px 14px; background: #f8fafc; }
+    .kpi.blue { border-left-color: #0284c7; }
+    .kpi.green { border-left-color: #16a34a; }
+    .kpi.amber { border-left-color: #d97706; }
+    .kpi-lbl { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-val { font-size: 22px; font-weight: 900; color: #0e184e; margin-top: 4px; }
+    h2 { font-size: 13.5px; font-weight: 800; color: #0e184e; margin: 18px 0 8px; border-left: 4px solid #f59e0b; padding-left: 8px; text-transform: uppercase; letter-spacing: 0.3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 18px; border: 1px solid #cbd5e1; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+    th { background: #0e184e; color: #ffffff; text-align: left; padding: 8px 9px; font-weight: 700; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.3px; }
+    td { border-bottom: 1px solid #e2e8f0; border-right: 1px solid #f1f5f9; padding: 7px 9px; vertical-align: top; }
     tr:nth-child(even) td { background: #f8fafc; }
-    @media print { body { padding: 10px; } }
+    .status-pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 800; text-transform: uppercase; white-space: nowrap; }
+    .footer { margin-top: 22px; padding-top: 12px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; align-items: flex-end; font-size: 11px; color: #64748b; }
+    .sign-box { text-align: center; min-width: 180px; }
+    .sign-line { border-top: 1px solid #334155; margin-top: 28px; padding-top: 4px; font-weight: 700; color: #0f172a; font-size: 11px; }
+    @media print {
+      body { padding: 0; background: #ffffff; }
+      .toolbar { display: none !important; }
+      .sheet { border: none; box-shadow: none; padding: 0; max-width: 100%; }
+    }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <div class="title">CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</div>
-      <div class="sub">Official ${escapeHtml(period.toUpperCase())} Wise Report • Period: <strong>${escapeHtml(dateValue)}</strong></div>
+  <div class="toolbar">
+    <button class="toolbar-btn" onclick="window.print()">Print / Save PDF</button>
+    <button class="toolbar-btn secondary" onclick="window.close()">Close</button>
+  </div>
+  <div class="sheet">
+    <div class="header">
+      <div class="brand-left">
+        <div class="crest">CFVD</div>
+        <div>
+          <div class="title">CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</div>
+          <div class="sub">Official Association Activity &amp; Match Operations Report</div>
+        </div>
+      </div>
+      <div class="meta-right">
+        <div class="period-badge">${escapeHtml(period)} Wise • ${escapeHtml(dateValue)}</div>
+        <div class="sub" style="margin-top:6px;">Generated: ${new Date().toLocaleString()}</div>
+      </div>
     </div>
-    <div class="sub">Generated: ${new Date().toLocaleString()}</div>
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-lbl">Tournaments</div><div class="kpi-val">${report.summary?.totalTournaments || 0}</div></div>
+      <div class="kpi blue"><div class="kpi-lbl">Total Matches</div><div class="kpi-val">${report.summary?.totalMatches || 0}</div></div>
+      <div class="kpi green"><div class="kpi-lbl">Completed Matches</div><div class="kpi-val" style="color:#15803d">${report.summary?.completedMatches || 0}</div></div>
+      <div class="kpi amber"><div class="kpi-lbl">Live / Scheduled</div><div class="kpi-val" style="color:#b45309">${(report.summary?.liveMatches || 0) + (report.summary?.scheduledMatches || 0)}</div></div>
+    </div>
+    <h2>Tournaments Conducted (${(report.tournaments || []).length})</h2>
+    <table>
+      <thead>
+        <tr><th style="width:36px;text-align:center">S.No</th><th>Tournament</th><th>Format</th><th>Dates</th><th style="text-align:center">Teams</th><th style="text-align:center">Matches</th><th>Status</th><th>Champion</th></tr>
+      </thead>
+      <tbody>${toursHtml}</tbody>
+    </table>
+    <h2>Matches Conducted (${(report.matches || []).length})</h2>
+    <table>
+      <thead>
+        <tr><th style="width:36px;text-align:center">S.No</th><th>Date &amp; Time</th><th>Tournament</th><th>Match &amp; Score</th><th>Result</th><th>Man of the Match</th><th>Points</th><th>Status</th></tr>
+      </thead>
+      <tbody>${matchesHtml}</tbody>
+    </table>
+    <div class="footer">
+      <div>CFVD Official Digital Records • Virudhunagar District</div>
+      <div class="sign-box">
+        <div class="sign-line">Authorized Signatory / District Secretary</div>
+      </div>
+    </div>
   </div>
-  <div class="kpis">
-    <div class="kpi"><div class="kpi-lbl">Tournaments</div><div class="kpi-val">${report.summary?.totalTournaments || 0}</div></div>
-    <div class="kpi"><div class="kpi-lbl">Total Matches</div><div class="kpi-val">${report.summary?.totalMatches || 0}</div></div>
-    <div class="kpi"><div class="kpi-lbl">Completed Matches</div><div class="kpi-val">${report.summary?.completedMatches || 0}</div></div>
-    <div class="kpi"><div class="kpi-lbl">Live / Scheduled</div><div class="kpi-val">${(report.summary?.liveMatches || 0) + (report.summary?.scheduledMatches || 0)}</div></div>
-  </div>
-  <h2>Tournaments Conducted (${(report.tournaments || []).length})</h2>
-  <table>
-    <thead>
-      <tr><th>#</th><th>Tournament</th><th>Format</th><th>Dates</th><th>Teams</th><th>Matches</th><th>Status</th><th>Champion</th></tr>
-    </thead>
-    <tbody>${toursHtml}</tbody>
-  </table>
-  <h2>Matches Conducted (${(report.matches || []).length})</h2>
-  <table>
-    <thead>
-      <tr><th>#</th><th>Date & Time</th><th>Tournament</th><th>Match & Score</th><th>Result</th><th>Man of the Match</th><th>Points</th><th>Status</th></tr>
-    </thead>
-    <tbody>${matchesHtml}</tbody>
-  </table>
 </body>
 </html>`;
 

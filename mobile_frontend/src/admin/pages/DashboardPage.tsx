@@ -84,8 +84,26 @@ export const DashboardPage: React.FC<Props> = ({ onNavigate }) => {
         }
         if (res.recentRegistrations) setRecentRegistrations(res.recentRegistrations);
         if (res.pendingApprovals) setPendingApprovals(res.pendingApprovals);
-        if (res.upcomingMatches) setUpcomingMatches(res.upcomingMatches);
         if (res.recentActivities) setRecentActivities(res.recentActivities);
+      }
+      const matchesRes = await adminApi.getMatches().catch(() => null);
+      if (matchesRes && Array.isArray(matchesRes.matches)) {
+        const completedOnly = matchesRes.matches
+          .filter((m: any) => String(m.status || '').toUpperCase() === 'COMPLETED')
+          .map((m: any) => ({
+            id: m.id || m._id,
+            tournament: m.tournament_name || m.tournament || 'District Championship',
+            status: 'COMPLETED',
+            teamA: m.team_a_name || m.teamA || 'Team A',
+            teamB: m.team_b_name || m.teamB || 'Team B',
+            venue: m.venue || 'District Ground',
+            date: m.match_date || m.date || '',
+            time: m.match_time || m.time || '',
+            result: m.result_summary || m.result || 'Match Completed'
+          }));
+        setUpcomingMatches(completedOnly);
+      } else if (res && Array.isArray(res.upcomingMatches)) {
+        setUpcomingMatches(res.upcomingMatches.filter((m: any) => String(m.status || '').toUpperCase() === 'COMPLETED'));
       }
     } catch (e: any) {
       console.warn('Dashboard load warning:', e.message);
@@ -267,12 +285,12 @@ export const DashboardPage: React.FC<Props> = ({ onNavigate }) => {
           )}
         </View>
 
-        {/* Section C: Upcoming & Live Matches */}
+        {/* Section C: Completed Matches */}
         <View style={styles.panelCard}>
           <View style={styles.panelHeader}>
             <View>
-              <Text style={styles.panelTitle}>Upcoming & Live Matches</Text>
-              <Text style={styles.panelSubtitle}>Official district fixtures & match centre</Text>
+              <Text style={styles.panelTitle}>Completed Matches</Text>
+              <Text style={styles.panelSubtitle}>Official finished district fixtures & match results</Text>
             </View>
             <TouchableOpacity onPress={() => onNavigate('matches')}>
               <Text style={styles.panelViewAll}>All Matches →</Text>
@@ -280,7 +298,7 @@ export const DashboardPage: React.FC<Props> = ({ onNavigate }) => {
           </View>
 
           {upcomingMatches.length === 0 ? (
-            <EmptyState title="No Matches Scheduled" description="No upcoming matches currently on the association roster." />
+            <EmptyState title="No Completed Matches" description="No completed matches recorded on the association roster yet." />
           ) : (
             <View style={styles.matchesList}>
               {upcomingMatches.slice(0, 3).map(m => (

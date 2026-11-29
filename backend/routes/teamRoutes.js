@@ -1251,6 +1251,29 @@ router.post('/players', requireTeamAuth, async (req, res) => {
     const displayRole = formatDisplayRole(role);
     const resolvedTeamId = teamDoc?.id || teamReg?.id || teamId;
 
+    if (jerseyNumber !== undefined && jerseyNumber !== null && String(jerseyNumber).trim() !== '') {
+      const targetJersey = Number(jerseyNumber);
+      if (!Number.isInteger(targetJersey) || targetJersey < 1 || targetJersey > 999) {
+        return res.status(400).json({ success: false, message: 'Jersey number must be between 1 and 999.' });
+      }
+      const existingByPlayer = await Player.findOne({
+        team_id: resolvedTeamId,
+        jersey_number: targetJersey,
+        email: { $ne: cleanEmail }
+      }).lean();
+      const existingInReg = (teamReg?.players || []).find(
+        (rp) =>
+          Number(rp.jerseyNumber ?? rp.jersey_number) === targetJersey &&
+          String(rp.email || '').toLowerCase() !== cleanEmail
+      );
+      if (existingByPlayer || existingInReg) {
+        return res.status(400).json({
+          success: false,
+          message: `Jersey #${targetJersey} is already assigned to another player in this team.`
+        });
+      }
+    }
+
     // 1. Save or update in Player collection
     let playerDoc = await Player.findOne({ email: cleanEmail });
     if (!playerDoc) {
@@ -1359,6 +1382,26 @@ router.put('/players/:playerId', requireTeamAuth, async (req, res) => {
     };
 
     const playerDoc = await Player.findOne(playerQuery);
+    if (jerseyNumber !== undefined && jerseyNumber !== null && String(jerseyNumber).trim() !== '') {
+      const targetJersey = Number(jerseyNumber);
+      if (!Number.isInteger(targetJersey) || targetJersey < 1 || targetJersey > 999) {
+        return res.status(400).json({ success: false, message: 'Jersey number must be between 1 and 999.' });
+      }
+      const checkTeamId = playerDoc?.team_id || teamId;
+      if (checkTeamId) {
+        const dupPlayer = await Player.findOne({
+          team_id: checkTeamId,
+          jersey_number: targetJersey,
+          ...(playerDoc ? { id: { $ne: playerDoc.id } } : {})
+        }).lean();
+        if (dupPlayer) {
+          return res.status(400).json({
+            success: false,
+            message: `Jersey #${targetJersey} is already assigned to ${dupPlayer.name || 'another player'} in this team.`
+          });
+        }
+      }
+    }
     if (playerDoc) {
       if (name && name.trim()) playerDoc.name = name.trim();
       if (email && email.trim()) playerDoc.email = email.trim().toLowerCase();

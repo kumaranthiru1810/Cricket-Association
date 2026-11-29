@@ -304,21 +304,25 @@ export const TeamsPage: React.FC = () => {
                         const playerPhoto = resolveImageUrl(player.photo || player.image || player.image_path);
                         return (
                           <View key={player.id || idx} style={styles.squadItem}>
+                            <View style={[styles.squadNumber, { marginRight: 8, backgroundColor: '#f1f5f9' }]}>
+                              <Text style={[styles.squadNumberText, { color: '#475569' }]}>
+                                {idx + 1}
+                              </Text>
+                            </View>
                             {playerPhoto ? (
                               <Image
                                 source={{ uri: playerPhoto }}
                                 style={{ width: 28, height: 28, borderRadius: 14, marginRight: 10, resizeMode: 'cover' }}
                               />
-                            ) : (
-                              <View style={styles.squadNumber}>
-                                <Text style={styles.squadNumberText}>
-                                  {player.jersey ? `#${player.jersey}` : `${idx + 1}`}
-                                </Text>
-                              </View>
-                            )}
+                            ) : null}
                             <View style={{ flex: 1 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                                 <Text style={styles.squadPlayerName}>{player.name}</Text>
+                                {player.jersey ? (
+                                  <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#92400e' }}>#{player.jersey}</Text>
+                                  </View>
+                                ) : null}
                                 {(player.playerId || player.id) ? (
                                   <View style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 4 }}>
                                     <Text style={{ fontSize: 10, fontWeight: '700', color: '#1d4ed8' }}>{player.playerId || player.id}</Text>

@@ -1007,6 +1007,13 @@ export const ScorerApi = {
     });
   },
 
+  submitInquiry: async (data: { fullName: string; topic: string; message: string }) => {
+    return request('/portal/inquiries', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  },
+
   // --- NEWS & CONTENT APIs ---
   getNews: async (category?: string, search?: string) => {
     let q = [];

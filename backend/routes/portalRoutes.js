@@ -1354,6 +1354,61 @@ router.post('/contact', contactRateLimiter, requireTurnstile, async (req, res) =
 });
 
 /**
+ * POST /api/portal/inquiries
+ * Handle Secretariat "Send Communication" form submission with strict validation and DB persistence
+ */
+router.post('/inquiries', contactRateLimiter, async (req, res) => {
+  try {
+    await db.initDb();
+    const { fullName, topic, message } = req.body || {};
+
+    const trimmedName = String(fullName || '').trim();
+    const trimmedTopic = String(topic || '').trim();
+    const trimmedMessage = String(message || '').trim();
+
+    if (!trimmedName) {
+      return res.status(400).json({ success: false, error: 'Full Name is required.' });
+    }
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      return res.status(400).json({ success: false, error: 'Full Name must be between 2 and 100 characters.' });
+    }
+    if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedName)) {
+      return res.status(400).json({ success: false, error: 'Full Name must contain valid letters.' });
+    }
+
+    if (!trimmedTopic) {
+      return res.status(400).json({ success: false, error: 'Inquiry Topic is required.' });
+    }
+    if (trimmedTopic.length < 3 || trimmedTopic.length > 150) {
+      return res.status(400).json({ success: false, error: 'Inquiry Topic must be between 3 and 150 characters.' });
+    }
+
+    if (!trimmedMessage) {
+      return res.status(400).json({ success: false, error: 'Message is required.' });
+    }
+    if (trimmedMessage.length < 10 || trimmedMessage.length > 2000) {
+      return res.status(400).json({ success: false, error: 'Message must be between 10 and 2000 characters.' });
+    }
+
+    const inquiry = await db.models.Inquiry.create({
+      id: `INQ-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      fullName: trimmedName,
+      topic: trimmedTopic,
+      message: trimmedMessage,
+      status: 'UNREAD'
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Thank you! Your communication has been transmitted to the CFVD Secretariat.',
+      inquiry
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
  * GET /api/portal/home-popup
  * Public endpoint returning the dynamic Home Portal Popup configuration
  */
