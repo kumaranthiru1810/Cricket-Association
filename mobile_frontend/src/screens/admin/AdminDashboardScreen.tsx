@@ -1163,8 +1163,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       }
 
       setTeams(backendTeams);
-      setScorers(backendScorers.length > 0 ? backendScorers : DEFAULT_CFVD_SCORERS);
-      setUmpires(backendUmpires.length > 0 ? backendUmpires : DEFAULT_CFVD_UMPIRES);
+      setScorers(backendScorers);
+      setUmpires(backendUmpires);
 
       // 2. Fetch live news from MongoDB
       const newsRes = await ScorerApi.getNews();

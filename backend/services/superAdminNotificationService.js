@@ -9,14 +9,19 @@ const socketService = require('./socketService');
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function inferResource(url = '') {
+function inferResource(url = '', req = null) {
   const lower = url.toLowerCase();
+  const bodyType = String(req?.body?.type || '').trim().toUpperCase();
+  if (lower.includes('/inquir')) return 'Inquiry';
+  if (lower.includes('/administrator')) return 'Administrator';
+  if (lower.includes('/calculation')) return 'Calculation Settings';
+  if (lower.includes('/popup')) return 'Home Popup';
   if (lower.includes('/tournament')) return 'Tournament';
   if (lower.includes('/schedule') || lower.includes('/match')) return 'Match Schedule';
-  if (lower.includes('/team')) return 'Team';
-  if (lower.includes('/player')) return 'Player';
-  if (lower.includes('/scorer')) return 'Scorer';
-  if (lower.includes('/umpire')) return 'Umpire';
+  if (lower.includes('/team') || bodyType === 'TEAM') return 'Team';
+  if (lower.includes('/player') || bodyType === 'PLAYER') return 'Player';
+  if (lower.includes('/scorer') || bodyType === 'SCORER') return 'Scorer';
+  if (lower.includes('/umpire') || bodyType === 'UMPIRE') return 'Umpire';
   if (lower.includes('/user')) return 'User';
   if (lower.includes('/news')) return 'News';
   if (lower.includes('/content')) return 'Content';
@@ -104,7 +109,7 @@ async function recordAdminMutation(req, adminUser) {
     if (!Model) return null;
 
     const action = inferAction(method, url);
-    const resource = inferResource(url);
+    const resource = inferResource(url, req);
     const targetName = extractTargetName(req);
     const targetId =
       req.params?.id ||
