@@ -82,13 +82,49 @@ async function runAllTests() {
     { upsert: true }
   );
   await db.models.Match.deleteMany({ id: { $nin: ['M001', 'M002', 'M003'] } });
-  await db.models.Match.updateOne({ id: 'M001' }, { status: 'SCHEDULED', schedule_confirmation_status: 'CONFIRMED', team_a_id: 'TM-01', team_b_id: 'TM-02', current_innings_number: 1, result_summary: null, assigned_scorer_id: 'SCR-101' });
-  await db.models.Match.updateOne({ id: 'M002' }, { status: 'LIVE', schedule_confirmation_status: 'CONFIRMED', team_a_id: 'TM-01', team_b_id: 'TM-02', current_innings_number: 1, result_summary: null, assigned_scorer_id: 'SCR-101' });
-  await db.models.Match.updateOne({ id: 'M003' }, { status: 'COMPLETED', schedule_confirmation_status: 'CONFIRMED', team_a_id: 'TM-01', team_b_id: 'TM-02', result_summary: 'Virudhunagar Strikers won by 7 wickets', assigned_scorer_id: 'SCR-101' });
-  await db.models.Innings.updateOne({ id: 'INN-M002-1' }, { is_completed: false, is_over_complete: false, wickets: 3, total_runs: 142, overs: 16, balls: 2 });
+  await db.models.Team.updateOne(
+    { id: 'TM-01' },
+    { $set: { id: 'TM-01', name: 'Sattur Spartans', short_name: 'SS', status: 'APPROVED' } },
+    { upsert: true }
+  );
+  await db.models.Team.updateOne(
+    { id: 'TM-02' },
+    { $set: { id: 'TM-02', name: 'Virudhunagar Strikers', short_name: 'VS', status: 'APPROVED' } },
+    { upsert: true }
+  );
+  const todayStr = new Date().toISOString().slice(0, 10);
+  await db.models.Match.updateOne(
+    { id: 'M001' },
+    { $set: { id: 'M001', status: 'SCHEDULED', schedule_confirmation_status: 'CONFIRMED', team_a_id: 'TM-01', team_b_id: 'TM-02', current_innings_number: 1, result_summary: null, assigned_scorer_id: 'SCR-101', total_overs: 20, match_format: 'T20', venue: 'CFVD Ground', match_date: todayStr } },
+    { upsert: true }
+  );
+  await db.models.Match.updateOne(
+    { id: 'M002' },
+    { $set: { id: 'M002', status: 'LIVE', schedule_confirmation_status: 'CONFIRMED', team_a_id: 'TM-01', team_b_id: 'TM-02', current_innings_number: 1, result_summary: null, assigned_scorer_id: 'SCR-101', total_overs: 20, match_format: 'T20', venue: 'CFVD Ground', match_date: todayStr } },
+    { upsert: true }
+  );
+  await db.models.Match.updateOne(
+    { id: 'M003' },
+    { $set: { id: 'M003', status: 'COMPLETED', schedule_confirmation_status: 'CONFIRMED', team_a_id: 'TM-01', team_b_id: 'TM-02', result_summary: 'Virudhunagar Strikers won by 7 wickets', assigned_scorer_id: 'SCR-101', total_overs: 20, match_format: 'T20', venue: 'CFVD Ground', match_date: todayStr } },
+    { upsert: true }
+  );
+  await db.models.Innings.updateOne(
+    { id: 'INN-M002-1' },
+    { $set: { id: 'INN-M002-1', match_id: 'M002', innings_number: 1, batting_team_id: 'TM-01', bowling_team_id: 'TM-02', is_completed: false, is_over_complete: false, wickets: 3, total_runs: 142, overs: 16, balls: 2 } },
+    { upsert: true }
+  );
   await db.models.Innings.deleteOne({ id: 'INN-M002-2' });
-  await db.models.Team.updateOne({ id: 'TM-01' }, { name: 'Sattur Spartans' });
-  await db.models.Team.updateOne({ id: 'TM-02' }, { name: 'Virudhunagar Strikers' });
+  const fixturePlayers = [
+    { id: 'P301', full_name: 'Batter 301', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
+    { id: 'P302', full_name: 'Batter 302', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
+    { id: 'P303', full_name: 'Batter 303', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
+    { id: 'P304', full_name: 'Batter 304', team_id: 'TM-01', role: 'BATTER', status: 'APPROVED' },
+    { id: 'P401', full_name: 'Bowler 401', team_id: 'TM-02', role: 'BOWLER', status: 'APPROVED' },
+    { id: 'P402', full_name: 'Bowler 402', team_id: 'TM-02', role: 'BOWLER', status: 'APPROVED' }
+  ];
+  for (const fp of fixturePlayers) {
+    await db.models.Player.updateOne({ id: fp.id }, { $setOnInsert: fp }, { upsert: true });
+  }
 
   console.log('--- 1. AUTHENTICATION & AUTHORIZATION ---');
   let authToken = null;

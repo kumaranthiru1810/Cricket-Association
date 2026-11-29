@@ -273,12 +273,10 @@ export default function DualAdminSecurityModal({
     setSubmitting(true);
     try {
       const res = await AdminSecurityApi.requestPromote({
-        email: candidateEmail.trim(),
-        name: candidateName.trim() || undefined,
+        email: candidateEmail.trim().toLowerCase(),
+        name: cleanName || candidateName.trim() || undefined,
         approver1Id: selectedApprover1Id || undefined,
         approver2Id: selectedApprover2Id || undefined
-        email: candidateEmail.trim().toLowerCase(),
-        name: cleanName || undefined
       });
 
       if (!res.success) {
