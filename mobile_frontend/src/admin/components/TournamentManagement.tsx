@@ -625,17 +625,10 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       if (data && data.users && data.users.length > 0) {
         setDbUmpires(data.users);
       } else {
-        setDbUmpires([
-          { id: 'UMP-1894', name: 'Thiru. K. Sundaram', email: 'sundaram.umpire@cfvd.org', qualification: 'Panel A - Senior' },
-          { id: 'UMP-102', name: 'Thiru. M. Ramanathan', email: 'ramanathan.umpire@cfvd.org', qualification: 'Senior Panel' },
-          { id: 'UMP-779', name: 'Thiru. K. Senthil Nathan', email: 'senthil.umpire@cfvd.org', qualification: 'BCCI Level 2' }
-        ]);
+        setDbUmpires([]);
       }
     } catch (err) {
-      setDbUmpires([
-        { id: 'UMP-1894', name: 'Thiru. K. Sundaram', email: 'sundaram.umpire@cfvd.org' },
-        { id: 'UMP-102', name: 'Thiru. M. Ramanathan', email: 'ramanathan.umpire@cfvd.org' }
-      ]);
+      setDbUmpires([]);
     }
   };
 
@@ -650,23 +643,9 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       } else if (res && Array.isArray(res) && res.length > 0) {
         loaded = res;
       }
-      if (loaded.length > 0) {
-        setDbVenues(loaded);
-      } else {
-        setDbVenues([
-          { id: 'VEN-01', name: 'Kamarajar District Stadium', location: 'Virudhunagar' },
-          { id: 'VEN-02', name: 'Municipal Cricket Complex', location: 'Sivakasi' },
-          { id: 'VEN-03', name: 'Rajapalayam RAC Ground', location: 'Rajapalayam' },
-          { id: 'VEN-04', name: 'Aruppukottai Pavilion Turf Ground', location: 'Aruppukottai' }
-        ]);
-      }
+      setDbVenues(loaded);
     } catch (err) {
-      setDbVenues([
-        { id: 'VEN-01', name: 'Kamarajar District Stadium', location: 'Virudhunagar' },
-        { id: 'VEN-02', name: 'Municipal Cricket Complex', location: 'Sivakasi' },
-        { id: 'VEN-03', name: 'Rajapalayam RAC Ground', location: 'Rajapalayam' },
-        { id: 'VEN-04', name: 'Aruppukottai Pavilion Turf Ground', location: 'Aruppukottai' }
-      ]);
+      setDbVenues([]);
     }
   };
 

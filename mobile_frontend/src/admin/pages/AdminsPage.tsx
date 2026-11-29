@@ -50,6 +50,7 @@ export const AdminsPage: React.FC = () => {
   const [formPassword, setFormPassword] = useState('');
   const [formLevel, setFormLevel] = useState('District Administrator');
   const [formStatus, setFormStatus] = useState('ACTIVE');
+  const [formIsSuperAdmin, setFormIsSuperAdmin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -93,6 +94,7 @@ export const AdminsPage: React.FC = () => {
     setFormPassword('');
     setFormLevel('District Administrator');
     setFormStatus('ACTIVE');
+    setFormIsSuperAdmin(false);
     setFormError(null);
     setAddOpen(true);
   };
@@ -105,6 +107,7 @@ export const AdminsPage: React.FC = () => {
     setFormPassword('');
     setFormLevel(admin.admin_level || 'District Administrator');
     setFormStatus(admin.status || 'ACTIVE');
+    setFormIsSuperAdmin(Boolean(admin.is_super_admin || admin.is_permanent_super_admin || admin.role === 'SUPER_ADMIN'));
     setFormError(null);
     setAddOpen(true);
   };
@@ -135,8 +138,9 @@ export const AdminsPage: React.FC = () => {
           name: formName.trim(),
           email: formEmail.trim().toLowerCase(),
           mobile: formMobile.trim(),
-          admin_level: formLevel.trim() || 'District Administrator',
+          admin_level: formLevel.trim() || (formIsSuperAdmin ? 'Super Administrator' : 'District Administrator'),
           status: formStatus,
+          is_super_admin: formIsSuperAdmin,
           ...(formPassword.trim() ? { password: formPassword.trim() } : {})
         });
         if (res?.success) {
@@ -153,7 +157,8 @@ export const AdminsPage: React.FC = () => {
           email: formEmail.trim().toLowerCase(),
           mobile: formMobile.trim(),
           password: formPassword.trim(),
-          admin_level: formLevel.trim() || 'District Administrator'
+          admin_level: formLevel.trim() || (formIsSuperAdmin ? 'Super Administrator' : 'District Administrator'),
+          is_super_admin: formIsSuperAdmin
         });
         if (res?.success) {
           notify(res.message || 'Administrator added successfully!', 'success');
@@ -280,26 +285,24 @@ export const AdminsPage: React.FC = () => {
                   </View>
                 </View>
 
-                {!isSuper && (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[styles.refreshBtn, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
+                    onPress={() => handleOpenEdit(item)}
+                  >
+                    <EditIcon size={15} color="#2563EB" />
+                    <Text style={[styles.refreshBtnText, { color: '#2563EB' }]}>Edit</Text>
+                  </TouchableOpacity>
+                  {!isSelf && (
                     <TouchableOpacity
-                      style={[styles.refreshBtn, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
-                      onPress={() => handleOpenEdit(item)}
+                      style={styles.deleteBtn}
+                      onPress={() => setDeleteTarget(item)}
                     >
-                      <EditIcon size={15} color="#2563EB" />
-                      <Text style={[styles.refreshBtnText, { color: '#2563EB' }]}>Edit</Text>
+                      <TrashIcon size={15} color="#DC2626" />
+                      <Text style={styles.deleteBtnText}>Delete</Text>
                     </TouchableOpacity>
-                    {!isSelf && (
-                      <TouchableOpacity
-                        style={styles.deleteBtn}
-                        onPress={() => setDeleteTarget(item)}
-                      >
-                        <TrashIcon size={15} color="#DC2626" />
-                        <Text style={styles.deleteBtnText}>Delete</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                )}
+                  )}
+                </View>
               </View>
             );
           })}
@@ -376,6 +379,49 @@ export const AdminsPage: React.FC = () => {
                     value={formLevel}
                     onChangeText={setFormLevel}
                   />
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Account Tier</Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {[
+                      { label: 'Admin', value: false },
+                      { label: 'Super Admin', value: true }
+                    ].map(opt => {
+                      const active = formIsSuperAdmin === opt.value;
+                      return (
+                        <TouchableOpacity
+                          key={opt.label}
+                          onPress={() => {
+                            setFormIsSuperAdmin(opt.value);
+                            if (opt.value && (!formLevel.trim() || formLevel === 'District Administrator')) {
+                              setFormLevel('Super Administrator');
+                            } else if (!opt.value && formLevel === 'Super Administrator') {
+                              setFormLevel('District Administrator');
+                            }
+                          }}
+                          style={{
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: active ? (opt.value ? '#D97706' : '#2563EB') : '#CBD5E1',
+                            backgroundColor: active ? (opt.value ? '#FEF3C7' : '#EFF6FF') : '#F8FAFC'
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 12.5,
+                              fontWeight: '700',
+                              color: active ? (opt.value ? '#B45309' : '#1D4ED8') : '#475569'
+                            }}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
                 </View>
 
                 {editingAdmin && (
