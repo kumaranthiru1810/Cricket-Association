@@ -517,6 +517,18 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
       const allTeams: any[] = [];
       const seenIds = new Set<string>();
+      const teamByName = new Map<string, any>();
+
+      const mergePlayers = (existing: any, newPlayers: Array<{ name: string; mobile: string }>) => {
+        if (!existing || !Array.isArray(newPlayers) || newPlayers.length === 0) return;
+        const existingMobiles = new Set((existing.players || []).map((p: any) => p.mobile));
+        newPlayers.forEach(p => {
+          if (p.mobile && !existingMobiles.has(p.mobile)) {
+            existingMobiles.add(p.mobile);
+            existing.players.push(p);
+          }
+        });
+      };
 
       const addTeam = (
         teamId: string,
@@ -530,24 +542,35 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         const tName = (name || '').trim();
         const tid = teamId || tName;
         const key = (tid || tName).toLowerCase();
-        if (key && !seenIds.has(key)) {
-          seenIds.add(key);
-          const s = (status || 'PENDING').toUpperCase();
-          const isApproved = s === 'APPROVED' || s === 'ACTIVE';
-          if (!isApproved) return;
-          allTeams.push({
-            id: tid || `TM-${allTeams.length + 1}`,
-            team_id: tid,
-            name: tName || 'Registered Team',
-            team_name: tName || 'Registered Team',
-            coach_name: coachName || 'Official',
-            coach_email: coachEmail || '',
-            taluk: taluk || 'Virudhunagar',
-            status: 'Approved',
-            created_at: createdAt || null,
-            players: teamPlayersMap[key] || []
-          });
+        const nameKey = tName.toLowerCase().replace(/\s+/g, ' ');
+        const s = (status || 'PENDING').toUpperCase();
+        const isApproved = s === 'APPROVED' || s === 'ACTIVE';
+        if (!isApproved || !key) return;
+
+        if (seenIds.has(key)) return;
+        seenIds.add(key);
+
+        // Deduplicate same club appearing in both TeamRegistration (TEAM-VRD-...) and Team (TM-...)
+        if (nameKey && teamByName.has(nameKey)) {
+          const existing = teamByName.get(nameKey);
+          mergePlayers(existing, teamPlayersMap[key] || []);
+          return;
         }
+
+        const teamObj = {
+          id: tid || `TM-${allTeams.length + 1}`,
+          team_id: tid,
+          name: tName || 'Registered Team',
+          team_name: tName || 'Registered Team',
+          coach_name: coachName || 'Official',
+          coach_email: coachEmail || '',
+          taluk: taluk || 'Virudhunagar',
+          status: 'Approved',
+          created_at: createdAt || null,
+          players: [...(teamPlayersMap[key] || [])]
+        };
+        if (nameKey) teamByName.set(nameKey, teamObj);
+        allTeams.push(teamObj);
       };
 
       // 1. Process registrations from database

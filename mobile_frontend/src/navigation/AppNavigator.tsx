@@ -13,6 +13,7 @@ export type AppScreenName =
   | 'Scorer'
   | 'Umpire'
   | 'Admin'
+  | 'SuperAdmin'
   | 'Player'
   | 'Coach'
   | 'Team'
@@ -31,6 +32,7 @@ export interface ScreenAccessResult {
 export function getUserDashboardScreen(user: any): AppScreenName {
   if (!user) return 'Home';
   const role = (user.role || '').toUpperCase();
+  if (user.is_super_admin || role === 'SUPER_ADMIN') return 'SuperAdmin';
   if (role === 'ADMIN') return 'Admin';
   if (role === 'SCORER') return 'Scorer';
   if (role === 'UMPIRE') return 'Umpire';
@@ -50,32 +52,37 @@ export function checkScreenAccess(
     { roles: string[]; portalName: string; loginRole: 'PLAYER' | 'TEAM' | 'SCORER' | 'ADMIN' | 'UMPIRE' }
   > = {
     Player: {
-      roles: ['PLAYER', 'ADMIN'],
+      roles: ['PLAYER', 'ADMIN', 'SUPER_ADMIN'],
       portalName: 'Player Portal',
       loginRole: 'PLAYER'
     },
     Scorer: {
-      roles: ['SCORER', 'ADMIN', 'UMPIRE'],
+      roles: ['SCORER', 'ADMIN', 'SUPER_ADMIN', 'UMPIRE'],
       portalName: 'Official Match Console',
       loginRole: 'SCORER'
     },
     Umpire: {
-      roles: ['UMPIRE', 'ADMIN', 'SCORER'],
+      roles: ['UMPIRE', 'ADMIN', 'SUPER_ADMIN', 'SCORER'],
       portalName: 'Official Umpire Console',
       loginRole: 'UMPIRE'
     },
     Team: {
-      roles: ['TEAM', 'COACH', 'ADMIN'],
+      roles: ['TEAM', 'COACH', 'ADMIN', 'SUPER_ADMIN'],
       portalName: 'Team & Coach Portal',
       loginRole: 'TEAM'
     },
     Admin: {
-      roles: ['ADMIN'],
+      roles: ['ADMIN', 'SUPER_ADMIN'],
       portalName: 'Administrator Portal',
       loginRole: 'ADMIN'
     },
+    SuperAdmin: {
+      roles: ['ADMIN', 'SUPER_ADMIN'],
+      portalName: 'Super Admin Console',
+      loginRole: 'ADMIN'
+    },
     Content: {
-      roles: ['CONTENT', 'ADMIN'],
+      roles: ['CONTENT', 'ADMIN', 'SUPER_ADMIN'],
       portalName: 'Content Staff Portal',
       loginRole: 'ADMIN'
     }
@@ -149,6 +156,7 @@ export const useAppNavigation = () => {
     if (path.includes('login') && path.includes('admin')) return 'AdminLogin';
     if (path.includes('login')) return 'Login';
     if (path.includes('register')) return 'Registration';
+    if (path.includes('super-admin')) return 'SuperAdmin';
     if (path.includes('admin')) return 'Admin';
     if (path.includes('team-detail') || path.includes('team-profile')) return 'TeamDetail';
     if (path.includes('team') || path.includes('coach')) return 'Team';
@@ -221,13 +229,21 @@ export const useAppNavigation = () => {
           }
           break;
         case 'Admin':
-          if (screenParams?.tab || screenParams?.activeTab) {
-            const tab = String(screenParams.tab || screenParams.activeTab).toLowerCase();
-            router.push({ pathname: `/admin/${tab}` as any, params: screenParams });
+        case 'SuperAdmin': {
+          const curUser = getCurrentUser();
+          const isSuper = screenName === 'SuperAdmin' || Boolean(curUser?.is_super_admin || (curUser?.role || '').toUpperCase() === 'SUPER_ADMIN');
+          const baseRoute = isSuper ? '/super-admin' : '/admin';
+          const safeParams: Record<string, any> | undefined = screenParams
+            ? Object.fromEntries(Object.entries(screenParams).filter(([k, v]) => k !== 'user' && (typeof v !== 'object' || v === null)))
+            : undefined;
+          if (safeParams?.tab || safeParams?.activeTab) {
+            const tab = String(safeParams.tab || safeParams.activeTab).toLowerCase();
+            router.push({ pathname: `${baseRoute}/${tab}` as any, params: safeParams });
           } else {
-            router.push({ pathname: '/admin', params: screenParams });
+            router.push({ pathname: baseRoute as any, params: safeParams });
           }
           break;
+        }
         case 'Umpire':
           if (screenParams?.tab || screenParams?.initialTab) {
             const tab = String(screenParams.tab || screenParams.initialTab).toLowerCase();
@@ -398,9 +414,9 @@ export default function AppNavigator({
 
     if (!access.allowed) {
       if (access.reason === 'UNAUTHENTICATED') {
-        const isTargetAdmin = requested === 'Admin';
+        const isTargetAdmin = requested === 'Admin' || requested === 'SuperAdmin';
         const targetLoginScreen: AppScreenName = isTargetAdmin ? 'AdminLogin' : 'Login';
-        const targetLoginRoute = isTargetAdmin ? '/admin/login' : '/login';
+        const targetLoginRoute = requested === 'SuperAdmin' ? '/superadmin' : (isTargetAdmin ? '/admin/login' : '/login');
 
         if (Platform.OS === 'web' && typeof window !== 'undefined') {
           try {
@@ -418,6 +434,7 @@ export default function AppNavigator({
           fallback === 'Team' ? '/team' :
           fallback === 'Scorer' ? '/scorer' :
           fallback === 'Umpire' ? '/umpire' :
+          fallback === 'SuperAdmin' ? '/super-admin' :
           fallback === 'Admin' ? '/admin' : '/';
 
         if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -459,7 +476,12 @@ export default function AppNavigator({
           const m = screenParams?.matchId || localStorage.getItem('cfvd_umpire_active_match_id');
           route = t ? `/umpire?tab=${t}${m ? `&matchId=${m}` : ''}` : (m ? `/umpire?matchId=${m}` : '/umpire');
         }
-        else if (targetScreen === 'Admin') route = (screenParams?.tab || screenParams?.activeTab) ? `/admin?tab=${screenParams.tab || screenParams.activeTab}` : '/admin';
+        else if (targetScreen === 'SuperAdmin' || targetScreen === 'Admin') {
+          const curUser = getCurrentUser();
+          const isSuper = targetScreen === 'SuperAdmin' || Boolean(curUser?.is_super_admin || (curUser?.role || '').toUpperCase() === 'SUPER_ADMIN');
+          const base = isSuper ? '/super-admin' : '/admin';
+          route = (screenParams?.tab || screenParams?.activeTab) ? `${base}?tab=${screenParams.tab || screenParams.activeTab}` : base;
+        }
         else if (targetScreen === 'Player') {
           const tab = screenParams?.tab || localStorage.getItem('cfvd_player_active_tab');
           route = tab ? `/player?tab=${tab}` : '/player';

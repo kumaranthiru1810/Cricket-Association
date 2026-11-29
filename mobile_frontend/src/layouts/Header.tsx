@@ -200,8 +200,11 @@ export const Header: React.FC<HeaderProps> = ({
     }
     if (!user) return;
     const role = (user.role || '').toUpperCase();
-    if (role === 'ADMIN') {
-      navigate('Admin', { user });
+    const isSuperAdmin = Boolean(user.is_super_admin || role === 'SUPER_ADMIN');
+    if (isSuperAdmin) {
+      navigate('SuperAdmin');
+    } else if (role === 'ADMIN') {
+      navigate('Admin');
     } else if (role === 'SCORER') {
       navigate('Scorer', { user });
     } else if (role === 'UMPIRE') {
