@@ -1242,6 +1242,11 @@ export const ScorerApi = {
     return request(`/tournaments${q ? '?' + q : ''}`);
   },
 
+  getTournamentRoadmap: async (tournamentId?: string) => {
+    const q = tournamentId ? `?tournamentId=${encodeURIComponent(tournamentId)}` : '';
+    return request(`/portal/tournament-roadmap${q}`);
+  },
+
   getTournamentById: async (id: string) => {
     return request(`/tournaments/${id}`);
   },
@@ -2093,6 +2098,11 @@ export const TeamApi = {
   getTournaments: async (params?: { status?: string; search?: string }) => {
     const q = new URLSearchParams(params as any).toString();
     return request(`/tournaments${q ? '?' + q : ''}`);
+  },
+
+  getTournamentRoadmap: async (tournamentId?: string) => {
+    const q = tournamentId ? `?tournamentId=${encodeURIComponent(tournamentId)}` : '';
+    return request(`/portal/tournament-roadmap${q}`);
   },
 
   registerForTournament: async (tournamentId: string, payloadOrNotes?: string | { notes?: string }) => {
