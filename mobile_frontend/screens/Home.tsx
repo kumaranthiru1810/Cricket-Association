@@ -47,6 +47,7 @@ import { VPLEventBanner, VPLSoundControls } from '../src/components/common/VPLEv
 import { mapBallToEvents, normalizeExtraType, normalizeDismissal } from '../src/utils/vplEventMapper';
 import VideoPreloader from '../src/components/common/VideoPreloader';
 import BootstrapPagination from '../src/components/common/BootstrapPagination';
+import ChampionshipTreeRoadmap from '../src/components/portal/ChampionshipTreeRoadmap';
 import {
   Ionicons,
   MaterialCommunityIcons,
@@ -2133,6 +2134,9 @@ export default function HomeScreen() {
 
         
         {/* ─── 6. POINTS TABLE / STANDINGS ───────────────────────────────── */}
+        {/* 3D Tree-Based Championship Roadmap (Isolated Additive Section) */}
+        <ChampionshipTreeRoadmap />
+
         <View
           nativeID="cfvd-section-points-table"
           {...({ id: 'cfvd-section-points-table' } as any)}
