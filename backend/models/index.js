@@ -100,7 +100,8 @@ const models = {
   AdminRequest,
   EmailDailyCounter,
   AssociationPlayerCounter,
-  SuperAdminNotification
+  SuperAdminNotification,
+  Inquiry
 };
 
 module.exports = {
@@ -136,6 +137,7 @@ module.exports = {
   AdminRequestSchema,
   EmailDailyCounterSchema,
   AssociationPlayerCounterSchema,
-  SuperAdminNotificationSchema
+  SuperAdminNotificationSchema,
+  InquirySchema
 };
 
