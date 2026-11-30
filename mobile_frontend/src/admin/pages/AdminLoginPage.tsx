@@ -178,7 +178,7 @@ export const AdminLoginPage: React.FC<Props> = ({ onLoginSuccess, onBackToHome, 
                 style={styles.input}
                 value={email}
                 onChangeText={(text) => setEmail(text.replace(/\s+/g, '').toLowerCase())}
-                placeholder="e.g. mathan33msd@gmail.com"
+                placeholder="admin@cfvd.local"
                 placeholderTextColor="#64748b"
                 onKeyPress={preventSpaceKey}
                 keyboardType="email-address"
@@ -244,6 +244,28 @@ export const AdminLoginPage: React.FC<Props> = ({ onLoginSuccess, onBackToHome, 
               <TouchableOpacity style={styles.backLink} onPress={handleBack} activeOpacity={0.7}>
                 <Text style={styles.backLinkText}>← Return to Public Cricket Portal</Text>
               </TouchableOpacity>
+            )}
+
+            {/* Local Development Credentials Quick Helper */}
+            {(__DEV__ || (Platform.OS === 'web' && typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))) && (
+              <View style={styles.devHintBox}>
+                <View style={styles.devHintHeader}>
+                  <Text style={styles.devHintTitle}>Local Dev Administrator</Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setEmail('admin@cfvd.local');
+                      setPassword('Admin@1234');
+                      setErrorMsg(null);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.devAutofillLink}>⚡ Auto Fill</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.devHintText}>
+                  ID: <Text style={styles.devCode}>admin@cfvd.local</Text>  •  Pass: <Text style={styles.devCode}>Admin@1234</Text>
+                </Text>
+              </View>
             )}
           </View>
 
