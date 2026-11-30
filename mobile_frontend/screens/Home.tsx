@@ -2662,6 +2662,18 @@ export default function HomeScreen() {
                                   <View style={[styles.rankBadge, rank === 1 ? styles.rankBadgeGold : rank === 2 ? styles.rankBadgeSilver : rank === 3 ? styles.rankBadgeBronze : null, { marginRight: 8, width: 24, height: 24, borderRadius: 12 }]}>
                                     <Text style={styles.rankBadgeText}>{rank}</Text>
                                   </View>
+                                  {resolveImageUrl(p.photo || p.image || p.image_path) ? (
+                                    <Image
+                                      source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
+                                      style={{ width: 28, height: 28, borderRadius: 14, marginRight: 8, resizeMode: 'cover' }}
+                                    />
+                                  ) : (
+                                    <View style={{ width: 28, height: 28, borderRadius: 14, marginRight: 8, backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' }}>
+                                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>
+                                        {(p.playerName || 'P').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+                                      </Text>
+                                    </View>
+                                  )}
                                   <View style={{ flex: 1, minWidth: 0, paddingRight: 6 }}>
                                     <Text style={styles.pointsTeamName} numberOfLines={1}>{p.playerName}</Text>
                                     <Text style={styles.playerSubRole} numberOfLines={1}>{p.role || 'Player'}</Text>
@@ -2918,9 +2930,23 @@ export default function HomeScreen() {
                                     {rank <= 3 ? `${rank}` : `#${rank}`}
                                   </Text>
                                 </View>
-                                <View style={{ flex: 2.2, minWidth: 180 }}>
-                                  <Text style={styles.pointsTeamName}>{p.playerName}</Text>
-                                  <Text style={styles.playerSubRole}>{p.role || 'Player'}</Text>
+                                <View style={{ flex: 2.2, minWidth: 180, flexDirection: 'row', alignItems: 'center' }}>
+                                  {resolveImageUrl(p.photo || p.image || p.image_path) ? (
+                                    <Image
+                                      source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
+                                      style={{ width: 32, height: 32, borderRadius: 16, marginRight: 10, resizeMode: 'cover' }}
+                                    />
+                                  ) : (
+                                    <View style={{ width: 32, height: 32, borderRadius: 16, marginRight: 10, backgroundColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center' }}>
+                                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>
+                                        {(p.playerName || 'P').split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase()}
+                                      </Text>
+                                    </View>
+                                  )}
+                                  <View style={{ flex: 1, minWidth: 0 }}>
+                                    <Text style={styles.pointsTeamName}>{p.playerName}</Text>
+                                    <Text style={styles.playerSubRole}>{p.role || 'Player'}</Text>
+                                  </View>
                                 </View>
                                 <Text style={[styles.tableTd, { flex: 0.7, minWidth: 65, textAlign: 'center', color: '#1e293b' }]}>{p.matchesCount || 1}</Text>
                                 <View style={{ flex: 1.3, minWidth: 130, alignItems: 'center', justifyContent: 'center' }}>

@@ -1456,6 +1456,60 @@ class PlayerRatingService {
         leaders = await db.models.PlayerMatchRating.aggregate(pipeline);
       }
     }
+
+    if (Array.isArray(leaders) && leaders.length > 0 && db.models.Player) {
+      try {
+        const playerIds = leaders.map((l) => l.playerId).filter(Boolean);
+        const playerDocs = await db.models.Player.find({ id: { $in: playerIds } })
+          .select('id name email photo image_path')
+          .lean();
+        const playerPhotoMap = {};
+        const emailsToFetch = [];
+        (playerDocs || []).forEach((p) => {
+          const img = p.photo || p.image_path || null;
+          if (p.id && img) playerPhotoMap[p.id] = img;
+          if (!img && p.email) emailsToFetch.push(p.email.toLowerCase().trim());
+        });
+
+        const userPhotoById = {};
+        const userPhotoByEmail = {};
+        const userPhotoByName = {};
+        if (db.models.User && (emailsToFetch.length > 0 || playerIds.length > 0)) {
+          const playerNames = leaders.map((l) => l.playerName).filter(Boolean);
+          const userOr = [{ id: { $in: playerIds } }];
+          if (emailsToFetch.length > 0) userOr.push({ email: { $in: emailsToFetch } });
+          if (playerNames.length > 0) userOr.push({ name: { $in: playerNames } });
+          const userDocs = await db.models.User.find({ $or: userOr })
+            .select('id email name photo image_path player_details')
+            .lean();
+          (userDocs || []).forEach((u) => {
+            const img = u.photo || u.image_path || u.player_details?.photo || u.player_details?.image_path || null;
+            if (!img) return;
+            if (u.id) userPhotoById[u.id] = img;
+            if (u.email) userPhotoByEmail[u.email.toLowerCase().trim()] = img;
+            if (u.name) userPhotoByName[u.name.toLowerCase().trim()] = img;
+          });
+        }
+
+        const docById = {};
+        (playerDocs || []).forEach((p) => { if (p.id) docById[p.id] = p; });
+
+        leaders = leaders.map((l) => {
+          const pDoc = docById[l.playerId];
+          const em = (pDoc?.email || '').toLowerCase().trim();
+          const nm = (l.playerName || pDoc?.name || '').toLowerCase().trim();
+          const photo = playerPhotoMap[l.playerId] ||
+            (em ? userPhotoByEmail[em] : null) ||
+            userPhotoById[l.playerId] ||
+            (nm ? userPhotoByName[nm] : null) ||
+            null;
+          return { ...l, photo, image: photo };
+        });
+      } catch (_photoErr) {
+        // Non-fatal: return leaders without photos if lookup fails
+      }
+    }
+
     return leaders || [];
   }
 

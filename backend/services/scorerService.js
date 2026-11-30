@@ -19,21 +19,35 @@ class ScorerService {
     ]);
     const teamMap = {};
     (teams || []).forEach(t => {
-      if (t.id) teamMap[t.id] = t;
-      if (t.team_id) teamMap[t.team_id] = t;
-      if (t.name) teamMap[t.name] = t;
+      const img = t.logo || t.photo || t.image_path || null;
+      const enriched = { ...t, logo: t.logo || img, photo: t.photo || img, image_path: t.image_path || img };
+      if (t.id) teamMap[t.id] = enriched;
+      if (t.team_id) teamMap[t.team_id] = enriched;
+      if (t.name) {
+        teamMap[t.name] = enriched;
+        teamMap[t.name.toLowerCase().trim()] = enriched;
+      }
     });
     (teamRegs || []).forEach(tr => {
+      const existing = teamMap[tr.id] || (tr.team_name ? teamMap[tr.team_name.toLowerCase().trim()] : null);
+      const img = tr.logo || tr.photo || tr.image_path || existing?.logo || existing?.photo || existing?.image_path || null;
       const tObj = {
+        ...(existing || {}),
         id: tr.id,
         team_id: tr.id,
-        name: tr.team_name || tr.club_name || tr.name || tr.id,
-        short_name: (tr.team_name || tr.id).substring(0, 3).toUpperCase(),
-        city: tr.city || tr.taluk,
-        players: tr.players
+        name: tr.team_name || tr.club_name || tr.name || existing?.name || tr.id,
+        short_name: existing?.short_name || (tr.team_name || tr.id).substring(0, 3).toUpperCase(),
+        city: tr.city || tr.taluk || existing?.city,
+        players: tr.players || existing?.players,
+        logo: img,
+        photo: img,
+        image_path: img
       };
       if (tr.id) teamMap[tr.id] = tObj;
-      if (tr.team_name) teamMap[tr.team_name] = tObj;
+      if (tr.team_name) {
+        teamMap[tr.team_name] = tObj;
+        teamMap[tr.team_name.toLowerCase().trim()] = tObj;
+      }
     });
     return teamMap;
   }
@@ -433,8 +447,8 @@ class ScorerService {
       else if (statusUpper === 'COMPLETED' || statusUpper === 'FINISHED') completedCount++;
       else if (statusUpper === 'POSTPONED') postponedCount++;
 
-      const teamA = teamMap[m.team_a_id] || { name: m.team_a_id, short_name: 'TMA' };
-      const teamB = teamMap[m.team_b_id] || { name: m.team_b_id, short_name: 'TMB' };
+      const teamA = teamMap[m.team_a_id] || (m.team_a_name ? (teamMap[m.team_a_name] || teamMap[m.team_a_name.toLowerCase().trim()]) : null) || { name: m.team_a_name || m.team_a_id, short_name: 'TMA' };
+      const teamB = teamMap[m.team_b_id] || (m.team_b_name ? (teamMap[m.team_b_name] || teamMap[m.team_b_name.toLowerCase().trim()]) : null) || { name: m.team_b_name || m.team_b_id, short_name: 'TMB' };
 
       // Fetch latest innings scores
       let scoreA = null;
@@ -493,6 +507,8 @@ class ScorerService {
         teamBId: m.team_b_id,
         teamAShort: teamA.short_name || teamA.name?.substring(0, 3)?.toUpperCase() || 'TMA',
         teamBShort: teamB.short_name || teamB.name?.substring(0, 3)?.toUpperCase() || 'TMB',
+        teamALogo: teamA.logo || teamA.photo || teamA.image_path || null,
+        teamBLogo: teamB.logo || teamB.photo || teamB.image_path || null,
         date: `${m.match_date || '2026-10-06'} ${m.match_time || '09:30 AM'}`,
         match_date: m.match_date,
         match_time: m.match_time,
@@ -638,8 +654,11 @@ class ScorerService {
     const playerMap = await this.getPlayerMap();
 
     // Resolve robust squads from official players & registered teams (Filtered to allocated Playing XI)
-    const battingSquad = await this.getSquadForTeam(resolvedBattingTeamId, match);
-    const bowlingSquad = await this.getSquadForTeam(resolvedBowlingTeamId, match);
+    const [battingSquad, bowlingSquad, battingSubstitutes] = await Promise.all([
+      this.getSquadForTeam(resolvedBattingTeamId, match),
+      this.getSquadForTeam(resolvedBowlingTeamId, match),
+      this.getSubstitutesForTeam(resolvedBattingTeamId, match)
+    ]);
 
     // Active striker & non-striker
     const dismissedBatters = (batters || []).filter(b => b.is_out).map(b => b.player_id);
@@ -985,6 +1004,15 @@ class ScorerService {
         is_captain: Boolean(p.is_captain),
         is_wicket_keeper: Boolean(p.is_wicket_keeper),
         batting_order: p.batting_order || 0
+      })),
+      battingSubstitutes: (battingSubstitutes || []).map(p => ({
+        id: p.id,
+        name: p.name,
+        role: p.role || 'SUBSTITUTE',
+        jersey_number: p.jersey_number,
+        is_captain: Boolean(p.is_captain),
+        is_wicket_keeper: Boolean(p.is_wicket_keeper),
+        is_substitute: true
       })),
       bowlingSquad: enrichedBowlingSquad,
       allInnings: (allInningsDocs || []).map(inn => ({

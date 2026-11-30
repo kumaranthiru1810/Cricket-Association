@@ -398,6 +398,7 @@ export default function LiveScoringScreen() {
   const [showWicketModal, setShowWicketModal] = useState<boolean>(false);
   const [wicketStep, setWicketStep] = useState<1 | 2>(1);
   const [battingSquad, setBattingSquad] = useState<any[]>([]);
+  const [battingSubstitutes, setBattingSubstitutes] = useState<any[]>([]);
   const [dismissedBatters, setDismissedBatters] = useState<string[]>([]);
   const [selectedNextBatterId, setSelectedNextBatterId] = useState<string>('');
   const [isBatterDropdownOpen, setIsBatterDropdownOpen] = useState<boolean>(false);
@@ -1614,6 +1615,12 @@ export default function LiveScoringScreen() {
         setBattingSquad(d.battingSquad);
       }
 
+      if (d.battingSubstitutes && Array.isArray(d.battingSubstitutes)) {
+        setBattingSubstitutes(d.battingSubstitutes);
+      } else {
+        setBattingSubstitutes([]);
+      }
+
       if (d.bowlingSquad && Array.isArray(d.bowlingSquad)) {
         setBowlingSquad(d.bowlingSquad);
         const prevId = d.innings?.previousBowlerId;
@@ -2397,7 +2404,7 @@ export default function LiveScoringScreen() {
           nextBatterId = `PLY-MANUAL-${Date.now()}`;
         }
       } else if (nextBatterId) {
-        const found = battingSquad.find((p) => p.id === nextBatterId);
+        const found = battingSquad.find((p) => p.id === nextBatterId) || battingSubstitutes.find((p) => p.id === nextBatterId);
         if (found) nextBatterName = found.name;
       }
 
@@ -3645,7 +3652,32 @@ export default function LiveScoringScreen() {
     })
     : rawAvailableList;
 
-  const selectedBatterObj = rawAvailableList.find((p) => p.id === selectedNextBatterId);
+  const rawAvailableSubsList: any[] = [];
+  (battingSubstitutes || []).forEach((p) => {
+    if (!p || !p.name) return;
+    const cleanName = p.name.trim().toLowerCase();
+    if (p.id === striker?.id || p.id === nonStriker?.id) return;
+    if (cleanName === strikerName || cleanName === nonStrikerName) return;
+    if (dismissedBatters.includes(p.id) || dismissedBatters.includes(cleanName)) return;
+    if (seenBatterNames.has(cleanName) || seenBatterIds.has(p.id)) return;
+    seenBatterNames.add(cleanName);
+    seenBatterIds.add(p.id);
+    rawAvailableSubsList.push({ ...p, is_substitute: true });
+  });
+
+  const availableSubstitutes = batterSearchQuery.trim()
+    ? rawAvailableSubsList.filter((p) => {
+      const q = batterSearchQuery.trim().toLowerCase();
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.role && p.role.toLowerCase().includes(q)) ||
+        'substitute'.includes(q)
+      );
+    })
+    : rawAvailableSubsList;
+
+  const allAvailableBatters = [...rawAvailableList, ...rawAvailableSubsList];
+  const selectedBatterObj = allAvailableBatters.find((p) => p.id === selectedNextBatterId);
 
   const changeBatterAvailableSquad = changeBatterSearch.trim()
     ? rawAvailableList.filter((p) => {
@@ -3654,7 +3686,7 @@ export default function LiveScoringScreen() {
     })
     : rawAvailableList;
 
-  const selectedChangeBatterObj = rawAvailableList.find((p) => p.id === selectedChangeBatterId);
+  const selectedChangeBatterObj = allAvailableBatters.find((p) => p.id === selectedChangeBatterId);
 
   const filteredChangeBowlerSquad = sortBowlersByRole(
     changeBowlerSearch.trim()
@@ -11099,9 +11131,9 @@ export default function LiveScoringScreen() {
                           <Text style={styles.selectLabel}>
                             SELECT INCOMING BATTER FROM {(matchInfo?.teamA || 'BATTING TEAM').toUpperCase()}:
                           </Text>
-                          <View style={[styles.requiredBadge, { backgroundColor: (!selectedNextBatterId && !customBatterName.trim()) ? '#fee2e2' : '#dcfce7', borderColor: (!selectedNextBatterId && !customBatterName.trim()) ? '#fca5a5' : '#86efac' }]}>
-                            <Text style={[styles.requiredBadgeText, { color: (!selectedNextBatterId && !customBatterName.trim()) ? '#dc2626' : '#16a34a' }]}>
-                              {(!selectedNextBatterId && !customBatterName.trim()) ? '* MUST SELECT' : '✓ SELECTED'}
+                          <View style={[styles.requiredBadge, { backgroundColor: !selectedNextBatterId ? '#fee2e2' : '#dcfce7', borderColor: !selectedNextBatterId ? '#fca5a5' : '#86efac' }]}>
+                            <Text style={[styles.requiredBadgeText, { color: !selectedNextBatterId ? '#dc2626' : '#16a34a' }]}>
+                              {!selectedNextBatterId ? '* MUST SELECT' : '✓ SELECTED'}
                             </Text>
                           </View>
                         </View>
@@ -11111,27 +11143,27 @@ export default function LiveScoringScreen() {
                           style={[
                             styles.fielderDropdownTrigger,
                             isBatterDropdownOpen && styles.fielderDropdownTriggerOpen,
-                            (selectedBatterObj || customBatterName.trim()) ? styles.fielderDropdownTriggerCustom : styles.fielderDropdownTriggerRequired
+                            selectedBatterObj ? styles.fielderDropdownTriggerCustom : styles.fielderDropdownTriggerRequired
                           ]}
                           onPress={() => setIsBatterDropdownOpen(!isBatterDropdownOpen)}
                           activeOpacity={0.7}
                         >
                           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                            <Text style={styles.fielderDropdownIcon}>🏏</Text>
+                            <Text style={styles.fielderDropdownIcon}>{selectedBatterObj?.is_substitute ? '🔄' : '🏏'}</Text>
                             <Text
                               style={[
                                 styles.fielderDropdownTriggerText,
-                                (selectedBatterObj || customBatterName.trim())
+                                selectedBatterObj
                                   ? styles.fielderDropdownTriggerTextSelected
                                   : styles.fielderDropdownTriggerTextPlaceholder
                               ]}
                               numberOfLines={1}
                             >
-                              {customBatterName.trim()
-                                ? `Substitute: ${customBatterName.trim()}`
-                                : selectedBatterObj
-                                  ? `${selectedBatterObj.name} (${selectedBatterObj.role || 'BATTER'})`
-                                  : '-- Choose Incoming Batter from Dropdown (Must Select) * --'}
+                              {selectedBatterObj
+                                ? selectedBatterObj.is_substitute
+                                  ? `${selectedBatterObj.name} (Substitute)`
+                                  : `${selectedBatterObj.name} (${selectedBatterObj.role || 'BATTER'})`
+                                : '-- Choose Incoming Batter from Dropdown (Must Select) * --'}
                             </Text>
                           </View>
                           <Text style={styles.fielderDropdownArrow}>{isBatterDropdownOpen ? '▲' : '▼'}</Text>
@@ -11166,70 +11198,100 @@ export default function LiveScoringScreen() {
                               showsVerticalScrollIndicator={true}
                               keyboardShouldPersistTaps="handled"
                             >
-                              {availableSquad.length === 0 ? (
+                              {availableSquad.length === 0 && availableSubstitutes.length === 0 ? (
                                 <View style={styles.dropdownEmptyBox}>
                                   <Text style={styles.dropdownEmptyText}>
                                     {batterSearchQuery.trim()
-                                      ? `No squad players found matching "${batterSearchQuery}"`
-                                      : 'No remaining squad players in MongoDB. Enter batsman name below.'}
+                                      ? `No squad or substitute players found matching "${batterSearchQuery}"`
+                                      : 'No remaining squad or substitute players available.'}
                                   </Text>
                                 </View>
                               ) : (
-                                availableSquad.map((player) => {
-                                  const isSelected = selectedNextBatterId === player.id && !customBatterName.trim();
-                                  return (
-                                    <TouchableOpacity
-                                      key={player.id}
-                                      style={[styles.fielderDropdownItem, isSelected && styles.fielderDropdownItemSelected]}
-                                      onPress={() => {
-                                        setSelectedNextBatterId(player.id);
-                                        setCustomBatterName('');
-                                        setIsBatterDropdownOpen(false);
-                                        setBatterSearchQuery('');
-                                      }}
-                                    >
-                                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                        <View style={[styles.radioDot, isSelected && styles.radioDotSelected]} />
-                                        <Text
-                                          style={[styles.fielderDropdownItemName, isSelected && styles.fielderDropdownItemNameSelected]}
-                                          numberOfLines={1}
-                                        >
-                                          {player.name}
+                                <>
+                                  {availableSquad.length > 0 && (
+                                    <>
+                                      <View style={styles.dropdownSectionHeader}>
+                                        <Text style={styles.dropdownSectionHeaderText}>
+                                          🏏 PLAYING XI ({availableSquad.length})
                                         </Text>
                                       </View>
-                                      <Text style={styles.fielderDropdownItemRole}>{player.role || 'BATTER'}</Text>
-                                    </TouchableOpacity>
-                                  );
-                                })
+                                      {availableSquad.map((player) => {
+                                        const isSelected = selectedNextBatterId === player.id;
+                                        return (
+                                          <TouchableOpacity
+                                            key={player.id}
+                                            style={[styles.fielderDropdownItem, isSelected && styles.fielderDropdownItemSelected]}
+                                            onPress={() => {
+                                              setSelectedNextBatterId(player.id);
+                                              setCustomBatterName('');
+                                              setIsBatterDropdownOpen(false);
+                                              setBatterSearchQuery('');
+                                            }}
+                                          >
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                              <View style={[styles.radioDot, isSelected && styles.radioDotSelected]} />
+                                              <Text
+                                                style={[styles.fielderDropdownItemName, isSelected && styles.fielderDropdownItemNameSelected]}
+                                                numberOfLines={1}
+                                              >
+                                                {player.name}
+                                              </Text>
+                                            </View>
+                                            <Text style={styles.fielderDropdownItemRole}>{player.role || 'BATTER'}</Text>
+                                          </TouchableOpacity>
+                                        );
+                                      })}
+                                    </>
+                                  )}
+
+                                  {availableSubstitutes.length > 0 && (
+                                    <>
+                                      <View style={[styles.dropdownSectionHeader, styles.dropdownSectionHeaderSub]}>
+                                        <Text style={[styles.dropdownSectionHeaderText, styles.dropdownSectionHeaderSubText]}>
+                                          🔄 SUBSTITUTES ({availableSubstitutes.length})
+                                        </Text>
+                                      </View>
+                                      {availableSubstitutes.map((player) => {
+                                        const isSelected = selectedNextBatterId === player.id;
+                                        return (
+                                          <TouchableOpacity
+                                            key={`sub-${player.id}`}
+                                            style={[
+                                              styles.fielderDropdownItem,
+                                              styles.fielderDropdownItemSub,
+                                              isSelected && styles.fielderDropdownItemSelected
+                                            ]}
+                                            onPress={() => {
+                                              setSelectedNextBatterId(player.id);
+                                              setCustomBatterName('');
+                                              setIsBatterDropdownOpen(false);
+                                              setBatterSearchQuery('');
+                                            }}
+                                          >
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                              <View style={[styles.radioDot, isSelected && styles.radioDotSelected]} />
+                                              <Text
+                                                style={[styles.fielderDropdownItemName, isSelected && styles.fielderDropdownItemNameSelected]}
+                                                numberOfLines={1}
+                                              >
+                                                {player.name}
+                                              </Text>
+                                            </View>
+                                            <View style={styles.subRoleBadge}>
+                                              <Text style={styles.subRoleBadgeText}>
+                                                SUB{player.role && player.role.toUpperCase() !== 'SUBSTITUTE' ? ` • ${player.role}` : ''}
+                                              </Text>
+                                            </View>
+                                          </TouchableOpacity>
+                                        );
+                                      })}
+                                    </>
+                                  )}
+                                </>
                               )}
                             </ScrollView>
                           </View>
                         )}
-
-                        {/* MANUAL BATTER ENTRY */}
-                        <View style={{ marginTop: 8 }}>
-                          <TextInput
-                            style={[
-                              styles.customNameInput,
-                              customBatterName.trim() ? styles.customNameInputActive : null
-                            ]}
-                            placeholder="✍️ Or enter batsman name manually (e.g. Guest / Substitute)..."
-                            placeholderTextColor="#94a3b8"
-                            value={customBatterName}
-                            onChangeText={(txt) => {
-                              setCustomBatterName(txt);
-                              if (txt.trim()) {
-                                setSelectedNextBatterId('');
-                                setIsBatterDropdownOpen(false);
-                              }
-                            }}
-                          />
-                          {customBatterName.trim() ? (
-                            <Text style={styles.manualConfirmedHint}>
-                              ✓ Using manual batsman: <Text style={{ fontWeight: 'bold' }}>{customBatterName.trim()}</Text>
-                            </Text>
-                          ) : null}
-                        </View>
                       </>
                     )}
                   </View>
@@ -11256,8 +11318,10 @@ export default function LiveScoringScreen() {
                     {wickets + 1 < 10 && (
                       <Text style={styles.previewNextBatterText}>
                         Incoming Batter:{' '}
-                        <Text style={{ fontWeight: 'bold', color: (customBatterName.trim() || selectedBatterObj?.name) ? '#b45309' : '#dc2626' }}>
-                          {customBatterName.trim() || selectedBatterObj?.name || '⚠️ Not selected (Required)'}
+                        <Text style={{ fontWeight: 'bold', color: selectedBatterObj?.name ? '#b45309' : '#dc2626' }}>
+                          {selectedBatterObj?.name
+                            ? `${selectedBatterObj.name}${selectedBatterObj.is_substitute ? ' (Substitute)' : ''}`
+                            : '⚠️ Not selected (Required)'}
                         </Text>
                       </Text>
                     )}
@@ -11275,9 +11339,9 @@ export default function LiveScoringScreen() {
                       style={[
                         styles.modalConfirmBtn,
                         { backgroundColor: wicketType === 'RETIRED_HURT' ? '#2563eb' : '#dc2626' },
-                        (wickets + 1 < 10 && !selectedNextBatterId && !customBatterName.trim()) && styles.btnDisabled
+                        (wickets + 1 < 10 && !selectedNextBatterId) && styles.btnDisabled
                       ]}
-                      disabled={wickets + 1 < 10 && !selectedNextBatterId && !customBatterName.trim()}
+                      disabled={wickets + 1 < 10 && !selectedNextBatterId}
                       onPress={confirmNextBatter}
                     >
                       <Text style={styles.modalConfirmText}>
@@ -14043,6 +14107,47 @@ const getStyles = (isDesktop: boolean) =>
       paddingHorizontal: 6,
       paddingVertical: 2,
       borderRadius: 4
+    },
+    dropdownSectionHeader: {
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      marginTop: 4,
+      marginBottom: 4,
+      borderRadius: 4,
+      backgroundColor: '#f1f5f9',
+      borderLeftWidth: 3,
+      borderLeftColor: '#0f172a'
+    },
+    dropdownSectionHeaderSub: {
+      marginTop: 8,
+      backgroundColor: '#eff6ff',
+      borderLeftColor: '#2563eb'
+    },
+    dropdownSectionHeaderText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: '#334155',
+      letterSpacing: 0.6
+    },
+    dropdownSectionHeaderSubText: {
+      color: '#1d4ed8'
+    },
+    fielderDropdownItemSub: {
+      backgroundColor: '#f8fafc',
+      borderColor: '#bfdbfe'
+    },
+    subRoleBadge: {
+      backgroundColor: '#dbeafe',
+      borderWidth: 1,
+      borderColor: '#93c5fd',
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 4
+    },
+    subRoleBadgeText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: '#1d4ed8'
     },
     dropdownEmptyBox: {
       padding: 12,
