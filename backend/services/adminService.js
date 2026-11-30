@@ -146,41 +146,78 @@ async function getAuditLogs(limit = 100) {
  */
 async function getOfficials() {
   await db.initDb();
-  const [officials, users] = await Promise.all([
-    db.models.Official.find({}).sort({ name: 1 }).lean(),
+  const LEGACY_DUMMY_IDS = new Set(['OFF-01', 'OFF-02', 'UMP-101', 'UMP-102']);
+  const APPROVED_STATUSES = ['APPROVED', 'ACTIVE'];
+
+  const [officials, users, dbScorers] = await Promise.all([
+    db.models.Official.find({
+      id: { $nin: Array.from(LEGACY_DUMMY_IDS) },
+      status: { $in: APPROVED_STATUSES }
+    }).sort({ name: 1 }).lean(),
     db.models.User.find({
       $or: [
         { role: { $in: ['UMPIRE', 'SCORER'] } },
         { role: { $regex: /^(scorer|umpire)$/i } },
         { id: { $regex: /^(SCR|UMP)/i } }
       ],
-      status: { $nin: ['REJECTED', 'SUSPENDED'] }
-    }).sort({ name: 1 }).lean()
+      status: { $in: APPROVED_STATUSES }
+    }).sort({ name: 1 }).lean(),
+    db.models.Scorer
+      ? db.models.Scorer.find({ status: { $in: APPROVED_STATUSES } }).sort({ full_name: 1 }).lean()
+      : []
   ]);
 
-  const list = [...officials];
-  const seenIds = new Set(officials.map(o => o.id || (o._id ? String(o._id) : '')));
+  const list = [];
+  const seenIds = new Set();
+  const seenEmails = new Set();
+
+  const pushOfficial = (entry) => {
+    const id = String(entry.id || '').trim();
+    const emailKey = String(entry.email || '').trim().toLowerCase();
+    if (!id || LEGACY_DUMMY_IDS.has(id)) return;
+    if (seenIds.has(id) || (emailKey && seenEmails.has(emailKey))) return;
+    seenIds.add(id);
+    if (emailKey) seenEmails.add(emailKey);
+    list.push(entry);
+  };
+
+  (officials || []).forEach(o => {
+    pushOfficial({
+      ...o,
+      id: o.id || (o._id ? String(o._id) : ''),
+      status: o.status || 'ACTIVE'
+    });
+  });
 
   (users || []).forEach(u => {
     const uid = u.id || (u._id ? String(u._id) : '');
-    if (uid && !seenIds.has(uid)) {
-      seenIds.add(uid);
-      let effectiveRole = (u.role || '').toUpperCase();
-      if (effectiveRole !== 'SCORER' && effectiveRole !== 'UMPIRE') {
-        if (uid.toUpperCase().startsWith('SCR')) effectiveRole = 'SCORER';
-        else if (uid.toUpperCase().startsWith('UMP')) effectiveRole = 'UMPIRE';
-      }
-      if (effectiveRole === 'SCORER' || effectiveRole === 'UMPIRE') {
-        list.push({
-          id: uid,
-          name: u.name,
-          role: effectiveRole,
-          email: u.email,
-          phone: u.mobile || '—',
-          status: u.status || 'ACTIVE'
-        });
-      }
+    let effectiveRole = (u.role || '').toUpperCase();
+    if (effectiveRole !== 'SCORER' && effectiveRole !== 'UMPIRE') {
+      if (uid.toUpperCase().startsWith('SCR')) effectiveRole = 'SCORER';
+      else if (uid.toUpperCase().startsWith('UMP')) effectiveRole = 'UMPIRE';
     }
+    if (effectiveRole === 'SCORER' || effectiveRole === 'UMPIRE') {
+      pushOfficial({
+        id: uid,
+        name: u.name,
+        role: effectiveRole,
+        email: u.email,
+        phone: u.mobile || u.phone || '—',
+        status: u.status || 'ACTIVE'
+      });
+    }
+  });
+
+  (dbScorers || []).forEach(sc => {
+    const sid = sc.id || (sc._id ? String(sc._id) : '');
+    pushOfficial({
+      id: sid,
+      name: sc.full_name || sc.name || 'Official Scorer',
+      role: 'SCORER',
+      email: sc.email,
+      phone: sc.mobile || sc.phone || '—',
+      status: sc.status || 'APPROVED'
+    });
   });
 
   return list;

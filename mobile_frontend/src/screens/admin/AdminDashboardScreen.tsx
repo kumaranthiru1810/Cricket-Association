@@ -380,70 +380,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   };
 
   // Seed initial registrations for district management
-  const DEFAULT_CFVD_UMPIRES = [
-    {
-      umpireId: 'UMP-201',
-      umpireName: 'K. Marimuthu (BCCI Level 1)',
-      email: 'marimuthu.umpire@cfvd.org',
-      phone: '+91 94420 71822',
-      qualification: 'BCCI Level 1 Certified Arbiter',
-      specialization: 'Senior On-Field Umpire',
-      experience: '8 Years',
-      experienceYears: 8,
-      district: 'Virudhunagar',
-      state: 'Tamil Nadu',
-      certificationNumber: 'BCCI-TN-2022-441',
-      status: 'Approved',
-      registrationDate: '2026-07-20'
-    },
-    {
-      umpireId: 'UMP-202',
-      umpireName: 'P. Soundararajan (TNCA Panel)',
-      email: 'soundar.umpire@gmail.com',
-      phone: '+91 98433 19485',
-      qualification: 'TNCA District Certified',
-      specialization: 'Match Referee & Arbiter',
-      experience: '4 Years',
-      experienceYears: 4,
-      district: 'Sivakasi',
-      state: 'Tamil Nadu',
-      certificationNumber: 'TNCA-D-8821',
-      status: 'Pending',
-      registrationDate: '2026-09-05'
-    },
-    {
-      umpireId: 'UMP-203',
-      umpireName: 'M. Anbarasan',
-      email: 'anbu.cricket.ump@cfvd.org',
-      phone: '+91 96551 22849',
-      qualification: 'District Panel Umpire',
-      specialization: 'Lead Square Leg Umpire',
-      experience: '3 Years',
-      experienceYears: 3,
-      district: 'Rajapalayam',
-      state: 'Tamil Nadu',
-      certificationNumber: 'CFVD-U-109',
-      status: 'Approved',
-      registrationDate: '2026-08-30'
-    },
-    {
-      umpireId: 'UMP-204',
-      umpireName: 'T. Vijay Anand',
-      email: 'vijayanand.officiating@yahoo.com',
-      phone: '+91 91590 66321',
-      qualification: 'Club Associate Official',
-      specialization: 'Third Umpire & Operations',
-      experience: '1 Year',
-      experienceYears: 1,
-      district: 'Sattur',
-      state: 'Tamil Nadu',
-      certificationNumber: 'PROV-2026-90',
-      status: 'Rejected',
-      rejectionReason: 'Annual medical and eye fitness clearance certificate pending.',
-      registrationDate: '2026-09-22'
-    }
-  ];
-
   const DEFAULT_CFVD_TEAMS = [
     {
       teamId: 'TM-01',
@@ -511,7 +447,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   // State for Teams, Scorers, Umpires
   const [scorers, setScorers] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
-  const [umpires, setUmpires] = useState<any[]>(DEFAULT_CFVD_UMPIRES);
+  const [umpires, setUmpires] = useState<any[]>([]);
   const [newsList, setNewsList] = useState<any[]>([]);
 
   // Filters
@@ -1227,34 +1163,45 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     return list;
   }, [venuesList, scheduleForm?.venue]);
 
-  // Comprehensive registered and dynamic umpires for selection
+  // Comprehensive registered and dynamic umpires for selection (strictly approved/active UMPIRE role only)
   const availableUmpires = useMemo(() => {
     const list: any[] = [];
     const seen = new Set<string>();
+    const seenEmails = new Set<string>();
+    const LEGACY_DUMMY_IDS = new Set(['OFF-01', 'OFF-02', 'UMP-101', 'UMP-102']);
 
     (officialsList || []).forEach((o: any) => {
       const r = (o.role || o.type || '').toUpperCase();
-      if (!r || r.includes('UMP') || r.includes('OFFIC')) {
-        const id = o.id || o.umpireId;
-        if (id && !seen.has(id)) {
-          seen.add(id);
-          list.push({
-            id,
-            name: o.name || o.umpireName || id,
-            role: o.role || 'Official Umpire'
-          });
-        }
+      const statusUpper = (o.status || '').toUpperCase();
+      const isApproved = statusUpper === 'APPROVED' || statusUpper === 'ACTIVE';
+      const isUmpire = r === 'UMPIRE' || r.includes('UMP') || (o.id && String(o.id).toUpperCase().startsWith('UMP'));
+      const id = o.id || o.umpireId;
+      const emailKey = (o.email || '').trim().toLowerCase();
+      if (id && !LEGACY_DUMMY_IDS.has(id) && isUmpire && isApproved && !seen.has(id) && (!emailKey || !seenEmails.has(emailKey))) {
+        seen.add(id);
+        if (emailKey) seenEmails.add(emailKey);
+        list.push({
+          id,
+          name: o.name || o.umpireName || id,
+          role: o.role || 'Official Umpire',
+          email: o.email || ''
+        });
       }
     });
 
     (umpires || []).forEach((u: any) => {
       const id = u.umpireId || u.id;
-      if (id && !seen.has(id)) {
+      const statusUpper = (u.status || '').toUpperCase();
+      const isApproved = statusUpper === 'APPROVED' || statusUpper === 'ACTIVE';
+      const emailKey = (u.email || '').trim().toLowerCase();
+      if (id && !LEGACY_DUMMY_IDS.has(id) && isApproved && !seen.has(id) && (!emailKey || !seenEmails.has(emailKey))) {
         seen.add(id);
+        if (emailKey) seenEmails.add(emailKey);
         list.push({
           id,
           name: u.umpireName || u.name || id,
-          role: u.qualification || u.specialization || 'Registered Panel Umpire'
+          role: u.qualification || u.specialization || 'Registered Panel Umpire',
+          email: u.email || ''
         });
       }
     });
@@ -1262,40 +1209,39 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     return list;
   }, [officialsList, umpires]);
 
-  // Comprehensive accredited match scorers for dynamic selection (strictly SCORER role only)
+  // Comprehensive accredited match scorers for dynamic selection (strictly approved/active SCORER role only)
   const availableScorers = useMemo(() => {
     const list: any[] = [];
     const seen = new Set<string>();
     const seenEmails = new Set<string>();
+    const LEGACY_DUMMY_IDS = new Set(['OFF-01', 'OFF-02', 'UMP-101', 'UMP-102']);
 
     (officialsList || []).forEach((o: any) => {
       const r = (o.role || o.type || '').toUpperCase();
       const statusUpper = (o.status || '').toUpperCase();
-      const isInactive = statusUpper === 'REJECTED' || statusUpper === 'SUSPENDED' || statusUpper === 'PENDING';
+      const isApproved = statusUpper === 'APPROVED' || statusUpper === 'ACTIVE';
       const isScorer = r === 'SCORER' || r.includes('SCOR') || (o.id && String(o.id).toUpperCase().startsWith('SCR'));
-      if (isScorer && !isInactive) {
-        const id = o.id || o.scorerId;
-        const emailKey = (o.email || '').trim().toLowerCase();
-        if (id && !seen.has(id) && (!emailKey || !seenEmails.has(emailKey))) {
-          seen.add(id);
-          if (emailKey) seenEmails.add(emailKey);
-          list.push({
-            id,
-            name: o.name || o.scorerName || id,
-            role: o.role || 'Official Scorer',
-            email: o.email || '',
-            phone: o.phone || o.mobile || ''
-          });
-        }
+      const id = o.id || o.scorerId;
+      const emailKey = (o.email || '').trim().toLowerCase();
+      if (id && !LEGACY_DUMMY_IDS.has(id) && isScorer && isApproved && !seen.has(id) && (!emailKey || !seenEmails.has(emailKey))) {
+        seen.add(id);
+        if (emailKey) seenEmails.add(emailKey);
+        list.push({
+          id,
+          name: o.name || o.scorerName || id,
+          role: o.role || 'Official Scorer',
+          email: o.email || '',
+          phone: o.phone || o.mobile || ''
+        });
       }
     });
 
     (scorers || []).forEach((s: any) => {
       const id = s.scorerId || s.id;
       const statusUpper = (s.status || '').toUpperCase();
-      const isApproved = !statusUpper || statusUpper === 'APPROVED' || statusUpper === 'ACTIVE';
+      const isApproved = statusUpper === 'APPROVED' || statusUpper === 'ACTIVE';
       const emailKey = (s.email || '').trim().toLowerCase();
-      if (id && isApproved && !seen.has(id) && (!emailKey || !seenEmails.has(emailKey))) {
+      if (id && !LEGACY_DUMMY_IDS.has(id) && isApproved && !seen.has(id) && (!emailKey || !seenEmails.has(emailKey))) {
         seen.add(id);
         if (emailKey) seenEmails.add(emailKey);
         list.push({
@@ -1481,7 +1427,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       const defaultTeamBName = secondTeam?.name || '';
       const defaultTour = tournamentsList[0]?.name || '';
       const defaultTourId = tournamentsList[0]?.id || '';
-      const defaultScorerObj = availableScorers[0] || officialsList.find(o => (o.role || '').toUpperCase().includes('SCOR'));
+      const defaultScorerObj = availableScorers[0] || null;
       const defaultScorer = defaultScorerObj?.id || '';
       const defaultScorerName = defaultScorerObj?.name || '';
       setCustomTournamentInput(defaultTour);
@@ -7361,27 +7307,49 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   <View style={styles.twoColFormGrid}>
                     <View style={styles.colFormCard}>
                       <Text style={styles.formFieldLabel}>Match Date (YYYY-MM-DD) *</Text>
-                      <View style={styles.timeInputContainer}>
-                        <TextInput
-                          style={[
-                            styles.formTextInputCompact,
-                            { paddingRight: 96 },
-                            currentDateTimeVal.dateError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
-                          ]}
-                          placeholder="YYYY-MM-DD"
-                          placeholderTextColor="#94a3b8"
-                          value={scheduleForm.match_date}
-                          onChangeText={(val) => setScheduleForm(prev => ({ ...prev, match_date: val }))}
+                      {Platform.OS === 'web' ? (
+                        <input
+                          type="date"
+                          min={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())}
+                          value={scheduleForm.match_date || ''}
+                          onChange={(e: any) => setScheduleForm(prev => ({ ...prev, match_date: e.target.value }))}
+                          style={{
+                            width: '100%',
+                            height: 40,
+                            padding: '8px 12px',
+                            borderRadius: 8,
+                            border: currentDateTimeVal.dateError ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                            backgroundColor: '#ffffff',
+                            color: '#0f172a',
+                            fontSize: 13,
+                            fontWeight: 600,
+                            boxSizing: 'border-box',
+                            outline: 'none'
+                          } as any}
                         />
-                        <TouchableOpacity
-                          style={styles.fieldClockBtn}
-                          onPress={() => setCalendarModalVisible(true)}
-                          activeOpacity={0.7}
-                        >
-                          <Ionicons name="calendar-outline" size={13} color="#0f172a" />
-                          <Text style={styles.fieldClockBtnText}>Calendar</Text>
-                        </TouchableOpacity>
-                      </View>
+                      ) : (
+                        <View style={styles.timeInputContainer}>
+                          <TextInput
+                            style={[
+                              styles.formTextInputCompact,
+                              { paddingRight: 96 },
+                              currentDateTimeVal.dateError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                            ]}
+                            placeholder="YYYY-MM-DD"
+                            placeholderTextColor="#94a3b8"
+                            value={scheduleForm.match_date}
+                            onChangeText={(val) => setScheduleForm(prev => ({ ...prev, match_date: val }))}
+                          />
+                          <TouchableOpacity
+                            style={styles.fieldClockBtn}
+                            onPress={() => setCalendarModalVisible(true)}
+                            activeOpacity={0.7}
+                          >
+                            <Ionicons name="calendar-outline" size={13} color="#0f172a" />
+                            <Text style={styles.fieldClockBtnText}>Calendar</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
                       {currentDateTimeVal.dateError ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
                           <Ionicons name="warning" size={12} color="#dc2626" />
@@ -7547,7 +7515,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                             <Ionicons name="person-outline" size={14} color="#0f172a" />
                             <Text style={styles.scorerNameText}>
-                              {scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || 'Athi Lingam'}
+                              {scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || 'Not Assigned'}
                             </Text>
                           </View>
                           <Text style={styles.scorerRoleSubtext}>
