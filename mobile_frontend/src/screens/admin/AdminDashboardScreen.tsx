@@ -63,7 +63,6 @@ import {
   validateScheduleDateTime,
   calculateOfficialMatchTimings
 } from '../../utils/dateTimeValidation';
-import { CalendarPickerModal } from '../../components/common/CalendarPickerModal';
 import { ClockPickerModal } from '../../components/common/ClockPickerModal';
 
 // Asset references
@@ -650,7 +649,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [venueSearchQuery, setVenueSearchQuery] = useState<string>('');
   const [customTournamentInput, setCustomTournamentInput] = useState<string>('');
   const [notifyTeamsOnTimeChange, setNotifyTeamsOnTimeChange] = useState<boolean>(true);
-  const [calendarModalVisible, setCalendarModalVisible] = useState<boolean>(false);
   const [clockModalVisible, setClockModalVisible] = useState<boolean>(false);
   const [activeTimingClockTarget, setActiveTimingClockTarget] = useState<'MATCH_TIME' | 'TOSS_START' | 'FIRST_BALL' | 'REPORTING'>('MATCH_TIME');
 
@@ -1376,7 +1374,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     setEligibleClubsDropdownOpen(false);
     setFormatDropdownOpen(false);
     setScorerDropdownOpen(false);
-    setCalendarModalVisible(false);
     setClockModalVisible(false);
     setTournamentSearchQuery('');
     setTeamSearchQueryA('');
@@ -7310,45 +7307,45 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {Platform.OS === 'web' ? (
                         <input
                           type="date"
-                          min={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())}
-                          value={scheduleForm.match_date || ''}
-                          onChange={(e: any) => setScheduleForm(prev => ({ ...prev, match_date: e.target.value }))}
+                          min={getTodayKolkata()}
+                          value={scheduleForm.match_date}
+                          onChange={(e: any) => {
+                            const newDate = e.target.value;
+                            setScheduleForm(prev => {
+                              const checkTime = validateScheduleTime(newDate, prev.match_time);
+                              return {
+                                ...prev,
+                                match_date: newDate,
+                                match_time: checkTime.isValid ? prev.match_time : getDefaultScheduleDateTime().time
+                              };
+                            });
+                            setScheduleFormError(null);
+                          }}
                           style={{
                             width: '100%',
-                            height: 40,
-                            padding: '8px 12px',
-                            borderRadius: 8,
+                            height: 38,
                             border: currentDateTimeVal.dateError ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
-                            backgroundColor: '#ffffff',
-                            color: '#0f172a',
+                            borderRadius: 8,
+                            padding: '0 10px',
                             fontSize: 13,
-                            fontWeight: 600,
+                            color: '#0f172a',
+                            backgroundColor: '#ffffff',
+                            outline: 'none',
                             boxSizing: 'border-box',
-                            outline: 'none'
-                          } as any}
+                            fontFamily: 'inherit'
+                          }}
                         />
                       ) : (
-                        <View style={styles.timeInputContainer}>
-                          <TextInput
-                            style={[
-                              styles.formTextInputCompact,
-                              { paddingRight: 96 },
-                              currentDateTimeVal.dateError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
-                            ]}
-                            placeholder="YYYY-MM-DD"
-                            placeholderTextColor="#94a3b8"
-                            value={scheduleForm.match_date}
-                            onChangeText={(val) => setScheduleForm(prev => ({ ...prev, match_date: val }))}
-                          />
-                          <TouchableOpacity
-                            style={styles.fieldClockBtn}
-                            onPress={() => setCalendarModalVisible(true)}
-                            activeOpacity={0.7}
-                          >
-                            <Ionicons name="calendar-outline" size={13} color="#0f172a" />
-                            <Text style={styles.fieldClockBtnText}>Calendar</Text>
-                          </TouchableOpacity>
-                        </View>
+                        <TextInput
+                          style={[
+                            styles.formTextInputCompact,
+                            currentDateTimeVal.dateError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                          ]}
+                          placeholder="YYYY-MM-DD"
+                          placeholderTextColor="#94a3b8"
+                          value={scheduleForm.match_date}
+                          onChangeText={(val) => setScheduleForm(prev => ({ ...prev, match_date: val }))}
+                        />
                       )}
                       {currentDateTimeVal.dateError ? (
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
@@ -8244,27 +8241,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           </View>
         </View>
       </Modal>
-
-      {/* Interactive Calendar Picker Modal */}
-      <CalendarPickerModal
-        visible={calendarModalVisible}
-        title="Select Match Schedule Date"
-        initialDate={scheduleForm.match_date}
-        minDate={getTodayKolkata()}
-        onClose={() => setCalendarModalVisible(false)}
-        onSelectDate={(newDate) => {
-          setScheduleForm(prev => {
-            const checkTime = validateScheduleTime(newDate, prev.match_time);
-            return {
-              ...prev,
-              match_date: newDate,
-              match_time: checkTime.isValid ? prev.match_time : getDefaultScheduleDateTime().time
-            };
-          });
-          setCalendarModalVisible(false);
-          setScheduleFormError(null);
-        }}
-      />
 
       {/* Interactive Clock Picker Modal */}
       <ClockPickerModal
