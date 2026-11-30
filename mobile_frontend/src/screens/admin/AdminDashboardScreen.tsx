@@ -91,82 +91,6 @@ const SETTINGS_SUBCATEGORIES = [
   { key: 'state', label: 'State', icon: 'globe-outline', family: 'Ionicons' }
 ];
 
-// Fallback initial scorers data (matching exact counts: 2 Approved, 2 Pending, 1 Rejected = 5 Total)
-const INITIAL_SCORERS_DATA = [
-  {
-    scorerId: 'SCORER-101',
-    scorerName: 'Thiru. K. Sundararajan',
-    email: 'sundararajan@cfvd.org',
-    phone: '+91 94431 12345',
-    grade: 'BCCI Level 1 Digital Scorer',
-    taluk: 'Virudhunagar',
-    experienceYears: 8,
-    status: 'Approved',
-    registrationDate: '2026-09-15T10:00:00.000Z',
-    approvedBy: 'system-admin',
-    approvedAt: '2026-09-16T11:00:00.000Z',
-    rejectionReason: null
-  },
-  {
-    scorerId: 'SCORER-102',
-    scorerName: 'Thiru. M. Venkatesh',
-    email: 'venkatesh.m@gmail.com',
-    phone: '+91 98422 67890',
-    grade: 'District Senior Panel Scorer',
-    taluk: 'Sivakasi',
-    experienceYears: 5,
-    status: 'Approved',
-    registrationDate: '2026-09-16T11:00:00.000Z',
-    approvedBy: 'system-admin',
-    approvedAt: '2026-09-17T09:30:00.000Z',
-    rejectionReason: null
-  },
-  {
-    scorerId: 'SCORER-103',
-    scorerName: 'Thiru. S. Pitchaimuthu',
-    email: 'pitchai.s@yahoo.com',
-    phone: '+91 97890 23456',
-    grade: 'Collegiate League Scorer',
-    taluk: 'Rajapalayam',
-    experienceYears: 3,
-    status: 'Pending',
-    registrationDate: '2026-09-27T08:30:00.000Z',
-    approvedBy: null,
-    approvedAt: null,
-    rejectionReason: null
-  },
-  {
-    scorerId: 'SCORER-104',
-    scorerName: 'Thiru. R. Vignesh Kumar',
-    email: 'vignesh.k@gmail.com',
-    phone: '+91 96555 89012',
-    grade: 'Academy Digital Scorer',
-    taluk: 'Aruppukottai',
-    experienceYears: 2,
-    status: 'Pending',
-    registrationDate: '2026-09-28T14:20:00.000Z',
-    approvedBy: null,
-    approvedAt: null,
-    rejectionReason: null
-  },
-  {
-    scorerId: 'SCORER-105',
-    scorerName: 'Thiru. P. Arumugam',
-    email: 'arumugam.p@gmail.com',
-    phone: '+91 99444 34567',
-    grade: 'Club Panel Scorer',
-    taluk: 'Sattur',
-    experienceYears: 1,
-    status: 'Rejected',
-    registrationDate: '2026-09-19T09:00:00.000Z',
-    approvedBy: 'system-admin',
-    approvedAt: null,
-    rejectedAt: '2026-09-20T12:00:00.000Z',
-    rejectedBy: 'system-admin',
-    rejectionReason: 'Required scorer certification credentials expired. Renewal required.'
-  }
-];
-
 // Fallback initial teams data (matching exact counts: 1 Pending, 1 Approved = 2 Total)
 const INITIAL_TEAMS_DATA = [
   {
@@ -456,54 +380,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   };
 
   // Seed initial registrations for district management
-  const DEFAULT_CFVD_SCORERS = [
-    {
-      scorerId: 'SCR-101',
-      scorerName: 'Rajesh Kumar M',
-      email: 'rajesh.scorer@yourdomain.com',
-      phone: '+91 94431 82741',
-      grade: 'Grade A - Elite Panel',
-      taluk: 'Virudhunagar Central',
-      experienceYears: 5,
-      status: 'Approved',
-      registrationDate: '2026-08-14'
-    },
-    {
-      scorerId: 'SCR-102',
-      scorerName: 'Senthil Nathan K',
-      email: 'senthil.nathan@cfvd.org',
-      phone: '+91 98422 61903',
-      grade: 'Grade B - District Panel',
-      taluk: 'Sivakasi Taluk',
-      experienceYears: 3,
-      status: 'Pending',
-      registrationDate: '2026-09-02'
-    },
-    {
-      scorerId: 'SCR-103',
-      scorerName: 'Vigneshwar R',
-      email: 'vignesh.scorecard@gmail.com',
-      phone: '+91 97890 33412',
-      grade: 'Grade B - Digital Arbiter',
-      taluk: 'Rajapalayam Taluk',
-      experienceYears: 2,
-      status: 'Approved',
-      registrationDate: '2026-09-10'
-    },
-    {
-      scorerId: 'SCR-104',
-      scorerName: 'Dinesh Karthik P',
-      email: 'dinesh.cricket@outlook.com',
-      phone: '+91 99401 55210',
-      grade: 'Associate Trainee',
-      taluk: 'Aruppukottai',
-      experienceYears: 1,
-      status: 'Rejected',
-      rejectionReason: 'Incomplete digital scoring certification documents.',
-      registrationDate: '2026-09-18'
-    }
-  ];
-
   const DEFAULT_CFVD_UMPIRES = [
     {
       umpireId: 'UMP-201',
@@ -633,7 +509,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   ];
 
   // State for Teams, Scorers, Umpires
-  const [scorers, setScorers] = useState<any[]>(DEFAULT_CFVD_SCORERS);
+  const [scorers, setScorers] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [umpires, setUmpires] = useState<any[]>(DEFAULT_CFVD_UMPIRES);
   const [newsList, setNewsList] = useState<any[]>([]);
