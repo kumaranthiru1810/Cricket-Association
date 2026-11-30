@@ -9,6 +9,7 @@ import {
   Modal,
   ActivityIndicator,
   Animated,
+
   Platform,
   useWindowDimensions,
   AccessibilityInfo
@@ -223,7 +224,7 @@ export const ChampionshipTreeRoadmap: React.FC<{
   const glowAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion).catch(() => {});
+    AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion).catch(() => { });
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia) {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         setReducedMotion(true);
@@ -280,8 +281,8 @@ export const ChampionshipTreeRoadmap: React.FC<{
 
   const webCardShadow = Platform.OS === 'web'
     ? ({
-        boxShadow: '0 6px 18px rgba(180, 83, 9, 0.10), 0 2px 6px rgba(220, 38, 38, 0.06)'
-      } as any)
+      boxShadow: '0 6px 18px rgba(180, 83, 9, 0.10), 0 2px 6px rgba(220, 38, 38, 0.06)'
+    } as any)
     : {};
 
   const getCurrentStageLabel = () => {
