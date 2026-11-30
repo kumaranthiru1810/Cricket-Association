@@ -1878,8 +1878,14 @@ export default function LiveScoringScreen() {
               setPendingSyncCount(0);
               isFlushingQueueRef.current = false;
               await loadLiveState(false).catch(() => {});
-              const msg = err.message || 'Server rejected delivery. Reconciled with server state.';
-              Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Delivery Sync', msg);
+              const errMsg = String(err?.message || '');
+              const isStaleConflict = err?.status === 409 || errMsg.toLowerCase().includes('stale delivery state');
+              if (isStaleConflict) {
+                setSyncStatus('synced');
+              } else {
+                const msg = errMsg || 'Server rejected delivery. Reconciled with server state.';
+                Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Delivery Sync', msg);
+              }
               sent = true;
               return;
             }

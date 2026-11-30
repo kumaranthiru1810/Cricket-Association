@@ -2736,7 +2736,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                     key={item.step}
                     style={[
                       styles.stepperItem,
-                      isMobile && { flex: 0, flexShrink: 0, paddingHorizontal: 14, paddingVertical: 10 },
+                      isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as any, paddingHorizontal: 14, paddingVertical: 10 },
                       active && styles.stepperItemActive
                     ]}
                     onPress={() => {
@@ -2786,7 +2786,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                   </View>
 
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column', gap: 10 }]}>
-                    <View style={[styles.formColHalf, isMobile && { flex: 0, width: '100%' }]}>
+                    <View style={[styles.formColHalf, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as any, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.inputLabel}>Short Name / Abbreviation *</Text>
                       <TextInput
                         style={[styles.textInput, formShortNameError ? styles.textInputError : null]}
@@ -2800,7 +2800,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       )}
                     </View>
 
-                    <View style={[styles.formColHalf, isMobile && { flex: 0, width: '100%' }]}>
+                    <View style={[styles.formColHalf, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as any, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.inputLabel}>Season (Year) *</Text>
                       <View style={styles.seasonInputWrapper}>
                         <TextInput
@@ -2832,7 +2832,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                   </View>
 
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column', gap: 10 }]}>
-                    <View style={[styles.formColHalf, isMobile && { flex: 0, width: '100%' }]}>
+                    <View style={[styles.formColHalf, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as any, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.inputLabel}>Tournament Type *</Text>
                       <View style={styles.selectWrap}>
                         <select
@@ -2858,7 +2858,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       </View>
                     </View>
 
-                    <View style={[styles.formColHalf, isMobile && { flex: 0, width: '100%' }]}>
+                    <View style={[styles.formColHalf, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as any, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.inputLabel}>Match Format *</Text>
                       <View style={styles.selectWrap}>
                         <select
@@ -2937,7 +2937,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                   </View>
 
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column', gap: 10 }]}>
-                    <View style={[styles.formColHalf, isMobile && { flex: 0, width: '100%' }]}>
+                    <View style={[styles.formColHalf, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as any, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.inputLabel}>Gender</Text>
                       <View style={styles.selectWrap}>
                         <select
@@ -2954,7 +2954,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       </View>
                     </View>
 
-                    <View style={styles.formColHalf}>
+                    <View style={[styles.formColHalf, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as any, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.inputLabel}>Ball Type</Text>
                       <View style={styles.selectWrap}>
                         <select
