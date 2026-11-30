@@ -49,6 +49,7 @@ const {
   AdminActionOtp,
   AdminRequest,
   EmailDailyCounter,
+  AssociationPlayerCounter,
   SuperAdminNotification,
   Inquiry,
   models
@@ -81,7 +82,7 @@ async function seedDefaultData() {
       try {
         const { unsetPlaintextPasswords } = require('../scripts/migrations/unset-plaintext-passwords');
         await unsetPlaintextPasswords(mongoose.connection);
-      } catch (_migErr) {}
+      } catch (_migErr) { }
     }
 
     // Provision initial super admin only when explicitly configured via env
@@ -274,7 +275,7 @@ async function ensureIndexes() {
     ];
     for (const m of modelsToIndex) {
       if (m && m.syncIndexes) {
-        await m.syncIndexes().catch(() => {});
+        await m.syncIndexes().catch(() => { });
       }
     }
     console.log('Database indexes synchronized.');
@@ -297,7 +298,7 @@ async function close() {
   try {
     await mongoose.connection.close();
     isConnected = false;
-  } catch (_) {}
+  } catch (_) { }
 }
 
 async function initDb() {
@@ -703,10 +704,10 @@ async function mongoQuery(sqlOrModel, params = []) {
 }
 
 class MongoConnection {
-  async beginTransaction() {}
-  async commit() {}
-  async rollback() {}
-  async release() {}
+  async beginTransaction() { }
+  async commit() { }
+  async rollback() { }
+  async release() { }
   async query(sql, params = []) {
     return mongoQuery(sql, params);
   }
@@ -756,6 +757,7 @@ module.exports = {
     AdminActionOtp,
     AdminRequest,
     EmailDailyCounter,
+    AssociationPlayerCounter,
     SuperAdminNotification,
     Inquiry
   }

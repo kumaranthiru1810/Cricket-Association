@@ -19,21 +19,35 @@ class ScorerService {
     ]);
     const teamMap = {};
     (teams || []).forEach(t => {
-      if (t.id) teamMap[t.id] = t;
-      if (t.team_id) teamMap[t.team_id] = t;
-      if (t.name) teamMap[t.name] = t;
+      const img = t.logo || t.photo || t.image_path || null;
+      const enriched = { ...t, logo: t.logo || img, photo: t.photo || img, image_path: t.image_path || img };
+      if (t.id) teamMap[t.id] = enriched;
+      if (t.team_id) teamMap[t.team_id] = enriched;
+      if (t.name) {
+        teamMap[t.name] = enriched;
+        teamMap[t.name.toLowerCase().trim()] = enriched;
+      }
     });
     (teamRegs || []).forEach(tr => {
+      const existing = teamMap[tr.id] || (tr.team_name ? teamMap[tr.team_name.toLowerCase().trim()] : null);
+      const img = tr.logo || tr.photo || tr.image_path || existing?.logo || existing?.photo || existing?.image_path || null;
       const tObj = {
+        ...(existing || {}),
         id: tr.id,
         team_id: tr.id,
-        name: tr.team_name || tr.club_name || tr.name || tr.id,
-        short_name: (tr.team_name || tr.id).substring(0, 3).toUpperCase(),
-        city: tr.city || tr.taluk,
-        players: tr.players
+        name: tr.team_name || tr.club_name || tr.name || existing?.name || tr.id,
+        short_name: existing?.short_name || (tr.team_name || tr.id).substring(0, 3).toUpperCase(),
+        city: tr.city || tr.taluk || existing?.city,
+        players: tr.players || existing?.players,
+        logo: img,
+        photo: img,
+        image_path: img
       };
       if (tr.id) teamMap[tr.id] = tObj;
-      if (tr.team_name) teamMap[tr.team_name] = tObj;
+      if (tr.team_name) {
+        teamMap[tr.team_name] = tObj;
+        teamMap[tr.team_name.toLowerCase().trim()] = tObj;
+      }
     });
     return teamMap;
   }
@@ -433,8 +447,8 @@ class ScorerService {
       else if (statusUpper === 'COMPLETED' || statusUpper === 'FINISHED') completedCount++;
       else if (statusUpper === 'POSTPONED') postponedCount++;
 
-      const teamA = teamMap[m.team_a_id] || { name: m.team_a_id, short_name: 'TMA' };
-      const teamB = teamMap[m.team_b_id] || { name: m.team_b_id, short_name: 'TMB' };
+      const teamA = teamMap[m.team_a_id] || (m.team_a_name ? (teamMap[m.team_a_name] || teamMap[m.team_a_name.toLowerCase().trim()]) : null) || { name: m.team_a_name || m.team_a_id, short_name: 'TMA' };
+      const teamB = teamMap[m.team_b_id] || (m.team_b_name ? (teamMap[m.team_b_name] || teamMap[m.team_b_name.toLowerCase().trim()]) : null) || { name: m.team_b_name || m.team_b_id, short_name: 'TMB' };
 
       // Fetch latest innings scores
       let scoreA = null;
@@ -493,6 +507,8 @@ class ScorerService {
         teamBId: m.team_b_id,
         teamAShort: teamA.short_name || teamA.name?.substring(0, 3)?.toUpperCase() || 'TMA',
         teamBShort: teamB.short_name || teamB.name?.substring(0, 3)?.toUpperCase() || 'TMB',
+        teamALogo: teamA.logo || teamA.photo || teamA.image_path || null,
+        teamBLogo: teamB.logo || teamB.photo || teamB.image_path || null,
         date: `${m.match_date || '2026-10-06'} ${m.match_time || '09:30 AM'}`,
         match_date: m.match_date,
         match_time: m.match_time,
@@ -518,8 +534,8 @@ class ScorerService {
         lastDelivery,
         lastEvent: lastDelivery,
         result: m.result_summary,
-        playerOfTheMatch: m.player_of_match || m.man_of_the_match || null,
-        player_of_match: m.player_of_match || m.man_of_match || null,
+        playerOfTheMatch: m.potm_player_name || m.player_of_match || m.man_of_the_match || null,
+        player_of_match: m.potm_player_name || m.player_of_match || m.man_of_match || null,
         assigned_scorer_id: m.assigned_scorer_id || '',
         assigned_scorer_name: m.assigned_scorer_name || m.scorer_name || m.assigned_scorer || '',
         assigned_scorer: m.assigned_scorer_name || m.scorer_name || m.assigned_scorer || (m.assigned_scorer_id === 'OFF-02' ? 'K. Murugan' : (m.assigned_scorer_id === 'OFF-01' ? 'S. Ramesh' : m.assigned_scorer_id || 'Official Scorer')),
@@ -638,8 +654,11 @@ class ScorerService {
     const playerMap = await this.getPlayerMap();
 
     // Resolve robust squads from official players & registered teams (Filtered to allocated Playing XI)
-    const battingSquad = await this.getSquadForTeam(resolvedBattingTeamId, match);
-    const bowlingSquad = await this.getSquadForTeam(resolvedBowlingTeamId, match);
+    const [battingSquad, bowlingSquad, battingSubstitutes] = await Promise.all([
+      this.getSquadForTeam(resolvedBattingTeamId, match),
+      this.getSquadForTeam(resolvedBowlingTeamId, match),
+      this.getSubstitutesForTeam(resolvedBattingTeamId, match)
+    ]);
 
     // Active striker & non-striker
     const dismissedBatters = (batters || []).filter(b => b.is_out).map(b => b.player_id);
@@ -709,9 +728,9 @@ class ScorerService {
       };
     }
 
-    // Recent deliveries
+    // Recent deliveries (strictly scoped to current innings so 2nd innings starts fresh)
     const deliveries = await db.models.Delivery.find({
-      $or: [{ match_id: matchId }, { innings_id: currentInnings.id }]
+      innings_id: currentInnings.id
     }).sort({ timestamp: -1, created_at: -1 }).limit(24).lean();
 
     const lastDelivery = deliveries && deliveries[0];
@@ -854,7 +873,7 @@ class ScorerService {
         isSuperOver: Boolean(match.is_super_over),
         status: match.status,
         result: match.result_summary,
-        playerOfTheMatch: match.player_of_the_match || match.man_of_the_match || match.player_of_match || null,
+        playerOfTheMatch: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
         teamAId: match.team_a_id,
         teamBId: match.team_b_id,
         teamA: teamA.name || match.team_a_id,
@@ -923,6 +942,8 @@ class ScorerService {
       },
       previousBowlerId: currentInnings.previous_bowler_id || null,
       isOverComplete,
+      potmPlayerId: match.potm_player_id || null,
+      playerOfTheMatch: match.potm_player_name || (match.potm_player_id && playerMap[match.potm_player_id]?.name) || match.player_of_match || match.man_of_the_match || null,
       lastDismissal,
       lastDelivery: lastDelivery ? {
         id: lastDelivery.id,
@@ -983,6 +1004,15 @@ class ScorerService {
         is_captain: Boolean(p.is_captain),
         is_wicket_keeper: Boolean(p.is_wicket_keeper),
         batting_order: p.batting_order || 0
+      })),
+      battingSubstitutes: (battingSubstitutes || []).map(p => ({
+        id: p.id,
+        name: p.name,
+        role: p.role || 'SUBSTITUTE',
+        jersey_number: p.jersey_number,
+        is_captain: Boolean(p.is_captain),
+        is_wicket_keeper: Boolean(p.is_wicket_keeper),
+        is_substitute: true
       })),
       bowlingSquad: enrichedBowlingSquad,
       allInnings: (allInningsDocs || []).map(inn => ({
@@ -1366,36 +1396,69 @@ class ScorerService {
 
     const resolveSquadList = async (teamId, teamName) => {
       const sq = await this.getSquadForTeam(teamId || teamName, match);
+      let rawList = [];
       if (Array.isArray(sq) && sq.length > 0) {
-        return sq.map((p, idx) => ({
+        rawList = sq.map((p, idx) => ({
           id: p.id,
           name: p.name,
           role: p.role || 'PLAYER',
+          photo: p.photo || p.image_path || null,
           isCaptain: Boolean(p.is_captain) || idx === 0,
           isKeeper: Boolean(p.is_wicket_keeper) || p.role === 'WICKET_KEEPER'
         }));
+      } else {
+        // Fallback: collect batters/bowlers from innings if squad lookup returned empty
+        const seen = new Map();
+        (formattedInnings || []).forEach((inn) => {
+          if (teamName && inn.battingTeam === teamName) {
+            (inn.batters || []).forEach((b) => {
+              const bid = b.playerId || b.id || b.name;
+              if (bid && !seen.has(bid)) {
+                seen.set(bid, { id: bid, name: b.name || bid, role: 'BATTER', photo: null, isCaptain: seen.size === 0, isKeeper: false });
+              }
+            });
+          }
+          if (teamName && inn.bowlingTeam === teamName) {
+            (inn.bowlers || []).forEach((bw) => {
+              const bwid = bw.playerId || bw.id || bw.name;
+              if (bwid && !seen.has(bwid)) {
+                seen.set(bwid, { id: bwid, name: bw.name || bwid, role: 'BOWLER', photo: null, isCaptain: seen.size === 0, isKeeper: false });
+              }
+            });
+          }
+        });
+        rawList = Array.from(seen.values());
       }
-      // Fallback: collect batters/bowlers from innings if squad lookup returned empty
-      const seen = new Map();
-      (formattedInnings || []).forEach((inn) => {
-        if (teamName && inn.battingTeam === teamName) {
-          (inn.batters || []).forEach((b) => {
-            const bid = b.playerId || b.id || b.name;
-            if (bid && !seen.has(bid)) {
-              seen.set(bid, { id: bid, name: b.name || bid, role: 'BATTER', isCaptain: seen.size === 0, isKeeper: false });
-            }
-          });
-        }
-        if (teamName && inn.bowlingTeam === teamName) {
-          (inn.bowlers || []).forEach((bw) => {
-            const bwid = bw.playerId || bw.id || bw.name;
-            if (bwid && !seen.has(bwid)) {
-              seen.set(bwid, { id: bwid, name: bw.name || bwid, role: 'BOWLER', isCaptain: seen.size === 0, isKeeper: false });
-            }
-          });
-        }
-      });
-      return Array.from(seen.values());
+
+      // Enrich missing player photos & associationPlayerId from Player / User collections
+      const ids = rawList.map((r) => r.id).filter(Boolean);
+      if (ids.length > 0) {
+        try {
+          const pDocs = await db.models.Player.find({ id: { $in: ids } }, 'id email photo image_path associationPlayerId').lean();
+          const pEmails = (pDocs || []).map((p) => (p.email || '').toLowerCase()).filter(Boolean);
+          const uDocs = pEmails.length > 0
+            ? await db.models.User.find({ email: { $in: pEmails } }, 'id email photo image_path associationPlayerId player_details.photo').lean()
+            : [];
+          const uByEmail = {};
+          for (const u of uDocs || []) {
+            if (u.email) uByEmail[u.email.toLowerCase()] = u;
+          }
+          const pById = {};
+          for (const p of pDocs || []) {
+            const u = p.email ? uByEmail[p.email.toLowerCase()] : null;
+            pById[p.id] = {
+              photo: p.photo || p.image_path || u?.photo || u?.image_path || u?.player_details?.photo || null,
+              associationPlayerId: p.associationPlayerId || u?.associationPlayerId || null
+            };
+          }
+          rawList = rawList.map((r) => ({
+            ...r,
+            photo: r.photo || pById[r.id]?.photo || null,
+            associationPlayerId: pById[r.id]?.associationPlayerId || null
+          }));
+        } catch (_e) {}
+      }
+      return rawList;
     };
 
     const teamANameResolved = (teamMap[match.team_a_id] && teamMap[match.team_a_id].name) || match.team_a_name || 'Team A';
@@ -1420,8 +1483,10 @@ class ScorerService {
         overs: match.overs_per_side || 20,
         status: statusLabel,
         result: match.result_summary || defaultResult,
-        playerOfTheMatch: match.player_of_match || match.man_of_the_match || null,
-        player_of_match: match.player_of_match || match.man_of_the_match || null,
+        playerOfTheMatch: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
+        player_of_match: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
+        potmPlayerId: match.potm_player_id || null,
+        potm_player_id: match.potm_player_id || null,
         umpire1_id: match.umpire1_id || null,
         umpire2_id: match.umpire2_id || null,
         umpire1_name: match.umpire1_name || null,
@@ -1441,8 +1506,8 @@ class ScorerService {
       overs: match.overs_per_side || 20,
       status: statusLabel,
       result: match.result_summary || defaultResult,
-      playerOfTheMatch: match.player_of_match || match.man_of_the_match || null,
-      player_of_match: match.player_of_match || match.man_of_match || null,
+      playerOfTheMatch: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
+      player_of_match: match.potm_player_name || match.player_of_match || match.man_of_match || null,
       innings: formattedInnings,
       squads: {
         teamA: squadA,
@@ -1537,6 +1602,108 @@ class ScorerService {
         bowler: bowler.name,
         runs: lastDelivery.runs_batter
       } : null
+    };
+  }
+
+  async getPotmCandidates(matchId) {
+    await db.initDb();
+    const match = await db.models.Match.findOne({ id: matchId }).lean();
+    if (!match) throw { status: 404, message: `Match '${matchId}' not found.` };
+
+    const teamIds = [match.team_a_id, match.team_b_id].filter(Boolean);
+    const [teams, players, ratings] = await Promise.all([
+      db.models.Team.find({ id: { $in: teamIds } }, 'id name').lean(),
+      db.models.Player.find({ team_id: { $in: teamIds } }, 'id name team_id role').lean(),
+      db.models.PlayerMatchRating ? db.models.PlayerMatchRating.find({ match_id: matchId }).lean() : []
+    ]);
+
+    const teamNameMap = {};
+    for (const t of teams || []) teamNameMap[t.id] = t.name;
+    if (match.team_a_id && match.team_a_name && !teamNameMap[match.team_a_id]) teamNameMap[match.team_a_id] = match.team_a_name;
+    if (match.team_b_id && match.team_b_name && !teamNameMap[match.team_b_id]) teamNameMap[match.team_b_id] = match.team_b_name;
+
+    const ratingMap = {};
+    for (const r of ratings || []) {
+      if (r.player_id) ratingMap[r.player_id] = Number(r.overall_rating ?? r.rating ?? 0);
+    }
+
+    const xiIds = new Set([...(match.team_a_playing_xi || []), ...(match.team_b_playing_xi || [])].filter(Boolean));
+    const seen = new Set();
+    const candidates = [];
+
+    for (const p of players || []) {
+      if (!p.id || seen.has(p.id)) continue;
+      if (xiIds.size > 0 && !xiIds.has(p.id)) continue;
+      seen.add(p.id);
+      candidates.push({
+        id: p.id,
+        name: p.name,
+        teamId: p.team_id,
+        teamName: teamNameMap[p.team_id] || 'Team',
+        role: p.role || 'PLAYER',
+        rating: ratingMap[p.id] !== undefined ? Number(ratingMap[p.id].toFixed(1)) : null
+      });
+    }
+
+    // Fallback if XI IDs weren't in Player.find
+    if (candidates.length === 0) {
+      for (const p of players || []) {
+        if (!p.id || seen.has(p.id)) continue;
+        seen.add(p.id);
+        candidates.push({
+          id: p.id,
+          name: p.name,
+          teamId: p.team_id,
+          teamName: teamNameMap[p.team_id] || 'Team',
+          role: p.role || 'PLAYER',
+          rating: ratingMap[p.id] !== undefined ? Number(ratingMap[p.id].toFixed(1)) : null
+        });
+      }
+    }
+
+    candidates.sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1) || String(a.name).localeCompare(String(b.name)));
+    const suggestedPlayerId = match.potm_player_id || candidates[0]?.id || null;
+    return {
+      success: true,
+      matchId,
+      potmPlayerId: match.potm_player_id || null,
+      potmPlayerName: match.potm_player_name || null,
+      suggestedPlayerId,
+      candidates
+    };
+  }
+
+  async setMatchPotm(matchId, playerId) {
+    await db.initDb();
+    const cleanPlayerId = String(playerId || '').trim();
+    if (!cleanPlayerId) throw { status: 400, message: 'Player ID is required for Player of the Match.' };
+
+    const [match, player] = await Promise.all([
+      db.models.Match.findOne({ id: matchId }).lean(),
+      db.models.Player.findOne({ id: cleanPlayerId }).lean()
+    ]);
+    if (!match) throw { status: 404, message: `Match '${matchId}' not found.` };
+
+    const playerName = player?.name || cleanPlayerId;
+    await db.models.Match.updateOne(
+      { id: matchId },
+      { $set: { potm_player_id: cleanPlayerId, potm_player_name: playerName, player_of_match: playerName } }
+    );
+
+    // Re-run match ratings in background (idempotent)
+    setImmediate(() => {
+      try {
+        require('./playerRatingService').recalculateMatchRatings(matchId).catch((err) => {
+          console.warn('[POTM Rating Recalc]', err?.message || err);
+        });
+      } catch (_e) {}
+    });
+
+    return {
+      success: true,
+      matchId,
+      potmPlayerId: cleanPlayerId,
+      potmPlayerName: playerName
     };
   }
 }

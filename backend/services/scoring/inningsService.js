@@ -6,6 +6,7 @@
 const db = require('../../config/db');
 const socketService = require('../socketService');
 const { broadcastScoreUpdate, getFullPlayerMap, getMaxWicketsForInnings, computeAutoBonusWinner } = require('./deliveryHelpers');
+const { computeMatchResult, verifyInningsTotals } = require('./resultService');
 
 class InningsService {
   /**
@@ -174,25 +175,22 @@ class InningsService {
         }
       };
     } else {
+      await verifyInningsTotals(matchId, { repair: true, logAudit: true });
+      const [freshInn1, freshInn2] = await Promise.all([
+        db.models.Innings.findOne({ match_id: matchId, innings_number: 1 }).lean(),
+        db.models.Innings.findOne({ match_id: matchId, innings_number: 2 }).lean()
+      ]);
+      const effInn2 = freshInn2 || currentInnings;
+      const teamDocs = await db.models.Team.find(
+        { id: { $in: [match.team_a_id, match.team_b_id, freshInn1?.batting_team_id, effInn2?.batting_team_id].filter(Boolean) } },
+        'id name'
+      ).lean();
+      const computed = computeMatchResult(match, freshInn1, effInn2, teamDocs);
       match.status = 'COMPLETED';
-      const inn1 = await db.models.Innings.findOne({ match_id: matchId, innings_number: 1 }).lean();
-      const diff = (inn1?.total_runs || 0) - currentInnings.total_runs;
-      if (diff > 0) {
-        const team1 = await db.models.Team.findOne({ id: inn1.batting_team_id }).lean();
-        match.result_summary = `${team1?.name || 'Team 1'} won by ${diff} runs`;
-        match.winner_id = inn1.batting_team_id;
-      } else if (diff < 0) {
-        const team2 = await db.models.Team.findOne({ id: currentInnings.batting_team_id }).lean();
-        const maxWickets = getMaxWicketsForInnings(currentInnings, match);
-        const wRem = Math.max(0, maxWickets - currentInnings.wickets);
-        match.result_summary = `${team2?.name || 'Team 2'} won by ${wRem} wickets`;
-        match.winner_id = currentInnings.batting_team_id;
-      } else {
-        match.result_summary = 'Match Tied';
-        match.winner_id = 'TIE';
-      }
-      match.bonus_point_winner = (match.winner_id && match.winner_id !== 'TIE')
-        ? computeAutoBonusWinner(match, inn1, currentInnings, match.winner_id)
+      match.result_summary = computed.result_summary;
+      match.winner_id = computed.winner_id;
+      match.bonus_point_winner = (match.winner_id && match.winner_id !== 'TIE' && match.winner_id !== 'NO_RESULT')
+        ? computeAutoBonusWinner(match, freshInn1, effInn2, match.winner_id)
         : false;
       await match.save();
 
@@ -385,29 +383,20 @@ class InningsService {
         throw { status: 400, message: `Invalid winnerId '${requestedWinnerId}' for this match.` };
       }
     } else {
-      // Derive from innings totals if omitted
+      // Derive from saved innings totals using single source of truth
+      await verifyInningsTotals(matchId, { repair: true, logAudit: true });
       const inns = await db.models.Innings.find({ match_id: matchId }).sort({ innings_number: 1 }).lean();
       if (inns.length >= 2) {
         const i1 = inns[0];
         const i2 = inns[1];
-        if ((i2.total_runs || 0) > (i1.total_runs || 0)) {
-          requestedWinnerId = i2.batting_team_id;
-          if (!payload.resultText && !payload.result && !payload.resultSummary) {
-            const wTeam = await db.models.Team.findOne({ id: i2.batting_team_id }).lean();
-            const wktsLeft = Math.max(1, 10 - (i2.wickets || 0));
-            payload.resultText = `${wTeam?.name || 'Chasing Team'} won by ${wktsLeft} wickets`;
-          }
-        } else if ((i1.total_runs || 0) > (i2.total_runs || 0)) {
-          requestedWinnerId = i1.batting_team_id;
-          if (!payload.resultText && !payload.result && !payload.resultSummary) {
-            const wTeam = await db.models.Team.findOne({ id: i1.batting_team_id }).lean();
-            payload.resultText = `${wTeam?.name || 'Defending Team'} won by ${(i1.total_runs || 0) - (i2.total_runs || 0)} runs`;
-          }
-        } else {
-          requestedWinnerId = 'TIE';
-          if (!payload.resultText && !payload.result && !payload.resultSummary) {
-            payload.resultText = 'Match Tied';
-          }
+        const teamDocs = await db.models.Team.find(
+          { id: { $in: [match.team_a_id, match.team_b_id, i1.batting_team_id, i2.batting_team_id].filter(Boolean) } },
+          'id name'
+        ).lean();
+        const computed = computeMatchResult(match, i1, i2, teamDocs);
+        requestedWinnerId = computed.winner_id;
+        if (!payload.resultText && !payload.result && !payload.resultSummary) {
+          payload.resultText = computed.result_summary;
         }
       } else if (payload.winnerTeamId || payload.resultText || payload.result || payload.resultSummary) {
         // Legacy caller compatibility when only winnerTeamId/resultText is provided

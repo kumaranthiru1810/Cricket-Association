@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 
 import { useScorerNavigation } from '../../navigation/ScorerNavigationContext';
 import SharedFooter from '../../components/scorer/SharedFooter';
-import { ScorerApi } from '../../services/api';
+import { ScorerApi, resolveImageUrl } from '../../services/api';
 import WagonWheel from '../../components/analytics/WagonWheel';
 import PitchMap from '../../components/analytics/PitchMap';
 import ErrorBoundary from '../../components/common/ErrorBoundary';
@@ -146,6 +146,13 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
   };
 
   const match = scorecardData?.match;
+  const potmPlayerName =
+    match?.playerOfTheMatch ||
+    match?.potm_player_name ||
+    match?.player_of_match ||
+    scorecardData?.playerOfTheMatch ||
+    scorecardData?.player_of_match ||
+    null;
   const inningsList = scorecardData?.innings || [];
   const currentInnings = inningsList[activeInningsTab] || inningsList[0] || null;
 
@@ -329,13 +336,14 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
     }
 
     // 2. OFFICIAL PLAYER OF THE MATCH (If awarded)
-    if (m?.playerOfTheMatch) {
+    const motmName = m?.playerOfTheMatch || m?.potm_player_name || m?.player_of_match || scorecardData?.playerOfTheMatch;
+    if (motmName) {
       items.push({
         id: 'hl-motm',
         type: 'MOTM',
         categoryTitle: '🏆 PLAYER OF THE MATCH',
         badge: 'MAN OF THE MATCH',
-        playerName: m.playerOfTheMatch,
+        playerName: motmName,
         teamName: m.winner || m.teamA || 'Match Performer',
         stats: 'Outstanding match-winning performance',
         description: 'Awarded official Player of the Match honors for exceptional match contribution.',
@@ -744,7 +752,7 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                     </View>
 
                     {/* Man of the Match Badge */}
-                    {Boolean(match.playerOfTheMatch || match.player_of_match) && (
+                    {Boolean(potmPlayerName) && (
                       <View style={{
                         marginTop: 10,
                         paddingHorizontal: 12,
@@ -759,7 +767,7 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                       }}>
                         <Text style={{ fontSize: 13 }}>⭐</Text>
                         <Text style={{ fontSize: 12, fontWeight: '800', color: '#fef08a' }}>
-                          Man of the Match: {match.playerOfTheMatch || match.player_of_match}
+                          Man of the Match: {potmPlayerName}
                         </Text>
                       </View>
                     )}
@@ -768,6 +776,38 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
               </View>
             );
           })()}
+
+          {/* Standalone Man of the Match Card (when Champions card is not shown, e.g., Tie / No Result) */}
+          {Boolean(potmPlayerName) && !(match.result && (
+            match.status === 'Completed' ||
+            match.status === 'COMPLETED' ||
+            match.result.includes(' won by ') ||
+            match.result.includes(' won the match') ||
+            (match.result.toLowerCase().includes('won') && !match.result.toLowerCase().includes('toss'))
+          )) && (
+            <View style={{
+              marginBottom: 14,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderRadius: 12,
+              backgroundColor: '#fffbeb',
+              borderWidth: 1,
+              borderColor: '#fde68a',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10
+            }}>
+              <Text style={{ fontSize: 18 }}>🏅</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: '#b45309', letterSpacing: 0.5 }}>
+                  MAN OF THE MATCH
+                </Text>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a', marginTop: 2 }}>
+                  {potmPlayerName}
+                </Text>
+              </View>
+            </View>
+          )}
 
           {/* INNINGS TABS BAR */}
           {inningsList.length > 1 && (
@@ -1695,15 +1735,30 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                         gap: 10
                       }}
                     >
-                      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: accentColor, alignItems: 'center', justifyContent: 'center' }}>
-                        <Text style={{ color: '#ffffff', fontSize: 11.5, fontWeight: '900' }}>
-                          {getInitials(pl.name)}
-                        </Text>
+                      <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: pl.photo ? '#f8fafc' : accentColor, borderWidth: 1, borderColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                        {pl.photo ? (
+                          <Image
+                            source={{ uri: resolveImageUrl(pl.photo) || pl.photo }}
+                            style={[{ width: 38, height: 38, borderRadius: 19 }, Platform.OS === 'web' && ({ objectFit: 'contain' } as any)]}
+                            resizeMode="contain"
+                          />
+                        ) : (
+                          <Text style={{ color: '#ffffff', fontSize: 11.5, fontWeight: '900' }}>
+                            {getInitials(pl.name)}
+                          </Text>
+                        )}
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }} numberOfLines={1}>
-                          {pl.name}{pl.isCaptain ? ' (C)' : ''}{pl.isKeeper ? ' (WK)' : ''}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }} numberOfLines={1}>
+                            {pl.name}{pl.isCaptain ? ' (C)' : ''}{pl.isKeeper ? ' (WK)' : ''}
+                          </Text>
+                          {pl.associationPlayerId ? (
+                            <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                              <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#92400e' }}>{pl.associationPlayerId}</Text>
+                            </View>
+                          ) : null}
+                        </View>
                         <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748b', marginTop: 1 }}>
                           {String(pl.role || 'PLAYER').replace(/_/g, ' ')}
                         </Text>
@@ -1935,7 +1990,9 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                           }}
                         >
                           <View style={{ width: 46, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#cbd5e1', paddingRight: 6 }}>
-                            <Text style={{ fontSize: 11, fontWeight: '900', color: '#0f172a' }}>Ov {ovNum + 1}</Text>
+                            <Text style={{ fontSize: 11, fontWeight: '900', color: '#0f172a' }}>
+                              Ov {Math.min(Number(match?.overs || 20), Math.max(1, ovNum))}
+                            </Text>
                             <Text style={{ fontSize: 10, fontWeight: '700', color: '#b45309' }}>{ovRuns}r</Text>
                           </View>
                           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>

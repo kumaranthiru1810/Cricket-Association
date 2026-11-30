@@ -234,11 +234,11 @@ export const PlayerOverviewTab: React.FC<PlayerOverviewTabProps> = ({
       ) : nextMatch ? (
         <View style={{ gap: 4 }}>
           <Text style={styles.nextMatchTeams}>
-            {nextMatch.teamA || nextMatch.team_a_name || 'Team A'} vs {nextMatch.teamB || nextMatch.team_b_name || 'Team B'}
+            {(typeof nextMatch.teamA === 'object' ? nextMatch.teamA?.name || nextMatch.teamA?.shortName : nextMatch.teamA) || nextMatch.team_a_name || 'Team A'} vs {(typeof nextMatch.teamB === 'object' ? nextMatch.teamB?.name || nextMatch.teamB?.shortName : nextMatch.teamB) || nextMatch.team_b_name || 'Team B'}
           </Text>
           <Text style={styles.nextMatchMeta}>
-            {nextMatch.matchDate || nextMatch.match_date
-              ? new Date(nextMatch.matchDate || nextMatch.match_date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
+            {nextMatch.matchDate || nextMatch.match_date || nextMatch.date
+              ? new Date(nextMatch.matchDate || nextMatch.match_date || nextMatch.date).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
               : 'TBD'}
             {nextMatch.venue ? ` | ${nextMatch.venue}` : ''}
           </Text>

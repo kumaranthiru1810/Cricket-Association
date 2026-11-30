@@ -857,14 +857,17 @@ class PlayerRatingService {
 
     const matchIds = [...new Set(allRatings.map(r => r.match_id).filter(Boolean))];
     const potmMatches = matchIds.length > 0
-      ? await db.models.Match.find({ id: { $in: matchIds }, player_of_the_match: { $ne: null } })
-          .select('id player_of_the_match')
+      ? await db.models.Match.find({
+          id: { $in: matchIds },
+          $or: [{ potm_player_id: { $ne: null } }, { player_of_the_match: { $ne: null } }]
+        })
+          .select('id potm_player_id potm_player_name player_of_the_match')
           .lean()
       : [];
     const potmCountByPlayer = new Map();
     for (const m of potmMatches) {
-      const p = String(m.player_of_the_match || '');
-      potmCountByPlayer.set(p, (potmCountByPlayer.get(p) || 0) + 1);
+      const p = String(m.potm_player_id || m.player_of_the_match || '');
+      if (p) potmCountByPlayer.set(p, (potmCountByPlayer.get(p) || 0) + 1);
     }
 
     const bulkOps = [];
@@ -974,7 +977,7 @@ class PlayerRatingService {
   async recalculateMatchRatings(matchId, { notify = true } = {}) {
     await db.initDb();
     const match = await db.models.Match.findOne({ id: matchId })
-      .select('id status winner_id is_abandoned team_a_id team_b_id tournament_id tournament_name match_date match_type overs_per_side player_of_the_match')
+      .select('id status winner_id is_abandoned team_a_id team_b_id tournament_id tournament_name match_date match_type overs_per_side player_of_the_match potm_player_id potm_player_name')
       .lean();
     if (!match) return { success: false, message: `Match ${matchId} not found` };
 
@@ -1201,7 +1204,9 @@ class PlayerRatingService {
       const pDoc = playerDocMap.get(pId) || null;
       const role = pDoc?.role || (didBowl && !didBat ? 'BOWLER' : (didBat && didBowl ? 'ALL_ROUNDER' : 'BATSMAN'));
       const playerName = pDoc?.name || bStat?.player_name || bwStat?.player_name || pId;
-      const isPOTM = match.player_of_the_match === pId || match.player_of_the_match === playerName;
+      const isPOTM = [match.potm_player_id, match.potm_player_name, match.player_of_the_match]
+        .filter(Boolean)
+        .some((v) => v === pId || v === playerName);
       const matchTeamId = playerTeamMap.get(pId) || pDoc?.team_id || null;
       const winnerUpper = String(match.winner_id || '').toUpperCase();
       const isTieOrNoResult = !match.winner_id || ['TIE', 'MATCH_TIED', 'NO_RESULT', 'ABANDONED'].includes(winnerUpper);
@@ -1456,6 +1461,60 @@ class PlayerRatingService {
         leaders = await db.models.PlayerMatchRating.aggregate(pipeline);
       }
     }
+
+    if (Array.isArray(leaders) && leaders.length > 0 && db.models.Player) {
+      try {
+        const playerIds = leaders.map((l) => l.playerId).filter(Boolean);
+        const playerDocs = await db.models.Player.find({ id: { $in: playerIds } })
+          .select('id name email photo image_path')
+          .lean();
+        const playerPhotoMap = {};
+        const emailsToFetch = [];
+        (playerDocs || []).forEach((p) => {
+          const img = p.photo || p.image_path || null;
+          if (p.id && img) playerPhotoMap[p.id] = img;
+          if (!img && p.email) emailsToFetch.push(p.email.toLowerCase().trim());
+        });
+
+        const userPhotoById = {};
+        const userPhotoByEmail = {};
+        const userPhotoByName = {};
+        if (db.models.User && (emailsToFetch.length > 0 || playerIds.length > 0)) {
+          const playerNames = leaders.map((l) => l.playerName).filter(Boolean);
+          const userOr = [{ id: { $in: playerIds } }];
+          if (emailsToFetch.length > 0) userOr.push({ email: { $in: emailsToFetch } });
+          if (playerNames.length > 0) userOr.push({ name: { $in: playerNames } });
+          const userDocs = await db.models.User.find({ $or: userOr })
+            .select('id email name photo image_path player_details')
+            .lean();
+          (userDocs || []).forEach((u) => {
+            const img = u.photo || u.image_path || u.player_details?.photo || u.player_details?.image_path || null;
+            if (!img) return;
+            if (u.id) userPhotoById[u.id] = img;
+            if (u.email) userPhotoByEmail[u.email.toLowerCase().trim()] = img;
+            if (u.name) userPhotoByName[u.name.toLowerCase().trim()] = img;
+          });
+        }
+
+        const docById = {};
+        (playerDocs || []).forEach((p) => { if (p.id) docById[p.id] = p; });
+
+        leaders = leaders.map((l) => {
+          const pDoc = docById[l.playerId];
+          const em = (pDoc?.email || '').toLowerCase().trim();
+          const nm = (l.playerName || pDoc?.name || '').toLowerCase().trim();
+          const photo = playerPhotoMap[l.playerId] ||
+            (em ? userPhotoByEmail[em] : null) ||
+            userPhotoById[l.playerId] ||
+            (nm ? userPhotoByName[nm] : null) ||
+            null;
+          return { ...l, photo, image: photo };
+        });
+      } catch (_photoErr) {
+        // Non-fatal: return leaders without photos if lookup fails
+      }
+    }
+
     return leaders || [];
   }
 

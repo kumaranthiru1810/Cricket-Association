@@ -7,6 +7,7 @@ const jwt = require('jsonwebtoken');
 const userModel = require('../../models/userModel');
 const teamRegistrationModel = require('../../models/teamRegistrationModel');
 const notificationModel = require('../../models/notificationModel');
+const associationIdService = require('../associationIdService');
 const otpService = require('../otpService');
 const { sendOtpEmail, sendPlayerTeamEmail } = require('../../config/mailer');
 const db = require('../../config/db');
@@ -539,12 +540,18 @@ class PlayerAuth {
       };
 
     let user;
+    let associationPlayerId = linkingUnverifiedUser?.associationPlayerId || null;
+    if (!associationPlayerId) {
+      associationPlayerId = await associationIdService.generateNextAssociationPlayerId(new Date());
+    }
+
     if (linkingUnverifiedUser) {
       // Link google_sub to unverified account, invalidate old password hash & bump token_version, require new password
       await db.models.User.updateOne(
         { _id: linkingUnverifiedUser._id },
         {
           $set: {
+            ...(linkingUnverifiedUser.associationPlayerId ? {} : { associationPlayerId }),
             name: cleanPlayerName,
             mobile: cleanPhone,
             phone: cleanPhone,
@@ -575,6 +582,7 @@ class PlayerAuth {
     } else {
       user = await userModel.create({
         id: playerId,
+        associationPlayerId,
         name: cleanPlayerName,
         email: cleanEmail,
         mobile: cleanPhone,
@@ -620,6 +628,7 @@ class PlayerAuth {
       message: 'Player registration completed successfully! You can now log in with your credentials.',
       player: {
         id: playerId,
+        associationPlayerId: user?.associationPlayerId || associationPlayerId,
         name: user.name,
         email: user.email,
         role: role || 'Batter',

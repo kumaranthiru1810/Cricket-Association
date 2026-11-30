@@ -200,8 +200,10 @@ router.post('/users', async (req, res) => {
     };
 
     if (targetRole === 'PLAYER') {
+      const associationIdService = require('../services/associationIdService');
       const { getTodayYyyyMmDd } = require('../utils/playerDetailsValidation');
       const serverDeclarationDate = getTodayYyyyMmDd();
+      userDoc.associationPlayerId = await associationIdService.generateNextAssociationPlayerId(new Date());
       userDoc.player_details = {
         role: playingRole || 'Batsman',
         playing_role: playingRole || 'Batsman',
@@ -1347,6 +1349,12 @@ router.get('/players', (req, res) => adminDashboardController.getPlayers(req, re
 router.post('/players', (req, res) => adminDashboardController.createPlayer(req, res));
 router.put('/players/:id', (req, res) => adminDashboardController.updatePlayer(req, res));
 
+// PLAYER-TEAM ASSIGNMENT & SHIFTING (Admin & Super Admin)
+router.get('/assign/teams', (req, res) => adminDashboardController.getAssignableTeams(req, res));
+router.get('/assign/players', (req, res) => adminDashboardController.getAssignablePlayers(req, res));
+router.post('/assign/player', (req, res) => adminDashboardController.assignPlayerToTeam(req, res));
+router.put('/assign/player', (req, res) => adminDashboardController.assignPlayerToTeam(req, res));
+
 router.get('/live-scoring', (req, res) => adminDashboardController.getLiveScoring(req, res));
 router.get('/statistics', (req, res) => adminDashboardController.getStatistics(req, res));
 router.get('/settings', (req, res) => adminDashboardController.getSettings(req, res));
@@ -1380,7 +1388,7 @@ router.get('/home-popup', async (req, res) => {
       try {
         const parsed = JSON.parse(record.description);
         config = { ...config, ...parsed, enabled: Boolean(record.is_active) };
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, popup: config });
   } catch (err) {
@@ -1464,7 +1472,7 @@ router.get('/emblem-sequence', async (req, res) => {
             sequence: parsed.sequence
           };
         }
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, config });
   } catch (err) {
@@ -1531,7 +1539,7 @@ router.get('/rule-15', async (req, res) => {
           minPlayers: (!isNaN(parsedMin) && parsedMin >= 1 && parsedMin <= 11) ? parsedMin : 9,
           ruleText: typeof parsed.ruleText === 'string' ? parsed.ruleText : ''
         };
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, config });
   } catch (err) {
@@ -1616,7 +1624,7 @@ router.get('/committee-members', async (req, res) => {
           ...parsed,
           enabled: record.is_active !== false
         };
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, config });
   } catch (err) {
@@ -1632,19 +1640,19 @@ router.put('/committee-members', async (req, res) => {
     const sectionTitle = String(req.body.sectionTitle || DEFAULT_COMMITTEE_CONFIG.sectionTitle).trim();
     const roles = Array.isArray(req.body.roles)
       ? req.body.roles
-          .map(r => ({
-            roleTitle: String(r?.roleTitle || '').trim(),
-            members: String(r?.members || '').trim()
-          }))
-          .filter(r => r.roleTitle && r.members)
+        .map(r => ({
+          roleTitle: String(r?.roleTitle || '').trim(),
+          members: String(r?.members || '').trim()
+        }))
+        .filter(r => r.roleTitle && r.members)
       : [];
     const groundInCharges = Array.isArray(req.body.groundInCharges)
       ? req.body.groundInCharges
-          .map(g => ({
-            groundName: String(g?.groundName || '').trim(),
-            inCharge: String(g?.inCharge || '').trim()
-          }))
-          .filter(g => g.groundName && g.inCharge)
+        .map(g => ({
+          groundName: String(g?.groundName || '').trim(),
+          inCharge: String(g?.inCharge || '').trim()
+        }))
+        .filter(g => g.groundName && g.inCharge)
       : [];
 
     const payload = {
@@ -1992,7 +2000,7 @@ router.get('/reports', async (req, res) => {
         score_a: m.score_a || '—',
         score_b: m.score_b || '—',
         result_summary: m.result_summary || (st === 'COMPLETED' ? 'Completed' : st),
-        player_of_match: m.player_of_match || m.man_of_the_match || '—',
+        player_of_match: m.potm_player_name || m.player_of_match || m.man_of_the_match || '—',
         team_a_points: teamAPoints,
         team_b_points: teamBPoints,
         points_summary: pointsSummary
@@ -2018,13 +2026,15 @@ router.get('/reports', async (req, res) => {
   }
 });
 
-/**
- * Secretariat Inquiries Management (Admin & Super Admin)
- */
-router.get('/inquiries', async (req, res) => {
+// ─────────────────────────────────────────────────────────────────────────────
+// SECRETARIAT CONTACT INQUIRIES (From Public Home "Send Communication")
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/inquiries', requireAdminAuth, async (req, res) => {
   try {
-    const db = require('../config/db');
     await db.initDb();
+    if (!db.models?.Inquiry) {
+      return res.json({ success: true, inquiries: [], total: 0, unreadCount: 0 });
+    }
     const inquiries = await db.models.Inquiry.find({})
       .sort({ createdAt: -1 })
       .lean();
@@ -2040,60 +2050,142 @@ router.get('/inquiries', async (req, res) => {
   }
 });
 
-router.patch('/inquiries/:id/read', async (req, res) => {
+router.patch('/inquiries/:id/read', requireAdminAuth, async (req, res) => {
   try {
-    const db = require('../config/db');
-    const mongoose = require('mongoose');
     await db.initDb();
-    const { id } = req.params;
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { $or: [{ id }, { _id: id }] }
-      : { id };
+    const idParam = String(req.params.id || '').trim();
+    if (!idParam || !db.models?.Inquiry) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+    const mongoose = require('mongoose');
+    const query = mongoose.Types.ObjectId.isValid(idParam)
+      ? { $or: [{ id: idParam }, { _id: idParam }] }
+      : { id: idParam };
 
-    const inquiry = await db.models.Inquiry.findOneAndUpdate(
+    const updated = await db.models.Inquiry.findOneAndUpdate(
       query,
       {
         $set: {
           status: 'READ',
           readAt: new Date(),
-          readBy: req.user?.email || req.user?.name || req.user?.id || 'ADMIN'
+          readBy: req.user?.email || req.user?.name || 'Admin'
         }
       },
       { new: true }
     ).lean();
 
-    if (!inquiry) {
+    if (!updated) {
       return res.status(404).json({ success: false, error: 'Inquiry not found.' });
     }
+
     try {
       const { broadcastInquiryEvent } = require('../services/socketService');
-      broadcastInquiryEvent('inquiry:read', { inquiry });
-    } catch (_sockErr) {}
-    return res.json({ success: true, inquiry });
+      broadcastInquiryEvent('inquiry:read', { inquiry: updated });
+    } catch (_e) {}
+
+    return res.json({ success: true, inquiry: updated });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }
 });
 
-router.delete('/inquiries/:id', async (req, res) => {
+router.delete('/inquiries/:id', requireAdminAuth, async (req, res) => {
   try {
-    const db = require('../config/db');
-    const mongoose = require('mongoose');
     await db.initDb();
-    const { id } = req.params;
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { $or: [{ id }, { _id: id }] }
-      : { id };
+    const idParam = String(req.params.id || '').trim();
+    if (!idParam || !db.models?.Inquiry) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+    const mongoose = require('mongoose');
+    const query = mongoose.Types.ObjectId.isValid(idParam)
+      ? { $or: [{ id: idParam }, { _id: idParam }] }
+      : { id: idParam };
 
     const deleted = await db.models.Inquiry.findOneAndDelete(query).lean();
     if (!deleted) {
       return res.status(404).json({ success: false, error: 'Inquiry not found.' });
     }
+
     try {
       const { broadcastInquiryEvent } = require('../services/socketService');
       broadcastInquiryEvent('inquiry:deleted', { id: deleted.id || String(deleted._id) });
-    } catch (_sockErr) {}
-    return res.json({ success: true, message: 'Inquiry deleted successfully.', id: deleted.id });
+    } catch (_e) {}
+
+    return res.json({ success: true, id: deleted.id || String(deleted._id) });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ADMINISTRATIVE OFFICE CONTACT INFO (Dynamic Address, Phone, Email for Home)
+// ─────────────────────────────────────────────────────────────────────────────
+const DEFAULT_CONTACT_INFO = {
+  address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+  phone: '+91 94430 12345 / 04562 245678',
+  email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+};
+
+router.get('/contact-info', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CONTACT_INFO' }).lean();
+    let config = { ...DEFAULT_CONTACT_INFO };
+    if (record?.description) {
+      try {
+        const parsed = JSON.parse(record.description);
+        config = {
+          address: String(parsed?.address || DEFAULT_CONTACT_INFO.address).trim(),
+          phone: String(parsed?.phone || DEFAULT_CONTACT_INFO.phone).trim(),
+          email: String(parsed?.email || DEFAULT_CONTACT_INFO.email).trim()
+        };
+      } catch (_e) {}
+    }
+    return res.json({ success: true, config });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/contact-info', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const address = String(req.body.address || '').trim().replace(/\s+/g, ' ');
+    const phone = String(req.body.phone || '').trim().replace(/\s+/g, ' ');
+    const email = String(req.body.email || '').trim().replace(/\s+/g, ' ');
+
+    if (address.length < 5 || address.length > 300) {
+      return res.status(400).json({ success: false, error: 'Office address must be between 5 and 300 characters.' });
+    }
+    if (phone.length < 5 || phone.length > 100) {
+      return res.status(400).json({ success: false, error: 'Phone number must be between 5 and 100 characters.' });
+    }
+    if (email.length < 5 || email.length > 200 || !email.includes('@')) {
+      return res.status(400).json({ success: false, error: 'Please provide a valid email address.' });
+    }
+
+    const payload = { address, phone, email };
+    await db.models.MasterSetting.findOneAndUpdate(
+      { id: 'ADMIN_CONTACT_INFO' },
+      {
+        $set: {
+          id: 'ADMIN_CONTACT_INFO',
+          category: 'association_contact',
+          name: 'Administrative Office Contact Info',
+          code: 'ADMIN_CONTACT_INFO',
+          description: JSON.stringify(payload),
+          is_active: true,
+          updated_at: new Date()
+        }
+      },
+      { upsert: true, new: true }
+    );
+
+    return res.json({
+      success: true,
+      config: payload,
+      message: 'Administrative Office contact details updated.'
+    });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }

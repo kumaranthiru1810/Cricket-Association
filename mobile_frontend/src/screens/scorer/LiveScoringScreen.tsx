@@ -23,14 +23,12 @@ import SharedFooter from '../../components/scorer/SharedFooter';
 import { ScorerApi, getCurrentUser } from '../../services/api';
 import { ClockPickerModal, calculateDurationMinutes, parseTimeString } from '../../components/common/ClockPickerModal';
 import CricketRulesModal, { CricketRuleType } from '../../components/scorer/CricketRulesModal';
-import CricketConfetti from '../../components/common/CricketConfetti';
-import CricketFigurine3D from '../../components/common/CricketFigurine3D';
+const CricketConfetti = React.lazy(() => import('../../components/common/CricketConfetti'));
+const CricketFigurine3D = React.lazy(() => import('../../components/common/CricketFigurine3D'));
 import InteractiveWagonWheelModal, { ShotDirectionResult } from '../../components/analytics/InteractiveWagonWheelModal';
 import UmpireSignalOverlay, { UmpireSignalEvent, UmpireSignalsGalleryModal, UmpireSignalType } from '../../components/common/UmpireSignalOverlay';
 import FieldingEventOverlay, { FieldingEventData, FieldingEventType } from '../../components/common/FieldingEventOverlay';
 import BroadcastLiveBallAction from '../../components/common/BroadcastLiveBallAction';
-import { VPLEventBanner, VPLSoundControls } from '../../components/common/VPLEventBanner';
-import { mapBallToEvents, normalizeExtraType, normalizeDismissal } from '../../utils/vplEventMapper';
 import CalculationSettingsManagement from '../../admin/components/CalculationSettingsManagement';
 import { DeliveryInspectionModal } from '../../components/scorer/DeliveryInspectionModal';
 import CricketLoader from '../../components/common/CricketLoader';
@@ -322,7 +320,12 @@ export default function LiveScoringScreen() {
   const [runs, setRuns] = useState<number>(0);
   const [wickets, setWickets] = useState<number>(0);
   const [balls, setBalls] = useState<number>(0);
+  const ballsRef = useRef<number>(0);
   const [matchStatus, setMatchStatus] = useState<string>('LIVE');
+  const matchStatusRef = useRef<string>('LIVE');
+  useEffect(() => {
+    matchStatusRef.current = matchStatus;
+  }, [matchStatus]);
   const [isInningsBreak, setIsInningsBreak] = useState<boolean>(false);
   const [isMatchEnded, setIsMatchEnded] = useState<boolean>(false);
   const [confettiActive, setConfettiActive] = useState<boolean>(true);
@@ -368,10 +371,21 @@ export default function LiveScoringScreen() {
 
   // Over Status & Next Bowler Modal
   const [isOverComplete, setIsOverComplete] = useState<boolean>(false);
+  const isOverCompleteRef = useRef<boolean>(false);
+  const liveStateSeqRef = useRef<number>(0);
+  const lastEndOverAtRef = useRef<number>(0);
   const [previousBowlerId, setPreviousBowlerId] = useState<string | null>(null);
   const [bowlingSquad, setBowlingSquad] = useState<any[]>([]);
   const [showBowlerModal, setShowBowlerModal] = useState<boolean>(false);
   const [selectedNextBowlerId, setSelectedNextBowlerId] = useState<string>('');
+  const [nextBowlerSearch, setNextBowlerSearch] = useState<string>('');
+  const [customNextBowlerMode, setCustomNextBowlerMode] = useState<boolean>(false);
+  const [customNextBowlerName, setCustomNextBowlerName] = useState<string>('');
+  const [potmModalOpen, setPotmModalOpen] = useState<boolean>(false);
+  const [potmCandidates, setPotmCandidates] = useState<Array<{ id: string; name: string; teamName: string; role: string; rating: number | null }>>([]);
+  const [selectedPotmId, setSelectedPotmId] = useState<string>('');
+  const [isLoadingPotm, setIsLoadingPotm] = useState<boolean>(false);
+  const [isSavingPotm, setIsSavingPotm] = useState<boolean>(false);
   const [isSubmittingBowler, setIsSubmittingBowler] = useState<boolean>(false);
   const [bowlerErrorMessage, setBowlerErrorMessage] = useState<string | null>(null);
 
@@ -382,6 +396,7 @@ export default function LiveScoringScreen() {
   const buttonTapTimeRef = useRef<Record<string, number>>({});
   const deliveryQueueRef = useRef<Array<{ id: string; payload: any; snapshot: any; meta: any }>>([]);
   const isFlushingQueueRef = useRef<boolean>(false);
+  const flushPromiseRef = useRef<Promise<void> | null>(null);
   const [isUndoing, setIsUndoing] = useState<boolean>(false);
   const [isUndoingDelivery, setIsUndoingDelivery] = useState<boolean>(false);
   const [isStartingNextInnings, setIsStartingNextInnings] = useState<boolean>(false);
@@ -390,6 +405,7 @@ export default function LiveScoringScreen() {
   const [showWicketModal, setShowWicketModal] = useState<boolean>(false);
   const [wicketStep, setWicketStep] = useState<1 | 2>(1);
   const [battingSquad, setBattingSquad] = useState<any[]>([]);
+  const [battingSubstitutes, setBattingSubstitutes] = useState<any[]>([]);
   const [dismissedBatters, setDismissedBatters] = useState<string[]>([]);
   const [selectedNextBatterId, setSelectedNextBatterId] = useState<string>('');
   const [isBatterDropdownOpen, setIsBatterDropdownOpen] = useState<boolean>(false);
@@ -1034,9 +1050,14 @@ export default function LiveScoringScreen() {
         }
       }
       if (payload && payload.isOverComplete !== undefined) {
-        setIsOverComplete(payload.isOverComplete);
-        if (payload.isOverComplete && matchStatus === 'LIVE') {
-          setShowBowlerModal(true);
+        const isRecentEndOver = Boolean(payload.isOverComplete) && (Date.now() - lastEndOverAtRef.current < 4000);
+        if (!isRecentEndOver) {
+          const overDone = Boolean(payload.isOverComplete);
+          isOverCompleteRef.current = overDone;
+          setIsOverComplete(overDone);
+          if (overDone && matchStatusRef.current === 'LIVE') {
+            setShowBowlerModal(true);
+          }
         }
       }
       if (payload?.action === 'BREAK_ENDED' || payload?.currentBreak === null) {
@@ -1445,18 +1466,27 @@ export default function LiveScoringScreen() {
   };
 
   const loadLiveState = async (isInitial = false) => {
+    liveStateSeqRef.current += 1;
+    const reqSeq = liveStateSeqRef.current;
     try {
       if (isInitial) {
         setIsInitialLoading(true);
       }
       setApiError(null);
       const res = await ScorerApi.getLiveState(matchId);
+      if (reqSeq !== liveStateSeqRef.current) {
+        return;
+      }
       if (!res || !res.data) {
         throw new Error('Failed to retrieve live match state from MongoDB.');
+      }
+      if (!isInitial && (deliveryQueueRef.current.length > 0 || isFlushingQueueRef.current)) {
+        return;
       }
 
       const d = res.data;
       const curMatchStatus = d.match?.status || 'LIVE';
+      matchStatusRef.current = curMatchStatus;
       setMatchStatus(curMatchStatus);
 
       const curBreak = d.match?.currentBreak || null;
@@ -1542,11 +1572,14 @@ export default function LiveScoringScreen() {
       if (d.innings) {
         setRuns(d.innings.totalRuns ?? 0);
         setWickets(d.innings.wickets ?? 0);
-        setBalls(d.innings.ballsTotal ?? 0);
+        const serverBalls = d.innings.ballsTotal ?? 0;
+        ballsRef.current = serverBalls;
+        setBalls(serverBalls);
         setTargetRuns(d.innings.target ?? null);
         setIsFreeHitActive(Boolean(d.innings.isFreeHit || d.innings.is_free_hit));
 
         const overDone = !!d.innings.isOverComplete;
+        isOverCompleteRef.current = overDone;
         setIsOverComplete(overDone);
         setPreviousBowlerId(d.innings.previousBowlerId || null);
 
@@ -1606,6 +1639,12 @@ export default function LiveScoringScreen() {
         setBattingSquad(d.battingSquad);
       }
 
+      if (d.battingSubstitutes && Array.isArray(d.battingSubstitutes)) {
+        setBattingSubstitutes(d.battingSubstitutes);
+      } else {
+        setBattingSubstitutes([]);
+      }
+
       if (d.bowlingSquad && Array.isArray(d.bowlingSquad)) {
         setBowlingSquad(d.bowlingSquad);
         const prevId = d.innings?.previousBowlerId;
@@ -1619,9 +1658,7 @@ export default function LiveScoringScreen() {
       if (d.lastDelivery && d.lastDelivery.commentary) {
         setAiCommentary(d.lastDelivery.commentary);
       }
-      if (d.lastDismissal) {
-        setLastDismissal(d.lastDismissal);
-      }
+      setLastDismissal(d.lastDismissal || null);
       if (d.recentDeliveries && Array.isArray(d.recentDeliveries)) {
         setRecentDeliveries(d.recentDeliveries);
         if (isInitial && d.recentDeliveries.length > 0) {
@@ -1658,11 +1695,14 @@ export default function LiveScoringScreen() {
       setRecentDeliveries(prev => (prev || []).map((d: any) => (d.id === tempId ? { ...d, id: delId } : d)));
     }
     if (res.isOverComplete || res.data?.isOverComplete) {
+      isOverCompleteRef.current = true;
       setIsOverComplete(true);
       if (res.matchStatus === 'LIVE' && !res.data?.isMatchCompleted) {
         setShowBowlerModal(true);
       }
-      loadLiveState(false).catch(() => {});
+      if (deliveryQueueRef.current.length === 0) {
+        loadLiveState(false).catch(() => {});
+      }
     } else if (res.data?.isMatchCompleted || res.matchStatus === 'INNINGS_BREAK' || res.matchStatus === 'COMPLETED') {
       loadLiveState(false).catch(() => {});
     }
@@ -1797,51 +1837,72 @@ export default function LiveScoringScreen() {
   };
 
   const flushDeliveryQueue = async () => {
-    if (isFlushingQueueRef.current) return;
+    if (isFlushingQueueRef.current) {
+      return flushPromiseRef.current || Promise.resolve();
+    }
     isFlushingQueueRef.current = true;
     setSyncStatus('syncing');
 
-    try {
-      while (deliveryQueueRef.current.length > 0) {
-        const item = deliveryQueueRef.current[0];
-        let attempt = 0;
-        let sent = false;
+    const runFlush = async () => {
+      try {
+        while (deliveryQueueRef.current.length > 0) {
+          const item = deliveryQueueRef.current[0];
+          let attempt = 0;
+          let sent = false;
 
-        while (attempt < 3 && !sent) {
-          try {
-            const res = await ScorerApi.recordDelivery(matchId, item.payload);
-            if (!res || !res.success) {
-              const errObj: any = new Error(res?.message || 'Failed to record delivery.');
-              errObj.status = res?.status || 400;
-              throw errObj;
-            }
-            deliveryQueueRef.current.shift();
-            setPendingSyncCount(deliveryQueueRef.current.length);
-            applyDeliveryServerDelta(res, item.meta);
-            sent = true;
-          } catch (err: any) {
-            const isNetworkErr = !err?.status && (err?.offlineQueued || String(err?.message || '').toLowerCase().includes('fetch') || String(err?.message || '').toLowerCase().includes('network'));
-            if (isNetworkErr && attempt < 2) {
-              attempt += 1;
-              await new Promise(r => setTimeout(r, 500 * Math.pow(2, attempt - 1)));
-              continue;
-            }
-            if (isNetworkErr || err?.offlineQueued) {
-              setSyncStatus('offline');
+          while (attempt < 3 && !sent) {
+            try {
+              const res = await ScorerApi.recordDelivery(matchId, item.payload);
+              if (!res || !res.success) {
+                const errObj: any = new Error(res?.message || 'Failed to record delivery.');
+                errObj.status = res?.status || 400;
+                throw errObj;
+              }
+              deliveryQueueRef.current.shift();
+              setPendingSyncCount(deliveryQueueRef.current.length);
+              applyDeliveryServerDelta(res, item.meta);
+              sent = true;
+            } catch (err: any) {
+              const isNetworkErr = !err?.status && (err?.offlineQueued || String(err?.message || '').toLowerCase().includes('fetch') || String(err?.message || '').toLowerCase().includes('network'));
+              if (isNetworkErr && attempt < 2) {
+                attempt += 1;
+                await new Promise(r => setTimeout(r, 500 * Math.pow(2, attempt - 1)));
+                continue;
+              }
+              if (isNetworkErr || err?.offlineQueued) {
+                setSyncStatus('offline');
+                return;
+              }
+              // Drop the rejected item and any stale queued items behind it, then resync from server
+              deliveryQueueRef.current = [];
+              setPendingSyncCount(0);
+              isFlushingQueueRef.current = false;
+              await loadLiveState(false).catch(() => {});
+              const msg = err.message || 'Server rejected delivery. Reconciled with server state.';
+              Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Delivery Sync', msg);
+              sent = true;
               return;
             }
-            deliveryQueueRef.current.shift();
-            setPendingSyncCount(deliveryQueueRef.current.length);
-            loadLiveState(false).catch(() => {});
-            const msg = err.message || 'Server rejected delivery. Reconciled with server state.';
-            Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Delivery Sync', msg);
-            sent = true;
           }
         }
+        setSyncStatus('synced');
+      } finally {
+        isFlushingQueueRef.current = false;
+        flushPromiseRef.current = null;
       }
-      setSyncStatus('synced');
-    } finally {
-      isFlushingQueueRef.current = false;
+    };
+
+    const p = runFlush();
+    flushPromiseRef.current = p;
+    return p;
+  };
+
+  const waitForDeliveryQueueDrain = async () => {
+    if (flushPromiseRef.current) {
+      await flushPromiseRef.current;
+    }
+    if (deliveryQueueRef.current.length > 0) {
+      await flushDeliveryQueue();
     }
   };
 
@@ -1853,7 +1914,7 @@ export default function LiveScoringScreen() {
     }
     buttonTapTimeRef.current[btnKey] = now;
 
-    if (isOverComplete || showBowlerModal) {
+    if (isOverCompleteRef.current || isOverComplete || showBowlerModal) {
       const msg = 'Over is complete! Please select the next bowler before scoring.';
       Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Over Complete', msg);
       setShowBowlerModal(true);
@@ -1916,11 +1977,12 @@ export default function LiveScoringScreen() {
           ? undefined
           : (selectedWagonSector || selectedFieldPosition);
 
+    const currentBalls = ballsRef.current;
     const clientDeliveryId = `cdel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const payload = {
       clientDeliveryId,
-      expectedOver: Math.floor(balls / 6),
-      expectedBall: balls % 6,
+      expectedOver: Math.floor(currentBalls / 6),
+      expectedBall: currentBalls % 6,
       strikerId: striker?.id,
       nonStrikerId: nonStriker?.id,
       bowlerId: bowler?.id,
@@ -1953,12 +2015,12 @@ export default function LiveScoringScreen() {
     const snapshot = {
       runs,
       wickets,
-      balls,
+      balls: currentBalls,
       striker: striker ? { ...striker } : null,
       nonStriker: nonStriker ? { ...nonStriker } : null,
       bowler: bowler ? { ...bowler } : null,
       recentDeliveries: [...(recentDeliveries || [])],
-      isOverComplete
+      isOverComplete: isOverCompleteRef.current
     };
 
     const isLegal = type !== 'wide' && type !== 'noball' && customOpts.extraType !== 'PENALTY';
@@ -1967,9 +2029,10 @@ export default function LiveScoringScreen() {
     // 1. Instant update to total team runs
     setRuns(prev => prev + totalDelRuns);
 
-    // 2. Instant update to legal balls
-    const newTotalBalls = isLegal ? balls + 1 : balls;
+    // 2. Instant update to legal balls (sync ref immediately to prevent duplicate expectedBall on rapid taps)
+    const newTotalBalls = isLegal ? currentBalls + 1 : currentBalls;
     if (isLegal) {
+      ballsRef.current = newTotalBalls;
       setBalls(newTotalBalls);
     }
 
@@ -2030,8 +2093,8 @@ export default function LiveScoringScreen() {
     setNonStriker(updatedNonStriker);
 
     // 6. Instant Recent Deliveries Chip
-    const ovNum = Math.floor(balls / 6);
-    const bNum = isLegal ? ((balls % 6) + 1) : (balls % 6);
+    const ovNum = Math.floor(currentBalls / 6);
+    const bNum = isLegal ? ((currentBalls % 6) + 1) : (currentBalls % 6);
     let ballLabel = String(run);
     if (type === 'wide') ballLabel = run > 0 ? `${1 + run}Wd` : 'Wd';
     else if (type === 'noball') ballLabel = run > 0 ? `${1 + run}Nb` : 'Nb';
@@ -2058,6 +2121,7 @@ export default function LiveScoringScreen() {
     // ORDERED SEQUENTIAL QUEUE SYNC: NEVER BLOCKS NEXT BALL TAP
     // =========================================================================
     if (isOverDone) {
+      isOverCompleteRef.current = true;
       setIsOverComplete(true);
     }
     deliveryQueueRef.current.push({
@@ -2391,7 +2455,7 @@ export default function LiveScoringScreen() {
           nextBatterId = `PLY-MANUAL-${Date.now()}`;
         }
       } else if (nextBatterId) {
-        const found = battingSquad.find((p) => p.id === nextBatterId);
+        const found = battingSquad.find((p) => p.id === nextBatterId) || battingSubstitutes.find((p) => p.id === nextBatterId);
         if (found) nextBatterName = found.name;
       }
 
@@ -2419,6 +2483,8 @@ export default function LiveScoringScreen() {
 
     setIsSubmittingDelivery(true);
     setShowWicketModal(false);
+
+    await waitForDeliveryQueueDrain();
 
     if (outBatter?.id && !isRetiredHurt) {
       setDismissedBatters((prev) => [...prev, outBatter.id]);
@@ -2513,6 +2579,8 @@ export default function LiveScoringScreen() {
       }
 
       if (res.isOverComplete || res.data?.isOverComplete) {
+        isOverCompleteRef.current = true;
+        setIsOverComplete(true);
         if (res.matchStatus === 'LIVE' && !res.data?.isMatchCompleted) {
           setShowBowlerModal(true);
         }
@@ -2603,7 +2671,7 @@ export default function LiveScoringScreen() {
     extraType: string;
     reason?: string;
   }) => {
-    if (isOverComplete || showBowlerModal) {
+    if (isOverCompleteRef.current || isOverComplete || showBowlerModal) {
       setShowBowlerModal(true);
       return;
     }
@@ -2611,6 +2679,7 @@ export default function LiveScoringScreen() {
     if (isSubmittingDelivery) return;
 
     setIsSubmittingDelivery(true);
+    await waitForDeliveryQueueDrain();
 
     const payload = {
       strikerId: striker?.id,
@@ -2632,6 +2701,8 @@ export default function LiveScoringScreen() {
       }
       await loadLiveState(false);
       if (res.isOverComplete || res.data?.isOverComplete) {
+        isOverCompleteRef.current = true;
+        setIsOverComplete(true);
         if (res.matchStatus === 'LIVE' && !res.data?.isMatchCompleted) {
           setShowBowlerModal(true);
         }
@@ -2646,8 +2717,43 @@ export default function LiveScoringScreen() {
     }
   };
 
+  const handleOpenPotmModal = async () => {
+    setPotmModalOpen(true);
+    setIsLoadingPotm(true);
+    try {
+      const res = await ScorerApi.getPotmCandidates(matchId);
+      const list = Array.isArray(res?.candidates) ? res.candidates : [];
+      setPotmCandidates(list);
+      setSelectedPotmId(res?.potmPlayerId || res?.suggestedPlayerId || list[0]?.id || '');
+    } catch (_e) {
+      setPotmCandidates([]);
+    } finally {
+      setIsLoadingPotm(false);
+    }
+  };
+
+  const handleSavePotm = async () => {
+    if (!selectedPotmId || isSavingPotm) return;
+    setIsSavingPotm(true);
+    try {
+      const res = await ScorerApi.setPotm(matchId, selectedPotmId);
+      if (res?.success) {
+        setMatchInfo((prev: any) => prev ? { ...prev, potmPlayerId: res.potmPlayerId, playerOfTheMatch: res.potmPlayerName } : prev);
+        setPotmModalOpen(false);
+      }
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to save Player of the Match.';
+      Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Error', msg);
+    } finally {
+      setIsSavingPotm(false);
+    }
+  };
+
   const confirmNextBowler = async () => {
-    if (!selectedNextBowlerId || isSubmittingBowler) return;
+    const resolvedBowlerId = customNextBowlerMode
+      ? customNextBowlerName.trim()
+      : selectedNextBowlerId;
+    if (!resolvedBowlerId || isSubmittingBowler) return;
 
     // Guard: Do not allow bowler change if match is not live
     if (matchStatus !== 'LIVE') {
@@ -2659,13 +2765,16 @@ export default function LiveScoringScreen() {
     setBowlerErrorMessage(null);
 
     try {
-      const res = await ScorerApi.endOver(matchId, selectedNextBowlerId);
+      await waitForDeliveryQueueDrain();
+      liveStateSeqRef.current += 1;
+      lastEndOverAtRef.current = Date.now();
+      const res = await ScorerApi.endOver(matchId, resolvedBowlerId);
       if (!res || !res.success) {
         throw new Error(res?.message || 'Failed to appoint next bowler.');
       }
 
       // Optimistically update bowler to avoid visual lag
-      const selectedB = bowlingSquad.find((b) => b.id === selectedNextBowlerId);
+      const selectedB = bowlingSquad.find((b) => b.id === resolvedBowlerId);
       if (selectedB) {
         setBowler((prev: any) => ({
           ...prev,
@@ -2676,10 +2785,24 @@ export default function LiveScoringScreen() {
           wickets: selectedB.wickets || 0,
           economy: selectedB.economy || 0
         }));
+      } else {
+        setBowler((prev: any) => ({
+          ...prev,
+          id: resolvedBowlerId,
+          name: resolvedBowlerId,
+          overs: 0,
+          runs: 0,
+          wickets: 0,
+          economy: 0
+        }));
       }
 
+      isOverCompleteRef.current = false;
       setIsOverComplete(false);
       setShowBowlerModal(false);
+      setNextBowlerSearch('');
+      setCustomNextBowlerMode(false);
+      setCustomNextBowlerName('');
 
       // Seamless background update without full page refresh
       await loadLiveState(false);
@@ -2695,6 +2818,7 @@ export default function LiveScoringScreen() {
     if (isUndoing) return;
     setIsUndoing(true);
     try {
+      await waitForDeliveryQueueDrain();
       const res = await ScorerApi.undoDelivery(matchId);
       await loadLiveState(false);
     } catch (err: any) {
@@ -2712,6 +2836,9 @@ export default function LiveScoringScreen() {
     try {
       // Transition from INNINGS_BREAK to LIVE for second innings
       await ScorerApi.startNextInnings(matchId);
+      setRecentDeliveries([]);
+      setLastDismissal(null);
+      setAiCommentary('');
       await loadLiveState(false);
     } catch (err: any) {
       const msg = err.message || 'Failed to start 2nd innings.';
@@ -3588,7 +3715,32 @@ export default function LiveScoringScreen() {
     })
     : rawAvailableList;
 
-  const selectedBatterObj = rawAvailableList.find((p) => p.id === selectedNextBatterId);
+  const rawAvailableSubsList: any[] = [];
+  (battingSubstitutes || []).forEach((p) => {
+    if (!p || !p.name) return;
+    const cleanName = p.name.trim().toLowerCase();
+    if (p.id === striker?.id || p.id === nonStriker?.id) return;
+    if (cleanName === strikerName || cleanName === nonStrikerName) return;
+    if (dismissedBatters.includes(p.id) || dismissedBatters.includes(cleanName)) return;
+    if (seenBatterNames.has(cleanName) || seenBatterIds.has(p.id)) return;
+    seenBatterNames.add(cleanName);
+    seenBatterIds.add(p.id);
+    rawAvailableSubsList.push({ ...p, is_substitute: true });
+  });
+
+  const availableSubstitutes = batterSearchQuery.trim()
+    ? rawAvailableSubsList.filter((p) => {
+      const q = batterSearchQuery.trim().toLowerCase();
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.role && p.role.toLowerCase().includes(q)) ||
+        'substitute'.includes(q)
+      );
+    })
+    : rawAvailableSubsList;
+
+  const allAvailableBatters = [...rawAvailableList, ...rawAvailableSubsList];
+  const selectedBatterObj = allAvailableBatters.find((p) => p.id === selectedNextBatterId);
 
   const changeBatterAvailableSquad = changeBatterSearch.trim()
     ? rawAvailableList.filter((p) => {
@@ -3597,7 +3749,7 @@ export default function LiveScoringScreen() {
     })
     : rawAvailableList;
 
-  const selectedChangeBatterObj = rawAvailableList.find((p) => p.id === selectedChangeBatterId);
+  const selectedChangeBatterObj = allAvailableBatters.find((p) => p.id === selectedChangeBatterId);
 
   const filteredChangeBowlerSquad = sortBowlersByRole(
     changeBowlerSearch.trim()
@@ -8644,8 +8796,12 @@ export default function LiveScoringScreen() {
               const { winnerName, winMargin, fullSummary } = getWinnerInfo();
               return (
                 <View style={[styles.championsCelebrationCard, { position: 'relative' }]}>
-                  {/* Dynamic Falling Confetti / Colour Papers */}
-                  <CricketConfetti active={confettiActive} count={85} />
+                  {/* Dynamic Falling Confetti / Colour Papers (lazy-loaded, non-blocking) */}
+                  <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1 }}>
+                    <React.Suspense fallback={null}>
+                      <CricketConfetti active={confettiActive} count={85} />
+                    </React.Suspense>
+                  </View>
 
                   {/* Top Status Header with Fireworks Fanfare */}
                   <View style={styles.championTopHeader}>
@@ -8662,13 +8818,15 @@ export default function LiveScoringScreen() {
                   <View style={styles.championCardBody}>
                     {/* The 3D Cricket Champions Collectible Figurine Statuette (Sketchfab 3D Style) */}
                     <View style={styles.championArtworkWrapper}>
-                      <CricketFigurine3D
-                        imageSource={IMG_CHAMPIONS}
-                        playerName={winnerName || 'CHAMPIONS'}
-                        badgeText={winMargin || 'MATCH CHAMPIONS'}
-                        milestoneTitle="MATCH WINNER"
-                        height={200}
-                      />
+                      <React.Suspense fallback={null}>
+                        <CricketFigurine3D
+                          imageSource={IMG_CHAMPIONS}
+                          playerName={winnerName || 'CHAMPIONS'}
+                          badgeText={winMargin || 'MATCH CHAMPIONS'}
+                          milestoneTitle="MATCH WINNER"
+                          height={200}
+                        />
+                      </React.Suspense>
                     </View>
 
                     {/* The Crown ('Kiritam') & Winner Details */}
@@ -8727,8 +8885,26 @@ export default function LiveScoringScreen() {
                             <Text style={styles.motmTeamSubtitle}>
                               {winnerName || matchInfo?.teamA} • Match Winning Performance
                             </Text>
-                            <View style={styles.motmPillBadge}>
-                              <Text style={styles.motmPillBadgeText}>⭐ MAN OF THE MATCH AWARD</Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                              <View style={styles.motmPillBadge}>
+                                <Text style={styles.motmPillBadgeText}>⭐ MAN OF THE MATCH AWARD</Text>
+                              </View>
+                              <TouchableOpacity
+                                onPress={handleOpenPotmModal}
+                                activeOpacity={0.8}
+                                style={{
+                                  backgroundColor: '#fef3c7',
+                                  borderWidth: 1,
+                                  borderColor: '#f59e0b',
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 4,
+                                  borderRadius: 999
+                                }}
+                              >
+                                <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400e' }}>
+                                  🏅 {matchInfo?.playerOfTheMatch ? 'Change POTM' : 'Select POTM'}
+                                </Text>
+                              </TouchableOpacity>
                             </View>
                           </View>
                         </View>
@@ -8850,7 +9026,9 @@ export default function LiveScoringScreen() {
                       </View>
                       <Text style={styles.rrText}>
                         CRR: {crr}
-                        {isSecondInnings && targetRuns ? (
+                        {matchStatus === 'COMPLETED' ? (
+                          ` | ${matchInfo?.result || 'Match Completed'}`
+                        ) : isSecondInnings && targetRuns ? (
                           runs >= targetRuns ? (
                             ` | Target: ${targetRuns} (Target Achieved!)`
                           ) : (
@@ -8877,18 +9055,21 @@ export default function LiveScoringScreen() {
                 <View style={styles.playerCard}>
                   <View style={styles.battersCardHeader}>
                     <Text style={styles.playerRole}>BATTERS</Text>
-                    <TouchableOpacity
-                      style={styles.swapStrikeBtn}
-                      onPress={handleSwapStrike}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.swapStrikeBtnText}>⇄ Swap Strike</Text>
-                    </TouchableOpacity>
+                    {matchStatus !== 'COMPLETED' ? (
+                      <TouchableOpacity
+                        style={styles.swapStrikeBtn}
+                        onPress={handleSwapStrike}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.swapStrikeBtnText}>⇄ Swap Strike</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
 
                   {/* Striker Row - Tappable to change player */}
                   <TouchableOpacity
-                    style={[styles.playerRow, styles.playerRowTappable]}
+                    style={[styles.playerRow, matchStatus !== 'COMPLETED' && styles.playerRowTappable]}
+                    disabled={matchStatus === 'COMPLETED'}
                     onPress={() => handleOpenChangeBatter('striker')}
                     activeOpacity={0.7}
                   >
@@ -8896,9 +9077,11 @@ export default function LiveScoringScreen() {
                       <Text style={[styles.playerName, styles.striker]} numberOfLines={1}>
                         * {striker ? striker.name : 'Striker TBA'}
                       </Text>
-                      <View style={styles.changeBatterBadge}>
-                        <Text style={styles.changeBatterBadgeText}>Change ✎</Text>
-                      </View>
+                      {matchStatus !== 'COMPLETED' ? (
+                        <View style={styles.changeBatterBadge}>
+                          <Text style={styles.changeBatterBadgeText}>Change ✎</Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text style={styles.playerStats}>
                       {striker ? `${striker.runs} (${striker.balls})` : '0 (0)'}
@@ -8907,7 +9090,8 @@ export default function LiveScoringScreen() {
 
                   {/* Non-Striker Row - Tappable to change player */}
                   <TouchableOpacity
-                    style={[styles.playerRow, styles.playerRowTappable]}
+                    style={[styles.playerRow, matchStatus !== 'COMPLETED' && styles.playerRowTappable]}
+                    disabled={matchStatus === 'COMPLETED'}
                     onPress={() => handleOpenChangeBatter('nonStriker')}
                     activeOpacity={0.7}
                   >
@@ -8915,9 +9099,11 @@ export default function LiveScoringScreen() {
                       <Text style={styles.playerName} numberOfLines={1}>
                         {nonStriker ? nonStriker.name : 'Non-Striker TBA'}
                       </Text>
-                      <View style={styles.changeBatterBadge}>
-                        <Text style={styles.changeBatterBadgeText}>Change ✎</Text>
-                      </View>
+                      {matchStatus !== 'COMPLETED' ? (
+                        <View style={styles.changeBatterBadge}>
+                          <Text style={styles.changeBatterBadgeText}>Change ✎</Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text style={styles.playerStats}>
                       {nonStriker ? `${nonStriker.runs} (${nonStriker.balls})` : '0 (0)'}
@@ -8928,16 +9114,19 @@ export default function LiveScoringScreen() {
                 <View style={styles.playerCard}>
                   <View style={styles.battersCardHeader}>
                     <Text style={styles.playerRole}>CURRENT BOWLER</Text>
-                    <TouchableOpacity
-                      style={styles.injurySubPill}
-                      onPress={handleOpenInjuryBowlerChange}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.injurySubPillText}>🩹 Injury Sub</Text>
-                    </TouchableOpacity>
+                    {matchStatus !== 'COMPLETED' ? (
+                      <TouchableOpacity
+                        style={styles.injurySubPill}
+                        onPress={handleOpenInjuryBowlerChange}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.injurySubPillText}>🩹 Injury Sub</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                   <TouchableOpacity
-                    style={[styles.playerRow, styles.playerRowTappable]}
+                    style={[styles.playerRow, matchStatus !== 'COMPLETED' && styles.playerRowTappable]}
+                    disabled={matchStatus === 'COMPLETED'}
                     onPress={handleOpenChangeBowler}
                     activeOpacity={0.7}
                   >
@@ -8945,9 +9134,11 @@ export default function LiveScoringScreen() {
                       <Text style={styles.playerName} numberOfLines={1}>
                         🎳 {bowler ? bowler.name : 'Bowler TBA'}
                       </Text>
-                      <View style={styles.changeBatterBadge}>
-                        <Text style={styles.changeBatterBadgeText}>Change ✎</Text>
-                      </View>
+                      {matchStatus !== 'COMPLETED' ? (
+                        <View style={styles.changeBatterBadge}>
+                          <Text style={styles.changeBatterBadgeText}>Change ✎</Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text style={styles.playerStats}>
                       {bowler
@@ -8959,92 +9150,6 @@ export default function LiveScoringScreen() {
               </View>
             </View>
 
-            {/* Broadcast Live Kinetic Ball Action Telemetry */}
-            {(() => {
-              const latest = recentDeliveries && recentDeliveries[0];
-              const rBatter = latest
-                ? (typeof latest.runs === 'number'
-                    ? latest.runs
-                    : typeof latest.runsBatter === 'number'
-                      ? latest.runsBatter
-                      : typeof latest.runs_batter === 'number'
-                        ? latest.runs_batter
-                        : 0)
-                : 0;
-              const rExtras = latest
-                ? (typeof latest.runsExtras === 'number'
-                    ? latest.runsExtras
-                    : typeof latest.runs_extras === 'number'
-                      ? latest.runs_extras
-                      : 0)
-                : 0;
-              const rTotal = latest
-                ? (typeof latest.total_runs === 'number'
-                    ? latest.total_runs
-                    : typeof latest.totalRuns === 'number'
-                      ? latest.totalRuns
-                      : (rBatter + rExtras))
-                : 0;
-
-              const runsBat = pendingBoundaryRun !== null ? pendingBoundaryRun : rBatter;
-              const rawExtra = normalizeExtraType(latest?.extraType || latest?.extra_type || latest?.extra || (latest?.is_wide ? 'wide' : (latest?.is_no_ball ? 'noball' : null)));
-
-              // Resolve the exact batter who actually faced this delivery
-              const facedBatter = (latest?.strikerId
-                ? (striker?.id === latest.strikerId ? striker : (nonStriker?.id === latest.strikerId ? nonStriker : null))
-                : null) || (runsBat % 2 === 1 ? nonStriker : striker) || striker;
-
-              // Check if latest delivery is from initial page load / refresh (should NOT popup)
-              const latestId = latest ? String(latest.id || `${latest.ball || '0'}`) : null;
-              const isInitialLoadBall = !hasRecordedNewBallRef.current && (
-                !latest || (initialDeliveryIdRef.current !== null && latestId === initialDeliveryIdRef.current)
-              );
-
-              const ballEvents = (latest && !isInitialLoadBall) ? mapBallToEvents({
-                ballId: `${recentDeliveries.length}-${latest.ball || '0'}-${runsBat}-${rExtras}-${rawExtra || 'NONE'}-${Boolean(latest?.wicket)}`,
-                runsOffBat: runsBat,
-                extraType: rawExtra,
-                extraRuns: rExtras > 0 ? rExtras : undefined,
-                isWicket: Boolean(latest?.wicket),
-                dismissal: normalizeDismissal(latest?.wicket?.type || latest?.dismissal_type),
-                dismissedName: latest?.wicket?.batter || latest?.dismissed_name,
-                batterName: facedBatter?.name || striker?.name || 'Striker',
-                batterRunsAfter: facedBatter?.runs,
-                batterBallsAfter: facedBatter?.balls,
-                bowlerName: bowler?.name || 'Bowler',
-              }) : null;
-
-              return (
-                <View style={{ position: 'relative', marginVertical: ballEvents ? 4 : 0 }}>
-                  <VPLEventBanner
-                    role="scorer"
-                    events={ballEvents}
-                    skipInitial={true}
-                    onMilestonePress={(event) => {
-                      const isHundred = event.kind === 'hundred';
-                      const targetBatter = (striker?.name === event.primary ? striker : (nonStriker?.name === event.primary ? nonStriker : null)) || facedBatter || striker;
-                      triggerMilestone({
-                        type: isHundred ? 'BATTER_100' : 'BATTER_50',
-                        title: isHundred ? 'MAGNIFICENT CENTURY!' : 'HALF-CENTURY!',
-                        badge: isHundred ? '👑 100 RUNS CENTURY 👑' : '⭐ 50 RUNS MILESTONE ⭐',
-                        subtitle: isHundred
-                          ? 'Outstanding masterclass ton! Raises the bat to a standing ovation.'
-                          : 'Splendid half-century under pressure! A crucial innings for the team.',
-                        playerName: event.primary || targetBatter?.name || 'Champion',
-                        teamName: matchInfo?.battingTeam || 'Batting Team',
-                        scoreText: `${targetBatter?.runs || 50}*`,
-                        ballsText: `${targetBatter?.balls || 0} Balls`,
-                        strikeRateText: targetBatter?.strikeRate || (targetBatter?.balls ? ((targetBatter.runs / targetBatter.balls) * 100).toFixed(1) : '0.0'),
-                        fours: targetBatter?.fours || 0,
-                        sixes: targetBatter?.sixes || 0
-                      });
-                    }}
-                    bottomOffset={0}
-                    style={{ position: 'relative', left: 0, right: 0, top: 0, bottom: 0 }}
-                  />
-                </View>
-              );
-            })()}
             {/* THIS OVER & RECENT DELIVERIES INTERACTIVE STRIP (CricHeroes Retroactive Ball Correction) */}
             <View style={[styles.recentDeliveriesCard, isEditMode && styles.recentDeliveriesCardEditMode]}>
               <View style={styles.recentDeliveriesHeader}>
@@ -9116,7 +9221,7 @@ export default function LiveScoringScreen() {
                             ]}
                           >
                             <Text style={[styles.overDividerBadgeText, { color: theme.badgeText }]}>
-                              Ov {overIdx + 1}
+                              Ov {Math.min(matchInfo?.revisedOvers || matchInfo?.overs || 20, Math.max(1, overIdx))}
                             </Text>
                             <Text style={[styles.overDividerRunsText, { color: theme.badgeText }]}>
                               {overTotalRuns}r
@@ -9170,8 +9275,9 @@ export default function LiveScoringScreen() {
               </ScrollView>
             </View>
 
-            {/* BOTTOM SECTION: SCORING ENGINE CONTROLS & KEYPAD (Matches Manual Image 1 Slide 3 & 4 and Image 2) */}
-            <View style={styles.controlsSection}>
+            {/* BOTTOM SECTION: SCORING ENGINE CONTROLS & KEYPAD (Hidden when match is COMPLETED) */}
+            {matchStatus !== 'COMPLETED' ? (
+              <View style={styles.controlsSection}>
               <View style={styles.controlPanel}>
                 {/* 1. Primary Action Row: START BALL / END BALL & START OVER / END OVER */}
                 <View style={styles.primaryEngineActionBar}>
@@ -9543,11 +9649,93 @@ export default function LiveScoringScreen() {
                 )}
               </View>
             </View>
+            ) : null}
           </View>
 
           {isDesktop && <SharedFooter />}
         </ScrollView>
       </View>
+
+      {/* PLAYER OF THE MATCH (POTM) SELECTION MODAL */}
+      <Modal
+        visible={potmModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPotmModalOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { maxWidth: 480 }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <View>
+                <Text style={styles.bowlerModalTitle}>🏅 Player of the Match</Text>
+                <Text style={{ fontSize: 12, color: '#64748b' }}>
+                  Highest-rated player is pre-selected. Saving recalculates match ratings.
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setPotmModalOpen(false)}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: '#64748b' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {isLoadingPotm ? (
+              <View style={{ padding: 24, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color="#0f172a" />
+              </View>
+            ) : (
+              <ScrollView style={{ maxHeight: 300, marginBottom: 14 }}>
+                {potmCandidates.map((c, idx) => {
+                  const isSelected = selectedPotmId === c.id;
+                  return (
+                    <TouchableOpacity
+                      key={c.id}
+                      onPress={() => setSelectedPotmId(c.id)}
+                      style={[
+                        styles.bowlerOption,
+                        isSelected && styles.bowlerOptionSelected
+                      ]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={styles.bowlerOptionName}>{c.name}</Text>
+                          {idx === 0 && c.rating !== null ? (
+                            <View style={{ backgroundColor: '#fef3c7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 }}>
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400e' }}>Suggested</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={{ fontSize: 11.5, color: '#64748b' }}>
+                          {c.teamName} • {c.role}
+                        </Text>
+                      </View>
+                      {c.rating !== null ? (
+                        <View style={{ backgroundColor: '#eff6ff', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1d4ed8' }}>⭐ {c.rating}</Text>
+                        </View>
+                      ) : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => setPotmModalOpen(false)}
+                style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8, backgroundColor: '#f1f5f9' }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#334155' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={!selectedPotmId || isSavingPotm}
+                onPress={handleSavePotm}
+                style={[styles.modalConfirmBtn, (!selectedPotmId || isSavingPotm) && styles.btnDisabled]}
+              >
+                <Text style={styles.modalConfirmText}>{isSavingPotm ? 'Saving...' : 'Save POTM'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* AUTOMATIC NEXT BOWLER POPUP MODAL (Only when match is LIVE) */}
       <Modal
@@ -9588,87 +9776,185 @@ export default function LiveScoringScreen() {
               </View>
             )}
 
-            <Text style={styles.selectLabel}>
-              CHOOSE FROM BOWLING TEAM PLAYING XI{tournamentRules?.max_overs_per_bowler ? ` (MAX ${tournamentRules.max_overs_per_bowler} OV/BOWLER)` : ''}:
-            </Text>
-            <ScrollView style={{ maxHeight: 220, marginBottom: 14 }}>
-              {sortBowlersByRole(bowlingSquad).map((player) => {
-                const allowChain = Boolean(tournamentRules?.allow_chain_over);
-                const maxQuota = Number(player.maxQuota || tournamentRules?.max_overs_per_bowler || 0);
-                const completedOvers = Math.floor(parseFloat(String(player.overs || '0')));
-                const isQuotaFull = Boolean(player.isQuotaFull) || (maxQuota > 0 && completedOvers >= maxQuota);
-                const isPrev = !allowChain && (player.id === previousBowlerId || player.isPreviousBowler);
-                const isDisabled = isPrev || isQuotaFull;
-                const isSamePrevAllowed = allowChain && !isQuotaFull && player.id === previousBowlerId;
-                const isSelected = selectedNextBowlerId === player.id;
-                return (
-                  <TouchableOpacity
-                    key={player.id}
-                    disabled={isDisabled || isSubmittingBowler}
-                    style={[
-                      styles.bowlerOption,
-                      isSelected && styles.bowlerOptionSelected,
-                      isDisabled && styles.bowlerOptionDisabled
-                    ]}
-                    onPress={() => {
-                      if (!isDisabled) {
-                        setSelectedNextBowlerId(player.id);
-                        setBowlerErrorMessage(null);
-                      }
-                    }}
-                  >
-                    <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <View
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8, gap: 8 }}>
+              <Text style={[styles.selectLabel, { marginBottom: 0, flex: 1 }]}>
+                CHOOSE FROM BOWLING TEAM PLAYING XI{tournamentRules?.max_overs_per_bowler ? ` (MAX ${tournamentRules.max_overs_per_bowler} OV/BOWLER)` : ''}:
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  setCustomNextBowlerMode((prev) => !prev);
+                  setSelectedNextBowlerId('');
+                  setBowlerErrorMessage(null);
+                }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: customNextBowlerMode ? '#0f172a' : '#cbd5e1',
+                  backgroundColor: customNextBowlerMode ? '#0f172a' : '#f8fafc'
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '800', color: customNextBowlerMode ? '#ffffff' : '#334155' }}>
+                  {customNextBowlerMode ? '← Squad List' : '+ Custom Bowler'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {customNextBowlerMode ? (
+              <View style={{ marginBottom: 14, gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
+                  Enter Custom Bowler Name *
+                </Text>
+                <TextInput
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    fontSize: 13.5,
+                    color: '#0f172a',
+                    backgroundColor: '#ffffff'
+                  }}
+                  placeholder="Type bowler full name (e.g. Karthik)"
+                  placeholderTextColor="#94a3b8"
+                  value={customNextBowlerName}
+                  onChangeText={(val) => {
+                    setCustomNextBowlerName(val);
+                    setBowlerErrorMessage(null);
+                  }}
+                />
+              </View>
+            ) : (
+              <>
+                <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, backgroundColor: '#f8fafc', paddingHorizontal: 10, marginBottom: 10 }}>
+                  <Text style={{ fontSize: 13, color: '#64748b', marginRight: 6 }}>🔍</Text>
+                  <TextInput
+                    style={{ flex: 1, paddingVertical: 8, fontSize: 13, color: '#0f172a' }}
+                    placeholder="Search bowler by name or role..."
+                    placeholderTextColor="#94a3b8"
+                    value={nextBowlerSearch}
+                    onChangeText={setNextBowlerSearch}
+                  />
+                  {nextBowlerSearch.length > 0 ? (
+                    <TouchableOpacity onPress={() => setNextBowlerSearch('')}>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#64748b', paddingHorizontal: 4 }}>✕</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                <ScrollView style={{ maxHeight: 220, marginBottom: 14 }}>
+                  {(() => {
+                    const q = nextBowlerSearch.trim().toLowerCase();
+                    const filtered = sortBowlersByRole(bowlingSquad).filter((p) => {
+                      if (!q) return true;
+                      return (
+                        String(p.name || '').toLowerCase().includes(q) ||
+                        String(p.role || '').toLowerCase().includes(q)
+                      );
+                    });
+                    if (filtered.length === 0) {
+                      return (
+                        <View style={{ padding: 16, alignItems: 'center', gap: 8 }}>
+                          <Text style={{ fontSize: 12.5, color: '#64748b', fontWeight: '600' }}>
+                            No bowler found matching "{nextBowlerSearch.trim()}".
+                          </Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setCustomNextBowlerMode(true);
+                              setCustomNextBowlerName(nextBowlerSearch.trim());
+                              setSelectedNextBowlerId('');
+                            }}
+                            style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1d4ed8' }}>
+                              + Use "{nextBowlerSearch.trim()}" as Custom Bowler
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    }
+                    return filtered.map((player) => {
+                      const allowChain = Boolean(tournamentRules?.allow_chain_over);
+                      const maxQuota = Number(player.maxQuota || tournamentRules?.max_overs_per_bowler || 0);
+                      const completedOvers = Math.floor(parseFloat(String(player.overs || '0')));
+                      const isQuotaFull = Boolean(player.isQuotaFull) || (maxQuota > 0 && completedOvers >= maxQuota);
+                      const isPrev = !allowChain && (player.id === previousBowlerId || player.isPreviousBowler);
+                      const isDisabled = isPrev || isQuotaFull;
+                      const isSamePrevAllowed = allowChain && !isQuotaFull && player.id === previousBowlerId;
+                      const isSelected = selectedNextBowlerId === player.id;
+                      return (
+                        <TouchableOpacity
+                          key={player.id}
+                          disabled={isDisabled || isSubmittingBowler}
                           style={[
-                            styles.radioDot,
-                            isSelected && styles.radioDotSelected,
-                            isDisabled && styles.radioDotDisabled
+                            styles.bowlerOption,
+                            isSelected && styles.bowlerOptionSelected,
+                            isDisabled && styles.bowlerOptionDisabled
                           ]}
-                        />
-                        <Text
-                          style={[
-                            styles.bowlerOptionName,
-                            isDisabled && styles.bowlerOptionNameDisabled
-                          ]}
+                          onPress={() => {
+                            if (!isDisabled) {
+                              setSelectedNextBowlerId(player.id);
+                              setBowlerErrorMessage(null);
+                            }
+                          }}
                         >
-                          {player.name}
-                        </Text>
-                        <Text style={styles.bowlerRoleBadge}>{player.role || 'BOWLER'}</Text>
-                      </View>
-                      <View style={styles.bowlerStatsRow}>
-                        <Text style={styles.bowlerStatsText}>
-                          {player.overs > 0 || player.runs > 0 || player.wickets > 0
-                            ? `${player.overs}${maxQuota > 0 ? `/${maxQuota}` : ''} ov | ${player.runs} runs | ${player.wickets} wkts | Econ: ${player.economy}`
-                            : `Yet to bowl${maxQuota > 0 ? ` (Max ${maxQuota} ov)` : ''}`}
-                        </Text>
-                      </View>
-                    </View>
-                    {isQuotaFull ? (
-                      <View style={styles.ineligibleBadge}>
-                        <Text style={styles.ineligibleBadgeText}>Quota Full ({maxQuota} Ov)</Text>
-                      </View>
-                    ) : isPrev ? (
-                      <View style={styles.ineligibleBadge}>
-                        <Text style={styles.ineligibleBadgeText}>Bowled Prev Over</Text>
-                      </View>
-                    ) : isSamePrevAllowed ? (
-                      <View style={[styles.ineligibleBadge, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}>
-                        <Text style={[styles.ineligibleBadgeText, { color: '#166534' }]}>Chain Over OK</Text>
-                      </View>
-                    ) : null}
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <View
+                                style={[
+                                  styles.radioDot,
+                                  isSelected && styles.radioDotSelected,
+                                  isDisabled && styles.radioDotDisabled
+                                ]}
+                              />
+                              <Text
+                                style={[
+                                  styles.bowlerOptionName,
+                                  isDisabled && styles.bowlerOptionNameDisabled
+                                ]}
+                              >
+                                {player.name}
+                              </Text>
+                              <Text style={styles.bowlerRoleBadge}>{player.role || 'BOWLER'}</Text>
+                            </View>
+                            <View style={styles.bowlerStatsRow}>
+                              <Text style={styles.bowlerStatsText}>
+                                {player.overs > 0 || player.runs > 0 || player.wickets > 0
+                                  ? `${player.overs}${maxQuota > 0 ? `/${maxQuota}` : ''} ov | ${player.runs} runs | ${player.wickets} wkts | Econ: ${player.economy}`
+                                  : `Yet to bowl${maxQuota > 0 ? ` (Max ${maxQuota} ov)` : ''}`}
+                              </Text>
+                            </View>
+                          </View>
+                          {isQuotaFull ? (
+                            <View style={styles.ineligibleBadge}>
+                              <Text style={styles.ineligibleBadgeText}>Quota Full ({maxQuota} Ov)</Text>
+                            </View>
+                          ) : isPrev ? (
+                            <View style={styles.ineligibleBadge}>
+                              <Text style={styles.ineligibleBadgeText}>Bowled Prev Over</Text>
+                            </View>
+                          ) : isSamePrevAllowed ? (
+                            <View style={[styles.ineligibleBadge, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}>
+                              <Text style={[styles.ineligibleBadgeText, { color: '#166534' }]}>Chain Over OK</Text>
+                            </View>
+                          ) : null}
+                        </TouchableOpacity>
+                      );
+                    });
+                  })()}
+                </ScrollView>
+              </>
+            )}
 
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={[
                   styles.modalConfirmBtn,
-                  (!selectedNextBowlerId || isSubmittingBowler) && styles.btnDisabled
+                  ((customNextBowlerMode ? !customNextBowlerName.trim() : !selectedNextBowlerId) || isSubmittingBowler) && styles.btnDisabled
                 ]}
-                disabled={!selectedNextBowlerId || isSubmittingBowler}
+                disabled={(customNextBowlerMode ? !customNextBowlerName.trim() : !selectedNextBowlerId) || isSubmittingBowler}
                 onPress={confirmNextBowler}
               >
                 {isSubmittingBowler ? (
@@ -10822,9 +11108,9 @@ export default function LiveScoringScreen() {
                           <Text style={styles.selectLabel}>
                             SELECT INCOMING BATTER FROM {(matchInfo?.teamA || 'BATTING TEAM').toUpperCase()}:
                           </Text>
-                          <View style={[styles.requiredBadge, { backgroundColor: (!selectedNextBatterId && !customBatterName.trim()) ? '#fee2e2' : '#dcfce7', borderColor: (!selectedNextBatterId && !customBatterName.trim()) ? '#fca5a5' : '#86efac' }]}>
-                            <Text style={[styles.requiredBadgeText, { color: (!selectedNextBatterId && !customBatterName.trim()) ? '#dc2626' : '#16a34a' }]}>
-                              {(!selectedNextBatterId && !customBatterName.trim()) ? '* MUST SELECT' : '✓ SELECTED'}
+                          <View style={[styles.requiredBadge, { backgroundColor: !selectedNextBatterId ? '#fee2e2' : '#dcfce7', borderColor: !selectedNextBatterId ? '#fca5a5' : '#86efac' }]}>
+                            <Text style={[styles.requiredBadgeText, { color: !selectedNextBatterId ? '#dc2626' : '#16a34a' }]}>
+                              {!selectedNextBatterId ? '* MUST SELECT' : '✓ SELECTED'}
                             </Text>
                           </View>
                         </View>
@@ -10834,27 +11120,27 @@ export default function LiveScoringScreen() {
                           style={[
                             styles.fielderDropdownTrigger,
                             isBatterDropdownOpen && styles.fielderDropdownTriggerOpen,
-                            (selectedBatterObj || customBatterName.trim()) ? styles.fielderDropdownTriggerCustom : styles.fielderDropdownTriggerRequired
+                            selectedBatterObj ? styles.fielderDropdownTriggerCustom : styles.fielderDropdownTriggerRequired
                           ]}
                           onPress={() => setIsBatterDropdownOpen(!isBatterDropdownOpen)}
                           activeOpacity={0.7}
                         >
                           <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                            <Text style={styles.fielderDropdownIcon}>🏏</Text>
+                            <Text style={styles.fielderDropdownIcon}>{selectedBatterObj?.is_substitute ? '🔄' : '🏏'}</Text>
                             <Text
                               style={[
                                 styles.fielderDropdownTriggerText,
-                                (selectedBatterObj || customBatterName.trim())
+                                selectedBatterObj
                                   ? styles.fielderDropdownTriggerTextSelected
                                   : styles.fielderDropdownTriggerTextPlaceholder
                               ]}
                               numberOfLines={1}
                             >
-                              {customBatterName.trim()
-                                ? `Substitute: ${customBatterName.trim()}`
-                                : selectedBatterObj
-                                  ? `${selectedBatterObj.name} (${selectedBatterObj.role || 'BATTER'})`
-                                  : '-- Choose Incoming Batter from Dropdown (Must Select) * --'}
+                              {selectedBatterObj
+                                ? selectedBatterObj.is_substitute
+                                  ? `${selectedBatterObj.name} (Substitute)`
+                                  : `${selectedBatterObj.name} (${selectedBatterObj.role || 'BATTER'})`
+                                : '-- Choose Incoming Batter from Dropdown (Must Select) * --'}
                             </Text>
                           </View>
                           <Text style={styles.fielderDropdownArrow}>{isBatterDropdownOpen ? '▲' : '▼'}</Text>
@@ -10889,70 +11175,100 @@ export default function LiveScoringScreen() {
                               showsVerticalScrollIndicator={true}
                               keyboardShouldPersistTaps="handled"
                             >
-                              {availableSquad.length === 0 ? (
+                              {availableSquad.length === 0 && availableSubstitutes.length === 0 ? (
                                 <View style={styles.dropdownEmptyBox}>
                                   <Text style={styles.dropdownEmptyText}>
                                     {batterSearchQuery.trim()
-                                      ? `No squad players found matching "${batterSearchQuery}"`
-                                      : 'No remaining squad players in MongoDB. Enter batsman name below.'}
+                                      ? `No squad or substitute players found matching "${batterSearchQuery}"`
+                                      : 'No remaining squad or substitute players available.'}
                                   </Text>
                                 </View>
                               ) : (
-                                availableSquad.map((player) => {
-                                  const isSelected = selectedNextBatterId === player.id && !customBatterName.trim();
-                                  return (
-                                    <TouchableOpacity
-                                      key={player.id}
-                                      style={[styles.fielderDropdownItem, isSelected && styles.fielderDropdownItemSelected]}
-                                      onPress={() => {
-                                        setSelectedNextBatterId(player.id);
-                                        setCustomBatterName('');
-                                        setIsBatterDropdownOpen(false);
-                                        setBatterSearchQuery('');
-                                      }}
-                                    >
-                                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-                                        <View style={[styles.radioDot, isSelected && styles.radioDotSelected]} />
-                                        <Text
-                                          style={[styles.fielderDropdownItemName, isSelected && styles.fielderDropdownItemNameSelected]}
-                                          numberOfLines={1}
-                                        >
-                                          {player.name}
+                                <>
+                                  {availableSquad.length > 0 && (
+                                    <>
+                                      <View style={styles.dropdownSectionHeader}>
+                                        <Text style={styles.dropdownSectionHeaderText}>
+                                          🏏 PLAYING XI ({availableSquad.length})
                                         </Text>
                                       </View>
-                                      <Text style={styles.fielderDropdownItemRole}>{player.role || 'BATTER'}</Text>
-                                    </TouchableOpacity>
-                                  );
-                                })
+                                      {availableSquad.map((player) => {
+                                        const isSelected = selectedNextBatterId === player.id;
+                                        return (
+                                          <TouchableOpacity
+                                            key={player.id}
+                                            style={[styles.fielderDropdownItem, isSelected && styles.fielderDropdownItemSelected]}
+                                            onPress={() => {
+                                              setSelectedNextBatterId(player.id);
+                                              setCustomBatterName('');
+                                              setIsBatterDropdownOpen(false);
+                                              setBatterSearchQuery('');
+                                            }}
+                                          >
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                              <View style={[styles.radioDot, isSelected && styles.radioDotSelected]} />
+                                              <Text
+                                                style={[styles.fielderDropdownItemName, isSelected && styles.fielderDropdownItemNameSelected]}
+                                                numberOfLines={1}
+                                              >
+                                                {player.name}
+                                              </Text>
+                                            </View>
+                                            <Text style={styles.fielderDropdownItemRole}>{player.role || 'BATTER'}</Text>
+                                          </TouchableOpacity>
+                                        );
+                                      })}
+                                    </>
+                                  )}
+
+                                  {availableSubstitutes.length > 0 && (
+                                    <>
+                                      <View style={[styles.dropdownSectionHeader, styles.dropdownSectionHeaderSub]}>
+                                        <Text style={[styles.dropdownSectionHeaderText, styles.dropdownSectionHeaderSubText]}>
+                                          🔄 SUBSTITUTES ({availableSubstitutes.length})
+                                        </Text>
+                                      </View>
+                                      {availableSubstitutes.map((player) => {
+                                        const isSelected = selectedNextBatterId === player.id;
+                                        return (
+                                          <TouchableOpacity
+                                            key={`sub-${player.id}`}
+                                            style={[
+                                              styles.fielderDropdownItem,
+                                              styles.fielderDropdownItemSub,
+                                              isSelected && styles.fielderDropdownItemSelected
+                                            ]}
+                                            onPress={() => {
+                                              setSelectedNextBatterId(player.id);
+                                              setCustomBatterName('');
+                                              setIsBatterDropdownOpen(false);
+                                              setBatterSearchQuery('');
+                                            }}
+                                          >
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                                              <View style={[styles.radioDot, isSelected && styles.radioDotSelected]} />
+                                              <Text
+                                                style={[styles.fielderDropdownItemName, isSelected && styles.fielderDropdownItemNameSelected]}
+                                                numberOfLines={1}
+                                              >
+                                                {player.name}
+                                              </Text>
+                                            </View>
+                                            <View style={styles.subRoleBadge}>
+                                              <Text style={styles.subRoleBadgeText}>
+                                                SUB{player.role && player.role.toUpperCase() !== 'SUBSTITUTE' ? ` • ${player.role}` : ''}
+                                              </Text>
+                                            </View>
+                                          </TouchableOpacity>
+                                        );
+                                      })}
+                                    </>
+                                  )}
+                                </>
                               )}
                             </ScrollView>
                           </View>
                         )}
-
-                        {/* MANUAL BATTER ENTRY */}
-                        <View style={{ marginTop: 8 }}>
-                          <TextInput
-                            style={[
-                              styles.customNameInput,
-                              customBatterName.trim() ? styles.customNameInputActive : null
-                            ]}
-                            placeholder="✍️ Or enter batsman name manually (e.g. Guest / Substitute)..."
-                            placeholderTextColor="#94a3b8"
-                            value={customBatterName}
-                            onChangeText={(txt) => {
-                              setCustomBatterName(txt);
-                              if (txt.trim()) {
-                                setSelectedNextBatterId('');
-                                setIsBatterDropdownOpen(false);
-                              }
-                            }}
-                          />
-                          {customBatterName.trim() ? (
-                            <Text style={styles.manualConfirmedHint}>
-                              ✓ Using manual batsman: <Text style={{ fontWeight: 'bold' }}>{customBatterName.trim()}</Text>
-                            </Text>
-                          ) : null}
-                        </View>
                       </>
                     )}
                   </View>
@@ -10979,8 +11295,10 @@ export default function LiveScoringScreen() {
                     {wickets + 1 < 10 && (
                       <Text style={styles.previewNextBatterText}>
                         Incoming Batter:{' '}
-                        <Text style={{ fontWeight: 'bold', color: (customBatterName.trim() || selectedBatterObj?.name) ? '#b45309' : '#dc2626' }}>
-                          {customBatterName.trim() || selectedBatterObj?.name || '⚠️ Not selected (Required)'}
+                        <Text style={{ fontWeight: 'bold', color: selectedBatterObj?.name ? '#b45309' : '#dc2626' }}>
+                          {selectedBatterObj?.name
+                            ? `${selectedBatterObj.name}${selectedBatterObj.is_substitute ? ' (Substitute)' : ''}`
+                            : '⚠️ Not selected (Required)'}
                         </Text>
                       </Text>
                     )}
@@ -10998,9 +11316,9 @@ export default function LiveScoringScreen() {
                       style={[
                         styles.modalConfirmBtn,
                         { backgroundColor: wicketType === 'RETIRED_HURT' ? '#2563eb' : '#dc2626' },
-                        (wickets + 1 < 10 && !selectedNextBatterId && !customBatterName.trim()) && styles.btnDisabled
+                        (wickets + 1 < 10 && !selectedNextBatterId) && styles.btnDisabled
                       ]}
-                      disabled={wickets + 1 < 10 && !selectedNextBatterId && !customBatterName.trim()}
+                      disabled={wickets + 1 < 10 && !selectedNextBatterId}
                       onPress={confirmNextBatter}
                     >
                       <Text style={styles.modalConfirmText}>
@@ -13766,6 +14084,47 @@ const getStyles = (isDesktop: boolean) =>
       paddingHorizontal: 6,
       paddingVertical: 2,
       borderRadius: 4
+    },
+    dropdownSectionHeader: {
+      paddingVertical: 5,
+      paddingHorizontal: 8,
+      marginTop: 4,
+      marginBottom: 4,
+      borderRadius: 4,
+      backgroundColor: '#f1f5f9',
+      borderLeftWidth: 3,
+      borderLeftColor: '#0f172a'
+    },
+    dropdownSectionHeaderSub: {
+      marginTop: 8,
+      backgroundColor: '#eff6ff',
+      borderLeftColor: '#2563eb'
+    },
+    dropdownSectionHeaderText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: '#334155',
+      letterSpacing: 0.6
+    },
+    dropdownSectionHeaderSubText: {
+      color: '#1d4ed8'
+    },
+    fielderDropdownItemSub: {
+      backgroundColor: '#f8fafc',
+      borderColor: '#bfdbfe'
+    },
+    subRoleBadge: {
+      backgroundColor: '#dbeafe',
+      borderWidth: 1,
+      borderColor: '#93c5fd',
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 4
+    },
+    subRoleBadgeText: {
+      fontSize: 10,
+      fontWeight: '800',
+      color: '#1d4ed8'
     },
     dropdownEmptyBox: {
       padding: 12,

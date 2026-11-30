@@ -305,6 +305,13 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
   const [noticeDate, setNoticeDate] = useState<string>('21.11.2026');
   const [committeeSaving, setCommitteeSaving] = useState<boolean>(false);
   const [committeeExpanded, setCommitteeExpanded] = useState<boolean>(false);
+  const [contactAddress, setContactAddress] = useState<string>(
+    'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu'
+  );
+  const [contactPhone, setContactPhone] = useState<string>('+91 94430 12345 / 04562 245678');
+  const [contactEmail, setContactEmail] = useState<string>('info@cfvd-cricket.org / secretary@cfvd-cricket.org');
+  const [contactSaving, setContactSaving] = useState<boolean>(false);
+  const [contactExpanded, setContactExpanded] = useState<boolean>(false);
   const [emailStatus, setEmailStatus] = useState<{
     date?: string;
     count?: number;
@@ -365,7 +372,53 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         }
       })
       .catch(() => {});
+
+    adminApi
+      .getContactInfo()
+      .then((res: any) => {
+        if (res?.success && res.config) {
+          if (res.config.address) setContactAddress(res.config.address);
+          if (res.config.phone) setContactPhone(res.config.phone);
+          if (res.config.email) setContactEmail(res.config.email);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSaveContactInfo = async () => {
+    const trimmedAddress = contactAddress.trim();
+    const trimmedPhone = contactPhone.trim();
+    const trimmedEmail = contactEmail.trim();
+    if (trimmedAddress.length < 5) {
+      showToast('Please enter a valid office address (min 5 chars).', 'error');
+      return;
+    }
+    if (trimmedPhone.length < 5) {
+      showToast('Please enter a valid phone number.', 'error');
+      return;
+    }
+    if (!trimmedEmail.includes('@') || trimmedEmail.length < 5) {
+      showToast('Please enter a valid email address.', 'error');
+      return;
+    }
+    setContactSaving(true);
+    try {
+      const res = await adminApi.updateContactInfo({
+        address: trimmedAddress,
+        phone: trimmedPhone,
+        email: trimmedEmail
+      });
+      if (res?.success) {
+        showToast('Administrative Office contact details updated on Home page.', 'success');
+      } else {
+        showToast(res?.error || 'Failed to update contact details.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update contact details.', 'error');
+    } finally {
+      setContactSaving(false);
+    }
+  };
 
   const handleSaveCommittee = async (nextEnabled = committeeEnabled) => {
     setCommitteeSaving(true);
@@ -1371,6 +1424,156 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 {!committeeSaving && <Ionicons name="checkmark" size={14} color="#ffffff" />}
                 <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#ffffff' }}>
                   {committeeSaving ? 'Saving...' : 'Save Office Bearers'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* ADMINISTRATIVE OFFICE CONTACT INFO (Dynamic Address, Phone, Email for Home Page) */}
+      <View style={{
+        backgroundColor: '#ffffff',
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: '#cbd5e1',
+        marginBottom: 16,
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 4,
+        elevation: 2
+      }}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setContactExpanded(prev => !prev)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            backgroundColor: '#f8fafc'
+          }}
+        >
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="business-outline" size={16} color="#0f172a" />
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                  Administrative Office Contact Info
+                </Text>
+              </View>
+              <View style={{
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: '#dcfce7',
+                borderWidth: 1,
+                borderColor: '#22c55e'
+              }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#166534' }}>
+                  LIVE ON HOME
+                </Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+              Update the Office Address, Phone Number(s), and Email(s) shown in &quot;Get in Touch with CFVD&quot; on the Home page
+            </Text>
+          </View>
+
+          <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569' }}>
+            {contactExpanded ? '▲' : '▼'}
+          </Text>
+        </TouchableOpacity>
+
+        {contactExpanded && (
+          <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 12 }}>
+            <View>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                Office Address
+              </Text>
+              <TextInput
+                value={contactAddress}
+                onChangeText={setContactAddress}
+                placeholder="District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu"
+                multiline
+                numberOfLines={2}
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  fontSize: 13,
+                  backgroundColor: '#ffffff',
+                  minHeight: 54,
+                  textAlignVertical: 'top'
+                }}
+              />
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                Phone Number(s)
+              </Text>
+              <TextInput
+                value={contactPhone}
+                onChangeText={setContactPhone}
+                placeholder="+91 94430 12345 / 04562 245678"
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  fontSize: 13,
+                  backgroundColor: '#ffffff'
+                }}
+              />
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                Email Address(es)
+              </Text>
+              <TextInput
+                value={contactEmail}
+                onChangeText={setContactEmail}
+                placeholder="info@cfvd-cricket.org / secretary@cfvd-cricket.org"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  fontSize: 13,
+                  backgroundColor: '#ffffff'
+                }}
+              />
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 4 }}>
+              <TouchableOpacity
+                onPress={handleSaveContactInfo}
+                disabled={contactSaving}
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 9,
+                  borderRadius: 8,
+                  backgroundColor: '#0e184e',
+                  opacity: contactSaving ? 0.6 : 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5
+                }}
+              >
+                {!contactSaving && <Ionicons name="checkmark" size={14} color="#ffffff" />}
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#ffffff' }}>
+                  {contactSaving ? 'Saving...' : 'Save Contact Info'}
                 </Text>
               </TouchableOpacity>
             </View>

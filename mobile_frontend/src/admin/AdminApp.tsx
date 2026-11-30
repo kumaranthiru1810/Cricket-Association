@@ -16,6 +16,7 @@ import { AdminsPage } from './pages/AdminsPage';
 import { UsersPage } from './pages/UsersPage';
 import { PlayersPage } from './pages/PlayersPage';
 import { TeamsPage } from './pages/TeamsPage';
+import { AssignPlayerTeamPanel } from './components/AssignPlayerTeamPanel';
 import { TournamentsPage } from './pages/TournamentsPage';
 import { MatchesPage } from './pages/MatchesPage';
 import { ApprovalsPage } from './pages/ApprovalsPage';
@@ -84,6 +85,8 @@ const AdminRoutingShell: React.FC<{ onExitAdmin?: () => void }> = ({ onExitAdmin
         return <PlayersPage />;
       case '/admin/teams':
         return <TeamsPage />;
+      case '/admin/assign':
+        return <AssignPlayerTeamPanel />;
       case '/admin/tournaments':
         return <TournamentsPage />;
       case '/admin/matches':

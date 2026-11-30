@@ -88,6 +88,7 @@ export type AdminRouteKey =
   | 'users'
   | 'players'
   | 'teams'
+  | 'assign'
   | 'tournaments'
   | 'matches'
   | 'approvals'
@@ -176,6 +177,11 @@ export const AdminSidebar: React.FC<Props> = ({
       key: 'teams',
       label: 'Teams / Clubs',
       icon: c => <TeamsIcon size={18} color={c} />
+    },
+    {
+      key: 'assign',
+      label: 'Assign',
+      icon: c => <UsersIcon size={18} color={c} />
     },
     {
       key: 'tournaments',

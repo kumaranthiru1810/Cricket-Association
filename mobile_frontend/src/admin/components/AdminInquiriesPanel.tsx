@@ -64,6 +64,16 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
   const [deleteTarget, setDeleteTarget] = useState<InquiryItem | null>(null);
   const [deleting, setDeleting] = useState<boolean>(false);
 
+  // Dynamic Administrative Office Contact Info (Home Page)
+  const [contactExpanded, setContactExpanded] = useState<boolean>(false);
+  const [contactAddress, setContactAddress] = useState<string>(
+    'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu'
+  );
+  const [contactPhone, setContactPhone] = useState<string>('+91 94430 12345 / 04562 245678');
+  const [contactEmail, setContactEmail] = useState<string>('info@cfvd-cricket.org / secretary@cfvd-cricket.org');
+  const [contactSaving, setContactSaving] = useState<boolean>(false);
+  const [contactFeedback, setContactFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   const socketRef = useRef<Socket | null>(null);
   const socketLoadedRef = useRef<boolean>(false);
 
@@ -102,7 +112,55 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
 
   useEffect(() => {
     loadInquiries();
+    adminApi
+      .getContactInfo()
+      .then((res: any) => {
+        if (res?.success && res.config) {
+          if (res.config.address) setContactAddress(res.config.address);
+          if (res.config.phone) setContactPhone(res.config.phone);
+          if (res.config.email) setContactEmail(res.config.email);
+        }
+      })
+      .catch(() => {});
   }, [loadInquiries]);
+
+  const handleSaveContactInfo = async () => {
+    const trimmedAddress = contactAddress.trim();
+    const trimmedPhone = contactPhone.trim();
+    const trimmedEmail = contactEmail.trim();
+    setContactFeedback(null);
+
+    if (trimmedAddress.length < 5) {
+      setContactFeedback({ type: 'error', text: 'Please enter a valid office location / address (min 5 chars).' });
+      return;
+    }
+    if (trimmedPhone.length < 5) {
+      setContactFeedback({ type: 'error', text: 'Please enter a valid mobile / phone number.' });
+      return;
+    }
+    if (!trimmedEmail.includes('@') || trimmedEmail.length < 5) {
+      setContactFeedback({ type: 'error', text: 'Please enter a valid inquiry email address.' });
+      return;
+    }
+
+    setContactSaving(true);
+    try {
+      const res = await adminApi.updateContactInfo({
+        address: trimmedAddress,
+        phone: trimmedPhone,
+        email: trimmedEmail
+      });
+      if (res?.success) {
+        setContactFeedback({ type: 'success', text: 'Home page Administrative Office contact details updated!' });
+      } else {
+        setContactFeedback({ type: 'error', text: res?.error || 'Failed to update contact details.' });
+      }
+    } catch (err: any) {
+      setContactFeedback({ type: 'error', text: err?.message || 'Failed to update contact details.' });
+    } finally {
+      setContactSaving(false);
+    }
+  };
 
   useEffect(() => {
     const token = getStoredSuperAdminToken() || getStoredAdminToken();
@@ -263,6 +321,172 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
           <Ionicons name="refresh" size={16} color="#ffffff" />
           <Text style={styles.refreshBtnText}>Refresh</Text>
         </TouchableOpacity>
+      </View>
+
+      {/* Dynamic Administrative Office Contact Info Editor */}
+      <View
+        style={{
+          backgroundColor: '#ffffff',
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: '#cbd5e1',
+          marginBottom: 14,
+          overflow: 'hidden'
+        }}
+      >
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setContactExpanded(prev => !prev)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            backgroundColor: '#f8fafc'
+          }}
+        >
+          <View style={{ flex: 1, marginRight: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Ionicons name="location-outline" size={16} color="#0e184e" />
+              <Text style={{ fontSize: 14, fontWeight: '800', color: '#0f172a' }}>
+                Administrative Office Contact Info (Home Page)
+              </Text>
+              <View
+                style={{
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 999,
+                  backgroundColor: '#dcfce7',
+                  borderWidth: 1,
+                  borderColor: '#22c55e'
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: '800', color: '#166534' }}>LIVE ON HOME</Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+              Change the Location / Address, Mobile Number, and Inquiry Email displayed on the Home page
+            </Text>
+          </View>
+          <Ionicons name={contactExpanded ? 'chevron-up' : 'chevron-down'} size={18} color="#475569" />
+        </TouchableOpacity>
+
+        {contactExpanded && (
+          <View style={{ padding: 14, borderTopWidth: 1, borderTopColor: '#e2e8f0', gap: 10 }}>
+            {contactFeedback && (
+              <View
+                style={{
+                  padding: 10,
+                  borderRadius: 8,
+                  backgroundColor: contactFeedback.type === 'success' ? '#dcfce7' : '#fee2e2',
+                  borderWidth: 1,
+                  borderColor: contactFeedback.type === 'success' ? '#86efac' : '#fca5a5'
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12.5,
+                    fontWeight: '700',
+                    color: contactFeedback.type === 'success' ? '#166534' : '#991b1b'
+                  }}
+                >
+                  {contactFeedback.text}
+                </Text>
+              </View>
+            )}
+
+            <View>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                Office Location / Address
+              </Text>
+              <TextInput
+                value={contactAddress}
+                onChangeText={setContactAddress}
+                placeholder="District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu"
+                multiline
+                numberOfLines={2}
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 8,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  fontSize: 13,
+                  backgroundColor: '#ffffff',
+                  minHeight: 50,
+                  textAlignVertical: 'top'
+                }}
+              />
+            </View>
+
+            <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                  Mobile / Phone Number(s)
+                </Text>
+                <TextInput
+                  value={contactPhone}
+                  onChangeText={setContactPhone}
+                  placeholder="+91 94430 12345 / 04562 245678"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    fontSize: 13,
+                    backgroundColor: '#ffffff'
+                  }}
+                />
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>
+                  Inquiry Email Address(es)
+                </Text>
+                <TextInput
+                  value={contactEmail}
+                  onChangeText={setContactEmail}
+                  placeholder="info@cfvd-cricket.org / secretary@cfvd-cricket.org"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 8,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    fontSize: 13,
+                    backgroundColor: '#ffffff'
+                  }}
+                />
+              </View>
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 2 }}>
+              <TouchableOpacity
+                onPress={handleSaveContactInfo}
+                disabled={contactSaving}
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 9,
+                  borderRadius: 8,
+                  backgroundColor: '#0e184e',
+                  opacity: contactSaving ? 0.6 : 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <Ionicons name="checkmark-circle-outline" size={15} color="#ffffff" />
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#ffffff' }}>
+                  {contactSaving ? 'Saving...' : 'Save Contact Info'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
       </View>
 
       {/* Summary Pills */}

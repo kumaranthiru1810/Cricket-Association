@@ -1544,6 +1544,17 @@ export const ScorerApi = {
     });
   },
 
+  getPotmCandidates: async (matchId: string) => {
+    return request(`/scorer/matches/${matchId}/potm-candidates`);
+  },
+
+  setPotm: async (matchId: string, playerId: string) => {
+    return request(`/scorer/matches/${matchId}/potm`, {
+      method: 'POST',
+      body: JSON.stringify({ playerId })
+    });
+  },
+
   endInnings: async (matchId: string) => {
     return request(`/scorer/matches/${matchId}/end-innings`, {
       method: 'POST'
@@ -2018,7 +2029,24 @@ export const TeamApi = {
   },
 
 
+  searchRegisteredPlayers: async (query: string) => {
+    return request(`/team/search-players?q=${encodeURIComponent(query)}`);
+  },
+
+  lookupRegisteredPlayer: async (params: string | { playerId?: string; email?: string; associationPlayerId?: string }) => {
+    if (typeof params === 'string') {
+      return request(`/team/lookup-player?email=${encodeURIComponent(params)}`);
+    }
+    const qs = new URLSearchParams();
+    if (params.playerId) qs.set('playerId', params.playerId);
+    if (params.email) qs.set('email', params.email);
+    if (params.associationPlayerId) qs.set('associationPlayerId', params.associationPlayerId);
+    return request(`/team/lookup-player?${qs.toString()}`);
+  },
+
   addPlayer: async (payload: {
+    playerId?: string;
+    associationPlayerId?: string;
     name: string;
     email: string;
     role?: string;

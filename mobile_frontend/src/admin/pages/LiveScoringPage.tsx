@@ -90,7 +90,7 @@ export const LiveScoringPage: React.FC = () => {
               {/* Match Teams & Score Banner */}
               <View style={styles.scoreBanner}>
                 <View style={styles.teamScoreCol}>
-                  <Text style={styles.teamTitle}>{m.teamA}</Text>
+                  <Text style={styles.teamTitle}>{typeof m.teamA === 'object' ? (m.teamA as any)?.name || (m.teamA as any)?.shortName || 'Team A' : m.teamA}</Text>
                   <Text style={styles.scoreDigits}>
                     {m.runs}/{m.wickets}
                   </Text>
@@ -104,7 +104,7 @@ export const LiveScoringPage: React.FC = () => {
                 </View>
 
                 <View style={[styles.teamScoreCol, { alignItems: 'flex-end' }]}>
-                  <Text style={styles.teamTitle}>{m.teamB}</Text>
+                  <Text style={styles.teamTitle}>{typeof m.teamB === 'object' ? (m.teamB as any)?.name || (m.teamB as any)?.shortName || 'Team B' : m.teamB}</Text>
                   <Text style={styles.fieldingLabel}>Fielding / 2nd Innings</Text>
                 </View>
               </View>

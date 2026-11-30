@@ -83,32 +83,83 @@ function requirePlayerLookupAuth(req, res, next) {
 }
 
 /**
- * Autocomplete search for verified registered players by email prefix (min 3 chars, max 5 results).
- * Returns only minimum autocomplete fields (no phone, no Aadhaar).
+ * Helper to resolve existing team name for a list of player emails/IDs in batch.
  */
-async function searchVerifiedPlayers(rawQuery, limit = 5) {
-  const q = String(rawQuery || '').trim().toLowerCase();
-  if (q.length < 3) {
+async function resolveExistingTeamsMap(emails = []) {
+  const cleanEmails = [...new Set((emails || []).map((e) => String(e || '').trim().toLowerCase()).filter(Boolean))];
+  if (cleanEmails.length === 0) return {};
+
+  const playerDocs = await db.models.Player.find({ email: { $in: cleanEmails } })
+    .select('email team_id club_choice')
+    .lean();
+
+  const teamIds = [...new Set((playerDocs || []).map((p) => p.team_id).filter(Boolean))];
+  const teamMap = {};
+  if (teamIds.length > 0) {
+    const teams = await db.models.Team.find({ $or: [{ id: { $in: teamIds } }, { team_id: { $in: teamIds } }] })
+      .select('id team_id name team_name')
+      .lean();
+    for (const t of teams || []) {
+      const label = t.name || t.team_name || null;
+      if (t.id && label) teamMap[t.id] = label;
+      if (t.team_id && label) teamMap[t.team_id] = label;
+    }
+  }
+
+  const result = {};
+  for (const p of playerDocs || []) {
+    const em = String(p.email || '').trim().toLowerCase();
+    if (!em) continue;
+    const tName = (p.team_id && teamMap[p.team_id]) || p.club_choice || null;
+    if (tName) {
+      result[em] = tName;
+    }
+  }
+  return result;
+}
+
+/**
+ * Autocomplete search for verified registered players.
+ * Supports email prefix (default) or Name / Email / Association Player ID when options.allowNameAndId is true.
+ */
+async function searchVerifiedPlayers(rawQuery, limit = 5, options = {}) {
+  const q = String(rawQuery || '').trim();
+  const qLower = q.toLowerCase();
+  const minLength = options.minLength || 3;
+  if (qLower.length < minLength) {
     return [];
   }
 
-  const safeLimit = Math.min(5, Math.max(1, Number(limit) || 5));
-  const cacheKey = `${q}:${safeLimit}`;
+  const allowNameAndId = Boolean(options.allowNameAndId);
+  const maxLimit = allowNameAndId ? 20 : 5;
+  const safeLimit = Math.min(maxLimit, Math.max(1, Number(limit) || (allowNameAndId ? 15 : 5)));
+  const cacheKey = `${qLower}:${safeLimit}:${allowNameAndId ? 'full' : 'email'}`;
   const cached = getCachedSearch(cacheKey);
   if (cached) return cached;
 
   await db.initDb();
-  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = qLower.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const prefixRegex = new RegExp(`^${escaped}`, 'i');
+  const containsRegex = new RegExp(escaped, 'i');
+
+  const userMatchQuery = allowNameAndId
+    ? {
+        $or: [
+          { email: containsRegex },
+          { name: containsRegex },
+          { associationPlayerId: prefixRegex }
+        ]
+      }
+    : { email: prefixRegex };
 
   const userDocs = await db.models.User.find({
     role: 'PLAYER',
     status: { $nin: ['DELETED', 'PENDING', 'REJECTED', 'SUSPENDED'] },
     email_verified: { $ne: false },
-    email: prefixRegex
+    ...userMatchQuery
   })
-    .select('id name email player_details.role')
-    .sort({ email: 1 })
+    .select('id associationPlayerId name email photo image_path player_details.role player_details.photo player_details.team_name')
+    .sort({ name: 1, email: 1 })
     .limit(safeLimit)
     .lean();
 
@@ -120,19 +171,31 @@ async function searchVerifiedPlayers(rawQuery, limit = 5) {
     seen.add(email);
     results.push({
       id: u.id,
+      associationPlayerId: u.associationPlayerId || null,
       email,
       name: u.name || '',
       role: u.player_details?.role || 'Batter',
+      photo: u.photo || u.image_path || u.player_details?.photo || null,
+      existingTeam: u.player_details?.team_name || null,
+      verificationStatus: 'VERIFIED',
       verified: true
     });
   }
 
   if (results.length < safeLimit) {
-    const playerDocs = await db.models.Player.find({
-      email: prefixRegex
-    })
-      .select('id name email role')
-      .sort({ email: 1 })
+    const playerMatchQuery = allowNameAndId
+      ? {
+          $or: [
+            { email: containsRegex },
+            { name: containsRegex },
+            { associationPlayerId: prefixRegex }
+          ]
+        }
+      : { email: prefixRegex };
+
+    const playerDocs = await db.models.Player.find(playerMatchQuery)
+      .select('id associationPlayerId name email role photo image_path club_choice')
+      .sort({ name: 1, email: 1 })
       .limit(safeLimit)
       .lean();
 
@@ -141,18 +204,29 @@ async function searchVerifiedPlayers(rawQuery, limit = 5) {
       const email = String(p.email || '').trim().toLowerCase();
       if (!email || seen.has(email)) continue;
       // Ensure not an unverified/ineligible User
-      const uCheck = await db.models.User.findOne({ email }).select('role status email_verified').lean();
+      const uCheck = await db.models.User.findOne({ email }).select('id associationPlayerId role status email_verified photo image_path').lean();
       if (uCheck && (uCheck.role !== 'PLAYER' || uCheck.email_verified === false || ['DELETED', 'PENDING', 'REJECTED', 'SUSPENDED'].includes(uCheck.status))) {
         continue;
       }
       seen.add(email);
       results.push({
-        id: p.id,
+        id: uCheck?.id || p.id,
+        associationPlayerId: uCheck?.associationPlayerId || p.associationPlayerId || null,
         email,
         name: p.name || '',
         role: p.role || 'Batter',
+        photo: p.photo || p.image_path || uCheck?.photo || uCheck?.image_path || null,
+        existingTeam: p.club_choice || null,
+        verificationStatus: 'VERIFIED',
         verified: true
       });
+    }
+  }
+
+  const existingTeamsMap = await resolveExistingTeamsMap(results.map((r) => r.email));
+  for (const r of results) {
+    if (existingTeamsMap[r.email]) {
+      r.existingTeam = existingTeamsMap[r.email];
     }
   }
 
@@ -164,24 +238,32 @@ async function searchVerifiedPlayers(rawQuery, limit = 5) {
  * Retrieve permitted profile details for an already-registered and verified player by email.
  * Never returns raw Aadhaar — only masked last-4 digits.
  */
-async function getVerifiedPlayerProfileByEmail(rawEmail) {
-  const cleanEmail = String(rawEmail || '').trim().toLowerCase();
-  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId } = {}) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanId = String(playerId || '').trim();
+  const cleanAssocId = String(associationPlayerId || '').trim().toUpperCase();
+
+  if (!cleanId && !cleanAssocId && (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
     return {
       found: false,
       verified: false,
       code: 'INVALID_EMAIL',
-      message: 'Please enter a valid player email address.'
+      message: 'Please enter a valid player email address or select a registered player.'
     };
   }
 
   await db.initDb();
 
+  const orConditions = [];
+  if (cleanId) orConditions.push({ id: cleanId });
+  if (cleanAssocId) orConditions.push({ associationPlayerId: cleanAssocId });
+  if (cleanEmail) orConditions.push({ email: cleanEmail });
+
   const userDoc = await db.models.User.findOne({
-    email: cleanEmail,
+    $or: orConditions,
     status: { $ne: 'DELETED' }
   })
-    .select('id name email mobile aadhaar role status email_verified player_details')
+    .select('id associationPlayerId name email mobile aadhaar role status email_verified photo image_path player_details')
     .lean();
 
   if (userDoc) {
@@ -210,6 +292,8 @@ async function getVerifiedPlayerProfileByEmail(rawEmail) {
       };
     }
 
+    const resolvedEmail = String(userDoc.email || cleanEmail).trim().toLowerCase();
+    const teamsMap = await resolveExistingTeamsMap([resolvedEmail]);
     const rawPhone = userDoc.mobile || userDoc.player_details?.phone || userDoc.player_details?.mobile || '';
     const rawAadhaar = userDoc.aadhaar || userDoc.player_details?.aadhaar || userDoc.player_details?.aadhaar_number || '';
 
@@ -219,22 +303,33 @@ async function getVerifiedPlayerProfileByEmail(rawEmail) {
       code: 'OK',
       player: {
         id: userDoc.id,
+        associationPlayerId: userDoc.associationPlayerId || null,
         name: userDoc.name || '',
-        email: cleanEmail,
+        email: resolvedEmail,
         phone: String(rawPhone || '').replace(/\D/g, ''),
         aadhaar_masked: maskAadhaar(rawAadhaar),
         aadhaar_verified: String(rawAadhaar || '').replace(/\D/g, '').length === 12,
         role: userDoc.player_details?.role || 'Batter',
+        photo: userDoc.photo || userDoc.image_path || userDoc.player_details?.photo || null,
+        batting_style: userDoc.player_details?.batting_style || 'Right-Handed Batsman',
+        bowling_style: userDoc.player_details?.bowling_style || '',
+        bowling_arm: userDoc.player_details?.bowling_arm || '',
+        bowling_category: userDoc.player_details?.bowling_category || '',
+        bowling_action: userDoc.player_details?.bowling_action || '',
+        existingTeam: teamsMap[resolvedEmail] || userDoc.player_details?.team_name || null,
+        verificationStatus: 'VERIFIED',
         verified: true
       }
     };
   }
 
-  const playerDoc = await db.models.Player.findOne({ email: cleanEmail })
-    .select('id name email phone mobile aadhaar role')
+  const playerDoc = await db.models.Player.findOne({ $or: orConditions })
+    .select('id associationPlayerId name email phone mobile aadhaar role photo image_path batting_style bowling_style club_choice')
     .lean();
 
   if (playerDoc) {
+    const resolvedEmail = String(playerDoc.email || cleanEmail).trim().toLowerCase();
+    const teamsMap = await resolveExistingTeamsMap([resolvedEmail]);
     const rawPhone = playerDoc.phone || playerDoc.mobile || '';
     const rawAadhaar = playerDoc.aadhaar || '';
     return {
@@ -243,12 +338,21 @@ async function getVerifiedPlayerProfileByEmail(rawEmail) {
       code: 'OK',
       player: {
         id: playerDoc.id,
+        associationPlayerId: playerDoc.associationPlayerId || null,
         name: playerDoc.name || '',
-        email: cleanEmail,
+        email: resolvedEmail,
         phone: String(rawPhone || '').replace(/\D/g, ''),
         aadhaar_masked: maskAadhaar(rawAadhaar),
         aadhaar_verified: String(rawAadhaar || '').replace(/\D/g, '').length === 12,
         role: playerDoc.role || 'Batter',
+        photo: playerDoc.photo || playerDoc.image_path || null,
+        batting_style: playerDoc.batting_style || 'Right-Handed Batsman',
+        bowling_style: playerDoc.bowling_style || '',
+        bowling_arm: '',
+        bowling_category: '',
+        bowling_action: '',
+        existingTeam: teamsMap[resolvedEmail] || playerDoc.club_choice || null,
+        verificationStatus: 'VERIFIED',
         verified: true
       }
     };
@@ -262,11 +366,16 @@ async function getVerifiedPlayerProfileByEmail(rawEmail) {
   };
 }
 
+async function getVerifiedPlayerProfileByEmail(rawEmail) {
+  return getVerifiedPlayerProfile({ email: rawEmail });
+}
+
 module.exports = {
   maskAadhaar,
   issueLookupToken,
   requirePlayerLookupAuth,
   searchVerifiedPlayers,
+  getVerifiedPlayerProfile,
   getVerifiedPlayerProfileByEmail,
   clearSearchCache
 };

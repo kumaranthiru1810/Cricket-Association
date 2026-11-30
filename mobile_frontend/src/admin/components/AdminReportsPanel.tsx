@@ -125,7 +125,7 @@ export default function AdminReportsPanel() {
             <td>${escapeHtml(m.tournament_name)}</td>
             <td><strong>${escapeHtml(m.team_a_name)}</strong> vs <strong>${escapeHtml(m.team_b_name)}</strong><br/><small style="color:#475569">${escapeHtml(m.score_a)} | ${escapeHtml(m.score_b)}</small></td>
             <td>${escapeHtml(m.result_summary)}</td>
-            <td><strong style="color:#b45309">${escapeHtml(m.player_of_match || '—')}</strong></td>
+            <td><strong style="color:#b45309">${escapeHtml(m.potm_player_name || m.player_of_match || m.playerOfTheMatch || '—')}</strong></td>
             <td><strong style="color:#0369a1">${escapeHtml(m.points_summary || '—')}</strong></td>
             <td>${getStatusBadgeHtml(m.status)}</td>
           </tr>
@@ -416,7 +416,7 @@ export default function AdminReportsPanel() {
                       </View>
                       <Text style={[s.td, { width: 175 }]} numberOfLines={2}>{m.result_summary}</Text>
                       <Text style={[s.tdBold, { width: 135, color: '#b45309' }]} numberOfLines={2}>
-                        {m.player_of_match || '—'}
+                        {m.potm_player_name || m.player_of_match || m.playerOfTheMatch || '—'}
                       </Text>
                       <Text style={[s.tdBold, { width: 195, color: '#0369a1' }]} numberOfLines={2}>
                         {m.points_summary || '—'}

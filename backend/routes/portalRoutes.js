@@ -132,8 +132,8 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         .lean(),
       InningsBatter ? InningsBatter.find({}).select('player_id runs balls fours sixes innings_id').limit(100).lean() : Promise.resolve([]),
       InningsBowler ? InningsBowler.find({}).select('player_id wickets runs_conceded runs overs').limit(100).lean() : Promise.resolve([]),
-      TeamRegistration ? TeamRegistration.find({ status: { $ne: 'REJECTED' } }).select('id team_name photo logo image_path').lean() : Promise.resolve([]),
-      User ? User.find({ role: { $in: ['PLAYER', 'TEAM', 'COACH'] } }).select('email photo image_path player_details').limit(100).lean() : Promise.resolve([])
+      TeamRegistration ? TeamRegistration.find({ status: { $ne: 'REJECTED' } }).select('id team_name photo logo image_path players').lean() : Promise.resolve([]),
+      User ? User.find({ role: { $in: ['PLAYER', 'TEAM', 'COACH'] } }).select('id name email photo image_path player_details').lean() : Promise.resolve([])
     ]);
 
     const teamMap = {};
@@ -149,11 +149,37 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
     });
 
     const userPhotoMap = {};
+    const userPhotoById = {};
+    const userPhotoByName = {};
     (users || []).forEach(u => {
       const em = (u.email || '').toLowerCase().trim();
-      const img = u.photo || u.image_path || u.player_details?.photo || u.player_details?.image_path;
-      if (em && img) userPhotoMap[em] = img;
+      const nm = (u.name || '').toLowerCase().trim();
+      const img = u.photo || u.image_path || u.player_details?.photo || u.player_details?.image_path || null;
+      if (!img) return;
+      if (em) userPhotoMap[em] = img;
+      if (u.id) userPhotoById[u.id] = img;
+      if (nm) userPhotoByName[nm] = img;
     });
+    (teamRegistrations || []).forEach(tr => {
+      (tr.players || []).forEach(rp => {
+        const img = rp?.photo || rp?.image_path || null;
+        if (!img) return;
+        if (rp.id && !userPhotoById[rp.id]) userPhotoById[rp.id] = img;
+        if (rp.email && !userPhotoMap[rp.email.toLowerCase().trim()]) userPhotoMap[rp.email.toLowerCase().trim()] = img;
+        if (rp.name && !userPhotoByName[rp.name.toLowerCase().trim()]) userPhotoByName[rp.name.toLowerCase().trim()] = img;
+      });
+    });
+    const resolvePlayerPhoto = (p) => {
+      if (!p) return null;
+      return (
+        p.photo ||
+        p.image_path ||
+        userPhotoMap[(p.email || '').toLowerCase().trim()] ||
+        userPhotoById[p.id] ||
+        userPhotoByName[(p.name || '').toLowerCase().trim()] ||
+        null
+      );
+    };
 
     // Live, Upcoming, Completed
     const todayKolkata = getTodayKolkata();
@@ -169,8 +195,8 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         ...m,
         teamA: tA?.name || m.team_a_name || 'Team A',
         teamB: tB?.name || m.team_b_name || 'Team B',
-        teamALogo: tA?.logo || tA?.photo || null,
-        teamBLogo: tB?.logo || tB?.photo || null,
+        teamALogo: tA?.logo || tA?.photo || tA?.image_path || null,
+        teamBLogo: tB?.logo || tB?.photo || tB?.image_path || null,
         currentBreak: m.current_break || null,
         statusComment: m.status_comment || ''
       };
@@ -185,8 +211,8 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           ...m,
           teamA: tA?.name || m.team_a_name || 'Team A',
           teamB: tB?.name || m.team_b_name || 'Team B',
-          teamALogo: tA?.logo || tA?.photo || null,
-          teamBLogo: tB?.logo || tB?.photo || null
+          teamALogo: tA?.logo || tA?.photo || tA?.image_path || null,
+          teamBLogo: tB?.logo || tB?.photo || tB?.image_path || null
         };
       });
 
@@ -201,8 +227,8 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           status: isExpired ? 'FINISHED' : m.status,
           teamA: tA?.name || m.team_a_name || 'Team A',
           teamB: tB?.name || m.team_b_name || 'Team B',
-          teamALogo: tA?.logo || tA?.photo || null,
-          teamBLogo: tB?.logo || tB?.photo || null
+          teamALogo: tA?.logo || tA?.photo || tA?.image_path || null,
+          teamBLogo: tB?.logo || tB?.photo || tB?.image_path || null
         };
       });
 
@@ -211,7 +237,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       .sort((a, b) => (b.stats?.runs || 0) - (a.stats?.runs || 0))
       .slice(0, 5)
       .map(p => {
-        const photo = p.photo || p.image_path || userPhotoMap[(p.email || '').toLowerCase().trim()] || null;
+        const photo = resolvePlayerPhoto(p);
         return {
           id: p.id,
           name: p.name,
@@ -231,7 +257,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       .sort((a, b) => (b.stats?.wickets || 0) - (a.stats?.wickets || 0))
       .slice(0, 5)
       .map(p => {
-        const photo = p.photo || p.image_path || userPhotoMap[(p.email || '').toLowerCase().trim()] || null;
+        const photo = resolvePlayerPhoto(p);
         return {
           id: p.id,
           name: p.name,
@@ -421,7 +447,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         milestoneSubText = `Econ: ${econ}`;
       }
 
-      const pPhoto = p.photo || p.image_path || userPhotoMap[(p.email || '').toLowerCase().trim()] || null;
+      const pPhoto = resolvePlayerPhoto(p);
       milestonePlayers.push({
         id: p.id,
         name: p.name,
@@ -529,11 +555,37 @@ router.get('/stats', cacheResponse(30, 'portal-stats'), async (req, res) => {
     });
 
     const userPhotoMap = {};
+    const userPhotoById = {};
+    const userPhotoByName = {};
     (users || []).forEach(u => {
       const em = (u.email || '').toLowerCase().trim();
-      const img = u.photo || u.image_path || u.player_details?.photo || u.player_details?.image_path;
-      if (em && img) userPhotoMap[em] = img;
+      const nm = (u.name || '').toLowerCase().trim();
+      const img = u.photo || u.image_path || u.player_details?.photo || u.player_details?.image_path || null;
+      if (!img) return;
+      if (em) userPhotoMap[em] = img;
+      if (u.id) userPhotoById[u.id] = img;
+      if (nm) userPhotoByName[nm] = img;
     });
+    (teamRegistrations || []).forEach(tr => {
+      (tr.players || []).forEach(rp => {
+        const img = rp?.photo || rp?.image_path || null;
+        if (!img) return;
+        if (rp.id && !userPhotoById[rp.id]) userPhotoById[rp.id] = img;
+        if (rp.email && !userPhotoMap[rp.email.toLowerCase().trim()]) userPhotoMap[rp.email.toLowerCase().trim()] = img;
+        if (rp.name && !userPhotoByName[rp.name.toLowerCase().trim()]) userPhotoByName[rp.name.toLowerCase().trim()] = img;
+      });
+    });
+    const resolvePlayerPhoto = (p) => {
+      if (!p) return null;
+      return (
+        p.photo ||
+        p.image_path ||
+        userPhotoMap[(p.email || '').toLowerCase().trim()] ||
+        userPhotoById[p.id] ||
+        userPhotoByName[(p.name || '').toLowerCase().trim()] ||
+        null
+      );
+    };
 
     const batting = [...players]
       .sort((a, b) => (b.stats?.runs || 0) - (a.stats?.runs || 0))
@@ -874,7 +926,7 @@ router.get('/teams/:teamId', async (req, res) => {
           { team_b_name: matchNameRegex }
         ]
       })
-      .select('id tournament_id tournament_name match_date match_time venue status team_a_id team_b_id team_a_name team_b_name score_a score_b result_summary winner_id overs_per_side bonus_point_winner bonus_point_loser_penalty is_walkover player_of_match')
+      .select('id tournament_id tournament_name match_date match_time venue status team_a_id team_b_id team_a_name team_b_name score_a score_b result_summary winner_id overs_per_side bonus_point_winner bonus_point_loser_penalty is_walkover player_of_match potm_player_id potm_player_name')
       .sort({ match_date: -1 })
       .limit(50)
       .lean();
@@ -931,7 +983,7 @@ router.get('/teams/:teamId', async (req, res) => {
           teamScore: teamScore || 'Yet to bat',
           opponentScore: opponentScore || 'Yet to bat',
           result: m.result_summary || (m.status === 'LIVE' ? 'Match Live in Progress' : 'Match Scheduled'),
-          playerOfTheMatch: m.player_of_match || null,
+          playerOfTheMatch: m.potm_player_name || m.player_of_match || null,
           isWinner,
           isLoser,
           isTie,
@@ -1362,8 +1414,8 @@ router.post('/inquiries', contactRateLimiter, async (req, res) => {
     await db.initDb();
     const { fullName, topic, message } = req.body || {};
 
-    const trimmedName = String(fullName || '').trim();
-    const trimmedTopic = String(topic || '').trim();
+    const trimmedName = String(fullName || '').trim().replace(/\s+/g, ' ');
+    const trimmedTopic = String(topic || '').trim().replace(/\s+/g, ' ');
     const trimmedMessage = String(message || '').trim();
 
     if (!trimmedName) {
@@ -1372,8 +1424,8 @@ router.post('/inquiries', contactRateLimiter, async (req, res) => {
     if (trimmedName.length < 2 || trimmedName.length > 100) {
       return res.status(400).json({ success: false, error: 'Full Name must be between 2 and 100 characters.' });
     }
-    if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedName)) {
-      return res.status(400).json({ success: false, error: 'Full Name must contain valid letters.' });
+    if (!/^[a-zA-Z]+(?: [a-zA-Z]+)*$/.test(trimmedName)) {
+      return res.status(400).json({ success: false, error: 'Full Name must contain only letters with a single space between words (no numbers or special characters).' });
     }
 
     if (!trimmedTopic) {
@@ -1382,12 +1434,18 @@ router.post('/inquiries', contactRateLimiter, async (req, res) => {
     if (trimmedTopic.length < 3 || trimmedTopic.length > 150) {
       return res.status(400).json({ success: false, error: 'Inquiry Topic must be between 3 and 150 characters.' });
     }
+    if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedTopic) || /[<>{}[\]\\^~`]/.test(trimmedTopic)) {
+      return res.status(400).json({ success: false, error: 'Inquiry Topic must contain valid text without special symbols.' });
+    }
 
     if (!trimmedMessage) {
       return res.status(400).json({ success: false, error: 'Message is required.' });
     }
     if (trimmedMessage.length < 10 || trimmedMessage.length > 2000) {
       return res.status(400).json({ success: false, error: 'Message must be between 10 and 2000 characters.' });
+    }
+    if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedMessage)) {
+      return res.status(400).json({ success: false, error: 'Message must contain valid descriptive text.' });
     }
 
     const inquiry = await db.models.Inquiry.create({
@@ -1552,6 +1610,36 @@ router.get('/committee-members', async (req, res) => {
       } catch (_e) {}
     }
 
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/contact-info
+ * Public endpoint returning Administrative Office address, phone, and email for Home website
+ */
+router.get('/contact-info', async (req, res) => {
+  try {
+    await db.initDb();
+    const defaults = {
+      address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+      phone: '+91 94430 12345 / 04562 245678',
+      email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+    };
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CONTACT_INFO' }).lean();
+    let config = { ...defaults };
+    if (record?.description) {
+      try {
+        const parsed = JSON.parse(record.description);
+        config = {
+          address: String(parsed?.address || defaults.address).trim(),
+          phone: String(parsed?.phone || defaults.phone).trim(),
+          email: String(parsed?.email || defaults.email).trim()
+        };
+      } catch (_e) {}
+    }
     res.json({ success: true, config });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -1559,7 +1559,9 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                       </View>
                     </View>
                     <Text style={styles.profileAvatarSub}>{playerRole || 'Player'}{playerTeam ? ` • ${playerTeam}` : ''}</Text>
-                    <Text style={styles.profileAvatarFedId}>ID: {playerId}</Text>
+                    <Text style={styles.profileAvatarFedId}>
+                      Association ID: {profile?.associationPlayerId || playerId}
+                    </Text>
                   </View>
                 </View>
 
@@ -1577,8 +1579,10 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                     <Text style={styles.profileVal}>{profile?.mobile || '-'}</Text>
                   </View>
                   <View style={styles.profileRowItem}>
-                    <Text style={styles.profileKey}>Association ID</Text>
-                    <Text style={styles.profileVal}>{playerId}</Text>
+                    <Text style={styles.profileKey}>Association Player ID</Text>
+                    <Text style={[styles.profileVal, { color: '#92400e', fontWeight: '800' }]}>
+                      {profile?.associationPlayerId || playerId}
+                    </Text>
                   </View>
                   <View style={styles.profileRowItem}>
                     <Text style={styles.profileKey}>Registration Status</Text>

@@ -104,6 +104,8 @@ const MatchSchema = new mongoose.Schema({
   current_innings_number: { type: Number, default: 1 },
   result_summary: { type: String, default: null },
   player_of_match: { type: String, default: null },
+  potm_player_id: { type: String, default: null },
+  potm_player_name: { type: String, default: null },
   is_walkover: { type: Boolean, default: false },
   walkover_forfeited_team_id: { type: String, default: null },
   bonus_point_winner: { type: Boolean, default: false },

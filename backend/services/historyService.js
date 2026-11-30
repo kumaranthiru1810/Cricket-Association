@@ -194,7 +194,13 @@ class HistoryService {
     const [batRecords, bowlRecords, potmMatches, ratings] = await Promise.all([
       db.models.InningsBatter.find({ player_id: player.id }).lean(),
       db.models.InningsBowler.find({ player_id: player.id }).lean(),
-      db.models.Match.find({ player_of_match: player.id }).select('id tournament_id tournament_name match_date').lean(),
+      db.models.Match.find({
+        $or: [
+          { potm_player_id: player.id },
+          { player_of_match: player.id },
+          { player_of_match: player.name }
+        ]
+      }).select('id tournament_id tournament_name match_date').lean(),
       db.models.PlayerMatchRating.find({ player_id: player.id }).sort({ match_date: -1 }).lean()
     ]);
 

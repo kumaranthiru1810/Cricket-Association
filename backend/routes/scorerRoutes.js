@@ -334,6 +334,28 @@ router.post('/matches/:matchId/swap-strike', verifyMatchPermission, async (req, 
   }
 });
 
+// Player of the Match (POTM) Candidates & Selection
+router.get('/matches/:matchId/potm-candidates', verifyMatchPermission, async (req, res) => {
+  try {
+    const scorerService = require('../services/scorerService');
+    const result = await scorerService.getPotmCandidates(req.params.matchId);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/matches/:matchId/potm', verifyMatchPermission, async (req, res) => {
+  try {
+    const scorerService = require('../services/scorerService');
+    const playerId = req.body?.playerId || req.body?.potm_player_id;
+    const result = await scorerService.setMatchPotm(req.params.matchId, playerId);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
 // Change / Substitute Active Batter
 router.post('/matches/:matchId/change-batter', verifyMatchPermission, validateBody(changeBatterSchema), async (req, res) => {
   try {

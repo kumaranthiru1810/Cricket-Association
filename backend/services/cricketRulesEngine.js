@@ -272,37 +272,44 @@ function determineMatchResult({
   isSecondInningsComplete,
   maxWickets = 10
 }) {
-  if (team2Runs > team1Runs) {
-    const wicketsInHand = Math.max(0, maxWickets - team2Wickets);
+  if (!isSecondInningsComplete && team2Runs <= team1Runs) {
     return {
-      resultText: `${team2Name} won by ${wicketsInHand} wicket${wicketsInHand === 1 ? '' : 's'}`,
-      winnerTeam: team2Name,
+      resultText: 'Match in progress',
+      winnerTeam: null,
       isTie: false
     };
   }
-
-  if (isSecondInningsComplete) {
-    if (team1Runs > team2Runs) {
-      const runMargin = team1Runs - team2Runs;
-      return {
-        resultText: `${team1Name} won by ${runMargin} run${runMargin === 1 ? '' : 's'}`,
-        winnerTeam: team1Name,
-        isTie: false
-      };
-    }
-    if (team1Runs === team2Runs) {
-      return {
-        resultText: 'Match Tied! (Super Over Available)',
-        winnerTeam: null,
-        isTie: true
-      };
-    }
+  const { computeMatchResult } = require('./scoring/resultService');
+  const syntheticMatch = {
+    team_a_id: 'T1',
+    team_b_id: 'T2',
+    team_a_name: team1Name,
+    team_b_name: team2Name,
+    team_b_playing_xi: Array.from({ length: maxWickets + 1 }, (_, i) => `P${i}`)
+  };
+  const res = computeMatchResult(
+    syntheticMatch,
+    { batting_team_id: 'T1', total_runs: team1Runs },
+    { batting_team_id: 'T2', total_runs: team2Runs, wickets: team2Wickets, target: team1Runs + 1 },
+    [{ id: 'T1', name: team1Name }, { id: 'T2', name: team2Name }]
+  );
+  if (res.winner_id === 'TIE') {
+    return {
+      resultText: 'Match Tied! (Super Over Available)',
+      winnerTeam: null,
+      isTie: true,
+      margin: 0,
+      marginType: 'TIE',
+      superOverNeeded: true
+    };
   }
-
   return {
-    resultText: 'Match in progress',
-    winnerTeam: null,
-    isTie: false
+    resultText: res.result_summary,
+    winnerTeam: res.winner_id === 'T1' ? team1Name : (res.winner_id === 'T2' ? team2Name : null),
+    isTie: false,
+    margin: res.margin,
+    marginType: res.margin_type,
+    superOverNeeded: res.super_over_needed
   };
 }
 

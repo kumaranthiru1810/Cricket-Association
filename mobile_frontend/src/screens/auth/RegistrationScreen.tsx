@@ -51,7 +51,7 @@ import {
 } from '../../utils/validation';
 import { FontAwesome } from '@expo/vector-icons';
 import { useAppNavigation } from '../../navigation/AppNavigator';
-import { ScorerApi, PlayerApi, getAuthToken, fetchMasterSettings } from '../../services/api';
+import { ScorerApi, PlayerApi, getAuthToken, fetchMasterSettings, resolveImageUrl } from '../../services/api';
 import { TurnstileWidget } from '../../components/common/TurnstileWidget';
 import { CalendarPickerModal } from '../../components/common/CFVDDatePickerModal';
 import { validatePassportPhotoFile, ClientFaceAnalysis } from '../../utils/passportPhotoValidator';
@@ -646,7 +646,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   const [players, setPlayers] = useState<SquadPlayer[]>([]);
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [teamAgreed, setTeamAgreed] = useState<boolean>(true);
-  const [squadSearchResults, setSquadSearchResults] = useState<Array<{ id: string; name: string; email: string; role?: string; verified?: boolean }>>([]);
+  const [squadSearchResults, setSquadSearchResults] = useState<Array<{ id: string; associationPlayerId?: string | null; name: string; email: string; role?: string; photo?: string | null; existingTeam?: string | null; verified?: boolean }>>([]);
   const [isSearchingSquadPlayer, setIsSearchingSquadPlayer] = useState<boolean>(false);
   const [squadSearchDone, setSquadSearchDone] = useState<boolean>(false);
   const [selectedRegisteredEmail, setSelectedRegisteredEmail] = useState<string | null>(null);
@@ -3930,7 +3930,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     {/* Row 1 (Primary): Player Registered Email Address + Autocomplete */}
                     <View ref={squadLookupBoxRef} style={{ marginBottom: 10 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                        <Text style={styles.label}>Player Registered Email Address *</Text>
+                        <Text style={styles.label}>Search Player (Name, Email, or Association ID) *</Text>
                         {selectedSquadProfile && squadLookupStatus === 'ready' && (
                           <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
                             <Text style={{ fontSize: 10, fontWeight: '800', color: '#166534' }}>
@@ -3948,9 +3948,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           ]}
                           value={squadPlayerEmail}
                           onChangeText={(val) => {
-                            const sanitized = val.replace(/\s+/g, '').replace(/[^a-zA-Z0-9_.@+-]/g, '').toLowerCase();
-                            setSquadPlayerEmail(sanitized);
-                            if (selectedRegisteredEmail && sanitized !== selectedRegisteredEmail) {
+                            setSquadPlayerEmail(val);
+                            const normalized = val.trim().toLowerCase();
+                            if (selectedRegisteredEmail && normalized !== selectedRegisteredEmail) {
                               setSelectedRegisteredEmail(null);
                               setSelectedSquadProfile(null);
                               setSquadPlayerName('');
@@ -3959,11 +3959,14 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                               setSquadLookupStatus('idle');
                               setSquadLookupError(null);
                             }
-                            const err = validateEmailOnType(sanitized, 'Squad Player Email');
-                            setFieldErrors((prev) => ({ ...prev, squadPlayerEmail: err }));
+                            if (normalized.includes('@')) {
+                              const err = validateEmailOnType(normalized, 'Squad Player Email');
+                              setFieldErrors((prev) => ({ ...prev, squadPlayerEmail: err }));
+                            } else {
+                              setFieldErrors((prev) => ({ ...prev, squadPlayerEmail: undefined }));
+                            }
                           }}
                           onKeyPress={(e: any) => {
-                            preventSpaceKey(e);
                             if (!squadDropdownOpen || squadSearchResults.length === 0) return;
                             const key = e?.nativeEvent?.key;
                             if (key === 'ArrowDown') {
@@ -3981,13 +3984,14 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             }
                           }}
                           onBlur={() => {
-                            if (squadPlayerEmail && !squadDropdownOpen && !selectedSquadProfile) {
-                              const err = validateEmailValue(squadPlayerEmail, 'Squad Player Email');
+                            const trimmed = squadPlayerEmail.trim();
+                            if (trimmed && !squadDropdownOpen && !selectedSquadProfile && trimmed.includes('@')) {
+                              const err = validateEmailValue(trimmed, 'Squad Player Email');
                               if (err) setFieldErrors((prev) => ({ ...prev, squadPlayerEmail: err }));
                             }
                           }}
-                          placeholder="Type at least 3 characters of player email (e.g. athi@gmail.com)"
-                          keyboardType="email-address"
+                          placeholder="Type at least 3 chars of Name, Email, or Association ID (e.g. 26CAVD001)"
+                          keyboardType="default"
                           placeholderTextColor="#94a3b8"
                           autoCapitalize="none"
                         />
@@ -4074,15 +4078,34 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                                     borderColor: '#bfdbfe',
                                     alignItems: 'center',
                                     justifyContent: 'center',
+                                    overflow: 'hidden',
                                   }}
                                 >
-                                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1d4ed8' }}>
-                                    {(p.name || p.email || 'P').charAt(0).toUpperCase()}
-                                  </Text>
+                                  {p.photo ? (
+                                    <Image
+                                      source={{ uri: resolveImageUrl(p.photo) || p.photo }}
+                                      style={{ width: 30, height: 30, borderRadius: 15 }}
+                                      resizeMode="contain"
+                                    />
+                                  ) : (
+                                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#1d4ed8' }}>
+                                      {(p.name || p.email || 'P').charAt(0).toUpperCase()}
+                                    </Text>
+                                  )}
                                 </View>
-                                <View style={{ flex: 1, minWidth: 0 }}>
-                                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>
-                                    {p.email} <Text style={{ color: '#64748b', fontWeight: '600' }}>– {p.name || 'Registered Player'}</Text>
+                                <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0f172a' }} numberOfLines={1}>
+                                      {p.name || 'Registered Player'}
+                                    </Text>
+                                    {p.associationPlayerId ? (
+                                      <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                                        <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#92400e' }}>{p.associationPlayerId}</Text>
+                                      </View>
+                                    ) : null}
+                                  </View>
+                                  <Text style={{ fontSize: 11.5, color: '#64748b', fontWeight: '600' }} numberOfLines={1}>
+                                    {p.email}{p.existingTeam ? ` • Team: ${p.existingTeam}` : ''}
                                   </Text>
                                 </View>
                                 <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999 }}>

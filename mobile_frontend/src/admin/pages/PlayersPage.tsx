@@ -173,7 +173,14 @@ export const PlayersPage: React.FC = () => {
               </View>
             )}
             <View>
-              <Text style={styles.playerName}>{p.name}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <Text style={styles.playerName}>{p.name}</Text>
+                {p.associationPlayerId ? (
+                  <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400e' }}>{p.associationPlayerId}</Text>
+                  </View>
+                ) : null}
+              </View>
               <Text style={styles.playerMeta}>
                 Jersey #{p.jersey || '-'} • {p.battingStyle ? p.battingStyle.replace('_', ' ') : 'RHB'}
               </Text>
@@ -350,8 +357,8 @@ export const PlayersPage: React.FC = () => {
         data={players}
         keyExtractor={(p) => String(p.id)}
         searchable
-        searchPlaceholder="Search player by name, team, or jersey..."
-        filterKey={(p) => `${p.name} ${p.teamName} ${p.jersey} ${p.role}`}
+        searchPlaceholder="Search by Name, Email, Association ID (26CAVD001), Team, or Jersey..."
+        filterKey={(p) => `${p.name} ${p.email || ''} ${p.associationPlayerId || ''} ${p.id || ''} ${p.teamName} ${p.jersey} ${p.role}`}
         pageSize={12}
         loading={loading}
         emptyTitle="No players found"
