@@ -758,6 +758,7 @@ module.exports = {
     AdminRequest,
     EmailDailyCounter,
     AssociationPlayerCounter,
-    SuperAdminNotification
+    SuperAdminNotification,
+    Inquiry
   }
 };
