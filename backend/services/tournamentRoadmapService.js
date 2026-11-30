@@ -235,12 +235,19 @@ async function getTournamentRoadmap(requestedTournamentId = null) {
 
   // ── STAGE 2: SUPER LEAGUE (4 Branches: Super Group A, B, C, D) ──
   const superLabels = ['SUPER_GROUP_A', 'SUPER_GROUP_B', 'SUPER_GROUP_C', 'SUPER_GROUP_D'];
-  const superSourceMap = [
-    ['GROUP_A', 'GROUP_B'],
-    ['GROUP_B', 'GROUP_C'],
-    ['GROUP_D', 'GROUP_E'],
-    ['GROUP_E', 'GROUP_F']
-  ];
+  const superSourceMap = stage1Groups.length === 5
+    ? [
+        ['GROUP_A', 'GROUP_B'],
+        ['GROUP_B', 'GROUP_C'],
+        ['GROUP_C', 'GROUP_D'],
+        ['GROUP_D', 'GROUP_E']
+      ]
+    : [
+        ['GROUP_A', 'GROUP_B'],
+        ['GROUP_B', 'GROUP_C'],
+        ['GROUP_D', 'GROUP_E'],
+        ['GROUP_E', 'GROUP_F']
+      ];
 
   const stage2SuperLeague = superLabels.map((sKey, sIdx) => {
     const sName = `Super Group ${String.fromCharCode(65 + sIdx)}`;
