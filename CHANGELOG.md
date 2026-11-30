@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased] - 2026-11-29
+- **Match Result Single Source of Truth, Totals Integrity, POTM & Completed UI**:
+  - Created `backend/services/scoring/resultService.js` (`computeMatchResult`, `verifyInningsTotals`, `runNightlyInningsIntegrityCheck`) as the single source of truth for match results (`RUNS`, `WICKETS` using `squadSize - 1`, `TIE`, `NO_RESULT`, `super_over_needed`), wired into `deliveryService.js`, `inningsService.js`, and `cricketRulesEngine.js`.
+  - Updated `deliveryService.js` so `Match.status = 'COMPLETED'` and result computation happen only after `Delivery` and `Innings` totals are saved and re-read from MongoDB, followed by `verifyInningsTotals(matchId)` repair & `AuditLog` mismatch recording (`GET /api/admin/matches/integrity-mismatches` + nightly check in `server.js`).
+  - Fixed `LiveScoringScreen.tsx` for `COMPLETED` matches (hiding RRR/remaining balls, fielding restrictions bar, and strike/bowler edit controls; fixing `Ov {N}` recent-delivery over labels), added POTM candidate selection (`GET /api/scorer/matches/:matchId/potm-candidates`, `POST /api/scorer/matches/:matchId/potm`, `POST /api/admin/matches/:matchId/potm`) with background `recalculateMatchRatings(matchId)`, lazy-loaded `CricketConfetti` / `CricketFigurine3D` with `prefers-reduced-motion` and low-end particle caps, and added `backend/tests/test_match_result_and_integrity.js` + `docs/SCORING_INTEGRITY.md`.
 - **Continue with Google (Player Registration, Login & Password Reset)**:
   - Added `POST /api/auth/google/verify` (rate-limited, Turnstile-verified) using `google-auth-library` `verifyIdToken` (`GOOGLE_CLIENT_ID` required in production, issuer/expiry/`email_verified === true` checks, never trusts client email, never imports Google photos or stores Google tokens).
   - Added `google_sub` (unique sparse index), `auth_provider`, `consent_at`, and `guardian_consent_at` on `User`; upgraded `registerPlayer` password hashing to `bcrypt` cost `12` and `PENDING` admin approval status.

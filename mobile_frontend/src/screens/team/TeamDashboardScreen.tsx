@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { TeamApi, getCurrentUser, ScorerApi, SOCKET_URL, resolveImageUrl } from '../../services/api';
+import { TeamApi, PlayerApi, getCurrentUser, ScorerApi, SOCKET_URL, resolveImageUrl } from '../../services/api';
 import { showError, showSuccess } from '../../utils/sweetalert';
 import {
   RefreshIcon,
@@ -187,6 +187,10 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   const [matchFilter, setMatchFilter] = useState<'ALL' | 'LIVE' | 'SCHEDULED' | 'POSTPONED' | 'COMPLETED'>('ALL');
   const [squadSearchQuery, setSquadSearchQuery] = useState<string>('');
   const [squadRoleFilter, setSquadRoleFilter] = useState<'ALL' | 'BATTER' | 'BOWLER' | 'ALL_ROUNDER' | 'KEEPER'>('ALL');
+  const [squadViewMode, setSquadViewMode] = useState<'grid' | 'list'>('grid');
+  const [squadPage, setSquadPage] = useState<number>(1);
+  const [failedSquadImages, setFailedSquadImages] = useState<Record<string, boolean>>({});
+  const SQUAD_PAGE_SIZE = 24;
 
   // Read-Only Scorecard Modal State
   const [selectedScorecardMatchId, setSelectedScorecardMatchId] = useState<string | null>(null);
@@ -207,6 +211,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   const [viceCaptainDropdownOpen, setViceCaptainDropdownOpen] = useState<boolean>(false);
   const [editPhoto, setEditPhoto] = useState<string | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
+  const [isDeletingLogo, setIsDeletingLogo] = useState<boolean>(false);
+  const [showLogoNoteModal, setShowLogoNoteModal] = useState<boolean>(false);
   const [profileFeedback, setProfileFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Photo / Logo Crop Modal State
@@ -276,6 +282,189 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   } | null>(null);
   const [isSavingPlayer, setIsSavingPlayer] = useState<boolean>(false);
   const [playerFormFeedback, setPlayerFormFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  // Registered Player Email Autocomplete & Auto-Fill States (for Add New Player modal)
+  const [playerSearchResults, setPlayerSearchResults] = useState<any[]>([]);
+  const [playerSearchDone, setPlayerSearchDone] = useState<boolean>(false);
+  const [playerSearchQueryInput, setPlayerSearchQueryInput] = useState<string>('');
+  const [isSearchingPlayerLookup, setIsSearchingPlayerLookup] = useState<boolean>(false);
+  const [playerDropdownOpen, setPlayerDropdownOpen] = useState<boolean>(false);
+  const [playerLookupStatus, setPlayerLookupStatus] = useState<'idle' | 'searching' | 'ready' | 'not_found' | 'not_verified' | 'duplicate' | 'error'>('idle');
+  const [playerLookupError, setPlayerLookupError] = useState<string | null>(null);
+  const [selectedLookupEmail, setSelectedLookupEmail] = useState<string>('');
+  const [verifiedLookupPlayer, setVerifiedLookupPlayer] = useState<{
+    id?: string;
+    associationPlayerId?: string | null;
+    name: string;
+    email: string;
+    phone: string;
+    aadhaar_masked?: string | null;
+    role?: string;
+  } | null>(null);
+
+  const normalizeLookupRole = (rawRole?: string): string => {
+    const r = String(rawRole || '').toLowerCase();
+    if (r.includes('keep')) return 'Wicket Keeper';
+    if (r.includes('all')) return 'All-Rounder';
+    if (r.includes('bowl')) return 'Bowler';
+    if (r.includes('capt')) return 'Captain';
+    return 'Batsman';
+  };
+
+  const applyVerifiedPlayerToForm = (p: any) => {
+    const mappedRole = normalizeLookupRole(p.role);
+    const batting = p.batting_style || 'Right-Handed Batsman';
+    const bowling = p.bowling_style || 'None';
+    let arm = p.bowling_arm || 'Right-arm';
+    let cat = p.bowling_category || 'Medium Pacer';
+    if (String(bowling).toLowerCase().includes('left')) arm = 'Left-arm';
+    if (String(bowling).toLowerCase().includes('spin') || String(bowling).toLowerCase().includes('break')) cat = 'Spin Bowler';
+    else if (String(bowling).toLowerCase().includes('fast')) cat = 'Fast Bowler';
+
+    setPlayerForm((prev) => ({
+      ...prev,
+      name: p.name || prev.name,
+      email: (p.email || prev.email).trim().toLowerCase(),
+      mobile: String(p.phone || '').replace(/\D/g, '').slice(0, 10) || prev.mobile,
+      role: mappedRole,
+      battingStyle: batting,
+      bowlingArm: arm,
+      bowlingCategory: cat,
+      bowlingStyle: bowling || 'None'
+    }));
+  };
+
+  const verifyAndAutoFillPlayer = async (target: string | { playerId?: string; email?: string; associationPlayerId?: string }) => {
+    const cleanEmail = (typeof target === 'string' ? target : (target.email || '')).trim().toLowerCase();
+    const cleanId = typeof target === 'string' ? '' : String(target.playerId || '').trim();
+    const cleanAssocId = typeof target === 'string' ? '' : String(target.associationPlayerId || '').trim().toUpperCase();
+
+    if (!cleanId && !cleanAssocId && (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
+      setPlayerLookupStatus('idle');
+      setPlayerLookupError(null);
+      setVerifiedLookupPlayer(null);
+      return null;
+    }
+
+    const alreadyInSquad = squad.some((p) => {
+      const pEmail = String(p.email || '').trim().toLowerCase();
+      const pId = String(p.playerId || p.id || '').trim();
+      const pAssoc = String(p.associationPlayerId || '').trim().toUpperCase();
+      return (
+        (cleanEmail && pEmail === cleanEmail) ||
+        (cleanId && pId && pId === cleanId) ||
+        (cleanAssocId && pAssoc && pAssoc === cleanAssocId)
+      );
+    });
+    if (alreadyInSquad) {
+      setPlayerLookupStatus('duplicate');
+      setPlayerLookupError('This player is already added to your team.');
+      setVerifiedLookupPlayer(null);
+      return null;
+    }
+
+    setPlayerLookupStatus('searching');
+    setPlayerLookupError(null);
+    try {
+      let res: any = null;
+      try {
+        res = await TeamApi.lookupRegisteredPlayer({
+          playerId: cleanId || undefined,
+          email: cleanEmail || undefined,
+          associationPlayerId: cleanAssocId || undefined
+        });
+      } catch (_teamLookupErr) {
+        if (cleanEmail) {
+          res = await PlayerApi.getProfileByEmail(cleanEmail);
+        } else {
+          throw _teamLookupErr;
+        }
+      }
+      const playerObj = res?.player;
+      const isOk = Boolean(playerObj) && (Boolean(res?.found && res?.verified) || Boolean(res?.success));
+      if (isOk) {
+        const resolvedEmail = String(playerObj.email || cleanEmail).trim().toLowerCase();
+        setSelectedLookupEmail(resolvedEmail);
+        setPlayerSearchQueryInput(resolvedEmail);
+        setVerifiedLookupPlayer(playerObj);
+        setPlayerLookupStatus('ready');
+        setPlayerLookupError(null);
+        setPlayerDropdownOpen(false);
+        setPlayerSearchDone(false);
+        applyVerifiedPlayerToForm(playerObj);
+        return playerObj;
+      }
+      setVerifiedLookupPlayer(null);
+      if (res?.code === 'NOT_VERIFIED' || res?.code === 'INELIGIBLE') {
+        setPlayerLookupStatus('not_verified');
+        setPlayerLookupError(res.message || 'This player account is not verified.');
+      } else {
+        setPlayerLookupStatus('not_found');
+        setPlayerLookupError(res?.message || 'Player account not found. Please ask the player to register first.');
+      }
+      return null;
+    } catch (err: any) {
+      setVerifiedLookupPlayer(null);
+      const msg = err?.message || 'Unable to verify player right now.';
+      const lower = msg.toLowerCase();
+      if (lower.includes('not verified')) {
+        setPlayerLookupStatus('not_verified');
+      } else if (lower.includes('not found') || lower.includes('register first')) {
+        setPlayerLookupStatus('not_found');
+      } else {
+        setPlayerLookupStatus('error');
+      }
+      setPlayerLookupError(msg);
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    if (!addPlayerModalVisible) return;
+    const rawQ = (playerSearchQueryInput || playerForm.email).trim();
+    const q = rawQ.toLowerCase();
+    if (q.length < 2 || (selectedLookupEmail && q === selectedLookupEmail)) {
+      setPlayerSearchResults([]);
+      setPlayerDropdownOpen(false);
+      setPlayerSearchDone(false);
+      setIsSearchingPlayerLookup(false);
+      return;
+    }
+    let cancelled = false;
+    setPlayerSearchDone(false);
+    setIsSearchingPlayerLookup(true);
+    const timer = setTimeout(async () => {
+      try {
+        let res: any = null;
+        try {
+          res = await TeamApi.searchRegisteredPlayers(rawQ);
+        } catch (_teamSearchErr) {
+          try {
+            res = await PlayerApi.searchByEmail(q);
+          } catch (_playerSearchErr) {
+            res = await ScorerApi.searchRegisteredPlayers(q);
+          }
+        }
+        if (cancelled) return;
+        const list = Array.isArray(res?.players) ? res.players : [];
+        setPlayerSearchResults(list);
+        setPlayerSearchDone(true);
+        setPlayerDropdownOpen(list.length > 0);
+      } catch (_e) {
+        if (!cancelled) {
+          setPlayerSearchResults([]);
+          setPlayerSearchDone(true);
+          setPlayerDropdownOpen(false);
+        }
+      } finally {
+        if (!cancelled) setIsSearchingPlayerLookup(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [addPlayerModalVisible, playerSearchQueryInput, playerForm.email, selectedLookupEmail]);
 
   // Match Squad & Playing XI Allocation States
   const [selectedMatchForAllocation, setSelectedMatchForAllocation] = useState<any | null>(null);
@@ -619,6 +808,64 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     setIsEditProfileVisible(true);
   };
 
+  const isLogoLocked = profile?.canChangeLogo === false;
+  const nextLogoDateLabel = profile?.nextLogoChangeAt
+    ? new Date(profile.nextLogoChangeAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+    : '';
+
+  const getPreviewNextMonthLabel = () => {
+    const d = new Date();
+    const targetMonth = d.getMonth() + 1;
+    d.setMonth(targetMonth);
+    if (d.getMonth() !== targetMonth % 12) {
+      d.setDate(0);
+    }
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  const handleRequestPickLogo = () => {
+    if (isLogoLocked) {
+      const msg = nextLogoDateLabel
+        ? `Team logo can only be changed once a month. Next change allowed on ${nextLogoDateLabel}. You can still delete your current logo.`
+        : 'Team logo can only be changed once a month. You can still delete your current logo.';
+      setProfileFeedback({ message: msg, type: 'error' });
+      return;
+    }
+    setShowLogoNoteModal(true);
+  };
+
+  const handleDeleteTeamLogo = async () => {
+    const savedLogo = profile?.photo || profile?.logo || profile?.image_path || null;
+    if (!savedLogo) {
+      setEditPhoto(null);
+      return;
+    }
+    setProfileFeedback(null);
+    setIsDeletingLogo(true);
+    try {
+      const res = await TeamApi.updateProfile({ photo: null, logo: null, image_path: null });
+      const savedObj = res?.profile || res?.team || {};
+      setEditPhoto(null);
+      setProfile((prev: any) => ({
+        ...prev,
+        ...savedObj,
+        photo: null,
+        logo: null,
+        image_path: null
+      }));
+      setProfileFeedback({
+        message: isLogoLocked && nextLogoDateLabel
+          ? `✓ Team logo deleted. Next logo upload allowed on ${nextLogoDateLabel}.`
+          : '✓ Team logo deleted successfully.',
+        type: 'success'
+      });
+    } catch (err: any) {
+      setProfileFeedback({ message: err?.message || 'Failed to delete team logo.', type: 'error' });
+    } finally {
+      setIsDeletingLogo(false);
+    }
+  };
+
   const handleTakePhoto = async () => {
     if (Platform.OS === 'web') {
       const input = document.createElement('input');
@@ -885,16 +1132,28 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
         if (squadRoleFilter === 'KEEPER' && !r.includes('KEEP') && !r.includes('WK')) return false;
       }
       if (!squadSearchQuery.trim()) return true;
-      const q = squadSearchQuery.toLowerCase();
+      const q = squadSearchQuery.trim().toLowerCase();
       return (
         (p.name || '').toLowerCase().includes(q) ||
+        String(p.associationPlayerId || '').toLowerCase().includes(q) ||
         String(p.playerId || p.player_id || p.id || '').toLowerCase().includes(q) ||
         (p.role || '').toLowerCase().includes(q) ||
         (p.email || '').toLowerCase().includes(q) ||
-        String(p.jersey || p.jerseyNumber || '').includes(q)
+        String(p.jersey || p.jerseyNumber || p.jersey_number || '').toLowerCase().includes(q)
       );
     });
   }, [squad, squadSearchQuery, squadRoleFilter]);
+
+  useEffect(() => {
+    setSquadPage(1);
+  }, [squadSearchQuery, squadRoleFilter]);
+
+  const totalSquadPages = Math.max(1, Math.ceil(filteredSquad.length / SQUAD_PAGE_SIZE));
+  const safeSquadPage = Math.min(squadPage, totalSquadPages);
+  const paginatedSquad = useMemo(() => {
+    const start = (safeSquadPage - 1) * SQUAD_PAGE_SIZE;
+    return filteredSquad.slice(start, start + SQUAD_PAGE_SIZE);
+  }, [filteredSquad, safeSquadPage]);
 
   // Squad role counts
   const batterCount = squad.filter(p => (p.role || '').toUpperCase().includes('BAT')).length;
@@ -906,7 +1165,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     switch (tab) {
       case 'overview': return '⚡ Coach & Team Command Dashboard';
       case 'team': return '🛡️ Official Club & Team Registration';
-      case 'squad': return '👥 Official 15-Member Squad Roster';
+      case 'squad': return '👥 Official Team Squad Roster';
       case 'tournaments': return '🏆 Tournament & Championship Directory';
       case 'allocation': return '📋 Match Squad & Playing XI Allocation';
       case 'schedule': return '📅 Match Fixtures & Official Schedule';
@@ -1002,6 +1261,14 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       mobile: ''
     });
     setPlayerFormFeedback(null);
+    setPlayerSearchQueryInput('');
+    setIsSearchingPlayerLookup(false);
+    setPlayerSearchResults([]);
+    setPlayerDropdownOpen(false);
+    setPlayerLookupStatus('idle');
+    setPlayerLookupError(null);
+    setSelectedLookupEmail('');
+    setVerifiedLookupPlayer(null);
     setAddPlayerModalVisible(true);
   };
 
@@ -1069,6 +1336,16 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   };
 
   const handleSaveNewPlayer = async () => {
+    if (playerLookupStatus !== 'ready' || !verifiedLookupPlayer) {
+      const checked = await verifyAndAutoFillPlayer(playerForm.email);
+      if (!checked) {
+        setPlayerFormFeedback({
+          message: playerLookupError || 'Please select or enter a registered & verified player email first.',
+          type: 'error'
+        });
+        return;
+      }
+    }
     const validationError = validatePlayerForm();
     if (validationError) {
       setPlayerFormFeedback({ message: validationError, type: 'error' });
@@ -1082,6 +1359,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
         : (playerForm.bowlingStyle || 'None');
 
       await TeamApi.addPlayer({
+        playerId: verifiedLookupPlayer?.id,
+        associationPlayerId: verifiedLookupPlayer?.associationPlayerId || undefined,
         name: playerForm.name.trim(),
         email: playerForm.email.trim().toLowerCase(),
         role: playerForm.role,
@@ -1254,6 +1533,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   };
 
   const renderPlayerFormFields = () => {
+    const isAdding = addPlayerModalVisible && !editPlayerModalVisible;
     const isBowlerOrAllRounder = playerForm.role === 'Bowler' || playerForm.role === 'All-Rounder';
     const validBowlingActions = SQUAD_BOWLING_ACTIONS_MAP[playerForm.bowlingArm]?.[playerForm.bowlingCategory] || [
       'Right-Arm Fast'
@@ -1261,26 +1541,249 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
     return (
       <View>
+        {/* Search Player by Full Name, Email, or Association ID */}
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+          <Text style={[styles.playerFormLabel, { marginBottom: 0 }]}>
+            {isAdding ? 'Search Player (Name, Email, or Association ID)' : 'Email Address'} <Text style={{ color: '#ef4444' }}>*</Text>
+          </Text>
+          {isAdding && playerLookupStatus === 'ready' && verifiedLookupPlayer ? (
+            <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+              <Text style={{ fontSize: 10, fontWeight: '800', color: '#166534' }}>
+                ✓ Retrieved from registered account
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <View style={{ position: 'relative', zIndex: 20 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <TextInput
+              style={[
+                styles.playerFormInput,
+                { flex: 1, paddingRight: 36 },
+                isAdding && playerLookupStatus === 'ready' && { borderColor: '#16a34a', backgroundColor: '#f0fdf4' },
+                isAdding && (playerLookupStatus === 'not_found' || playerLookupStatus === 'not_verified' || playerLookupStatus === 'duplicate') && { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
+              ]}
+              placeholder={isAdding ? 'Type Name, Email, or Association ID (e.g. 26CAVD001)' : 'Player email'}
+              placeholderTextColor="#94a3b8"
+              keyboardType={isAdding ? 'default' : 'email-address'}
+              autoCapitalize="none"
+              editable={isAdding || !editPlayerModalVisible}
+              value={isAdding ? playerSearchQueryInput : playerForm.email}
+              onChangeText={(v) => {
+                if (!isAdding) {
+                  setPlayerForm((f) => ({ ...f, email: v.replace(/\s+/g, '').toLowerCase() }));
+                  return;
+                }
+                setPlayerSearchQueryInput(v);
+                const clean = v.trim().toLowerCase();
+                setPlayerForm((f) => ({ ...f, email: clean.includes('@') ? clean : '' }));
+                setSelectedLookupEmail('');
+                setVerifiedLookupPlayer(null);
+                setPlayerLookupStatus('idle');
+                setPlayerLookupError(null);
+              }}
+              onBlur={() => {
+                if (isAdding && playerSearchQueryInput.trim()) {
+                  setTimeout(() => setPlayerDropdownOpen(false), 180);
+                  const trimmed = playerSearchQueryInput.trim();
+                  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) || /^\d{2}CAVD\d{3,}$/i.test(trimmed)) {
+                    verifyAndAutoFillPlayer(
+                      /^\d{2}CAVD\d{3,}$/i.test(trimmed)
+                        ? { associationPlayerId: trimmed.toUpperCase() }
+                        : { email: trimmed.toLowerCase() }
+                    );
+                  }
+                }
+              }}
+            />
+            {isAdding && playerSearchQueryInput.length > 0 && (
+              <TouchableOpacity
+                onPress={() => {
+                  setPlayerForm((f) => ({
+                    ...f,
+                    email: '',
+                    name: '',
+                    mobile: '',
+                    role: 'Batsman',
+                    battingStyle: 'Right-Handed Batsman',
+                    bowlingStyle: 'None'
+                  }));
+                  setPlayerSearchQueryInput('');
+                  setIsSearchingPlayerLookup(false);
+                  setSelectedLookupEmail('');
+                  setVerifiedLookupPlayer(null);
+                  setPlayerLookupStatus('idle');
+                  setPlayerLookupError(null);
+                  setPlayerSearchResults([]);
+                  setPlayerSearchDone(false);
+                  setPlayerDropdownOpen(false);
+                }}
+                style={{
+                  position: 'absolute',
+                  right: 10,
+                  top: 8,
+                  width: 24,
+                  height: 24,
+                  borderRadius: 12,
+                  backgroundColor: '#e2e8f0',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#475569' }}>✕</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {isAdding && isSearchingPlayerLookup && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, marginBottom: 6 }}>
+              <ActivityIndicator size="small" color="#1d4ed8" />
+              <Text style={{ fontSize: 11.5, color: '#1d4ed8', fontWeight: '600' }}>
+                Searching registered verified players...
+              </Text>
+            </View>
+          )}
+
+          {isAdding && !isSearchingPlayerLookup && playerDropdownOpen && playerSearchResults.length > 0 && (
+            <ScrollView
+              nestedScrollEnabled={true}
+              style={{
+                marginTop: 4,
+                backgroundColor: '#ffffff',
+                borderWidth: 1,
+                borderColor: '#cbd5e1',
+                borderRadius: 10,
+                maxHeight: 240,
+                marginBottom: 8
+              }}
+            >
+              {playerSearchResults.map((item) => (
+                <TouchableOpacity
+                  key={item.id || item.email}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingVertical: 10,
+                    paddingHorizontal: 12,
+                    borderBottomWidth: 1,
+                    borderBottomColor: '#f1f5f9'
+                  }}
+                  onPress={() => {
+                    setPlayerForm((f) => ({ ...f, email: item.email }));
+                    setPlayerSearchQueryInput(item.email);
+                    setPlayerDropdownOpen(false);
+                    verifyAndAutoFillPlayer({
+                      playerId: item.id,
+                      email: item.email,
+                      associationPlayerId: item.associationPlayerId
+                    });
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                    <View style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      backgroundColor: '#eff6ff',
+                      borderWidth: 1,
+                      borderColor: '#bfdbfe',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      overflow: 'hidden'
+                    }}>
+                      {item.photo ? (
+                        <Image
+                          source={{ uri: resolveImageUrl(item.photo) || item.photo }}
+                          style={{ width: 36, height: 36, borderRadius: 18 }}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#1d4ed8' }}>
+                          {String(item.name || item.email || 'P').charAt(0).toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }} numberOfLines={1}>
+                          {item.name || 'Registered Player'}
+                        </Text>
+                        {item.associationPlayerId ? (
+                          <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 5 }}>
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400e' }}>{item.associationPlayerId}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <Text style={{ fontSize: 11.5, color: '#475569' }} numberOfLines={1}>
+                        {item.email}
+                      </Text>
+                      {item.existingTeam ? (
+                        <Text style={{ fontSize: 10.5, fontWeight: '600', color: '#b45309' }} numberOfLines={1}>
+                          Existing Team: {item.existingTeam}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+                  <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, marginLeft: 8 }}>
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: '#15803d' }}>✓ VERIFIED</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+          {isAdding && !isSearchingPlayerLookup && playerSearchDone && playerSearchResults.length === 0 && playerSearchQueryInput.trim().length >= 2 && !selectedLookupEmail && playerLookupStatus === 'idle' ? (
+            <View style={{ padding: 8, borderRadius: 6, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', marginTop: 4, marginBottom: 8 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#b91c1c' }}>
+                No verified registered player found matching "{playerSearchQueryInput.trim()}". Player must register first.
+              </Text>
+            </View>
+          ) : null}
+          {isAdding && playerSearchDone && playerSearchResults.length === 0 && playerForm.email.trim().length >= 3 && !selectedLookupEmail && playerLookupStatus === 'idle' ? (
+            <View style={{ padding: 8, borderRadius: 6, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', marginTop: 4, marginBottom: 8 }}>
+              <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#b91c1c' }}>
+                No registered verified player found for this email. Player must register first.
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {isAdding && playerLookupStatus === 'searching' && (
+          <Text style={{ fontSize: 11.5, color: '#1d4ed8', fontWeight: '600', marginBottom: 8 }}>
+            🔍 Searching registered player account...
+          </Text>
+        )}
+        {isAdding && playerLookupStatus === 'ready' && verifiedLookupPlayer && (
+          <View style={{ padding: 10, borderRadius: 8, backgroundColor: '#dcfce7', borderWidth: 1, borderColor: '#86efac', marginBottom: 10, gap: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: '#15803d' }}>
+              ✓ Selected: {verifiedLookupPlayer.name}
+              {verifiedLookupPlayer.associationPlayerId ? ` (${verifiedLookupPlayer.associationPlayerId})` : ''}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '600', color: '#166534' }}>
+              Email: {verifiedLookupPlayer.email} • DB ID: {verifiedLookupPlayer.id}
+            </Text>
+          </View>
+        )}
+        {isAdding && Boolean(playerLookupError) && (
+          <View style={{ padding: 8, borderRadius: 6, backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', marginBottom: 10 }}>
+            <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#dc2626' }}>
+              ⚠️ {playerLookupError}
+            </Text>
+          </View>
+        )}
+
         {/* Full Name */}
-        <Text style={styles.playerFormLabel}>Full Name <Text style={{ color: '#ef4444' }}>*</Text></Text>
+        <Text style={styles.playerFormLabel}>Full Name {isAdding && verifiedLookupPlayer ? '(Verified)' : ''} <Text style={{ color: '#ef4444' }}>*</Text></Text>
         <TextInput
-          style={styles.playerFormInput}
-          placeholder="e.g. Ravi Kumar"
+          style={[
+            styles.playerFormInput,
+            isAdding && verifiedLookupPlayer && { backgroundColor: '#f1f5f9', color: '#0f172a', fontWeight: '600' }
+          ]}
+          placeholder="Auto-filled from registered account"
           placeholderTextColor="#94a3b8"
+          editable={!(isAdding && verifiedLookupPlayer)}
           value={playerForm.name}
           onChangeText={v => setPlayerForm(f => ({ ...f, name: v }))}
-        />
-
-        {/* Email */}
-        <Text style={styles.playerFormLabel}>Email Address <Text style={{ color: '#ef4444' }}>*</Text></Text>
-        <TextInput
-          style={styles.playerFormInput}
-          placeholder="e.g. ravi@email.com"
-          placeholderTextColor="#94a3b8"
-          keyboardType="email-address"
-          autoCapitalize="none"
-          value={playerForm.email}
-          onChangeText={v => setPlayerForm(f => ({ ...f, email: v }))}
         />
 
         {/* Role Select */}
@@ -2065,6 +2568,40 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           <View style={styles.verifiedTag}>
                             <Text style={styles.verifiedTagText}>✓ {squad.length} Players</Text>
                           </View>
+                          <View style={{ flexDirection: 'row', backgroundColor: '#f1f5f9', borderRadius: 10, padding: 3, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                            <TouchableOpacity
+                              onPress={() => setSquadViewMode('grid')}
+                              activeOpacity={0.8}
+                              style={{
+                                paddingHorizontal: 9,
+                                paddingVertical: 6,
+                                borderRadius: 7,
+                                backgroundColor: squadViewMode === 'grid' ? '#0f172a' : 'transparent',
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 4
+                              }}
+                            >
+                              <Ionicons name="grid-outline" size={14} color={squadViewMode === 'grid' ? '#ffffff' : '#64748b'} />
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: squadViewMode === 'grid' ? '#ffffff' : '#64748b' }}>Grid</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => setSquadViewMode('list')}
+                              activeOpacity={0.8}
+                              style={{
+                                paddingHorizontal: 9,
+                                paddingVertical: 6,
+                                borderRadius: 7,
+                                backgroundColor: squadViewMode === 'list' ? '#0f172a' : 'transparent',
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 4
+                              }}
+                            >
+                              <Ionicons name="list-outline" size={14} color={squadViewMode === 'list' ? '#ffffff' : '#64748b'} />
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: squadViewMode === 'list' ? '#ffffff' : '#64748b' }}>List</Text>
+                            </TouchableOpacity>
+                          </View>
                           <TouchableOpacity
                             style={styles.addPlayerBtn}
                             onPress={openAddPlayerModal}
@@ -2111,7 +2648,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                       <View style={styles.searchBarBox}>
                         <TextInput
                           style={styles.searchBarInput}
-                          placeholder="Search player name, ID, role, jersey #..."
+                          placeholder="Search by Name, Email, Association ID (26CAVD001), Team ID, or Jersey #..."
                           placeholderTextColor="#64748b"
                           value={squadSearchQuery}
                           onChangeText={setSquadSearchQuery}
@@ -2124,10 +2661,10 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                       </View>
                     </View>
 
-                    {/* Squad Players List */}
-                    <View style={styles.card}>
+                    {/* Squad Players Grid / List */}
+                    <View style={squadViewMode === 'grid' ? { gap: 18 } : styles.card}>
                       {filteredSquad.length === 0 ? (
-                        <View style={styles.emptyCard}>
+                        <View style={[styles.emptyCard, squadViewMode === 'grid' && styles.card]}>
                           <Text style={styles.emptyText}>
                             {squad.length === 0
                               ? 'No players in your squad yet. Click "New Player" to add your team players.'
@@ -2141,54 +2678,280 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                             <Text style={styles.addPlayerBtnText}>➕ Add New Player</Text>
                           </TouchableOpacity>
                         </View>
+                      ) : squadViewMode === 'grid' ? (
+                        (() => {
+                          const roleGroups: Array<{ title: string; icon: string; items: Array<{ player: any; idx: number }> }> = [
+                            { title: 'Batters', icon: '🏏', items: [] },
+                            { title: 'Wicket-Keepers', icon: '🧤', items: [] },
+                            { title: 'All-Rounders', icon: '🌟', items: [] },
+                            { title: 'Bowlers', icon: '⚡', items: [] },
+                            { title: 'Squad Members', icon: '👤', items: [] }
+                          ];
+                          paginatedSquad.forEach((player, idx) => {
+                            const r = String(player.role || '').toUpperCase();
+                            if (r.includes('KEEP') || r.includes('WK')) roleGroups[1].items.push({ player, idx });
+                            else if (r.includes('ALL') || r.includes('ROUND')) roleGroups[2].items.push({ player, idx });
+                            else if (r.includes('BOWL')) roleGroups[3].items.push({ player, idx });
+                            else if (r.includes('BAT')) roleGroups[0].items.push({ player, idx });
+                            else roleGroups[4].items.push({ player, idx });
+                          });
+
+                          return (
+                            <>
+                              {roleGroups
+                                .filter((g) => g.items.length > 0)
+                                .map((group) => (
+                                  <View key={group.title} style={{ gap: 10 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 2 }}>
+                                      <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a' }}>
+                                        {group.icon} {group.title}
+                                      </Text>
+                                      <View style={{ backgroundColor: '#e2e8f0', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#334155' }}>{group.items.length}</Text>
+                                      </View>
+                                    </View>
+
+                                    <View
+                                      style={
+                                        Platform.OS === 'web'
+                                          ? ({
+                                              display: 'grid',
+                                              gridTemplateColumns: isMobile
+                                                ? '1fr'
+                                                : 'repeat(auto-fill, minmax(min(100%, 305px), 1fr))',
+                                              gap: 12,
+                                              width: '100%'
+                                            } as any)
+                                          : { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }
+                                      }
+                                    >
+                                      {group.items.map(({ player, idx }) => {
+                                        const isCap = Boolean(
+                                          player.isCaptain ||
+                                          (captain && player.name && String(player.name).trim().toLowerCase() === String(captain).trim().toLowerCase())
+                                        );
+                                        const isVc = Boolean(
+                                          player.isViceCaptain ||
+                                          (viceCaptain && player.name && String(player.name).trim().toLowerCase() === String(viceCaptain).trim().toLowerCase())
+                                        );
+                                        const imgKey = String(player.id || player.email || idx);
+                                        const rawPhotoUri = resolvePhotoUrl(player.photo || player.image || player.image_path);
+                                        const photoUri = rawPhotoUri && !failedSquadImages[imgKey] ? rawPhotoUri : null;
+                                        const roleLabel = player.role ? String(player.role).replace(/_/g, ' ') : 'Batter';
+                                        const batLabel = player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman';
+                                        const bowlLabel = player.bowlingStyle || player.bowling || player.bowling_style;
+                                        const jerseyVal = player.jersey || player.jerseyNumber || player.jersey_number || (idx + 1);
+                                        const statusLabel = player.status || 'Verified';
+
+                                        return (
+                                          <View
+                                            key={player.id || idx}
+                                            style={{
+                                              ...(Platform.OS !== 'web'
+                                                ? {
+                                                    flexGrow: 1,
+                                                    flexBasis: isDesktop ? '31%' : isTabletOrMobile ? '47%' : '100%',
+                                                    maxWidth: isDesktop ? '32.5%' : isTabletOrMobile ? '49%' : '100%'
+                                                  }
+                                                : { width: '100%' }),
+                                              minHeight: 168,
+                                              backgroundColor: '#ffffff',
+                                              borderRadius: 16,
+                                              borderWidth: 1,
+                                              borderColor: isCap ? '#fcd34d' : isVc ? '#93c5fd' : '#e2e8f0',
+                                              flexDirection: 'row',
+                                              alignItems: 'stretch',
+                                              overflow: 'hidden',
+                                              shadowColor: '#0f172a',
+                                              shadowOffset: { width: 0, height: 2 },
+                                              shadowOpacity: 0.05,
+                                              shadowRadius: 8,
+                                              elevation: 2
+                                            }}
+                                          >
+                                            {/* Left Details Column */}
+                                            <View style={{ flex: 1, minWidth: 0, padding: 13, justifyContent: 'space-between', gap: 6 }}>
+                                              <View style={{ gap: 4 }}>
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
+                                                  {player.associationPlayerId ? (
+                                                    <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
+                                                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400e' }}>{player.associationPlayerId}</Text>
+                                                    </View>
+                                                  ) : null}
+                                                  {(player.playerId || player.id) ? (
+                                                    <View style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
+                                                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#1d4ed8' }} numberOfLines={1}>{player.playerId || player.id}</Text>
+                                                    </View>
+                                                  ) : null}
+                                                  {isCap ? (
+                                                    <View style={styles.captainBadge}>
+                                                      <Text style={styles.captainBadgeText}>C</Text>
+                                                    </View>
+                                                  ) : isVc ? (
+                                                    <View style={styles.vcBadge}>
+                                                      <Text style={styles.vcBadgeText}>VC</Text>
+                                                    </View>
+                                                  ) : null}
+                                                </View>
+
+                                                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a', marginTop: 2 }} numberOfLines={1} ellipsizeMode="tail">
+                                                  {player.name}
+                                                </Text>
+
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#334155' }} numberOfLines={1}>
+                                                    {roleLabel} • #{jerseyVal}
+                                                  </Text>
+                                                  <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 }}>
+                                                    <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#15803d' }}>✓ {statusLabel}</Text>
+                                                  </View>
+                                                </View>
+
+                                                <Text style={{ fontSize: 11, color: '#64748b' }} numberOfLines={1} ellipsizeMode="tail">
+                                                  {batLabel}{bowlLabel && bowlLabel !== 'None' ? ` • ${bowlLabel}` : ''}
+                                                </Text>
+                                                {player.email ? (
+                                                  <Text style={{ fontSize: 10.5, color: '#64748b' }} numberOfLines={1} ellipsizeMode="tail">
+                                                    {player.email}
+                                                  </Text>
+                                                ) : null}
+                                              </View>
+
+                                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
+                                                <TouchableOpacity
+                                                  style={[styles.editPlayerBtn, { paddingHorizontal: 9, paddingVertical: 5 }]}
+                                                  onPress={() => openEditPlayerModal(player)}
+                                                  activeOpacity={0.8}
+                                                >
+                                                  <Text style={[styles.editPlayerBtnText, { fontSize: 11 }]}>✏️ Edit</Text>
+                                                </TouchableOpacity>
+                                                <TouchableOpacity
+                                                  style={[styles.deletePlayerBtn, { paddingHorizontal: 9, paddingVertical: 5 }]}
+                                                  onPress={() => handleDeletePlayer(player)}
+                                                  activeOpacity={0.8}
+                                                >
+                                                  <Text style={[styles.deletePlayerBtnText, { fontSize: 11 }]}>🗑️</Text>
+                                                </TouchableOpacity>
+                                              </View>
+                                            </View>
+
+                                            {/* Right Full-Image Portrait Container (contain, aspect-ratio preserved) */}
+                                            <View style={{
+                                              width: isMobileS ? 90 : 108,
+                                              minHeight: 156,
+                                              backgroundColor: '#f8fafc',
+                                              borderLeftWidth: 1,
+                                              borderLeftColor: '#f1f5f9',
+                                              alignItems: 'center',
+                                              justifyContent: 'center',
+                                              padding: 6,
+                                              position: 'relative'
+                                            }}>
+                                              {photoUri ? (
+                                                <Image
+                                                  source={{ uri: photoUri }}
+                                                  style={[
+                                                    { width: '100%', height: '100%', borderRadius: 8 },
+                                                    Platform.OS === 'web' && ({ objectFit: 'contain' } as any)
+                                                  ]}
+                                                  resizeMode="contain"
+                                                  onError={() => setFailedSquadImages((prev) => ({ ...prev, [imgKey]: true }))}
+                                                />
+                                              ) : (
+                                                <View style={{ alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                                                  <View style={{
+                                                    width: 52,
+                                                    height: 52,
+                                                    borderRadius: 26,
+                                                    backgroundColor: '#0f172a',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    borderWidth: 2,
+                                                    borderColor: '#f59e0b'
+                                                  }}>
+                                                    <Text style={{ color: '#ffffff', fontSize: 19, fontWeight: '800' }}>
+                                                      {String(player.name || 'P').charAt(0).toUpperCase()}
+                                                    </Text>
+                                                  </View>
+                                                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748b' }}>
+                                                    #{jerseyVal}
+                                                  </Text>
+                                                </View>
+                                              )}
+                                            </View>
+                                          </View>
+                                        );
+                                      })}
+                                    </View>
+                                  </View>
+                                ))}
+                            </>
+                          );
+                        })()
                       ) : (
-                        filteredSquad.map((player, idx) => {
-                          const isCap = idx === 0 || player.isCaptain || (captain && player.name && String(captain).toLowerCase().includes(String(player.name).toLowerCase()));
-                          const isVc = idx === 1 || player.isViceCaptain || (viceCaptain && player.name && String(viceCaptain).toLowerCase().includes(String(player.name).toLowerCase()));
+                        paginatedSquad.map((player, idx) => {
+                          const isCap = Boolean(
+                            player.isCaptain ||
+                            (captain && player.name && String(player.name).trim().toLowerCase() === String(captain).trim().toLowerCase())
+                          );
+                          const isVc = Boolean(
+                            player.isViceCaptain ||
+                            (viceCaptain && player.name && String(player.name).trim().toLowerCase() === String(viceCaptain).trim().toLowerCase())
+                          );
+                          const imgKey = `list-${player.id || player.email || idx}`;
+                          const rawPhotoUri = resolvePhotoUrl(player.photo || player.image || player.image_path);
+                          const photoUri = rawPhotoUri && !failedSquadImages[imgKey] ? rawPhotoUri : null;
+                          const jerseyVal = player.jersey || player.jerseyNumber || player.jersey_number || (idx + 1);
 
                           return (
                             <View key={player.id || idx} style={styles.squadPlayerCard}>
-                              <View style={styles.squadAvatarPhotoFrame}>
-                                {resolvePhotoUrl(player.photo || player.image || player.image_path) ? (
+                              <View style={[styles.squadAvatarPhotoFrame, { backgroundColor: '#f8fafc', padding: 2 }]}>
+                                {photoUri ? (
                                   <Image
-                                    source={{ uri: resolvePhotoUrl(player.photo || player.image || player.image_path)! }}
-                                    style={styles.squadAvatarPhotoImg}
-                                    resizeMode="cover"
+                                    source={{ uri: photoUri }}
+                                    style={[
+                                      styles.squadAvatarPhotoImg,
+                                      Platform.OS === 'web' && ({ objectFit: 'contain' } as any)
+                                    ]}
+                                    resizeMode="contain"
+                                    onError={() => setFailedSquadImages((prev) => ({ ...prev, [imgKey]: true }))}
                                   />
                                 ) : (
                                   <View style={styles.squadJerseyCircle}>
-                                    <Text style={styles.squadJerseyText}>{player.jersey || player.jerseyNumber || player.jersey_number || (idx + 1)}</Text>
+                                    <Text style={styles.squadJerseyText}>{jerseyVal}</Text>
                                   </View>
                                 )}
                               </View>
-                              <View style={{ flex: 1, marginLeft: 12 }}>
+                              <View style={{ flex: 1, minWidth: 0, marginLeft: 12 }}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                                  <Text style={styles.squadPlayerName}>{player.name}</Text>
+                                  <Text style={styles.squadPlayerName} numberOfLines={1}>{player.name}</Text>
+                                  {player.associationPlayerId ? (
+                                    <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400e' }}>{player.associationPlayerId}</Text>
+                                    </View>
+                                  ) : null}
                                   {(player.playerId || player.id) ? (
                                     <View style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
                                       <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#1d4ed8' }}>{player.playerId || player.id}</Text>
                                     </View>
                                   ) : null}
-                                  {isCap && (
+                                  {isCap ? (
                                     <View style={styles.captainBadge}>
                                       <Text style={styles.captainBadgeText}>CAPTAIN</Text>
                                     </View>
-                                  )}
-                                  {isVc && !isCap && (
+                                  ) : null}
+                                  {isVc && !isCap ? (
                                     <View style={styles.vcBadge}>
                                       <Text style={styles.vcBadgeText}>VICE-CAPTAIN</Text>
                                     </View>
-                                  )}
+                                  ) : null}
                                 </View>
-                                <Text style={styles.squadPlayerMeta}>
-                                  {player.role ? String(player.role).replace(/_/g, ' ') : 'Batter'} • {player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman'}
+                                <Text style={styles.squadPlayerMeta} numberOfLines={1}>
+                                  #{jerseyVal} • {player.role ? String(player.role).replace(/_/g, ' ') : 'Batter'} • {player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman'}
                                   {player.bowlingStyle || player.bowling || player.bowling_style ? ` • ${player.bowlingStyle || player.bowling || player.bowling_style}` : ''}
                                 </Text>
                                 {player.email ? (
-                                  <Text style={styles.squadPlayerEmail}>{player.email}</Text>
-                                ) : null}
-                                {player.mobile || player.phone ? (
-                                  <Text style={[styles.squadPlayerEmail, { color: '#64748b', fontSize: 11 }]}>📞 {player.mobile || player.phone}</Text>
+                                  <Text style={styles.squadPlayerEmail} numberOfLines={1}>{player.email}</Text>
                                 ) : null}
                               </View>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -2211,6 +2974,49 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           );
                         })
                       )}
+
+                      {filteredSquad.length > SQUAD_PAGE_SIZE ? (
+                        <View style={[styles.card, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingVertical: 12 }]}>
+                          <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#475569' }}>
+                            {`Showing ${(safeSquadPage - 1) * SQUAD_PAGE_SIZE + 1}–${Math.min(safeSquadPage * SQUAD_PAGE_SIZE, filteredSquad.length)} of ${filteredSquad.length} players`}
+                          </Text>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <TouchableOpacity
+                              disabled={safeSquadPage <= 1}
+                              onPress={() => setSquadPage((p) => Math.max(1, p - 1))}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                                borderRadius: 8,
+                                borderWidth: 1,
+                                borderColor: '#cbd5e1',
+                                backgroundColor: safeSquadPage <= 1 ? '#f1f5f9' : '#ffffff',
+                                opacity: safeSquadPage <= 1 ? 0.5 : 1
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>← Prev</Text>
+                            </TouchableOpacity>
+                            <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0f172a' }}>
+                              {`Page ${safeSquadPage} / ${totalSquadPages}`}
+                            </Text>
+                            <TouchableOpacity
+                              disabled={safeSquadPage >= totalSquadPages}
+                              onPress={() => setSquadPage((p) => Math.min(totalSquadPages, p + 1))}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                                borderRadius: 8,
+                                borderWidth: 1,
+                                borderColor: '#cbd5e1',
+                                backgroundColor: safeSquadPage >= totalSquadPages ? '#f1f5f9' : '#ffffff',
+                                opacity: safeSquadPage >= totalSquadPages ? 0.5 : 1
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a' }}>Next →</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ) : null}
                     </View>
                   </View>
                 )}
@@ -2353,7 +3159,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                         <Text style={styles.rejectedStatusNoticeText}>
                                           ❌ Application Rejected by Committee
                                         </Text>
-                                        {myExistingReg?.rejection_reason && (
+                                        {Boolean(myExistingReg?.rejection_reason) && (
                                           <Text style={styles.rejectionReasonSnippet}>
                                             Reason: "{myExistingReg.rejection_reason}"
                                           </Text>
@@ -3259,7 +4065,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                 </Text>
                                 <Text style={{ fontSize: 13, color: '#9a3412', fontWeight: '700', marginTop: 3 }}>
                                   {m.postponement?.postponed_score_display || m.postponedScoreDisplay || (
-                                    m.scoreA ? `${m.teamA}: ${m.scoreA}${m.scoreB && m.scoreB !== 'Yet to bat' ? ` • ${m.teamB}: ${m.scoreB}` : ''}` : 'Postponed before match start (0 overs bowled)'
+                                    m.scoreA ? `${safeTeamName(m.teamA, m.team_a_name || 'Team A')}: ${m.scoreA}${m.scoreB && m.scoreB !== 'Yet to bat' ? ` • ${safeTeamName(m.teamB, m.team_b_name || 'Team B')}: ${m.scoreB}` : ''}` : 'Postponed before match start (0 overs bowled)'
                                   )}
                                 </Text>
                               </View>
@@ -3651,9 +4457,12 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                 </View>
               ) : null}
               <TouchableOpacity
-                style={[styles.playerSaveBtn, isSavingPlayer && { opacity: 0.5 }]}
+                style={[
+                  styles.playerSaveBtn,
+                  (isSavingPlayer || !selectedLookupEmail || playerLookupStatus !== 'ready') && { opacity: 0.5, backgroundColor: '#94a3b8' }
+                ]}
                 onPress={handleSaveNewPlayer}
-                disabled={isSavingPlayer}
+                disabled={isSavingPlayer || !selectedLookupEmail || playerLookupStatus !== 'ready'}
               >
                 <Text style={styles.playerSaveBtnText}>{isSavingPlayer ? 'Adding...' : '➕ Add Player'}</Text>
               </TouchableOpacity>
@@ -3811,14 +4620,48 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                   </View>
 
                   <View style={{ flex: 1, gap: 8 }}>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      <TouchableOpacity style={styles.btnPickLogo} onPress={handlePickPhoto} activeOpacity={0.8}>
-                        <Ionicons name="images-outline" size={14} color="#1e40af" style={{ marginRight: 5 }} />
-                        <Text style={styles.btnPickLogoText}>Choose Image</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                      <TouchableOpacity
+                        style={[styles.btnPickLogo, isLogoLocked && { opacity: 0.55, backgroundColor: '#f1f5f9', borderColor: '#cbd5e1' }]}
+                        onPress={handleRequestPickLogo}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons
+                          name={isLogoLocked ? 'lock-closed-outline' : 'images-outline'}
+                          size={14}
+                          color={isLogoLocked ? '#64748b' : '#1e40af'}
+                          style={{ marginRight: 5 }}
+                        />
+                        <Text style={[styles.btnPickLogoText, isLogoLocked && { color: '#64748b' }]}>
+                          {isLogoLocked ? 'Logo Locked (1/Month)' : 'Choose Image'}
+                        </Text>
                       </TouchableOpacity>
+                      {editPhoto ? (
+                        <TouchableOpacity
+                          onPress={handleDeleteTeamLogo}
+                          disabled={isDeletingLogo}
+                          activeOpacity={0.8}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            paddingHorizontal: 10,
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: '#fecaca',
+                            backgroundColor: '#fef2f2'
+                          }}
+                        >
+                          <Ionicons name="trash-outline" size={13} color="#dc2626" />
+                          <Text style={{ color: '#dc2626', fontSize: 12, fontWeight: '700' }}>
+                            {isDeletingLogo ? 'Deleting...' : 'Delete Logo'}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
 
-                    {editPhoto ? (
+                    {editPhoto && !isLogoLocked ? (
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
                         <TouchableOpacity
                           onPress={() => openCropModal(editPhoto)}
@@ -3828,20 +4671,20 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           <Ionicons name="crop-outline" size={13} color="#b45309" />
                           <Text style={{ color: '#b45309', fontSize: 12, fontWeight: '700' }}>Crop & Adjust</Text>
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => setEditPhoto(null)}
-                          activeOpacity={0.8}
-                          style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
-                        >
-                          <Ionicons name="trash-outline" size={13} color="#dc2626" />
-                          <Text style={{ color: '#dc2626', fontSize: 12, fontWeight: '700' }}>Remove Logo</Text>
-                        </TouchableOpacity>
                       </View>
-                    ) : (
-                      <Text style={{ color: '#64748b', fontSize: 11.5 }}>
-                        Upload official emblem to store directly in DB
+                    ) : null}
+
+                    {isLogoLocked ? (
+                      <Text style={{ color: '#b45309', fontSize: 11.5, fontWeight: '600' }}>
+                        {nextLogoDateLabel
+                          ? `Monthly limit: next logo change allowed on ${nextLogoDateLabel}. You can delete your current logo anytime.`
+                          : 'Monthly limit: you can change your logo once a month. You can delete your current logo anytime.'}
                       </Text>
-                    )}
+                    ) : !editPhoto ? (
+                      <Text style={{ color: '#64748b', fontSize: 11.5 }}>
+                        Upload official emblem to store directly in DB (Allowed once per month)
+                      </Text>
+                    ) : null}
                   </View>
                 </View>
               </View>
@@ -4138,6 +4981,54 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       </Modal>
 
       {/* ───────────────────────────────────────────────────────────── */}
+      {/* MODAL: MONTHLY TEAM LOGO CHANGE NOTE POPUP                   */}
+      {/* ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={showLogoNoteModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowLogoNoteModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContainer, { maxWidth: 420, padding: 20 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#fef3c7', alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name="information-circle" size={22} color="#b45309" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a' }}>Note: Monthly Logo Limit</Text>
+                <Text style={{ fontSize: 12, color: '#64748b' }}>Please read before uploading</Text>
+              </View>
+            </View>
+
+            <View style={{ backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 10, padding: 12, marginBottom: 18 }}>
+              <Text style={{ fontSize: 13.5, color: '#78350f', lineHeight: 20 }}>
+                {`You can change your team logo only once a month. If you upload and save a new logo today, your next logo change will be allowed on ${getPreviewNextMonthLabel()}. Please choose carefully.\n\n(Note: Only saving a new photo counts. You can still delete your logo anytime.)`}
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnCancel]}
+                onPress={() => setShowLogoNoteModal(false)}
+              >
+                <Text style={styles.modalBtnCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, styles.modalBtnSave]}
+                onPress={() => {
+                  setShowLogoNoteModal(false);
+                  handlePickPhoto();
+                }}
+              >
+                <Text style={styles.modalBtnSaveText}>Continue</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ───────────────────────────────────────────────────────────── */}
       {/* MODAL: TEAM LOGO INTERACTIVE CROP MODAL                      */}
       {/* ───────────────────────────────────────────────────────────── */}
       <Modal
@@ -4341,7 +5232,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                 <Text style={styles.modalHeaderTitle}>Official Match Scorecard</Text>
                 <Text style={styles.modalHeaderSub}>
                   {scorecardData?.teamA && scorecardData?.teamB
-                    ? `${scorecardData.teamA} vs ${scorecardData.teamB} • #${selectedScorecardMatchId}`
+                    ? `${safeTeamName(scorecardData.teamA)} vs ${safeTeamName(scorecardData.teamB)} • #${selectedScorecardMatchId}`
                     : `Match #${selectedScorecardMatchId}`}
                 </Text>
               </View>

@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 
 const PlayerSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
+  associationPlayerId: { type: String, default: undefined, immutable: true },
   team_id: { type: String, required: true, index: true },
   name: { type: String, required: true },
   email: { type: String, default: null, lowercase: true, trim: true, index: true },
@@ -175,6 +176,11 @@ const PlayerMatchRatingSchema = new mongoose.Schema({
 PlayerMatchRatingSchema.index({ player_id: 1, match_id: 1 }, { unique: true });
 PlayerMatchRatingSchema.index({ player_id: 1, match_date: -1 });
 PlayerMatchRatingSchema.index({ format: 1, overall_rating: -1 });
+
+PlayerSchema.index(
+  { associationPlayerId: 1 },
+  { unique: true, partialFilterExpression: { associationPlayerId: { $type: 'string' } } }
+);
 
 const Player = mongoose.models.Player || mongoose.model('Player', PlayerSchema);
 const PlayerMatchRating = mongoose.models.PlayerMatchRating || mongoose.model('PlayerMatchRating', PlayerMatchRatingSchema);

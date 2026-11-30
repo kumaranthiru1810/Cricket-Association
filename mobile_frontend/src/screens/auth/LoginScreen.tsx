@@ -15,7 +15,7 @@ import {
 import { useAppNavigation } from '../../navigation/AppNavigator';
 import { ScorerApi, setAuthToken, setCurrentUser } from '../../services/api';
 import { showSuccess, showError, showWarning } from '../../utils/sweetalert';
-import { validateEmail, preventLeadingSpaceKey } from '../../utils/validation';
+import { validateEmail, preventInvalidEmailKey, processEmailInput } from '../../utils/validation';
 import ForgotPasswordModal from '../../components/auth/ForgotPasswordModal';
 import FindTeamModal from '../../components/auth/FindTeamModal';
 import EmailDomainSuggestions from '../../components/common/EmailDomainSuggestions';
@@ -384,7 +384,7 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
             {/* Identifier Field */}
             <Text style={styles.label}>
               {activeRole === 'PLAYER' && 'Registered Player Email *'}
-              {activeRole === 'TEAM' && 'Registered Coach Email or Club Name *'}
+              {activeRole === 'TEAM' && 'Registered Coach Email *'}
               {activeRole === 'SCORER' && 'Official Scorer Email Address *'}
               {activeRole === 'UMPIRE' && 'Official Umpire Email Address *'}
             </Text>
@@ -396,9 +396,14 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
               ]}
               value={emailOrUser}
               onChangeText={(text) => {
-                setEmailOrUser(text.replace(/^\s+/, '').toLowerCase());
-                if (fieldErrors.identifier) {
-                  setFieldErrors((prev) => ({ ...prev, identifier: undefined }));
+                const { value, error } = processEmailInput(text, true);
+                setEmailOrUser(value);
+                setFieldErrors((prev) => ({ ...prev, identifier: error }));
+              }}
+              onBlur={() => {
+                if (emailOrUser.trim()) {
+                  const res = validateEmail(emailOrUser.trim().toLowerCase(), 'Email address is required.');
+                  setFieldErrors((prev) => ({ ...prev, identifier: res.isValid ? undefined : res.error }));
                 }
               }}
               placeholder={
@@ -409,7 +414,7 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
                     : 'e.g. ponramanan21@gmail.com'
               }
               placeholderTextColor="#94a3b8"
-              onKeyPress={(e) => preventLeadingSpaceKey(e, emailOrUser)}
+              onKeyPress={(e) => preventInvalidEmailKey(e, emailOrUser)}
               keyboardType="email-address"
               autoComplete="email"
               autoCapitalize="none"

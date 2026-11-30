@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 
 const UserSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
+  associationPlayerId: { type: String, default: undefined, immutable: true },
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   mobile: { type: String, default: null },
@@ -193,6 +194,10 @@ const UserSchema = new mongoose.Schema({
 
 UserSchema.index({ role: 1, status: 1 });
 UserSchema.index({ role: 1, status: 1, email: 1 });
+UserSchema.index(
+  { associationPlayerId: 1 },
+  { unique: true, partialFilterExpression: { associationPlayerId: { $type: 'string' } } }
+);
 
 const User = mongoose.models.User || mongoose.model('User', UserSchema);
 

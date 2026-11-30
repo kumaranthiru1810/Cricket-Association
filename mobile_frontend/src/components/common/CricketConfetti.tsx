@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, Dimensions, Platform, Text } from 'react-native';
+import { View, StyleSheet, Dimensions, Platform, Text, AccessibilityInfo } from 'react-native';
 
 interface Particle {
   id: number;
@@ -31,15 +31,41 @@ export const CricketConfetti: React.FC<{ active?: boolean; count?: number }> = (
   count = 60
 }) => {
   const [particles, setParticles] = useState<Particle[]>([]);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    }
+    return false;
+  });
 
   useEffect(() => {
-    if (!active) {
+    if (Platform.OS !== 'web') {
+      AccessibilityInfo.isReduceMotionEnabled?.().then((val) => {
+        if (val) setReducedMotion(true);
+      }).catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!active || reducedMotion) {
       setParticles([]);
       return;
     }
 
+    // Cap particle count on low-end devices
+    let effectiveCount = count;
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+      const cores = (navigator as any).hardwareConcurrency || 8;
+      const mem = (navigator as any).deviceMemory || 8;
+      if (cores <= 4 || mem <= 4) {
+        effectiveCount = Math.min(count, 24);
+      }
+    } else {
+      effectiveCount = Math.min(count, 36);
+    }
+
     const generated: Particle[] = [];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < effectiveCount; i++) {
       generated.push({
         id: i,
         left: Math.random() * 98,
@@ -52,9 +78,9 @@ export const CricketConfetti: React.FC<{ active?: boolean; count?: number }> = (
       });
     }
     setParticles(generated);
-  }, [active, count]);
+  }, [active, count, reducedMotion]);
 
-  if (!active || particles.length === 0) return null;
+  if (!active || reducedMotion || particles.length === 0) return null;
 
   if (Platform.OS === 'web' && typeof document !== 'undefined') {
     return (

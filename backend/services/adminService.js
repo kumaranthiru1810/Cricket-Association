@@ -93,6 +93,7 @@ async function getUsers(role = null, status = null) {
       : u.player_details;
     return {
       ...u,
+      associationPlayerId: u.associationPlayerId || pDoc?.associationPlayerId || null,
       player_details: mergedPlayerDetails,
       photo: u.photo || u.image_path || mergedPlayerDetails?.photo || mergedPlayerDetails?.image_path || null,
       is_permanent_super_admin: Boolean(u.is_super_admin || u.role === 'SUPER_ADMIN'),

@@ -197,11 +197,21 @@ function getTeamInitial(name: string, shortName?: string): string {
   return name.substring(0, Math.min(3, name.length)).toUpperCase();
 }
 
+function getSafeTeamName(team: any, fallback = 'Team'): string {
+  if (!team) return fallback;
+  if (typeof team === 'string') return team;
+  if (typeof team === 'object') return String(team.name || team.shortName || fallback);
+  return String(team);
+}
+
 export default function MatchCard({ match, variant = 'upcoming' }: Props) {
   const { navigate } = useScorerNavigation();
   const { width } = useWindowDimensions();
   const isMobile = width < 640;
   const styles = getStyles(isMobile);
+
+  const teamAName = getSafeTeamName(match.teamA, 'Team A');
+  const teamBName = getSafeTeamName(match.teamB, 'Team B');
 
   const isFinished = match.status === 'Finished' || (match as any).rawStatus === 'FINISHED';
   const isCompleted = variant === 'completed' || match.status === 'Completed' || isFinished;
@@ -273,7 +283,7 @@ export default function MatchCard({ match, variant = 'upcoming' }: Props) {
         
         <View style={styles.liveTeamsRow}>
           <View style={styles.teamCol}>
-            <Text style={styles.liveTeamName} numberOfLines={2}>{match.teamA}</Text>
+            <Text style={styles.liveTeamName} numberOfLines={2}>{teamAName}</Text>
             <Text style={styles.liveScore}>{formatScoreWithTotalOvers(match.scoreA, totalMatchOvers)}</Text>
           </View>
           <View style={styles.vsCol}>
@@ -285,7 +295,7 @@ export default function MatchCard({ match, variant = 'upcoming' }: Props) {
             </View>
           </View>
           <View style={styles.teamColRight}>
-            <Text style={styles.liveTeamNameRight} numberOfLines={2}>{match.teamB}</Text>
+            <Text style={styles.liveTeamNameRight} numberOfLines={2}>{teamBName}</Text>
             <Text style={[styles.liveScoreRight, { fontSize: match.scoreB ? (isMobile ? 15 : 20) : (isMobile ? 12 : 14), color: match.scoreB ? '#1e293b' : '#64748b' }]}>
               {formatScoreWithTotalOvers(match.scoreB, totalMatchOvers)}
             </Text>
@@ -368,13 +378,13 @@ export default function MatchCard({ match, variant = 'upcoming' }: Props) {
         <View style={styles.completedScoresBox}>
           <View style={styles.completedTeamScoreRow}>
             <Text style={styles.completedTeamName} numberOfLines={1}>
-              {match.teamA}
+              {teamAName}
             </Text>
             <Text style={styles.completedScoreVal}>{formatScoreWithTotalOvers(match.scoreA, totalMatchOvers)}</Text>
           </View>
           <View style={[styles.completedTeamScoreRow, { marginTop: 6 }]}>
             <Text style={styles.completedTeamName} numberOfLines={1}>
-              {match.teamB}
+              {teamBName}
             </Text>
             <Text style={styles.completedScoreVal}>{formatScoreWithTotalOvers(match.scoreB, totalMatchOvers)}</Text>
           </View>
@@ -468,7 +478,7 @@ export default function MatchCard({ match, variant = 'upcoming' }: Props) {
           <View style={[styles.teamAvatar, { backgroundColor: '#0f766e' }]}>
             <Text style={styles.teamAvatarText}>{teamAInit}</Text>
           </View>
-          <Text style={styles.teamNameTitle} numberOfLines={2}>{match.teamA}</Text>
+          <Text style={styles.teamNameTitle} numberOfLines={2}>{teamAName}</Text>
           <Text style={styles.teamSubRole}>Team A</Text>
         </View>
 
@@ -487,7 +497,7 @@ export default function MatchCard({ match, variant = 'upcoming' }: Props) {
           <View style={[styles.teamAvatar, { backgroundColor: '#1e3a8a' }]}>
             <Text style={styles.teamAvatarText}>{teamBInit}</Text>
           </View>
-          <Text style={[styles.teamNameTitle, { textAlign: 'right' }]} numberOfLines={2}>{match.teamB}</Text>
+          <Text style={[styles.teamNameTitle, { textAlign: 'right' }]} numberOfLines={2}>{teamBName}</Text>
           <Text style={[styles.teamSubRole, { textAlign: 'right' }]}>Team B</Text>
         </View>
       </View>

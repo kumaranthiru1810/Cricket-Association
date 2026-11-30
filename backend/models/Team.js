@@ -23,6 +23,7 @@ const TeamSchema = new mongoose.Schema({
   photo: { type: String, default: null },
   image_path: { type: String, default: null },
   logo: { type: String, default: null },
+  logo_updated_at: { type: Date, default: null },
   team_passkey_hash: { type: String, default: null },
   password_hash: { type: String, default: null },
   status: { type: String, enum: ['ACTIVE', 'APPROVED', 'PENDING', 'INACTIVE'], default: 'ACTIVE' },
@@ -78,6 +79,7 @@ const TeamRegistrationSchema = new mongoose.Schema({
   photo: { type: String, default: null },
   image_path: { type: String, default: null },
   logo: { type: String, default: null },
+  logo_updated_at: { type: Date, default: null },
   status: { 
     type: String, 
     enum: ['PENDING', 'APPROVED', 'REJECTED'], 
