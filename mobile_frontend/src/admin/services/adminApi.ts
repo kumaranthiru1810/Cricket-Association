@@ -965,5 +965,33 @@ export const adminApi = {
     return adminRequest(`/admin/inquiries/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     });
+  },
+
+  // Player-Team Assignment & Shifting
+  getAssignableTeams: async (search = '') => {
+    const query = search ? `?search=${encodeURIComponent(search)}` : '';
+    return adminRequest(`/admin/assign/teams${query}`);
+  },
+
+  getAssignablePlayers: async (params: { search?: string; teamId?: string; page?: number; limit?: number } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.search) qs.set('search', params.search);
+    if (params.teamId) qs.set('teamId', params.teamId);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.limit) qs.set('limit', String(params.limit));
+    const queryStr = qs.toString();
+    return adminRequest(`/admin/assign/players${queryStr ? `?${queryStr}` : ''}`);
+  },
+
+  assignPlayerToTeam: async (payload: {
+    playerId: string;
+    teamId: string;
+    jerseyNumber?: number | string;
+    role?: string;
+  }) => {
+    return adminRequest('/admin/assign/player', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   }
 };

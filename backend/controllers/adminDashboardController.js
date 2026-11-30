@@ -1804,6 +1804,595 @@ class AdminDashboardController {
       return res.status(500).json({ success: false, message: err.message });
     }
   }
+
+  /**
+   * GET /api/admin/assign/teams
+   * Search and list teams for player assignment
+   */
+  async getAssignableTeams(req, res) {
+    try {
+      await db.initDb();
+      const search = String(req.query.search || '').trim().toLowerCase();
+
+      const [teams, teamRegs] = await Promise.all([
+        db.models.Team.find({})
+          .select('id team_id name team_name short_name city taluk coach_name status')
+          .sort({ name: 1 })
+          .lean(),
+        db.models.TeamRegistration.find({ status: { $ne: 'REJECTED' } })
+          .select('id team_name city taluk coach_name status players')
+          .sort({ team_name: 1 })
+          .lean()
+      ]);
+
+      const teamById = new Map();
+      const seenNames = new Set();
+
+      (teams || []).forEach((t) => {
+        const name = (t.name || t.team_name || '').trim();
+        if (!name) return;
+        const key = String(t.id || t.team_id);
+        teamById.set(key, {
+          id: t.id,
+          teamId: t.team_id || t.id,
+          name,
+          shortName: t.short_name || name.slice(0, 3).toUpperCase(),
+          city: t.city || 'Virudhunagar',
+          taluk: t.taluk || t.city || 'Virudhunagar',
+          coachName: t.coach_name || '',
+          status: (t.status || 'ACTIVE').toUpperCase()
+        });
+        seenNames.add(name.toLowerCase());
+      });
+
+      (teamRegs || []).forEach((tr) => {
+        const name = (tr.team_name || '').trim();
+        if (!name) return;
+        if (!teamById.has(String(tr.id)) && !seenNames.has(name.toLowerCase())) {
+          teamById.set(String(tr.id), {
+            id: tr.id,
+            teamId: tr.id,
+            name,
+            shortName: name.slice(0, 3).toUpperCase(),
+            city: tr.city || 'Virudhunagar',
+            taluk: tr.taluk || tr.city || 'Virudhunagar',
+            coachName: tr.coach_name || '',
+            status: (tr.status || 'PENDING').toUpperCase()
+          });
+          seenNames.add(name.toLowerCase());
+        }
+      });
+
+      let list = Array.from(teamById.values());
+      if (search) {
+        list = list.filter((t) =>
+          t.name.toLowerCase().includes(search) ||
+          (t.shortName && t.shortName.toLowerCase().includes(search)) ||
+          (t.teamId && String(t.teamId).toLowerCase().includes(search)) ||
+          (t.city && t.city.toLowerCase().includes(search)) ||
+          (t.taluk && t.taluk.toLowerCase().includes(search))
+        );
+      }
+
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      return sendListResponse(res, list, { teams: list, total: list.length });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: err.message });
+    }
+  }
+
+  /**
+   * GET /api/admin/assign/players
+   * List all players with their current team, searchable by name, phone/mobile, or player/jersey number
+   */
+  async getAssignablePlayers(req, res) {
+    try {
+      await db.initDb();
+      const search = String(req.query.search || '').trim().toLowerCase();
+      const teamFilter = String(req.query.teamId || '').trim();
+      const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+      const limit = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 50));
+
+      const [players, users, teamPlayers, teams, teamRegs] = await Promise.all([
+        db.models.Player.find({}).sort({ name: 1 }).lean(),
+        db.models.User.find({ role: 'PLAYER', status: { $ne: 'DELETED' } })
+          .select('id associationPlayerId name email mobile role status player_details')
+          .sort({ name: 1 })
+          .lean(),
+        db.models.TeamPlayer.find({}).sort({ player_name: 1 }).lean(),
+        db.models.Team.find({}).select('id team_id name team_name').lean(),
+        db.models.TeamRegistration.find({ status: { $ne: 'REJECTED' } }).select('id team_name players').lean()
+      ]);
+
+      const teamMap = {};
+      (teams || []).forEach((t) => {
+        const tName = t.name || t.team_name;
+        if (t.id && tName) teamMap[String(t.id)] = tName;
+        if (t.team_id && tName) teamMap[String(t.team_id)] = tName;
+      });
+      (teamRegs || []).forEach((tr) => {
+        if (tr.id && tr.team_name && !teamMap[String(tr.id)]) {
+          teamMap[String(tr.id)] = tr.team_name;
+        }
+      });
+
+      const mergedByKey = new Map();
+      const emailToKey = new Map();
+      const assocToKey = new Map();
+      const idToKey = new Map();
+
+      const registerKeys = (key, rec) => {
+        if (rec.id) idToKey.set(String(rec.id), key);
+        if (rec.email) emailToKey.set(String(rec.email).trim().toLowerCase(), key);
+        if (rec.associationPlayerId) assocToKey.set(String(rec.associationPlayerId).trim().toUpperCase(), key);
+      };
+
+      const findExistingKey = (id, email, assocId) => {
+        if (id && idToKey.has(String(id))) return idToKey.get(String(id));
+        if (assocId && assocToKey.has(String(assocId).trim().toUpperCase())) return assocToKey.get(String(assocId).trim().toUpperCase());
+        if (email && emailToKey.has(String(email).trim().toLowerCase())) return emailToKey.get(String(email).trim().toLowerCase());
+        return null;
+      };
+
+      // 1. Canonical Player collection
+      (players || []).forEach((p) => {
+        const key = String(p.id);
+        const tId = p.team_id || null;
+        const entry = {
+          id: p.id,
+          playerId: p.id,
+          userId: null,
+          associationPlayerId: p.associationPlayerId || null,
+          name: p.name || 'Player',
+          email: p.email || null,
+          phone: p.phone || p.mobile || null,
+          mobile: p.mobile || p.phone || null,
+          jerseyNumber: p.jersey_number || null,
+          role: p.role || 'BATTER',
+          photo: p.photo || p.image_path || null,
+          status: p.status || 'ACTIVE',
+          teamId: tId,
+          teamName: tId ? (teamMap[String(tId)] || 'Assigned Team') : 'Unassigned',
+          source: 'PLAYER'
+        };
+        mergedByKey.set(key, entry);
+        registerKeys(key, entry);
+      });
+
+      // 2. User collection (role: PLAYER) — enrich or add
+      (users || []).forEach((u) => {
+        const cleanEmail = u.email ? u.email.trim().toLowerCase() : null;
+        const pd = u.player_details || {};
+        const phone = u.mobile || pd.mobile || pd.phone || null;
+        const existingKey = findExistingKey(u.id, cleanEmail, u.associationPlayerId);
+        if (existingKey) {
+          const existing = mergedByKey.get(existingKey);
+          existing.userId = u.id;
+          if (!existing.phone && phone) existing.phone = phone;
+          if (!existing.mobile && phone) existing.mobile = phone;
+          if (!existing.associationPlayerId && u.associationPlayerId) existing.associationPlayerId = u.associationPlayerId;
+          if (!existing.photo && (pd.photo || pd.image_path)) existing.photo = pd.photo || pd.image_path;
+          registerKeys(existingKey, { id: u.id, email: cleanEmail, associationPlayerId: u.associationPlayerId });
+        } else {
+          const tId = pd.team_id || null;
+          const tName = tId ? (teamMap[String(tId)] || pd.team_name || pd.club_choice || 'Assigned Team') : (pd.team_name || pd.club_choice || 'Unassigned');
+          const key = String(u.id);
+          const entry = {
+            id: u.id,
+            playerId: null,
+            userId: u.id,
+            associationPlayerId: u.associationPlayerId || null,
+            name: u.name || 'Player',
+            email: cleanEmail,
+            phone,
+            mobile: phone,
+            jerseyNumber: null,
+            role: pd.playing_role || pd.role || 'BATTER',
+            photo: pd.photo || pd.image_path || null,
+            status: u.status || 'ACTIVE',
+            teamId: tId,
+            teamName: tName || 'Unassigned',
+            source: 'USER'
+          };
+          mergedByKey.set(key, entry);
+          registerKeys(key, entry);
+        }
+      });
+
+      // 3. TeamPlayer collection — enrich or add
+      (teamPlayers || []).forEach((tp) => {
+        const cleanEmail = tp.player_email ? tp.player_email.trim().toLowerCase() : null;
+        const existingKey = findExistingKey(tp.id, cleanEmail, null);
+        if (existingKey) {
+          const existing = mergedByKey.get(existingKey);
+          if (!existing.teamId && tp.team_id) {
+            existing.teamId = tp.team_id;
+            existing.teamName = teamMap[String(tp.team_id)] || existing.teamName;
+          }
+        } else {
+          const tId = tp.team_id || null;
+          const key = String(tp.id);
+          const entry = {
+            id: tp.id,
+            playerId: null,
+            userId: null,
+            associationPlayerId: null,
+            name: tp.player_name || 'Player',
+            email: cleanEmail,
+            phone: null,
+            mobile: null,
+            jerseyNumber: null,
+            role: tp.player_role || 'BATTER',
+            photo: tp.photo || tp.image_path || null,
+            status: 'ACTIVE',
+            teamId: tId,
+            teamName: tId ? (teamMap[String(tId)] || 'Assigned Team') : 'Unassigned',
+            source: 'TEAM_PLAYER'
+          };
+          mergedByKey.set(key, entry);
+          registerKeys(key, entry);
+        }
+      });
+
+      let list = Array.from(mergedByKey.values());
+
+      if (teamFilter && teamFilter !== 'ALL') {
+        if (teamFilter === 'UNASSIGNED') {
+          list = list.filter((p) => !p.teamId);
+        } else {
+          list = list.filter((p) => String(p.teamId || '') === teamFilter);
+        }
+      }
+
+      if (search) {
+        list = list.filter((p) => {
+          const name = String(p.name || '').toLowerCase();
+          const phone = String(p.phone || '').toLowerCase();
+          const mobile = String(p.mobile || '').toLowerCase();
+          const assoc = String(p.associationPlayerId || '').toLowerCase();
+          const jersey = p.jerseyNumber !== null && p.jerseyNumber !== undefined ? String(p.jerseyNumber).toLowerCase() : '';
+          const email = String(p.email || '').toLowerCase();
+          const teamName = String(p.teamName || '').toLowerCase();
+          const pid = String(p.id || '').toLowerCase();
+          return (
+            name.includes(search) ||
+            phone.includes(search) ||
+            mobile.includes(search) ||
+            assoc.includes(search) ||
+            jersey.includes(search) ||
+            email.includes(search) ||
+            teamName.includes(search) ||
+            pid.includes(search)
+          );
+        });
+      }
+
+      list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+      const total = list.length;
+      const skip = (page - 1) * limit;
+      const paginated = list.slice(skip, skip + limit);
+
+      return sendListResponse(res, paginated, {
+        players: paginated,
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit))
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: err.message });
+    }
+  }
+
+  /**
+   * POST /api/admin/assign/player & PUT /api/admin/assign/player
+   * Assign a player to a team, or shift an already-assigned player from their current team to a new team.
+   */
+  async assignPlayerToTeam(req, res) {
+    try {
+      await db.initDb();
+      const { playerId, teamId, jerseyNumber, role } = req.body || {};
+
+      if (!playerId || !teamId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Both Player and Target Team are required.'
+        });
+      }
+
+      const cleanPlayerId = String(playerId).trim();
+      const cleanTeamId = String(teamId).trim();
+
+      // 1. Resolve target team from Team or TeamRegistration
+      const targetTeam = await db.models.Team.findOne({
+        $or: [{ id: cleanTeamId }, { team_id: cleanTeamId }]
+      });
+      const targetReg = await db.models.TeamRegistration.findOne({ id: cleanTeamId });
+
+      if (!targetTeam && !targetReg) {
+        return res.status(404).json({
+          success: false,
+          message: 'Selected target team was not found.'
+        });
+      }
+
+      const resolvedTeamId = targetTeam?.id || targetReg?.id || cleanTeamId;
+      const resolvedTeamName = targetTeam?.name || targetTeam?.team_name || targetReg?.team_name || 'Assigned Team';
+
+      // 2. Resolve player across Player, User, and TeamPlayer
+      let playerDoc = await db.models.Player.findOne({
+        $or: [{ id: cleanPlayerId }, { associationPlayerId: cleanPlayerId }]
+      });
+      let userDoc = await db.models.User.findOne({
+        $or: [{ id: cleanPlayerId }, { associationPlayerId: cleanPlayerId }]
+      });
+      let teamPlayerDoc = await db.models.TeamPlayer.findOne({ id: cleanPlayerId });
+
+      const lookupEmail = (playerDoc?.email || userDoc?.email || teamPlayerDoc?.player_email || '').trim().toLowerCase();
+      if (!playerDoc && lookupEmail) {
+        playerDoc = await db.models.Player.findOne({ email: lookupEmail });
+      }
+      if (!userDoc && lookupEmail) {
+        userDoc = await db.models.User.findOne({ email: lookupEmail, role: 'PLAYER' });
+      }
+      if (!teamPlayerDoc && lookupEmail) {
+        teamPlayerDoc = await db.models.TeamPlayer.findOne({ player_email: lookupEmail });
+      }
+
+      if (!playerDoc && !userDoc && !teamPlayerDoc) {
+        return res.status(404).json({
+          success: false,
+          message: 'Selected player was not found.'
+        });
+      }
+
+      const canonicalPlayerId = playerDoc?.id || userDoc?.id || teamPlayerDoc?.id || cleanPlayerId;
+      const playerName = playerDoc?.name || userDoc?.name || teamPlayerDoc?.player_name || 'Player';
+      const playerEmail = (playerDoc?.email || userDoc?.email || teamPlayerDoc?.player_email || `${canonicalPlayerId.toLowerCase()}@player.cfvd.local`).trim().toLowerCase();
+      const playerPhone = playerDoc?.phone || playerDoc?.mobile || userDoc?.mobile || userDoc?.player_details?.phone || null;
+      const playerPhoto = playerDoc?.photo || playerDoc?.image_path || userDoc?.player_details?.photo || teamPlayerDoc?.photo || null;
+      const assocId = playerDoc?.associationPlayerId || userDoc?.associationPlayerId || undefined;
+
+      const normalizeRole = (r) => {
+        const val = String(r || '').toUpperCase().replace(/[\s-]+/g, '_');
+        if (['BATTER', 'BOWLER', 'ALL_ROUNDER', 'WICKET_KEEPER'].includes(val)) return val;
+        if (val.includes('KEEPER')) return 'WICKET_KEEPER';
+        if (val.includes('ALL')) return 'ALL_ROUNDER';
+        if (val.includes('BOWL')) return 'BOWLER';
+        return 'BATTER';
+      };
+
+      const resolvedRole = normalizeRole(role || playerDoc?.role || userDoc?.player_details?.role || teamPlayerDoc?.player_role);
+      const parsedJersey = jerseyNumber !== undefined && jerseyNumber !== null && String(jerseyNumber).trim() !== ''
+        ? Number(jerseyNumber)
+        : (playerDoc?.jersey_number || 0);
+
+      // Capture previous team info
+      const previousTeamId = playerDoc?.team_id || userDoc?.player_details?.team_id || teamPlayerDoc?.team_id || null;
+      let previousTeamName = userDoc?.player_details?.team_name || userDoc?.player_details?.club_choice || null;
+      if (previousTeamId) {
+        const prevTeam = await db.models.Team.findOne({
+          $or: [{ id: previousTeamId }, { team_id: previousTeamId }]
+        }).select('name team_name').lean();
+        const prevReg = !prevTeam
+          ? await db.models.TeamRegistration.findOne({ id: previousTeamId }).select('team_name').lean()
+          : null;
+        previousTeamName = prevTeam?.name || prevTeam?.team_name || prevReg?.team_name || previousTeamName || previousTeamId;
+      }
+
+      const now = new Date();
+
+      // 3. Update or Create in Player collection
+      if (playerDoc) {
+        const history = Array.isArray(playerDoc.team_membership_history)
+          ? playerDoc.team_membership_history.map((h) => ({
+              team_id: h.team_id,
+              team_name: h.team_name || '',
+              season: h.season || '',
+              role: h.role || 'BATTER',
+              joined_at: h.joined_at || now,
+              left_at: h.is_current ? now : (h.left_at || null),
+              is_current: false
+            }))
+          : [];
+
+        if (previousTeamId && history.length === 0) {
+          history.push({
+            team_id: previousTeamId,
+            team_name: previousTeamName || '',
+            season: '',
+            role: playerDoc.role || 'BATTER',
+            joined_at: playerDoc.createdAt || now,
+            left_at: now,
+            is_current: false
+          });
+        }
+
+        history.push({
+          team_id: resolvedTeamId,
+          team_name: resolvedTeamName,
+          season: '',
+          role: resolvedRole,
+          joined_at: now,
+          left_at: null,
+          is_current: true
+        });
+
+        playerDoc.team_id = resolvedTeamId;
+        playerDoc.role = resolvedRole;
+        if (jerseyNumber !== undefined && jerseyNumber !== null && String(jerseyNumber).trim() !== '') {
+          playerDoc.jersey_number = parsedJersey;
+        }
+        if (playerPhone && !playerDoc.phone) playerDoc.phone = playerPhone;
+        if (playerPhone && !playerDoc.mobile) playerDoc.mobile = playerPhone;
+        playerDoc.team_membership_history = history;
+        await playerDoc.save();
+      } else {
+        playerDoc = await db.models.Player.create({
+          id: canonicalPlayerId,
+          ...(assocId ? { associationPlayerId: assocId } : {}),
+          team_id: resolvedTeamId,
+          name: playerName,
+          email: playerEmail,
+          phone: playerPhone,
+          mobile: playerPhone,
+          role: resolvedRole,
+          jersey_number: parsedJersey,
+          photo: playerPhoto,
+          image_path: playerPhoto,
+          status: 'ACTIVE',
+          team_membership_history: [
+            ...(previousTeamId
+              ? [{
+                  team_id: previousTeamId,
+                  team_name: previousTeamName || '',
+                  role: resolvedRole,
+                  joined_at: now,
+                  left_at: now,
+                  is_current: false
+                }]
+              : []),
+            {
+              team_id: resolvedTeamId,
+              team_name: resolvedTeamName,
+              role: resolvedRole,
+              joined_at: now,
+              left_at: null,
+              is_current: true
+            }
+          ]
+        });
+      }
+
+      // 4. Sync User collection if player has a User account
+      if (userDoc) {
+        userDoc.player_details = userDoc.player_details || {};
+        userDoc.player_details.team_id = resolvedTeamId;
+        userDoc.player_details.team_name = resolvedTeamName;
+        userDoc.player_details.club_choice = resolvedTeamName;
+        userDoc.markModified('player_details');
+        await userDoc.save();
+      }
+
+      // 5. Sync TeamPlayer collection if records exist
+      if (db.models.TeamPlayer) {
+        const tpFilter = lookupEmail
+          ? { $or: [{ id: canonicalPlayerId }, { player_email: lookupEmail }] }
+          : { id: canonicalPlayerId };
+        await db.models.TeamPlayer.updateMany(tpFilter, { $set: { team_id: resolvedTeamId } });
+      }
+
+      // 6. Shift player across TeamRegistration squads (remove from old team, add to target team)
+      const allRegsWithPlayer = await db.models.TeamRegistration.find({
+        $or: [
+          { 'players.player_id': canonicalPlayerId },
+          { 'players.id': canonicalPlayerId },
+          ...(lookupEmail ? [{ 'players.email': lookupEmail }] : [])
+        ]
+      });
+
+      for (const oldReg of allRegsWithPlayer) {
+        if (String(oldReg.id) === String(resolvedTeamId)) continue;
+        const filteredPlayers = (oldReg.players || []).filter((p) => {
+          const pEmail = p.email ? String(p.email).trim().toLowerCase() : '';
+          const pId = String(p.player_id || p.id || '');
+          const matchesId = pId === canonicalPlayerId;
+          const matchesEmail = lookupEmail && pEmail === lookupEmail;
+          return !matchesId && !matchesEmail;
+        });
+        await db.models.TeamRegistration.updateOne(
+          { _id: oldReg._id },
+          { $set: { players: filteredPlayers, squad_count: filteredPlayers.length } },
+          { runValidators: false }
+        );
+      }
+
+      if (targetReg) {
+        const currentPlayers = Array.isArray(targetReg.players) ? [...targetReg.players] : [];
+        const existingIdx = currentPlayers.findIndex((p) => {
+          const pEmail = p.email ? String(p.email).trim().toLowerCase() : '';
+          const pId = String(p.player_id || p.id || '');
+          return pId === canonicalPlayerId || (lookupEmail && pEmail === lookupEmail);
+        });
+
+        const regEntry = {
+          player_id: canonicalPlayerId,
+          jersey_number: parsedJersey,
+          name: playerName,
+          email: playerEmail,
+          phone: playerPhone,
+          mobile: playerPhone,
+          role: resolvedRole,
+          photo: playerPhoto,
+          image_path: playerPhoto,
+          status: 'ACTIVE'
+        };
+
+        if (existingIdx !== -1) {
+          const existingPlain = currentPlayers[existingIdx]?.toObject
+            ? currentPlayers[existingIdx].toObject()
+            : currentPlayers[existingIdx];
+          currentPlayers[existingIdx] = { ...existingPlain, ...regEntry };
+        } else {
+          currentPlayers.push(regEntry);
+        }
+        await db.models.TeamRegistration.updateOne(
+          { _id: targetReg._id },
+          { $set: { players: currentPlayers, squad_count: currentPlayers.length } },
+          { runValidators: false }
+        );
+      }
+
+      // 7. Record SuperAdminNotification for audit trail
+      if (db.models.SuperAdminNotification) {
+        try {
+          const actorEmail = req.adminUser?.email || 'admin';
+          const isShift = Boolean(previousTeamId && String(previousTeamId) !== String(resolvedTeamId));
+          await db.models.SuperAdminNotification.create({
+            id: `SAN-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+            action: isShift ? 'PLAYER_SHIFTED' : 'PLAYER_ASSIGNED',
+            entity_type: 'PLAYER',
+            entity_id: canonicalPlayerId,
+            entity_name: playerName,
+            actor_email: actorEmail,
+            actor_role: req.adminUser?.is_super_admin ? 'SUPER_ADMIN' : 'ADMIN',
+            message: isShift
+              ? `${playerName} shifted from ${previousTeamName || previousTeamId} to ${resolvedTeamName}`
+              : `${playerName} assigned to ${resolvedTeamName}`,
+            details: {
+              playerId: canonicalPlayerId,
+              previousTeamId,
+              previousTeamName,
+              teamId: resolvedTeamId,
+              teamName: resolvedTeamName
+            }
+          });
+        } catch (_notifErr) {
+          // Non-fatal notification error
+        }
+      }
+
+      const isShift = Boolean(previousTeamId && String(previousTeamId) !== String(resolvedTeamId));
+      return res.status(200).json({
+        success: true,
+        message: isShift
+          ? `${playerName} shifted from ${previousTeamName || 'previous team'} to ${resolvedTeamName}.`
+          : `${playerName} assigned to ${resolvedTeamName}.`,
+        assignment: {
+          playerId: canonicalPlayerId,
+          playerName,
+          previousTeamId,
+          previousTeamName,
+          teamId: resolvedTeamId,
+          teamName: resolvedTeamName,
+          role: resolvedRole,
+          jerseyNumber: parsedJersey
+        }
+      });
+    } catch (err) {
+      return res.status(500).json({ success: false, message: err.message });
+    }
+  }
 }
 
 module.exports = new AdminDashboardController();

@@ -41,6 +41,7 @@ export const AdminTopbar: React.FC<Props> = ({
     users: 'System Users Management',
     players: 'Cricket Players Directory',
     teams: 'Affiliated Teams & Clubs',
+    assign: 'Assign Players to Teams',
     tournaments: 'Tournaments & Leagues',
     matches: 'Match Schedule & Scorecards',
     approvals: 'Approvals & Verification Queue',

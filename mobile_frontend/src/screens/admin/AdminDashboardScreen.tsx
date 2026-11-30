@@ -48,6 +48,7 @@ import CalculationSettingsManagement from '../../admin/components/CalculationSet
 import SettingsPage from '../../admin/pages/SettingsPage';
 import UsersPage from '../../admin/pages/UsersPage';
 import AdminsPage from '../../admin/pages/AdminsPage';
+import AssignPlayerTeamPanel from '../../admin/components/AssignPlayerTeamPanel';
 import { adminApi, getStoredAdminUser, getStoredAdminToken, getStoredSuperAdminToken } from '../../admin/services/adminApi';
 // import DualAdminSecurityModal from '../../components/admin/DualAdminSecurityModal';
 import { HomePopupManagerModal } from '../../components/admin/HomePopupManagerModal';
@@ -76,7 +77,7 @@ export interface AdminDashboardProps {
   isSuperAdminMode?: boolean;
 }
 
-type AdminTab = 'overview' | 'users' | 'admins' | 'teams' | 'scorers' | 'umpires' | 'content' | 'inquiries' | 'schedules' | 'tournaments' | 'records' | 'reports' | 'laws' | 'calculations' | 'master_settings' | 'settings';
+type AdminTab = 'overview' | 'users' | 'admins' | 'teams' | 'assign' | 'scorers' | 'umpires' | 'content' | 'inquiries' | 'schedules' | 'tournaments' | 'records' | 'reports' | 'laws' | 'calculations' | 'master_settings' | 'settings';
 type FilterStatus = 'all' | 'Pending' | 'Approved' | 'Rejected';
 type MatchFilterStatus = 'all' | 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | 'POSTPONED' | 'REQUESTS';
 
@@ -2737,6 +2738,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             )}
           </TouchableOpacity>
 
+          {/* Assign Players to Teams */}
+          <TouchableOpacity
+            style={[
+              styles.sidebarNavItem,
+              activeTab === 'assign' && styles.sidebarNavItemTeamsActive,
+              isCollapsed && styles.sidebarNavItemCollapsed
+            ]}
+            onPress={() => {
+              setActiveTab('assign');
+              if (isMobileDrawer) setMobileSidebarOpen(false);
+            }}
+            activeOpacity={0.8}
+          >
+            <MaterialCommunityIcons name="account-switch" size={18} color={activeTab === 'assign' ? '#ffffff' : '#475569'} />
+            {!isCollapsed && (
+              <Text style={[styles.sidebarNavLabel, activeTab === 'assign' && styles.sidebarNavLabelActive]}>
+                Assign
+              </Text>
+            )}
+          </TouchableOpacity>
+
           {/* Scorer Management */}
           <TouchableOpacity
             style={[
@@ -3214,6 +3236,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {activeTab === 'overview' && <Ionicons name="grid-outline" size={22} color="#0f172a" />}
                     {activeTab === 'users' && <Ionicons name="person-outline" size={22} color="#0f172a" />}
                     {activeTab === 'teams' && <Ionicons name="people-outline" size={22} color="#0f172a" />}
+                    {activeTab === 'assign' && <MaterialCommunityIcons name="account-switch" size={22} color="#0f172a" />}
                     {activeTab === 'scorers' && <Ionicons name="clipboard-outline" size={22} color="#0f172a" />}
                     {activeTab === 'umpires' && <MaterialCommunityIcons name="scale-balance" size={22} color="#0f172a" />}
                     {activeTab === 'schedules' && <Ionicons name="flash-outline" size={22} color="#0f172a" />}
@@ -3225,6 +3248,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {activeTab === 'overview' && 'Command Center Overview'}
                       {activeTab === 'users' && 'Players Management'}
                       {activeTab === 'teams' && 'Team Registrations'}
+                      {activeTab === 'assign' && 'Assign Players to Teams'}
                       {activeTab === 'scorers' && 'Scorer Management'}
                       {activeTab === 'umpires' && 'Umpires Management'}
                       {activeTab === 'schedules' && 'Match Schedules'}
@@ -5931,6 +5955,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             {activeTab === 'admins' && isSuperAdmin && (
               <View style={{ flex: 1, width: '100%' }}>
                 <AdminsPage />
+              </View>
+            )}
+
+            {activeTab === 'assign' && (
+              <View style={{ flex: 1, width: '100%' }}>
+                <AssignPlayerTeamPanel />
               </View>
             )}
 

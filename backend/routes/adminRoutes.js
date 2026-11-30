@@ -1349,6 +1349,12 @@ router.get('/players', (req, res) => adminDashboardController.getPlayers(req, re
 router.post('/players', (req, res) => adminDashboardController.createPlayer(req, res));
 router.put('/players/:id', (req, res) => adminDashboardController.updatePlayer(req, res));
 
+// PLAYER-TEAM ASSIGNMENT & SHIFTING (Admin & Super Admin)
+router.get('/assign/teams', (req, res) => adminDashboardController.getAssignableTeams(req, res));
+router.get('/assign/players', (req, res) => adminDashboardController.getAssignablePlayers(req, res));
+router.post('/assign/player', (req, res) => adminDashboardController.assignPlayerToTeam(req, res));
+router.put('/assign/player', (req, res) => adminDashboardController.assignPlayerToTeam(req, res));
+
 router.get('/live-scoring', (req, res) => adminDashboardController.getLiveScoring(req, res));
 router.get('/statistics', (req, res) => adminDashboardController.getStatistics(req, res));
 router.get('/settings', (req, res) => adminDashboardController.getSettings(req, res));
