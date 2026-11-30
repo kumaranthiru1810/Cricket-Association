@@ -322,7 +322,12 @@ export default function LiveScoringScreen() {
   const [runs, setRuns] = useState<number>(0);
   const [wickets, setWickets] = useState<number>(0);
   const [balls, setBalls] = useState<number>(0);
+  const ballsRef = useRef<number>(0);
   const [matchStatus, setMatchStatus] = useState<string>('LIVE');
+  const matchStatusRef = useRef<string>('LIVE');
+  useEffect(() => {
+    matchStatusRef.current = matchStatus;
+  }, [matchStatus]);
   const [isInningsBreak, setIsInningsBreak] = useState<boolean>(false);
   const [isMatchEnded, setIsMatchEnded] = useState<boolean>(false);
   const [confettiActive, setConfettiActive] = useState<boolean>(true);
@@ -368,6 +373,9 @@ export default function LiveScoringScreen() {
 
   // Over Status & Next Bowler Modal
   const [isOverComplete, setIsOverComplete] = useState<boolean>(false);
+  const isOverCompleteRef = useRef<boolean>(false);
+  const liveStateSeqRef = useRef<number>(0);
+  const lastEndOverAtRef = useRef<number>(0);
   const [previousBowlerId, setPreviousBowlerId] = useState<string | null>(null);
   const [bowlingSquad, setBowlingSquad] = useState<any[]>([]);
   const [showBowlerModal, setShowBowlerModal] = useState<boolean>(false);
@@ -390,6 +398,7 @@ export default function LiveScoringScreen() {
   const buttonTapTimeRef = useRef<Record<string, number>>({});
   const deliveryQueueRef = useRef<Array<{ id: string; payload: any; snapshot: any; meta: any }>>([]);
   const isFlushingQueueRef = useRef<boolean>(false);
+  const flushPromiseRef = useRef<Promise<void> | null>(null);
   const [isUndoing, setIsUndoing] = useState<boolean>(false);
   const [isUndoingDelivery, setIsUndoingDelivery] = useState<boolean>(false);
   const [isStartingNextInnings, setIsStartingNextInnings] = useState<boolean>(false);
@@ -1043,9 +1052,14 @@ export default function LiveScoringScreen() {
         }
       }
       if (payload && payload.isOverComplete !== undefined) {
-        setIsOverComplete(payload.isOverComplete);
-        if (payload.isOverComplete && matchStatus === 'LIVE') {
-          setShowBowlerModal(true);
+        const isRecentEndOver = Boolean(payload.isOverComplete) && (Date.now() - lastEndOverAtRef.current < 4000);
+        if (!isRecentEndOver) {
+          const overDone = Boolean(payload.isOverComplete);
+          isOverCompleteRef.current = overDone;
+          setIsOverComplete(overDone);
+          if (overDone && matchStatusRef.current === 'LIVE') {
+            setShowBowlerModal(true);
+          }
         }
       }
       if (payload?.action === 'BREAK_ENDED' || payload?.currentBreak === null) {
@@ -1454,18 +1468,27 @@ export default function LiveScoringScreen() {
   };
 
   const loadLiveState = async (isInitial = false) => {
+    liveStateSeqRef.current += 1;
+    const reqSeq = liveStateSeqRef.current;
     try {
       if (isInitial) {
         setIsInitialLoading(true);
       }
       setApiError(null);
       const res = await ScorerApi.getLiveState(matchId);
+      if (reqSeq !== liveStateSeqRef.current) {
+        return;
+      }
       if (!res || !res.data) {
         throw new Error('Failed to retrieve live match state from MongoDB.');
+      }
+      if (!isInitial && (deliveryQueueRef.current.length > 0 || isFlushingQueueRef.current)) {
+        return;
       }
 
       const d = res.data;
       const curMatchStatus = d.match?.status || 'LIVE';
+      matchStatusRef.current = curMatchStatus;
       setMatchStatus(curMatchStatus);
 
       const curBreak = d.match?.currentBreak || null;
@@ -1551,11 +1574,14 @@ export default function LiveScoringScreen() {
       if (d.innings) {
         setRuns(d.innings.totalRuns ?? 0);
         setWickets(d.innings.wickets ?? 0);
-        setBalls(d.innings.ballsTotal ?? 0);
+        const serverBalls = d.innings.ballsTotal ?? 0;
+        ballsRef.current = serverBalls;
+        setBalls(serverBalls);
         setTargetRuns(d.innings.target ?? null);
         setIsFreeHitActive(Boolean(d.innings.isFreeHit || d.innings.is_free_hit));
 
         const overDone = !!d.innings.isOverComplete;
+        isOverCompleteRef.current = overDone;
         setIsOverComplete(overDone);
         setPreviousBowlerId(d.innings.previousBowlerId || null);
 
@@ -1671,11 +1697,14 @@ export default function LiveScoringScreen() {
       setRecentDeliveries(prev => (prev || []).map((d: any) => (d.id === tempId ? { ...d, id: delId } : d)));
     }
     if (res.isOverComplete || res.data?.isOverComplete) {
+      isOverCompleteRef.current = true;
       setIsOverComplete(true);
       if (res.matchStatus === 'LIVE' && !res.data?.isMatchCompleted) {
         setShowBowlerModal(true);
       }
-      loadLiveState(false).catch(() => {});
+      if (deliveryQueueRef.current.length === 0) {
+        loadLiveState(false).catch(() => {});
+      }
     } else if (res.data?.isMatchCompleted || res.matchStatus === 'INNINGS_BREAK' || res.matchStatus === 'COMPLETED') {
       loadLiveState(false).catch(() => {});
     }
@@ -1810,51 +1839,72 @@ export default function LiveScoringScreen() {
   };
 
   const flushDeliveryQueue = async () => {
-    if (isFlushingQueueRef.current) return;
+    if (isFlushingQueueRef.current) {
+      return flushPromiseRef.current || Promise.resolve();
+    }
     isFlushingQueueRef.current = true;
     setSyncStatus('syncing');
 
-    try {
-      while (deliveryQueueRef.current.length > 0) {
-        const item = deliveryQueueRef.current[0];
-        let attempt = 0;
-        let sent = false;
+    const runFlush = async () => {
+      try {
+        while (deliveryQueueRef.current.length > 0) {
+          const item = deliveryQueueRef.current[0];
+          let attempt = 0;
+          let sent = false;
 
-        while (attempt < 3 && !sent) {
-          try {
-            const res = await ScorerApi.recordDelivery(matchId, item.payload);
-            if (!res || !res.success) {
-              const errObj: any = new Error(res?.message || 'Failed to record delivery.');
-              errObj.status = res?.status || 400;
-              throw errObj;
-            }
-            deliveryQueueRef.current.shift();
-            setPendingSyncCount(deliveryQueueRef.current.length);
-            applyDeliveryServerDelta(res, item.meta);
-            sent = true;
-          } catch (err: any) {
-            const isNetworkErr = !err?.status && (err?.offlineQueued || String(err?.message || '').toLowerCase().includes('fetch') || String(err?.message || '').toLowerCase().includes('network'));
-            if (isNetworkErr && attempt < 2) {
-              attempt += 1;
-              await new Promise(r => setTimeout(r, 500 * Math.pow(2, attempt - 1)));
-              continue;
-            }
-            if (isNetworkErr || err?.offlineQueued) {
-              setSyncStatus('offline');
+          while (attempt < 3 && !sent) {
+            try {
+              const res = await ScorerApi.recordDelivery(matchId, item.payload);
+              if (!res || !res.success) {
+                const errObj: any = new Error(res?.message || 'Failed to record delivery.');
+                errObj.status = res?.status || 400;
+                throw errObj;
+              }
+              deliveryQueueRef.current.shift();
+              setPendingSyncCount(deliveryQueueRef.current.length);
+              applyDeliveryServerDelta(res, item.meta);
+              sent = true;
+            } catch (err: any) {
+              const isNetworkErr = !err?.status && (err?.offlineQueued || String(err?.message || '').toLowerCase().includes('fetch') || String(err?.message || '').toLowerCase().includes('network'));
+              if (isNetworkErr && attempt < 2) {
+                attempt += 1;
+                await new Promise(r => setTimeout(r, 500 * Math.pow(2, attempt - 1)));
+                continue;
+              }
+              if (isNetworkErr || err?.offlineQueued) {
+                setSyncStatus('offline');
+                return;
+              }
+              // Drop the rejected item and any stale queued items behind it, then resync from server
+              deliveryQueueRef.current = [];
+              setPendingSyncCount(0);
+              isFlushingQueueRef.current = false;
+              await loadLiveState(false).catch(() => {});
+              const msg = err.message || 'Server rejected delivery. Reconciled with server state.';
+              Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Delivery Sync', msg);
+              sent = true;
               return;
             }
-            deliveryQueueRef.current.shift();
-            setPendingSyncCount(deliveryQueueRef.current.length);
-            loadLiveState(false).catch(() => {});
-            const msg = err.message || 'Server rejected delivery. Reconciled with server state.';
-            Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Delivery Sync', msg);
-            sent = true;
           }
         }
+        setSyncStatus('synced');
+      } finally {
+        isFlushingQueueRef.current = false;
+        flushPromiseRef.current = null;
       }
-      setSyncStatus('synced');
-    } finally {
-      isFlushingQueueRef.current = false;
+    };
+
+    const p = runFlush();
+    flushPromiseRef.current = p;
+    return p;
+  };
+
+  const waitForDeliveryQueueDrain = async () => {
+    if (flushPromiseRef.current) {
+      await flushPromiseRef.current;
+    }
+    if (deliveryQueueRef.current.length > 0) {
+      await flushDeliveryQueue();
     }
   };
 
@@ -1866,7 +1916,7 @@ export default function LiveScoringScreen() {
     }
     buttonTapTimeRef.current[btnKey] = now;
 
-    if (isOverComplete || showBowlerModal) {
+    if (isOverCompleteRef.current || isOverComplete || showBowlerModal) {
       const msg = 'Over is complete! Please select the next bowler before scoring.';
       Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Over Complete', msg);
       setShowBowlerModal(true);
@@ -1929,11 +1979,12 @@ export default function LiveScoringScreen() {
           ? undefined
           : (selectedWagonSector || selectedFieldPosition);
 
+    const currentBalls = ballsRef.current;
     const clientDeliveryId = `cdel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const payload = {
       clientDeliveryId,
-      expectedOver: Math.floor(balls / 6),
-      expectedBall: balls % 6,
+      expectedOver: Math.floor(currentBalls / 6),
+      expectedBall: currentBalls % 6,
       strikerId: striker?.id,
       nonStrikerId: nonStriker?.id,
       bowlerId: bowler?.id,
@@ -1966,12 +2017,12 @@ export default function LiveScoringScreen() {
     const snapshot = {
       runs,
       wickets,
-      balls,
+      balls: currentBalls,
       striker: striker ? { ...striker } : null,
       nonStriker: nonStriker ? { ...nonStriker } : null,
       bowler: bowler ? { ...bowler } : null,
       recentDeliveries: [...(recentDeliveries || [])],
-      isOverComplete
+      isOverComplete: isOverCompleteRef.current
     };
 
     const isLegal = type !== 'wide' && type !== 'noball' && customOpts.extraType !== 'PENALTY';
@@ -1980,9 +2031,10 @@ export default function LiveScoringScreen() {
     // 1. Instant update to total team runs
     setRuns(prev => prev + totalDelRuns);
 
-    // 2. Instant update to legal balls
-    const newTotalBalls = isLegal ? balls + 1 : balls;
+    // 2. Instant update to legal balls (sync ref immediately to prevent duplicate expectedBall on rapid taps)
+    const newTotalBalls = isLegal ? currentBalls + 1 : currentBalls;
     if (isLegal) {
+      ballsRef.current = newTotalBalls;
       setBalls(newTotalBalls);
     }
 
@@ -2043,8 +2095,8 @@ export default function LiveScoringScreen() {
     setNonStriker(updatedNonStriker);
 
     // 6. Instant Recent Deliveries Chip
-    const ovNum = Math.floor(balls / 6);
-    const bNum = isLegal ? ((balls % 6) + 1) : (balls % 6);
+    const ovNum = Math.floor(currentBalls / 6);
+    const bNum = isLegal ? ((currentBalls % 6) + 1) : (currentBalls % 6);
     let ballLabel = String(run);
     if (type === 'wide') ballLabel = run > 0 ? `${1 + run}Wd` : 'Wd';
     else if (type === 'noball') ballLabel = run > 0 ? `${1 + run}Nb` : 'Nb';
@@ -2071,6 +2123,7 @@ export default function LiveScoringScreen() {
     // ORDERED SEQUENTIAL QUEUE SYNC: NEVER BLOCKS NEXT BALL TAP
     // =========================================================================
     if (isOverDone) {
+      isOverCompleteRef.current = true;
       setIsOverComplete(true);
     }
     deliveryQueueRef.current.push({
@@ -2433,6 +2486,8 @@ export default function LiveScoringScreen() {
     setIsSubmittingDelivery(true);
     setShowWicketModal(false);
 
+    await waitForDeliveryQueueDrain();
+
     if (outBatter?.id && !isRetiredHurt) {
       setDismissedBatters((prev) => [...prev, outBatter.id]);
     }
@@ -2526,6 +2581,8 @@ export default function LiveScoringScreen() {
       }
 
       if (res.isOverComplete || res.data?.isOverComplete) {
+        isOverCompleteRef.current = true;
+        setIsOverComplete(true);
         if (res.matchStatus === 'LIVE' && !res.data?.isMatchCompleted) {
           setShowBowlerModal(true);
         }
@@ -2616,7 +2673,7 @@ export default function LiveScoringScreen() {
     extraType: string;
     reason?: string;
   }) => {
-    if (isOverComplete || showBowlerModal) {
+    if (isOverCompleteRef.current || isOverComplete || showBowlerModal) {
       setShowBowlerModal(true);
       return;
     }
@@ -2624,6 +2681,7 @@ export default function LiveScoringScreen() {
     if (isSubmittingDelivery) return;
 
     setIsSubmittingDelivery(true);
+    await waitForDeliveryQueueDrain();
 
     const payload = {
       strikerId: striker?.id,
@@ -2645,6 +2703,8 @@ export default function LiveScoringScreen() {
       }
       await loadLiveState(false);
       if (res.isOverComplete || res.data?.isOverComplete) {
+        isOverCompleteRef.current = true;
+        setIsOverComplete(true);
         if (res.matchStatus === 'LIVE' && !res.data?.isMatchCompleted) {
           setShowBowlerModal(true);
         }
@@ -2707,6 +2767,9 @@ export default function LiveScoringScreen() {
     setBowlerErrorMessage(null);
 
     try {
+      await waitForDeliveryQueueDrain();
+      liveStateSeqRef.current += 1;
+      lastEndOverAtRef.current = Date.now();
       const res = await ScorerApi.endOver(matchId, resolvedBowlerId);
       if (!res || !res.success) {
         throw new Error(res?.message || 'Failed to appoint next bowler.');
@@ -2736,6 +2799,7 @@ export default function LiveScoringScreen() {
         }));
       }
 
+      isOverCompleteRef.current = false;
       setIsOverComplete(false);
       setShowBowlerModal(false);
       setNextBowlerSearch('');
@@ -2756,6 +2820,7 @@ export default function LiveScoringScreen() {
     if (isUndoing) return;
     setIsUndoing(true);
     try {
+      await waitForDeliveryQueueDrain();
       const res = await ScorerApi.undoDelivery(matchId);
       await loadLiveState(false);
     } catch (err: any) {
