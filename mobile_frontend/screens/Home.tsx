@@ -286,6 +286,11 @@ export default function HomeScreen() {
   const [homePopupConfig, setHomePopupConfig] = useState<HomePopupConfig | null>(null);
   const [showHomePopup, setShowHomePopup] = useState<boolean>(false);
   const [committeeConfig, setCommitteeConfig] = useState<any>(null);
+  const [contactInfo, setContactInfo] = useState<{ address: string; phone: string; email: string }>({
+    address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+    phone: '+91 94430 12345 / 04562 245678',
+    email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+  });
 
   // Contact Secretariat / Inquiry Form State
   const [inquiryFullName, setInquiryFullName] = useState('');
@@ -376,6 +381,19 @@ export default function HomeScreen() {
       .then(data => {
         if (mounted && data?.success && data.config?.enabled) {
           setCommitteeConfig(data.config);
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${API_URL}/portal/contact-info`)
+      .then(r => r.json())
+      .then(data => {
+        if (mounted && data?.success && data.config) {
+          setContactInfo({
+            address: data.config.address || 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+            phone: data.config.phone || '+91 94430 12345 / 04562 245678',
+            email: data.config.email || 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+          });
         }
       })
       .catch(() => {});
@@ -3539,16 +3557,18 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              {/* Crest Card */}
-              <View style={[styles.aboutCrestCard, isMobile && { width: '100%', minWidth: '100%' }]}>
-                <Image source={IMG_LOGO} style={styles.aboutCrestImg} resizeMode="contain" />
-                <Text style={styles.aboutCrestTitle}>CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</Text>
-                <Text style={styles.aboutCrestMotto}>"Enjoy the game and chase your dreams"</Text>
-                <View style={styles.aboutCrestBadge}>
-                  <Ionicons name="shield-checkmark" size={13} color="#b45309" style={{ marginRight: 4 }} />
-                  <Text style={styles.aboutCrestBadgeText}>Recognized District Cricket Governing Body</Text>
+              {/* Crest Card (hidden on mobile view) */}
+              {!isMobile && (
+                <View style={styles.aboutCrestCard}>
+                  <Image source={IMG_LOGO} style={styles.aboutCrestImg} resizeMode="contain" />
+                  <Text style={styles.aboutCrestTitle}>CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</Text>
+                  <Text style={styles.aboutCrestMotto}>"Enjoy the game and chase your dreams"</Text>
+                  <View style={styles.aboutCrestBadge}>
+                    <Ionicons name="shield-checkmark" size={13} color="#b45309" style={{ marginRight: 4 }} />
+                    <Text style={styles.aboutCrestBadgeText}>Recognized District Cricket Governing Body</Text>
+                  </View>
                 </View>
-              </View>
+              )}
             </View>
 
 
@@ -3750,16 +3770,16 @@ export default function HomeScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 }}>
                   <Ionicons name="location-outline" size={14} color="#64748b" style={{ marginRight: 6, marginTop: 2 }} />
                   <Text style={[styles.contactLine, { flex: 1, marginBottom: 0 }]}>
-                    District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu
+                    {contactInfo.address}
                   </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
                   <Ionicons name="call-outline" size={14} color="#64748b" style={{ marginRight: 6 }} />
-                  <Text style={[styles.contactLine, { marginBottom: 0 }]}>+91 94430 12345 / 04562 245678</Text>
+                  <Text style={[styles.contactLine, { marginBottom: 0 }]}>{contactInfo.phone}</Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Ionicons name="mail-outline" size={14} color="#64748b" style={{ marginRight: 6 }} />
-                  <Text style={[styles.contactLine, { flex: 1, marginBottom: 0 }]}>info@cfvd-cricket.org / secretary@cfvd-cricket.org</Text>
+                  <Text style={[styles.contactLine, { flex: 1, marginBottom: 0 }]}>{contactInfo.email}</Text>
                 </View>
               </View>
 
@@ -4030,8 +4050,8 @@ export default function HomeScreen() {
         {/* ─── 15. MAIN FOOTER ───────────────────────────────────────────── */}
         <View style={[styles.footer, { paddingTop: 22, paddingBottom: 16 }]}>
           <View style={[styles.container, containerResponsiveStyle]}>
-            <View style={[styles.footerGrid, { gap: 16 }, isMobile && { flexDirection: 'column', gap: 14 }]}>
-              <View style={[styles.footerColBrand, isMobile && { width: '100%', minWidth: '100%' }]}>
+            <View style={[styles.footerGrid, { gap: 16 }, isMobile && { flexDirection: 'column', flexWrap: 'nowrap', gap: 20 }]}>
+              <View style={[styles.footerColBrand, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                 <View style={styles.footerBrandRow}>
                   <Image source={IMG_LOGO} style={styles.footerLogo} resizeMode="contain" />
                   <View style={{ flex: 1, marginLeft: 10 }}>
@@ -4048,7 +4068,7 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              <View style={styles.footerCol}>
+              <View style={[styles.footerCol, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                 <Text style={styles.footerColHeading}>Match Centre</Text>
                 <TouchableOpacity onPress={() => scrollToSection('matchCentre')}>
                   <Text style={styles.footerLink}>› Live Scores</Text>
@@ -4064,7 +4084,7 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.footerCol}>
+              <View style={[styles.footerCol, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                 <Text style={styles.footerColHeading}>Portal &amp; Access</Text>
                 <TouchableOpacity onPress={() => navigate('Registration')}>
                   <Text style={styles.footerLink}>› Player Registration</Text>
@@ -4086,7 +4106,7 @@ export default function HomeScreen() {
               </View>
 
               {/* APPS (Android & iOS) */}
-              <View style={styles.footerCol}>
+              <View style={[styles.footerCol, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                 <Text style={styles.footerColHeading}>APPS</Text>
                 <TouchableOpacity
                   onPress={() => {
@@ -4121,27 +4141,6 @@ export default function HomeScreen() {
                 >
                   <Ionicons name="logo-apple" size={16} color="#e2e8f0" />
                   <Text style={[styles.footerLink, { marginBottom: 0 }]}>iOS</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* COMPANY (Project Developed By Anjana Infotech) */}
-              <View style={styles.footerCol}>
-                <Text style={styles.footerColHeading}>COMPANY</Text>
-                <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.4, marginBottom: 2 }}>
-                  ANJANA INFOTECH
-                </Text>
-                <Text style={{ color: '#cbd5e1', fontSize: 11.5, lineHeight: 16, marginBottom: 6 }}>
-                  Project Developed &amp; Engineered By
-                </Text>
-                <TouchableOpacity
-                  onPress={() => Linking.openURL('https://anjanainfotech.in')}
-                  activeOpacity={0.75}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
-                >
-                  <Ionicons name="globe-outline" size={14} color="#facc15" />
-                  <Text style={{ color: '#facc15', fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' }}>
-                    anjanainfotech.in
-                  </Text>
                 </TouchableOpacity>
               </View>
             </View>

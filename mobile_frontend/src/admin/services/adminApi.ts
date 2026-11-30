@@ -967,6 +967,17 @@ export const adminApi = {
     });
   },
 
+  getContactInfo: async () => {
+    return adminRequest('/admin/contact-info');
+  },
+
+  updateContactInfo: async (data: { address: string; phone: string; email: string }) => {
+    return adminRequest('/admin/contact-info', {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  },
+
   // Player-Team Assignment & Shifting
   getAssignableTeams: async (search = '') => {
     const query = search ? `?search=${encodeURIComponent(search)}` : '';
