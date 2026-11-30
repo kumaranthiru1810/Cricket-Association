@@ -1092,39 +1092,6 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               </ScrollView>
 
-          {/* Right Links */}
-          {!isMobile && (
-            <View style={styles.tickerLinksRow}>
-              <TouchableOpacity
-                style={styles.tickerLinkItem}
-                onPress={() =>
-                  setActiveNewsModal({
-                    title: 'Official District League By-Laws & Code 2026',
-                    date: 'Adopted: October 2025 • Governing Council',
-                    content:
-                      'The Cricket Federation of Virudhunagar District (CFVD) Constitution & League By-Laws govern all affiliated clubs, collegiate institutions, and sanctioned district tournaments. Key provisions include mandatory certified digital scoring, strict age-verification protocols, umpire panel match reports, and standardized disciplinary tribunals.'
-                  })
-                }
-              >
-                <Ionicons name="document-text-outline" size={13} color="#475569" style={{ marginRight: 5 }} />
-                <Text style={styles.tickerLinkText}>League By-Laws</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.tickerLinkItem}
-                onPress={() =>
-                  setActiveNewsModal({
-                    title: 'District Sports Integrity & Anti-Corruption Protocol',
-                    date: 'CFVD Integrity Unit Notice',
-                    content:
-                      'Zero tolerance policy for match manipulation, unauthorized betting, or unsportsmanlike conduct across all Virudhunagar district league fixtures. Anonymous grievance reporting and whistleblower protection are guaranteed by the CFVD Integrity Commission.'
-                  })
-                }
-              >
-                <Ionicons name="shield-checkmark-outline" size={13} color="#475569" style={{ marginRight: 5 }} />
-                <Text style={styles.tickerLinkText}>Sports Integrity</Text>
-              </TouchableOpacity>
-            </View>
-              )}
             </View>
           </View>
         );
