@@ -114,6 +114,51 @@ async function seedDefaultData() {
       }
     }
 
+    // Seed development admin accounts in development mode if not already present
+    if (env.isDevelopment || process.env.NODE_ENV === 'development') {
+      try {
+        const devAdminsToSeed = [
+          {
+            id: 'ADM-1000',
+            name: 'CFVD Local Administrator',
+            email: 'admin@cfvd.local',
+            mobile: '9876543210',
+            role: 'ADMIN',
+            status: 'ACTIVE',
+            password: 'Admin@1234'
+          },
+          {
+            id: 'ADM-1001',
+            name: 'System Administrator',
+            email: 'admin@example.com',
+            mobile: '9876543211',
+            role: 'ADMIN',
+            status: 'ACTIVE',
+            password: '1234'
+          }
+        ];
+        for (const da of devAdminsToSeed) {
+          const existing = await User.findOne({ email: da.email });
+          if (!existing) {
+            const passwordHash = await bcrypt.hash(da.password, 10);
+            await User.create({
+              id: da.id,
+              name: da.name,
+              email: da.email,
+              mobile: da.mobile,
+              role: da.role,
+              status: da.status,
+              password_hash: passwordHash
+            });
+            console.log(`Development admin provisioned: ${da.email}`);
+          } else if (existing.status !== 'ACTIVE') {
+            existing.status = 'ACTIVE';
+            await existing.save();
+          }
+        }
+      } catch (_seedDevErr) {}
+    }
+
     // Seed Master Settings Dynamic Options (Taluk Jurisdiction, Playing Role, Batting Style, Age Category, Certification Level, Umpire Certification, State)
     const masterSettingCount = await MasterSetting.countDocuments();
     if (masterSettingCount === 0) {

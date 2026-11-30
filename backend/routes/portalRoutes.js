@@ -1558,4 +1558,19 @@ router.get('/committee-members', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/portal/tournament-roadmap
+ * Public read-only endpoint returning 5-stage 3D Championship Tree Roadmap data
+ */
+router.get('/tournament-roadmap', cacheResponse(15, 'portal-tournament-roadmap'), async (req, res) => {
+  try {
+    const tournamentRoadmapService = require('../services/tournamentRoadmapService');
+    const tournamentId = req.query.tournamentId ? String(req.query.tournamentId).trim() : null;
+    const data = await tournamentRoadmapService.getTournamentRoadmap(tournamentId);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Failed to load tournament roadmap' });
+  }
+});
+
 module.exports = router;

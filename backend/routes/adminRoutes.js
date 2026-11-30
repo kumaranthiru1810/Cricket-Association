@@ -43,6 +43,17 @@ router.get('/venues', async (req, res) => {
 router.use(requireAdminAuth);
 
 /**
+ * GET /api/admin/me
+ * Profile of the currently authenticated administrator
+ */
+router.get('/me', (req, res) => {
+  return res.json({
+    success: true,
+    user: req.adminUser || req.user
+  });
+});
+
+/**
  * GET /api/admin/overview
  * Dashboard metrics summary
  */
