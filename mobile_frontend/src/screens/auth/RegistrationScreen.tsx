@@ -879,23 +879,69 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
 
-  const getPlayerPreVerificationMissing = (): string[] => {
+  const scrollViewRef = useRef<any>(null);
+  const fieldViewRefs = useRef<Record<string, any>>({});
+  const setFieldRef = (key: string) => (el: any) => {
+    fieldViewRefs.current[key] = el;
+  };
+
+  const scrollToField = (fieldKey?: string) => {
+    if (!fieldKey) return;
+    const target = fieldViewRefs.current[fieldKey] as any;
+    if (!target) return;
+    if (Platform.OS === 'web' && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const scrollNode = scrollViewRef.current as any;
+    if (scrollNode && typeof target.measureLayout === 'function') {
+      target.measureLayout(
+        scrollNode,
+        (_x: number, y: number) => {
+          scrollViewRef.current?.scrollTo({ y: Math.max(0, y - 90), animated: true });
+        },
+        () => {}
+      );
+    }
+  };
+
+  const warnAndScroll = (title: string, message: string, fieldKey?: string) => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    if (fieldKey) {
+      setTimeout(() => scrollToField(fieldKey), 80);
+    }
+    showWarning(title, message).then(() => {
+      if (fieldKey) {
+        setTimeout(() => scrollToField(fieldKey), 150);
+        setTimeout(() => scrollToField(fieldKey), 350);
+      }
+    });
+  };
+
+  const getPlayerPreVerificationMissingDetails = (): Array<{ label: string; key: string }> => {
     if (activeRole !== 'PLAYER') return [];
-    const missing: string[] = [];
-    if (!validateName(pName, 'Player Full Name').isValid) missing.push('Player Full Name');
-    if (!validatePhone(pMobile, 'Phone Number').isValid) missing.push('Phone Number (10 digits)');
-    if (!pDob.trim()) missing.push('Date of Birth');
-    if (!pPlaceOfBirth.trim() || processTalukInput(pPlaceOfBirth, 'Place of birth').error) missing.push('Place of Birth');
-    if (!validateAadhaar(pAadhaar).isValid) missing.push('Aadhaar Number (12 digits)');
-    if (Platform.OS === 'web' && (!pPhoto || fieldErrors.photo)) missing.push('Valid Passport Photo');
-    if (!validateClubOrAcademyName(pClub).isValid) missing.push('Club / School / College');
-    if (!validateName(pFatherName, 'Father Name').isValid) missing.push("Father's Name");
-    if (!validateAddress(pAddress).isValid) missing.push('Address');
-    if (!validateDeclarationPlace(pDeclarationPlace).isValid || !validateDeclarationDate(pDeclarationDate).isValid || !pAgreed) {
-      missing.push('Declaration (Place, Date & Agreement)');
+    const missing: Array<{ label: string; key: string }> = [];
+    if (!validateName(pName, 'Player Full Name').isValid) missing.push({ label: 'Player Full Name', key: 'name' });
+    if (!validatePhone(pMobile, 'Phone Number').isValid) missing.push({ label: 'Phone Number (10 digits)', key: 'mobile' });
+    if (!pDob.trim()) missing.push({ label: 'Date of Birth', key: 'dob' });
+    if (!pPlaceOfBirth.trim() || processTalukInput(pPlaceOfBirth, 'Place of birth').error) missing.push({ label: 'Place of Birth', key: 'placeOfBirth' });
+    if (!validateAadhaar(pAadhaar).isValid) missing.push({ label: 'Aadhaar Number (12 digits)', key: 'aadhaar' });
+    if (Platform.OS === 'web' && (!pPhoto || fieldErrors.photo)) missing.push({ label: 'Valid Passport Photo', key: 'photo' });
+    if (!validateClubOrAcademyName(pClub).isValid) missing.push({ label: 'Club / School / College', key: 'club' });
+    if (!validateName(pFatherName, 'Father Name').isValid) missing.push({ label: "Father's Name", key: 'fatherName' });
+    if (!validateAddress(pAddress).isValid) missing.push({ label: 'Address', key: 'address' });
+    if (!validateDeclarationPlace(pDeclarationPlace).isValid || !validateDeclarationDate(pDeclarationDate).isValid) {
+      missing.push({ label: 'Declaration (Place, Date & Agreement)', key: 'declarationPlace' });
+    } else if (!pAgreed) {
+      missing.push({ label: 'Declaration (Place, Date & Agreement)', key: 'agree' });
     }
     return missing;
   };
+
+  const getPlayerPreVerificationMissing = (): string[] =>
+    getPlayerPreVerificationMissingDetails().map((m) => m.label);
 
   const preVerificationMissingCount = getPlayerPreVerificationMissing().length;
 
@@ -1196,7 +1242,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       const teamNameErr = validateTeamNameValue(teamName, 'Team Name');
       if (teamNameErr) {
         setFieldErrors((prev) => ({ ...prev, teamName: teamNameErr }));
-        showWarning('Validation Error', teamNameErr);
+        warnAndScroll('Validation Error', teamNameErr, 'teamName');
         return;
       }
     }
@@ -1210,11 +1256,12 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors((prev) => ({ ...prev, ...errs }));
+      const firstKey = Object.keys(errs)[0];
       const firstErr = nameErr || emailErr;
       setStatusMessage(firstErr || 'Please correct the errors before proceeding.');
       setStatusType('error');
       setOtpModalError(firstErr || null);
-      showWarning('Validation Error', firstErr || 'Please correct the highlighted validation errors.');
+      warnAndScroll('Validation Error', firstErr || 'Please correct the highlighted validation errors.', firstKey);
       return;
     }
 
@@ -1477,50 +1524,53 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors((prev) => ({ ...prev, ...errs }));
+      const firstKey = Object.keys(errs)[0];
       const firstErr = Object.values(errs)[0];
-      showWarning('Validation Error', firstErr || 'Please correct the highlighted validation errors.');
+      warnAndScroll('Validation Error', firstErr || 'Please correct the highlighted validation errors.', firstKey);
       return;
     }
 
+    /* Temporarily bypassed: Google OAuth & Email OTP verification
     if (!isEmailVerified) {
-      showWarning('Email Verification Required', 'Please choose Continue with Google or Verify with Email OTP in Section 6 before submitting.');
+      warnAndScroll('Email Verification Required', 'Please choose Continue with Google or Verify with Email OTP in Section 6 before submitting.', 'emailVerification');
       return;
     }
+    */
 
     if (emailErr) {
       setFieldErrors((prev) => ({ ...prev, email: emailErr }));
-      showWarning('Validation Error', emailErr);
+      warnAndScroll('Validation Error', emailErr, 'email');
       return;
     }
 
-    // Note: Email & Google uniqueness already checked during verification, and registerPlayer enforces
-    // atomic duplicate checks for email, mobile, and google_sub without consuming the single-use Turnstile token twice.
+    /* Temporarily bypassed: Google OAuth & Email OTP verification
     if (!isEmailVerified) {
-      showWarning('Email Verification Required', 'Please verify your email via Continue with Google or Email OTP before submitting registration.');
+      warnAndScroll('Email Verification Required', 'Please verify your email via Continue with Google or Email OTP before submitting registration.', 'emailVerification');
       return;
     }
+    */
 
     const parsedAgeNum = Number(pAge.trim());
     const isMinorPlayer = !Number.isNaN(parsedAgeNum) && parsedAgeNum > 0 && parsedAgeNum < 18;
     if (isMinorPlayer && !guardianConsent) {
-      showWarning('Guardian Consent Required', 'Players under 18 require parent/guardian consent before submitting registration.');
+      warnAndScroll('Guardian Consent Required', 'Players under 18 require parent/guardian consent before submitting registration.', 'guardianConsent');
       return;
     }
 
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
       setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
-      showWarning('Password Error', passResult.error || 'Please enter a valid password.');
+      warnAndScroll('Password Error', passResult.error || 'Please enter a valid password.', 'password');
       return;
     }
     if (password !== confirmPassword) {
       setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
-      showWarning('Password Error', 'Passwords do not match. Please verify your confirm password.');
+      warnAndScroll('Password Error', 'Passwords do not match. Please verify your confirm password.', 'confirmPassword');
       return;
     }
     if (!pAgreed) {
       setFieldErrors((prev) => ({ ...prev, agree: 'Please accept the declaration to submit player registration.' }));
-      showWarning('Declaration Required', 'Please accept the declaration to submit player registration.');
+      warnAndScroll('Declaration Required', 'Please accept the declaration to submit player registration.', 'agree');
       return;
     }
 
@@ -1809,8 +1859,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors((prev) => ({ ...prev, ...errs }));
+      const firstKey = Object.keys(errs)[0];
       const firstErr = Object.values(errs)[0];
-      showWarning('Validation Error', firstErr || 'Please correct the highlighted validation errors.');
+      warnAndScroll('Validation Error', firstErr || 'Please correct the highlighted validation errors.', firstKey);
       return;
     }
 
@@ -1834,33 +1885,35 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
+    /* Temporarily bypassed: Email OTP verification
     if (!isEmailVerified) {
-      showWarning('Email Verification Required', 'Please verify Coach email with OTP before submitting registration.');
+      warnAndScroll('Email Verification Required', 'Please verify Coach email with OTP before submitting registration.', 'emailVerification');
       openOtpModal(true);
       return;
     }
+    */
 
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
       setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
-      showWarning('Password Error', passResult.error || 'Please enter a valid password.');
+      warnAndScroll('Password Error', passResult.error || 'Please enter a valid password.', 'password');
       return;
     }
     if (password !== confirmPassword) {
       setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
-      showWarning('Password Error', 'Passwords do not match. Please verify your confirm password.');
+      warnAndScroll('Password Error', 'Passwords do not match. Please verify your confirm password.', 'confirmPassword');
       return;
     }
     if (players.length === 0) {
       setFieldErrors((prev) => ({ ...prev, squad: 'Please add at least one squad player to your team.' }));
       setStatusMessage('Please add at least one squad player to your team.');
       setStatusType('error');
-      showWarning('Squad Required', 'Please add at least one squad player to your team.');
+      warnAndScroll('Squad Required', 'Please add at least one squad player to your team.', 'squad');
       return;
     }
     if (!teamAgreed) {
       setFieldErrors((prev) => ({ ...prev, agree: 'Please accept the team declaration.' }));
-      showWarning('Declaration Required', 'Please accept the team declaration.');
+      warnAndScroll('Declaration Required', 'Please accept the team declaration.', 'agree');
       return;
     }
 
@@ -1957,8 +2010,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors((prev) => ({ ...prev, ...errs }));
+      const firstKey = Object.keys(errs)[0];
       const firstErr = Object.values(errs)[0];
-      showWarning('Validation Error', firstErr || 'Please correct the highlighted validation errors.');
+      warnAndScroll('Validation Error', firstErr || 'Please correct the highlighted validation errors.', firstKey);
       return;
     }
 
@@ -1986,26 +2040,28 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
+    /* Temporarily bypassed: Email OTP verification
     if (!isEmailVerified) {
-      showWarning('Email Verification Required', 'Please verify your official email with OTP before submitting registration.');
+      warnAndScroll('Email Verification Required', 'Please verify your official email with OTP before submitting registration.', 'emailVerification');
       openOtpModal(true);
       return;
     }
+    */
 
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
       setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
-      showWarning('Password Error', passResult.error || 'Please enter a valid password.');
+      warnAndScroll('Password Error', passResult.error || 'Please enter a valid password.', 'password');
       return;
     }
     if (password !== confirmPassword) {
       setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
-      showWarning('Password Error', 'Passwords do not match. Please verify your confirm password.');
+      warnAndScroll('Password Error', 'Passwords do not match. Please verify your confirm password.', 'confirmPassword');
       return;
     }
     if (!sAgreed) {
       setFieldErrors((prev) => ({ ...prev, agree: 'Please accept the declaration to proceed.' }));
-      showWarning('Declaration Required', 'Please accept the declaration to proceed.');
+      warnAndScroll('Declaration Required', 'Please accept the declaration to proceed.', 'agree');
       return;
     }
 
@@ -2077,8 +2133,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
     if (Object.keys(errs).length > 0) {
       setFieldErrors((prev) => ({ ...prev, ...errs }));
+      const firstKey = Object.keys(errs)[0];
       const firstErr = Object.values(errs)[0];
-      showWarning('Validation Error', firstErr || 'Please correct the highlighted validation errors.');
+      warnAndScroll('Validation Error', firstErr || 'Please correct the highlighted validation errors.', firstKey);
       return;
     }
 
@@ -2106,26 +2163,28 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
+    /* Temporarily bypassed: Email OTP verification
     if (!isEmailVerified) {
-      showWarning('Email Verification Required', 'Please verify your official email with OTP before submitting registration.');
+      warnAndScroll('Email Verification Required', 'Please verify your official email with OTP before submitting registration.', 'emailVerification');
       openOtpModal(true);
       return;
     }
+    */
 
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
       setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
-      showWarning('Password Error', passResult.error || 'Please enter a valid password.');
+      warnAndScroll('Password Error', passResult.error || 'Please enter a valid password.', 'password');
       return;
     }
     if (password !== confirmPassword) {
       setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
-      showWarning('Password Error', 'Passwords do not match. Please verify your confirm password.');
+      warnAndScroll('Password Error', 'Passwords do not match. Please verify your confirm password.', 'confirmPassword');
       return;
     }
     if (!uAgreed) {
       setFieldErrors((prev) => ({ ...prev, agree: 'Please accept the declaration to proceed.' }));
-      showWarning('Declaration Required', 'Please accept the declaration to proceed.');
+      warnAndScroll('Declaration Required', 'Please accept the declaration to proceed.', 'agree');
       return;
     }
 
@@ -2185,14 +2244,63 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   // Render Verification and Password Box (in light theme)
   const renderVerificationAndPasswordBlock = () => {
     const isPlayerSelfReg = activeRole === 'PLAYER';
-    const missingItems = isPlayerSelfReg ? getPlayerPreVerificationMissing() : [];
+    const missingDetails = isPlayerSelfReg ? getPlayerPreVerificationMissingDetails() : [];
+    const missingItems = missingDetails.map((m) => m.label);
+    const firstMissingKey = missingDetails[0]?.key;
 
     return (
-      <View style={styles.verifBox}>
+      <View ref={setFieldRef('emailVerification')} style={styles.verifBox}>
         <View style={styles.sectionHeaderBox}>
-          <Text style={styles.sectionHeaderText}>📧 EMAIL VERIFICATION &amp; PASSWORD SETUP</Text>
+          <Text style={styles.sectionHeaderText}>
+            {isPlayerSelfReg ? '📧 EMAIL & PASSWORD SETUP' : '🔒 ACCOUNT PASSWORD SETUP'}
+          </Text>
         </View>
 
+        {/* Temporarily bypassed: Google OAuth & Email OTP verification */}
+        {isPlayerSelfReg && (
+          <View ref={setFieldRef('email')} style={{ marginBottom: 10 }}>
+            <Text style={styles.label}>Player Email Address *</Text>
+            <TextInput
+              style={[styles.input, fieldErrors.email && styles.inputError]}
+              value={pEmail}
+              onChangeText={(val) => {
+                const sanitized = val.replace(/\s+/g, '').replace(/[^a-zA-Z0-9_.@+-]/g, '').toLowerCase();
+                setPEmail(sanitized);
+                const err = validateEmailOnType(sanitized, 'Player Email Address');
+                setFieldErrors((prev) => ({ ...prev, email: err }));
+              }}
+              onBlur={() => {
+                if (pEmail) {
+                  const err = validateEmailValue(pEmail, 'Player Email Address');
+                  setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
+                }
+              }}
+              placeholder="e.g. player@gmail.com"
+              onKeyPress={preventSpaceKey}
+              keyboardType="email-address"
+              placeholderTextColor="#94a3b8"
+              autoCapitalize="none"
+            />
+            <EmailDomainSuggestions
+              value={pEmail}
+              onSelectDomain={(completed) => {
+                setPEmail(completed);
+                const err = validateEmailValue(completed, 'Player Email Address');
+                setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
+              }}
+            />
+            {fieldErrors.email ? (
+              <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.email}</Text>
+            ) : null}
+          </View>
+        )}
+
+        {!adminMode && (
+          <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
+        )}
+
+        {false && (
+          <>
         {(!adminMode || isPlayerSelfReg) && (!isPlayerSelfReg || missingItems.length === 0) && (
           <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
         )}
@@ -2240,7 +2348,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     {missingItems.length > 0 ? (
                       <TouchableOpacity
                         style={{ backgroundColor: '#dbeafe', borderWidth: 1, borderColor: '#93c5fd', borderRadius: 8, paddingVertical: 12, paddingHorizontal: 18, alignItems: 'center', opacity: 0.8 }}
-                        onPress={() => showWarning('Complete Details First', `Please complete: ${missingItems.join(', ')}`)}
+                        onPress={() => warnAndScroll('Complete Details First', `Please complete: ${missingItems.join(', ')}`, firstMissingKey)}
                       >
                         <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#1e3a8a' }}>
                           🔵 Continue with Google
@@ -2275,7 +2383,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     ]}
                     onPress={() => {
                       if (missingItems.length > 0) {
-                        showWarning('Complete Details First', `Please complete: ${missingItems.join(', ')}`);
+                        warnAndScroll('Complete Details First', `Please complete: ${missingItems.join(', ')}`, firstMissingKey);
                         return;
                       }
                       setPlayerVerificationMethod('OTP');
@@ -2473,11 +2581,12 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
             )}
           </View>
         )}
+          </>
+        )}
 
-        {isEmailVerified && (
-          <View style={{ marginTop: 6 }}>
-            <View style={styles.formRow}>
-              <View style={{ flex: 1 }}>
+        <View style={{ marginTop: 6 }}>
+          <View style={styles.formRow}>
+              <View ref={setFieldRef('password')} style={{ flex: 1 }}>
                 <Text style={styles.label}>Account Password *</Text>
                 <View style={[styles.passwordContainer, fieldErrors.password && styles.inputError]}>
                   <TextInput
@@ -2505,7 +2614,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                 )}
               </View>
 
-              <View style={{ flex: 1 }}>
+              <View ref={setFieldRef('confirmPassword')} style={{ flex: 1 }}>
                 <Text style={styles.label}>Confirm Password *</Text>
                 <TextInput
                   style={[styles.input, { marginBottom: 0 }, fieldErrors.confirmPassword && styles.inputError]}
@@ -2586,7 +2695,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
               </View>
             </View>
           </View>
-        )}
       </View>
     );
   };
@@ -2610,6 +2718,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         </TouchableOpacity>
 
         <ScrollView
+          ref={scrollViewRef}
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={true}
@@ -2779,7 +2888,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
 
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('name')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Player Full Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
@@ -2805,7 +2914,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       )}
                     </View>
 
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('mobile')} style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="phone" size={13} color="#0284c7" />
@@ -2872,7 +2981,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
 
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('dob')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Date of Birth (DD/MM/YYYY) *</Text>
                         <TouchableOpacity
                           onPress={() => setCalendarTarget('DOB')}
@@ -2900,7 +3009,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           placeholderTextColor="#94a3b8"
                         />
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('placeOfBirth')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Place of Birth *</Text>
                         <TextInput
                           style={[styles.input, fieldErrors.placeOfBirth && styles.inputError]}
@@ -2927,7 +3036,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 12, marginBottom: 10 }}>
                     {/* Passport Photo (Single Upload / Camera & Cropper Button with Validation) */}
                     {Platform.OS === 'web' && (
-                      <View style={{ gap: 6 }}>
+                      <View ref={setFieldRef('photo')} style={{ gap: 6 }}>
                         <Text style={styles.label}>
                           Affix Passport Size Photo (JPG/PNG • 600×770 recommended • Max 5MB)
                         </Text>
@@ -2946,15 +3055,17 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           ) : null}
                         </View>
                         {Number(pAge) > 0 && Number(pAge) < 18 && (
-                          <TouchableOpacity
-                            onPress={() => setPGuardianConsent(!pGuardianConsent)}
-                            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
-                          >
-                            <Text style={{ fontSize: 13 }}>{pGuardianConsent ? '☑' : '☐'}</Text>
-                            <Text style={{ fontSize: 11, color: '#334155', flex: 1 }}>
-                              Parent / Guardian Consent: I confirm parent/guardian approval for this minor player&apos;s photo verification.
-                            </Text>
-                          </TouchableOpacity>
+                          <View ref={setFieldRef('guardianConsent')}>
+                            <TouchableOpacity
+                              onPress={() => setPGuardianConsent(!pGuardianConsent)}
+                              style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                            >
+                              <Text style={{ fontSize: 13 }}>{pGuardianConsent ? '☑' : '☐'}</Text>
+                              <Text style={{ fontSize: 11, color: '#334155', flex: 1 }}>
+                                Parent / Guardian Consent: I confirm parent/guardian approval for this minor player&apos;s photo verification.
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
                         )}
                         {fieldErrors.photo ? (
                           <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.photo}</Text>
@@ -2981,7 +3092,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     />
 
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('aadhaar')} style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="id-card" size={13} color="#b91c1c" />
@@ -3256,7 +3367,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 12, marginBottom: 10 }}>
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('club')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Name of Club / School / College / Academy *</Text>
                         <TextInput
                           style={[styles.input, fieldErrors.club && styles.inputError]}
@@ -3280,7 +3391,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         />
                         {fieldErrors.club ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.club}</Text> : null}
                       </View>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('fatherName')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Father&apos;s Name *</Text>
                         <TextInput
                           style={[styles.input, fieldErrors.fatherName && styles.inputError]}
@@ -3365,7 +3476,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
                       {pOccupationType === 'STUDYING' && (
                         <View style={{ gap: 8 }}>
-                          <View>
+                          <View ref={setFieldRef('studyingInstitution')}>
                             <TextInput
                               style={[styles.input, fieldErrors.studyingInstitution && styles.inputError]}
                               value={pStudyingInstitution}
@@ -3418,7 +3529,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           </View>
                           {fieldErrors.studyLevel ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.studyLevel}</Text> : null}
                           {pStudyLevel === 'COLLEGE' ? (
-                            <View>
+                            <View ref={setFieldRef('branchYearSec')}>
                               <TextInput
                                 style={[styles.input, fieldErrors.branchYearSec && styles.inputError]}
                                 value={pBranchYearSec}
@@ -3442,7 +3553,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                               {fieldErrors.branchYearSec ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.branchYearSec}</Text> : null}
                             </View>
                           ) : (
-                            <View>
+                            <View ref={setFieldRef('classSection')}>
                               <TextInput
                                 style={[styles.input, fieldErrors.classSection && styles.inputError]}
                                 value={pClassSection}
@@ -3470,7 +3581,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       )}
 
                       {pOccupationType === 'WORKING' && (
-                        <View>
+                        <View ref={setFieldRef('workingInstitution')}>
                           <TextInput
                             style={[styles.input, fieldErrors.workingInstitution && styles.inputError]}
                             value={pWorkingInstitution}
@@ -3496,7 +3607,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       )}
                     </View>
 
-                    <View>
+                    <View ref={setFieldRef('address')}>
                       <Text style={styles.label}>Address for Communication (Aadhaar / Passport Proof) *</Text>
                       <TextInput
                         style={[styles.input, { minHeight: 58, textAlignVertical: 'top' }, fieldErrors.address && styles.inputError]}
@@ -3529,7 +3640,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 10, marginBottom: 10 }}>
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('declarationPlace')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Declaration Place *</Text>
                         <TextInput
                           style={[styles.input, fieldErrors.declarationPlace && styles.inputError]}
@@ -3566,6 +3677,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       </View>
                     </View>
 
+                  <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
                     style={styles.checkboxRow}
                     onPress={() => {
@@ -3585,6 +3697,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {fieldErrors.agree && (
                     <Text style={[styles.fieldErrorText, { marginTop: -4, marginBottom: 6 }]}>⚠️ {fieldErrors.agree}</Text>
                   )}
+                  </View>
 
                   </View>
 
@@ -3661,7 +3774,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
                   {/* Row 1: Team Name (left) & Coach Name (right) */}
                   <View style={styles.formRow}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('teamName')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Official Club / Team Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.teamName && styles.inputError]}
@@ -3686,7 +3799,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.teamName}</Text>
                       )}
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('name')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Head Coach / Manager Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
@@ -3715,7 +3828,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
                   {/* Row 2: Coach Email (left) & Coach Phone (right) */}
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('email')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Coach Official Email Address *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
@@ -3760,7 +3873,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     </View>
 
                     {/* Coach Phone Number Input */}
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('coachMobile')} style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="phone" size={13} color="#0284c7" />
@@ -3817,7 +3930,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Row 3: Coach Aadhaar (left) & Team Taluk (right) */}
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
                     {/* Coach Aadhaar Number Input */}
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('coachAadhaar')} style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="id-card" size={13} color="#b91c1c" />
@@ -3886,7 +3999,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Custom Taluk Input if "Other" is chosen */}
                   {teamTaluk === 'Other' && (
                     <View style={styles.formRow}>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('taluk')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Specify Team Taluk Name *</Text>
                         <TextInput
                           style={[styles.input, fieldErrors.taluk && styles.inputError]}
@@ -3909,7 +4022,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   )}
 
                   {/* 15 Squad Players Builder */}
-                  <View style={styles.squadHeaderRow}>
+                  <View ref={setFieldRef('squad')} style={styles.squadHeaderRow}>
                     <Text style={styles.squadSectionTitle}>
                       Squad Players ({players.length} added)
                     </Text>
@@ -4272,6 +4385,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Verification & Password Setup */}
                   {renderVerificationAndPasswordBlock()}
 
+                  <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
                     style={styles.checkboxRow}
                     onPress={() => {
@@ -4291,6 +4405,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {fieldErrors.agree && (
                     <Text style={[styles.fieldErrorText, { marginTop: -4, marginBottom: 6 }]}>⚠️ {fieldErrors.agree}</Text>
                   )}
+                  </View>
 
                   <TouchableOpacity
                     style={[styles.submitBtn, (players.length === 0 || isLoading) && styles.submitBtnDisabled]}
@@ -4324,7 +4439,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
                   {/* Row 1: Scorer Full Name (left) & Mobile Number (right) */}
                   <View style={styles.formRow}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('name')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Scorer Full Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
@@ -4349,7 +4464,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('mobile')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Mobile Number *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.mobile && styles.inputError]}
@@ -4394,7 +4509,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
                   {/* Row 2: Official Scorer Email */}
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('email')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Official Scorer Email *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
@@ -4462,7 +4577,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Custom Taluk Input if "Other" is chosen */}
                   {sTaluk === 'Other' && (
                     <View style={styles.formRow}>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('taluk')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Specify Scorer Taluk Name *</Text>
                         <TextInput
                           style={[styles.input, fieldErrors.taluk && styles.inputError]}
@@ -4487,6 +4602,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Verification & Password Setup */}
                   {renderVerificationAndPasswordBlock()}
 
+                  <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
                     style={styles.checkboxRow}
                     onPress={() => {
@@ -4506,6 +4622,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {fieldErrors.agree && (
                     <Text style={[styles.fieldErrorText, { marginTop: -4, marginBottom: 6 }]}>⚠️ {fieldErrors.agree}</Text>
                   )}
+                  </View>
 
                   <TouchableOpacity
                     style={[styles.submitBtn, isLoading && styles.submitBtnDisabled]}
@@ -4539,7 +4656,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
                   {/* Row 1: Umpire Full Name (left) & Mobile Number (right) */}
                   <View style={styles.formRow}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('name')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Umpire Full Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
@@ -4564,7 +4681,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('mobile')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Mobile Number (10 Digits) *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.mobile && styles.inputError]}
@@ -4609,7 +4726,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
                   {/* Row 2: Official Umpire Email */}
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('email')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Official Umpire Email *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
@@ -4662,7 +4779,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       options={dynamicUmpireQualifications}
                       onSelect={setUQualification}
                     />
-                    <View style={{ flex: 1 }}>
+                    <View ref={setFieldRef('experience')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Umpire Experience (Years) *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.experience && styles.inputError]}
@@ -4707,7 +4824,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Custom District Input if "Other" is chosen */}
                   {uDistrict === 'Other' && (
                     <View style={styles.formRow}>
-                      <View style={{ flex: 1 }}>
+                      <View ref={setFieldRef('district')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Specify District Name *</Text>
                         <TextInput
                           style={[styles.input, fieldErrors.district && styles.inputError]}
@@ -4820,6 +4937,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Verification & Password Setup */}
                   {renderVerificationAndPasswordBlock()}
 
+                  <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
                     style={styles.checkboxRow}
                     onPress={() => {
@@ -4839,6 +4957,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {fieldErrors.agree && (
                     <Text style={[styles.fieldErrorText, { marginTop: -4, marginBottom: 6 }]}>⚠️ {fieldErrors.agree}</Text>
                   )}
+                  </View>
 
                   <TouchableOpacity
                     style={[styles.submitBtn, isLoading && styles.submitBtnDisabled]}
