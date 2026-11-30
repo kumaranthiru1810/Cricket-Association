@@ -2026,5 +2026,170 @@ router.get('/reports', async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SECRETARIAT CONTACT INQUIRIES (From Public Home "Send Communication")
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/inquiries', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    if (!db.models?.Inquiry) {
+      return res.json({ success: true, inquiries: [], total: 0, unreadCount: 0 });
+    }
+    const inquiries = await db.models.Inquiry.find({})
+      .sort({ createdAt: -1 })
+      .lean();
+    const unreadCount = inquiries.filter(item => item.status === 'UNREAD').length;
+    return res.json({
+      success: true,
+      inquiries,
+      total: inquiries.length,
+      unreadCount
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.patch('/inquiries/:id/read', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const idParam = String(req.params.id || '').trim();
+    if (!idParam || !db.models?.Inquiry) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+    const mongoose = require('mongoose');
+    const query = mongoose.Types.ObjectId.isValid(idParam)
+      ? { $or: [{ id: idParam }, { _id: idParam }] }
+      : { id: idParam };
+
+    const updated = await db.models.Inquiry.findOneAndUpdate(
+      query,
+      {
+        $set: {
+          status: 'READ',
+          readAt: new Date(),
+          readBy: req.user?.email || req.user?.name || 'Admin'
+        }
+      },
+      { new: true }
+    ).lean();
+
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+
+    try {
+      const { broadcastInquiryEvent } = require('../services/socketService');
+      broadcastInquiryEvent('inquiry:read', { inquiry: updated });
+    } catch (_e) {}
+
+    return res.json({ success: true, inquiry: updated });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/inquiries/:id', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const idParam = String(req.params.id || '').trim();
+    if (!idParam || !db.models?.Inquiry) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+    const mongoose = require('mongoose');
+    const query = mongoose.Types.ObjectId.isValid(idParam)
+      ? { $or: [{ id: idParam }, { _id: idParam }] }
+      : { id: idParam };
+
+    const deleted = await db.models.Inquiry.findOneAndDelete(query).lean();
+    if (!deleted) {
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+
+    try {
+      const { broadcastInquiryEvent } = require('../services/socketService');
+      broadcastInquiryEvent('inquiry:deleted', { id: deleted.id || String(deleted._id) });
+    } catch (_e) {}
+
+    return res.json({ success: true, id: deleted.id || String(deleted._id) });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ADMINISTRATIVE OFFICE CONTACT INFO (Dynamic Address, Phone, Email for Home)
+// ─────────────────────────────────────────────────────────────────────────────
+const DEFAULT_CONTACT_INFO = {
+  address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+  phone: '+91 94430 12345 / 04562 245678',
+  email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+};
+
+router.get('/contact-info', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CONTACT_INFO' }).lean();
+    let config = { ...DEFAULT_CONTACT_INFO };
+    if (record?.description) {
+      try {
+        const parsed = JSON.parse(record.description);
+        config = {
+          address: String(parsed?.address || DEFAULT_CONTACT_INFO.address).trim(),
+          phone: String(parsed?.phone || DEFAULT_CONTACT_INFO.phone).trim(),
+          email: String(parsed?.email || DEFAULT_CONTACT_INFO.email).trim()
+        };
+      } catch (_e) {}
+    }
+    return res.json({ success: true, config });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/contact-info', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const address = String(req.body.address || '').trim().replace(/\s+/g, ' ');
+    const phone = String(req.body.phone || '').trim().replace(/\s+/g, ' ');
+    const email = String(req.body.email || '').trim().replace(/\s+/g, ' ');
+
+    if (address.length < 5 || address.length > 300) {
+      return res.status(400).json({ success: false, error: 'Office address must be between 5 and 300 characters.' });
+    }
+    if (phone.length < 5 || phone.length > 100) {
+      return res.status(400).json({ success: false, error: 'Phone number must be between 5 and 100 characters.' });
+    }
+    if (email.length < 5 || email.length > 200 || !email.includes('@')) {
+      return res.status(400).json({ success: false, error: 'Please provide a valid email address.' });
+    }
+
+    const payload = { address, phone, email };
+    await db.models.MasterSetting.findOneAndUpdate(
+      { id: 'ADMIN_CONTACT_INFO' },
+      {
+        $set: {
+          id: 'ADMIN_CONTACT_INFO',
+          category: 'association_contact',
+          name: 'Administrative Office Contact Info',
+          code: 'ADMIN_CONTACT_INFO',
+          description: JSON.stringify(payload),
+          is_active: true,
+          updated_at: new Date()
+        }
+      },
+      { upsert: true, new: true }
+    );
+
+    return res.json({
+      success: true,
+      config: payload,
+      message: 'Administrative Office contact details updated.'
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 module.exports = router;
 

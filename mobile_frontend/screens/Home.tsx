@@ -286,6 +286,11 @@ export default function HomeScreen() {
   const [homePopupConfig, setHomePopupConfig] = useState<HomePopupConfig | null>(null);
   const [showHomePopup, setShowHomePopup] = useState<boolean>(false);
   const [committeeConfig, setCommitteeConfig] = useState<any>(null);
+  const [contactInfo, setContactInfo] = useState<{ address: string; phone: string; email: string }>({
+    address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+    phone: '+91 94430 12345 / 04562 245678',
+    email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+  });
 
   // Contact Secretariat / Inquiry Form State
   const [inquiryFullName, setInquiryFullName] = useState('');
@@ -376,6 +381,19 @@ export default function HomeScreen() {
       .then(data => {
         if (mounted && data?.success && data.config?.enabled) {
           setCommitteeConfig(data.config);
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${API_URL}/portal/contact-info`)
+      .then(r => r.json())
+      .then(data => {
+        if (mounted && data?.success && data.config) {
+          setContactInfo({
+            address: data.config.address || 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+            phone: data.config.phone || '+91 94430 12345 / 04562 245678',
+            email: data.config.email || 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+          });
         }
       })
       .catch(() => {});
@@ -3752,16 +3770,16 @@ export default function HomeScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 8 }}>
                   <Ionicons name="location-outline" size={14} color="#64748b" style={{ marginRight: 6, marginTop: 2 }} />
                   <Text style={[styles.contactLine, { flex: 1, marginBottom: 0 }]}>
-                    District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu
+                    {contactInfo.address}
                   </Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
                   <Ionicons name="call-outline" size={14} color="#64748b" style={{ marginRight: 6 }} />
-                  <Text style={[styles.contactLine, { marginBottom: 0 }]}>+91 94430 12345 / 04562 245678</Text>
+                  <Text style={[styles.contactLine, { marginBottom: 0 }]}>{contactInfo.phone}</Text>
                 </View>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                   <Ionicons name="mail-outline" size={14} color="#64748b" style={{ marginRight: 6 }} />
-                  <Text style={[styles.contactLine, { flex: 1, marginBottom: 0 }]}>info@cfvd-cricket.org / secretary@cfvd-cricket.org</Text>
+                  <Text style={[styles.contactLine, { flex: 1, marginBottom: 0 }]}>{contactInfo.email}</Text>
                 </View>
               </View>
 

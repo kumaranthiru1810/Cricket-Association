@@ -1617,6 +1617,36 @@ router.get('/committee-members', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/contact-info
+ * Public endpoint returning Administrative Office address, phone, and email for Home website
+ */
+router.get('/contact-info', async (req, res) => {
+  try {
+    await db.initDb();
+    const defaults = {
+      address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
+      phone: '+91 94430 12345 / 04562 245678',
+      email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+    };
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CONTACT_INFO' }).lean();
+    let config = { ...defaults };
+    if (record?.description) {
+      try {
+        const parsed = JSON.parse(record.description);
+        config = {
+          address: String(parsed?.address || defaults.address).trim(),
+          phone: String(parsed?.phone || defaults.phone).trim(),
+          email: String(parsed?.email || defaults.email).trim()
+        };
+      } catch (_e) {}
+    }
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
  * GET /api/portal/tournament-roadmap
  * Public read-only endpoint returning 5-stage 3D Championship Tree Roadmap data
  */
