@@ -926,7 +926,7 @@ router.get('/teams/:teamId', async (req, res) => {
           { team_b_name: matchNameRegex }
         ]
       })
-      .select('id tournament_id tournament_name match_date match_time venue status team_a_id team_b_id team_a_name team_b_name score_a score_b result_summary winner_id overs_per_side bonus_point_winner bonus_point_loser_penalty is_walkover player_of_match')
+      .select('id tournament_id tournament_name match_date match_time venue status team_a_id team_b_id team_a_name team_b_name score_a score_b result_summary winner_id overs_per_side bonus_point_winner bonus_point_loser_penalty is_walkover player_of_match potm_player_id potm_player_name')
       .sort({ match_date: -1 })
       .limit(50)
       .lean();
@@ -983,7 +983,7 @@ router.get('/teams/:teamId', async (req, res) => {
           teamScore: teamScore || 'Yet to bat',
           opponentScore: opponentScore || 'Yet to bat',
           result: m.result_summary || (m.status === 'LIVE' ? 'Match Live in Progress' : 'Match Scheduled'),
-          playerOfTheMatch: m.player_of_match || null,
+          playerOfTheMatch: m.potm_player_name || m.player_of_match || null,
           isWinner,
           isLoser,
           isTie,

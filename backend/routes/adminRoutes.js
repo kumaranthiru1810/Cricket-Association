@@ -2000,7 +2000,7 @@ router.get('/reports', async (req, res) => {
         score_a: m.score_a || '—',
         score_b: m.score_b || '—',
         result_summary: m.result_summary || (st === 'COMPLETED' ? 'Completed' : st),
-        player_of_match: m.player_of_match || m.man_of_the_match || '—',
+        player_of_match: m.potm_player_name || m.player_of_match || m.man_of_the_match || '—',
         team_a_points: teamAPoints,
         team_b_points: teamBPoints,
         points_summary: pointsSummary

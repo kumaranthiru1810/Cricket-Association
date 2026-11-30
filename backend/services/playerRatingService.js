@@ -857,14 +857,17 @@ class PlayerRatingService {
 
     const matchIds = [...new Set(allRatings.map(r => r.match_id).filter(Boolean))];
     const potmMatches = matchIds.length > 0
-      ? await db.models.Match.find({ id: { $in: matchIds }, player_of_the_match: { $ne: null } })
-          .select('id player_of_the_match')
+      ? await db.models.Match.find({
+          id: { $in: matchIds },
+          $or: [{ potm_player_id: { $ne: null } }, { player_of_the_match: { $ne: null } }]
+        })
+          .select('id potm_player_id potm_player_name player_of_the_match')
           .lean()
       : [];
     const potmCountByPlayer = new Map();
     for (const m of potmMatches) {
-      const p = String(m.player_of_the_match || '');
-      potmCountByPlayer.set(p, (potmCountByPlayer.get(p) || 0) + 1);
+      const p = String(m.potm_player_id || m.player_of_the_match || '');
+      if (p) potmCountByPlayer.set(p, (potmCountByPlayer.get(p) || 0) + 1);
     }
 
     const bulkOps = [];
@@ -974,7 +977,7 @@ class PlayerRatingService {
   async recalculateMatchRatings(matchId, { notify = true } = {}) {
     await db.initDb();
     const match = await db.models.Match.findOne({ id: matchId })
-      .select('id status winner_id is_abandoned team_a_id team_b_id tournament_id tournament_name match_date match_type overs_per_side player_of_the_match')
+      .select('id status winner_id is_abandoned team_a_id team_b_id tournament_id tournament_name match_date match_type overs_per_side player_of_the_match potm_player_id potm_player_name')
       .lean();
     if (!match) return { success: false, message: `Match ${matchId} not found` };
 
@@ -1201,7 +1204,9 @@ class PlayerRatingService {
       const pDoc = playerDocMap.get(pId) || null;
       const role = pDoc?.role || (didBowl && !didBat ? 'BOWLER' : (didBat && didBowl ? 'ALL_ROUNDER' : 'BATSMAN'));
       const playerName = pDoc?.name || bStat?.player_name || bwStat?.player_name || pId;
-      const isPOTM = match.player_of_the_match === pId || match.player_of_the_match === playerName;
+      const isPOTM = [match.potm_player_id, match.potm_player_name, match.player_of_the_match]
+        .filter(Boolean)
+        .some((v) => v === pId || v === playerName);
       const matchTeamId = playerTeamMap.get(pId) || pDoc?.team_id || null;
       const winnerUpper = String(match.winner_id || '').toUpperCase();
       const isTieOrNoResult = !match.winner_id || ['TIE', 'MATCH_TIED', 'NO_RESULT', 'ABANDONED'].includes(winnerUpper);

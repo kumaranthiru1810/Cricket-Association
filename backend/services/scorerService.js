@@ -534,8 +534,8 @@ class ScorerService {
         lastDelivery,
         lastEvent: lastDelivery,
         result: m.result_summary,
-        playerOfTheMatch: m.player_of_match || m.man_of_the_match || null,
-        player_of_match: m.player_of_match || m.man_of_match || null,
+        playerOfTheMatch: m.potm_player_name || m.player_of_match || m.man_of_the_match || null,
+        player_of_match: m.potm_player_name || m.player_of_match || m.man_of_match || null,
         assigned_scorer_id: m.assigned_scorer_id || '',
         assigned_scorer_name: m.assigned_scorer_name || m.scorer_name || m.assigned_scorer || '',
         assigned_scorer: m.assigned_scorer_name || m.scorer_name || m.assigned_scorer || (m.assigned_scorer_id === 'OFF-02' ? 'K. Murugan' : (m.assigned_scorer_id === 'OFF-01' ? 'S. Ramesh' : m.assigned_scorer_id || 'Official Scorer')),
@@ -873,7 +873,7 @@ class ScorerService {
         isSuperOver: Boolean(match.is_super_over),
         status: match.status,
         result: match.result_summary,
-        playerOfTheMatch: match.player_of_the_match || match.man_of_the_match || match.player_of_match || null,
+        playerOfTheMatch: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
         teamAId: match.team_a_id,
         teamBId: match.team_b_id,
         teamA: teamA.name || match.team_a_id,
@@ -943,7 +943,7 @@ class ScorerService {
       previousBowlerId: currentInnings.previous_bowler_id || null,
       isOverComplete,
       potmPlayerId: match.potm_player_id || null,
-      playerOfTheMatch: match.potm_player_name || (match.potm_player_id && playerMap[match.potm_player_id]?.name) || null,
+      playerOfTheMatch: match.potm_player_name || (match.potm_player_id && playerMap[match.potm_player_id]?.name) || match.player_of_match || match.man_of_the_match || null,
       lastDismissal,
       lastDelivery: lastDelivery ? {
         id: lastDelivery.id,
@@ -1483,8 +1483,10 @@ class ScorerService {
         overs: match.overs_per_side || 20,
         status: statusLabel,
         result: match.result_summary || defaultResult,
-        playerOfTheMatch: match.player_of_match || match.man_of_the_match || null,
-        player_of_match: match.player_of_match || match.man_of_the_match || null,
+        playerOfTheMatch: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
+        player_of_match: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
+        potmPlayerId: match.potm_player_id || null,
+        potm_player_id: match.potm_player_id || null,
         umpire1_id: match.umpire1_id || null,
         umpire2_id: match.umpire2_id || null,
         umpire1_name: match.umpire1_name || null,
@@ -1504,8 +1506,8 @@ class ScorerService {
       overs: match.overs_per_side || 20,
       status: statusLabel,
       result: match.result_summary || defaultResult,
-      playerOfTheMatch: match.player_of_match || match.man_of_the_match || null,
-      player_of_match: match.player_of_match || match.man_of_match || null,
+      playerOfTheMatch: match.potm_player_name || match.player_of_match || match.man_of_the_match || null,
+      player_of_match: match.potm_player_name || match.player_of_match || match.man_of_match || null,
       innings: formattedInnings,
       squads: {
         teamA: squadA,
@@ -1685,7 +1687,7 @@ class ScorerService {
     const playerName = player?.name || cleanPlayerId;
     await db.models.Match.updateOne(
       { id: matchId },
-      { $set: { potm_player_id: cleanPlayerId, potm_player_name: playerName } }
+      { $set: { potm_player_id: cleanPlayerId, potm_player_name: playerName, player_of_match: playerName } }
     );
 
     // Re-run match ratings in background (idempotent)
