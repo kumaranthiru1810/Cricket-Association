@@ -24,8 +24,8 @@ const {
   umpireRegistrationSchema
 } = require('../middleware/validationMiddleware');
 
-// 1. Email OTP & Google Identity Verification for Registration
-router.post('/google/verify', requireTurnstile, authRateLimiter, validateBody(googleVerifySchema), (req, res) => authController.verifyGoogleAuth(req, res));
+// 1. Email OTP & Google Identity Verification for Registration (cryptographically verified via Google ID Token + nonce)
+router.post('/google/verify', authRateLimiter, validateBody(googleVerifySchema), (req, res) => authController.verifyGoogleAuth(req, res));
 router.post('/send-registration-otp', requireTurnstile, otpRequestRateLimiter, validateBody(otpRequestSchema), (req, res) => authController.requestRegistrationOtp(req, res));
 router.post('/verify-registration-otp', otpRateLimiter, validateBody(otpVerifySchema), (req, res) => authController.verifyRegistrationOtp(req, res));
 router.post('/check-registration-exists', requireTurnstile, authRateLimiter, (req, res) => authController.checkRegistrationExists(req, res));
@@ -41,7 +41,7 @@ router.post('/lookup-session', authRateLimiter, (req, res) => {
 router.post('/forgot-password/request-otp', requireTurnstile, otpRequestRateLimiter, validateBody(otpRequestSchema), (req, res) => authController.requestForgotPasswordOtp(req, res));
 router.post('/forgot-password/verify-otp', otpRateLimiter, validateBody(otpVerifySchema), (req, res) => authController.verifyForgotPasswordOtp(req, res));
 router.post('/forgot-password/reset-password', otpRateLimiter, validateBody(resetPasswordSchema), (req, res) => authController.resetPasswordWithOtp(req, res));
-router.post('/forgot-password/google-reset', requireTurnstile, otpRateLimiter, validateBody(googleResetPasswordSchema), (req, res) => authController.resetPasswordWithGoogle(req, res));
+router.post('/forgot-password/google-reset', otpRateLimiter, validateBody(googleResetPasswordSchema), (req, res) => authController.resetPasswordWithGoogle(req, res));
 
 // 2. Password-Based Login for All Roles & Cookie Session Management
 router.post('/login', (req, res) => authController.login(req, res));
