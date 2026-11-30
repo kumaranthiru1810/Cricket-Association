@@ -1414,8 +1414,8 @@ router.post('/inquiries', contactRateLimiter, async (req, res) => {
     await db.initDb();
     const { fullName, topic, message } = req.body || {};
 
-    const trimmedName = String(fullName || '').trim();
-    const trimmedTopic = String(topic || '').trim();
+    const trimmedName = String(fullName || '').trim().replace(/\s+/g, ' ');
+    const trimmedTopic = String(topic || '').trim().replace(/\s+/g, ' ');
     const trimmedMessage = String(message || '').trim();
 
     if (!trimmedName) {
@@ -1424,8 +1424,8 @@ router.post('/inquiries', contactRateLimiter, async (req, res) => {
     if (trimmedName.length < 2 || trimmedName.length > 100) {
       return res.status(400).json({ success: false, error: 'Full Name must be between 2 and 100 characters.' });
     }
-    if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedName)) {
-      return res.status(400).json({ success: false, error: 'Full Name must contain valid letters.' });
+    if (!/^[a-zA-Z]+(?: [a-zA-Z]+)*$/.test(trimmedName)) {
+      return res.status(400).json({ success: false, error: 'Full Name must contain only letters with a single space between words (no numbers or special characters).' });
     }
 
     if (!trimmedTopic) {
@@ -1434,12 +1434,18 @@ router.post('/inquiries', contactRateLimiter, async (req, res) => {
     if (trimmedTopic.length < 3 || trimmedTopic.length > 150) {
       return res.status(400).json({ success: false, error: 'Inquiry Topic must be between 3 and 150 characters.' });
     }
+    if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedTopic) || /[<>{}[\]\\^~`]/.test(trimmedTopic)) {
+      return res.status(400).json({ success: false, error: 'Inquiry Topic must contain valid text without special symbols.' });
+    }
 
     if (!trimmedMessage) {
       return res.status(400).json({ success: false, error: 'Message is required.' });
     }
     if (trimmedMessage.length < 10 || trimmedMessage.length > 2000) {
       return res.status(400).json({ success: false, error: 'Message must be between 10 and 2000 characters.' });
+    }
+    if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedMessage)) {
+      return res.status(400).json({ success: false, error: 'Message must contain valid descriptive text.' });
     }
 
     const inquiry = await db.models.Inquiry.create({

@@ -28,6 +28,13 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import {
+  preventInvalidNameKey,
+  processNameInput,
+  validateName,
+  preventLeadingSpaceKey,
+  sanitizeSpaceCollapsedInput,
+} from '../src/utils/validation';
 import { io } from 'socket.io-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppNavigation } from '../src/navigation/AppNavigator';
@@ -289,30 +296,31 @@ export default function HomeScreen() {
   const [inquiryStatus, setInquiryStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const handleTransmitInquiry = async () => {
-    const trimmedName = inquiryFullName.trim();
-    const trimmedTopic = inquiryTopic.trim();
+    const trimmedName = inquiryFullName.trim().replace(/\s+/g, ' ');
+    const trimmedTopic = inquiryTopic.trim().replace(/\s+/g, ' ');
     const trimmedMessage = inquiryMessage.trim();
 
     const errors: { fullName?: string; topic?: string; message?: string } = {};
 
-    if (!trimmedName) {
-      errors.fullName = 'Full Name is required.';
-    } else if (trimmedName.length < 2 || trimmedName.length > 100) {
-      errors.fullName = 'Full Name must be between 2 and 100 characters.';
-    } else if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedName)) {
-      errors.fullName = 'Please enter a valid name.';
+    const nameCheck = validateName(trimmedName, 'Full Name');
+    if (!nameCheck.isValid) {
+      errors.fullName = nameCheck.error || 'Full Name must contain only letters and single spaces.';
     }
 
     if (!trimmedTopic) {
       errors.topic = 'Inquiry Topic is required.';
     } else if (trimmedTopic.length < 3 || trimmedTopic.length > 150) {
       errors.topic = 'Inquiry Topic must be between 3 and 150 characters.';
+    } else if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedTopic) || /[<>{}[\]\\^~`]/.test(trimmedTopic)) {
+      errors.topic = 'Inquiry Topic must contain valid text without special symbols.';
     }
 
     if (!trimmedMessage) {
       errors.message = 'Message is required.';
     } else if (trimmedMessage.length < 10 || trimmedMessage.length > 2000) {
       errors.message = 'Message must be between 10 and 2000 characters.';
+    } else if (!/[a-zA-Z\u0B80-\u0BFF]/.test(trimmedMessage)) {
+      errors.message = 'Message must contain valid descriptive text.';
     }
 
     setInquiryErrors(errors);
@@ -3547,136 +3555,6 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* ─── 11. DISTRICT CRICKET ACADEMY ──────────────────────────────── */}
-        <View style={styles.section}>
-          <View style={[styles.container, containerResponsiveStyle]}>
-            <LinearGradient colors={['#fffdf5', '#fef3c7']} style={styles.academyBanner}>
-              <Text style={styles.badgeGoldText}>CFVD HIGH PERFORMANCE</Text>
-              <Text style={styles.academyTitle}>Virudhunagar District Cricket Academy</Text>
-              <Text style={styles.academyDesc}>
-                Guided by Certified Level 2 coaches, our academy offers year-round coaching, video analysis, physical
-                conditioning, and match simulations to prepare cricketers for competitive trials.
-              </Text>
-              <View style={styles.academyFeaturesGrid}>
-                <View style={styles.afItem}>
-                  <Ionicons name="disc-outline" size={24} color="#0e184e" style={{ marginRight: 10 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.afTitle}>Certified Professional Coaches</Text>
-                    <Text style={styles.afDesc}>Personalized batting & bowling biomechanics</Text>
-                  </View>
-                </View>
-                <View style={styles.afItem}>
-                  <Ionicons name="videocam-outline" size={24} color="#0e184e" style={{ marginRight: 10 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.afTitle}>High-Speed Video Analysis</Text>
-                    <Text style={styles.afDesc}>Real-time technical corrections and tactical coaching</Text>
-                  </View>
-                </View>
-                <View style={styles.afItem}>
-                  <Ionicons name="barbell-outline" size={24} color="#0e184e" style={{ marginRight: 10 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.afTitle}>Fitness & Physiotherapy</Text>
-                    <Text style={styles.afDesc}>Yo-Yo test benchmarks and injury rehabilitation</Text>
-                  </View>
-                </View>
-              </View>
-            </LinearGradient>
-          </View>
-        </View>
-
-        {/* ─── 10. DISTRICT GROUNDS & FACILITIES ──────────────────────────── */}
-        <View
-          nativeID="cfvd-section-grounds"
-          {...({ id: 'cfvd-section-grounds' } as any)}
-          style={styles.section}
-          onLayout={e => {
-            const layout = e.nativeEvent.layout;
-            setSectionPositions(prev => ({ ...prev, grounds: layout.y }));
-          }}
-        >
-          <View style={[styles.container, containerResponsiveStyle]}>
-            <View style={styles.sectionHead}>
-              <View style={styles.sectionTagBadge}>
-                <MaterialCommunityIcons name="stadium-variant" size={15} color="#0e184e" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTagBadgeText}>PLAYING VENUES</Text>
-              </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>District Cricket Facilities & Grounds</Text>
-              <Text style={styles.sectionSubtitle}>
-                First-class tournament grade turf wickets, indoor practice nets, and floodlit grounds adhering to professional match standards
-              </Text>
-            </View>
-
-            <View style={[styles.grid3Col, isMobile && { flexDirection: 'column' }]}>
-              <View style={[styles.groundCard, isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' }]}>
-                <Image source={IMG_STADIUM} style={styles.groundImg} resizeMode="cover" />
-                <View style={styles.groundBadge}>
-                  <Text style={styles.groundBadgeText}>Headquarters</Text>
-                </View>
-                <View style={styles.groundInfo}>
-                  <Text style={styles.groundTitle}>District Sports Complex Stadium</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                    <Ionicons name="location-outline" size={13} color="#475569" style={{ marginRight: 4 }} />
-                    <Text style={styles.groundLoc}>Collectorate Road, Virudhunagar</Text>
-                  </View>
-                  <Text style={styles.groundDesc}>
-                    Featuring 3 professional tournament-grade red-soil turf wickets, modern dressing rooms, electronic scoreboard, and 4 turf practice nets.
-                  </Text>
-                  <View style={styles.groundFacilitiesRow}>
-                    <Text style={styles.facilityPill}>Turf Pitch</Text>
-                    <Text style={styles.facilityPill}>Floodlights</Text>
-                    <Text style={styles.facilityPill}>Pavilion</Text>
-                    <Text style={styles.facilityPill}>5,000 Seating</Text>
-                  </View>
-                </View>
-              </View>
-
-              <View style={[styles.groundCard, isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' }]}>
-                <Image source={IMG_BATSMAN} style={styles.groundImg} resizeMode="cover" />
-                <View style={styles.groundBadge}>
-                  <Text style={styles.groundBadgeText}>Match Venue</Text>
-                </View>
-                <View style={styles.groundInfo}>
-                  <Text style={styles.groundTitle}>Sivakasi Turf Cricket Ground</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                    <Ionicons name="location-outline" size={13} color="#475569" style={{ marginRight: 4 }} />
-                    <Text style={styles.groundLoc}>PSR College Sports Enclave, Sivakasi</Text>
-                  </View>
-                  <Text style={styles.groundDesc}>
-                    Host to District First Division and Premier Invitational Qualifiers with natural green outfield and fast-paced pitch.
-                  </Text>
-                  <View style={styles.groundFacilitiesRow}>
-                    <Text style={styles.facilityPill}>Dual Turf Wickets</Text>
-                    <Text style={styles.facilityPill}>Practice Nets</Text>
-                    <Text style={styles.facilityPill}>Press Box</Text>
-                  </View>
-                </View>
-              </View>
-
-              <View style={[styles.groundCard, isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' }]}>
-                <Image source={IMG_CHAMPIONS} style={styles.groundImg} resizeMode="cover" />
-                <View style={styles.groundBadge}>
-                  <Text style={styles.groundBadgeText}>Academy Centre</Text>
-                </View>
-                <View style={styles.groundInfo}>
-                  <Text style={styles.groundTitle}>Rajapalayam Cricket Academy Ground</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                    <Ionicons name="location-outline" size={13} color="#475569" style={{ marginRight: 4 }} />
-                    <Text style={styles.groundLoc}>PACM Campus, Rajapalayam</Text>
-                  </View>
-                  <Text style={styles.groundDesc}>
-                    Center for the district high-performance coaching camp and junior age-group tournaments.
-                  </Text>
-                  <View style={styles.groundFacilitiesRow}>
-                    <Text style={styles.facilityPill}>Indoor AstroTurf</Text>
-                    <Text style={styles.facilityPill}>Video Analysis</Text>
-                    <Text style={styles.facilityPill}>Gym & Physio</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-          </View>
-        </View>
-
         {/* ─── 12. MEDIA & PRESS NOTICES (TNCA STYLE SUB-NAV) ─────────── */}
         {/* <View
           nativeID="cfvd-section-news"
@@ -3925,13 +3803,15 @@ export default function HomeScreen() {
                       styles.formInput,
                       inquiryErrors.fullName && { borderColor: '#dc2626', backgroundColor: '#fef2f2' }
                     ]}
-                    placeholder="Your full name"
+                    placeholder="Your full name (letters only)"
                     placeholderTextColor="#62799c"
                     value={inquiryFullName}
                     maxLength={100}
+                    onKeyPress={(e) => preventInvalidNameKey(e, inquiryFullName)}
                     onChangeText={(text) => {
-                      setInquiryFullName(text);
-                      if (inquiryErrors.fullName) setInquiryErrors(prev => ({ ...prev, fullName: undefined }));
+                      const { value, error } = processNameInput(text);
+                      setInquiryFullName(value);
+                      setInquiryErrors(prev => ({ ...prev, fullName: error }));
                       if (inquiryStatus) setInquiryStatus(null);
                     }}
                   />
@@ -3952,8 +3832,10 @@ export default function HomeScreen() {
                     placeholderTextColor="#62799c"
                     value={inquiryTopic}
                     maxLength={150}
+                    onKeyPress={(e) => preventLeadingSpaceKey(e, inquiryTopic)}
                     onChangeText={(text) => {
-                      setInquiryTopic(text);
+                      const clean = sanitizeSpaceCollapsedInput(text).replace(/[<>{}[\]\\^~`]/g, '');
+                      setInquiryTopic(clean);
                       if (inquiryErrors.topic) setInquiryErrors(prev => ({ ...prev, topic: undefined }));
                       if (inquiryStatus) setInquiryStatus(null);
                     }}
@@ -3977,8 +3859,10 @@ export default function HomeScreen() {
                     multiline
                     value={inquiryMessage}
                     maxLength={2000}
+                    onKeyPress={(e) => preventLeadingSpaceKey(e, inquiryMessage)}
                     onChangeText={(text) => {
-                      setInquiryMessage(text);
+                      const clean = text.replace(/^\s+/, '').replace(/ {2,}/g, ' ');
+                      setInquiryMessage(clean);
                       if (inquiryErrors.message) setInquiryErrors(prev => ({ ...prev, message: undefined }));
                       if (inquiryStatus) setInquiryStatus(null);
                     }}
