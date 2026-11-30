@@ -29,8 +29,6 @@ import InteractiveWagonWheelModal, { ShotDirectionResult } from '../../component
 import UmpireSignalOverlay, { UmpireSignalEvent, UmpireSignalsGalleryModal, UmpireSignalType } from '../../components/common/UmpireSignalOverlay';
 import FieldingEventOverlay, { FieldingEventData, FieldingEventType } from '../../components/common/FieldingEventOverlay';
 import BroadcastLiveBallAction from '../../components/common/BroadcastLiveBallAction';
-import { VPLEventBanner, VPLSoundControls } from '../../components/common/VPLEventBanner';
-import { mapBallToEvents, normalizeExtraType, normalizeDismissal } from '../../utils/vplEventMapper';
 import CalculationSettingsManagement from '../../admin/components/CalculationSettingsManagement';
 import { DeliveryInspectionModal } from '../../components/scorer/DeliveryInspectionModal';
 import CricketLoader from '../../components/common/CricketLoader';
@@ -9152,92 +9150,6 @@ export default function LiveScoringScreen() {
               </View>
             </View>
 
-            {/* Broadcast Live Kinetic Ball Action Telemetry */}
-            {(() => {
-              const latest = recentDeliveries && recentDeliveries[0];
-              const rBatter = latest
-                ? (typeof latest.runs === 'number'
-                    ? latest.runs
-                    : typeof latest.runsBatter === 'number'
-                      ? latest.runsBatter
-                      : typeof latest.runs_batter === 'number'
-                        ? latest.runs_batter
-                        : 0)
-                : 0;
-              const rExtras = latest
-                ? (typeof latest.runsExtras === 'number'
-                    ? latest.runsExtras
-                    : typeof latest.runs_extras === 'number'
-                      ? latest.runs_extras
-                      : 0)
-                : 0;
-              const rTotal = latest
-                ? (typeof latest.total_runs === 'number'
-                    ? latest.total_runs
-                    : typeof latest.totalRuns === 'number'
-                      ? latest.totalRuns
-                      : (rBatter + rExtras))
-                : 0;
-
-              const runsBat = pendingBoundaryRun !== null ? pendingBoundaryRun : rBatter;
-              const rawExtra = normalizeExtraType(latest?.extraType || latest?.extra_type || latest?.extra || (latest?.is_wide ? 'wide' : (latest?.is_no_ball ? 'noball' : null)));
-
-              // Resolve the exact batter who actually faced this delivery
-              const facedBatter = (latest?.strikerId
-                ? (striker?.id === latest.strikerId ? striker : (nonStriker?.id === latest.strikerId ? nonStriker : null))
-                : null) || (runsBat % 2 === 1 ? nonStriker : striker) || striker;
-
-              // Check if latest delivery is from initial page load / refresh (should NOT popup)
-              const latestId = latest ? String(latest.id || `${latest.ball || '0'}`) : null;
-              const isInitialLoadBall = !hasRecordedNewBallRef.current && (
-                !latest || (initialDeliveryIdRef.current !== null && latestId === initialDeliveryIdRef.current)
-              );
-
-              const ballEvents = (latest && !isInitialLoadBall) ? mapBallToEvents({
-                ballId: `${recentDeliveries.length}-${latest.ball || '0'}-${runsBat}-${rExtras}-${rawExtra || 'NONE'}-${Boolean(latest?.wicket)}`,
-                runsOffBat: runsBat,
-                extraType: rawExtra,
-                extraRuns: rExtras > 0 ? rExtras : undefined,
-                isWicket: Boolean(latest?.wicket),
-                dismissal: normalizeDismissal(latest?.wicket?.type || latest?.dismissal_type),
-                dismissedName: latest?.wicket?.batter || latest?.dismissed_name,
-                batterName: facedBatter?.name || striker?.name || 'Striker',
-                batterRunsAfter: facedBatter?.runs,
-                batterBallsAfter: facedBatter?.balls,
-                bowlerName: bowler?.name || 'Bowler',
-              }) : null;
-
-              return (
-                <View style={{ position: 'relative', marginVertical: ballEvents ? 4 : 0 }}>
-                  <VPLEventBanner
-                    role="scorer"
-                    events={ballEvents}
-                    skipInitial={true}
-                    onMilestonePress={(event) => {
-                      const isHundred = event.kind === 'hundred';
-                      const targetBatter = (striker?.name === event.primary ? striker : (nonStriker?.name === event.primary ? nonStriker : null)) || facedBatter || striker;
-                      triggerMilestone({
-                        type: isHundred ? 'BATTER_100' : 'BATTER_50',
-                        title: isHundred ? 'MAGNIFICENT CENTURY!' : 'HALF-CENTURY!',
-                        badge: isHundred ? '👑 100 RUNS CENTURY 👑' : '⭐ 50 RUNS MILESTONE ⭐',
-                        subtitle: isHundred
-                          ? 'Outstanding masterclass ton! Raises the bat to a standing ovation.'
-                          : 'Splendid half-century under pressure! A crucial innings for the team.',
-                        playerName: event.primary || targetBatter?.name || 'Champion',
-                        teamName: matchInfo?.battingTeam || 'Batting Team',
-                        scoreText: `${targetBatter?.runs || 50}*`,
-                        ballsText: `${targetBatter?.balls || 0} Balls`,
-                        strikeRateText: targetBatter?.strikeRate || (targetBatter?.balls ? ((targetBatter.runs / targetBatter.balls) * 100).toFixed(1) : '0.0'),
-                        fours: targetBatter?.fours || 0,
-                        sixes: targetBatter?.sixes || 0
-                      });
-                    }}
-                    bottomOffset={0}
-                    style={{ position: 'relative', left: 0, right: 0, top: 0, bottom: 0 }}
-                  />
-                </View>
-              );
-            })()}
             {/* THIS OVER & RECENT DELIVERIES INTERACTIVE STRIP (CricHeroes Retroactive Ball Correction) */}
             <View style={[styles.recentDeliveriesCard, isEditMode && styles.recentDeliveriesCardEditMode]}>
               <View style={styles.recentDeliveriesHeader}>
