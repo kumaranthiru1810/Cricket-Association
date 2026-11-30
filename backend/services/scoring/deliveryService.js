@@ -13,6 +13,7 @@ const {
   buildDismissalText,
   generateCommentary
 } = require('./deliveryHelpers');
+const { computeMatchResult, verifyInningsTotals } = require('./resultService');
 
 let deliverySequence = 10000;
 
@@ -511,16 +512,7 @@ class DeliveryService {
     const postWriteOps = [];
 
     if (innings.innings_number === 2 && innings.target && innings.total_runs >= innings.target) {
-      match.status = 'COMPLETED';
       isMatchCompleted = true;
-      const [winnerTeam, inn1] = await Promise.all([
-        db.models.Team.findOne({ id: innings.batting_team_id }, 'name').lean(),
-        db.models.Innings.findOne({ match_id: matchId, innings_number: 1 }, 'total_runs batting_team_id overs balls wickets').lean()
-      ]);
-      const wicketsRemaining = Math.max(0, maxWickets - innings.wickets);
-      match.result_summary = `${winnerTeam?.name || 'Chasing Team'} won by ${wicketsRemaining} wicket${wicketsRemaining > 1 ? 's' : ''}`;
-      match.winner_id = innings.batting_team_id;
-      match.bonus_point_winner = computeAutoBonusWinner(match, inn1, innings, match.winner_id);
       innings.is_completed = true;
       innings.is_over_complete = false;
     } else if (innings.wickets >= maxWickets || (inningsMaxOvers && overNumber >= inningsMaxOvers)) {
@@ -559,20 +551,7 @@ class DeliveryService {
       } else {
         innings.is_completed = true;
         innings.is_over_complete = false;
-        match.status = 'COMPLETED';
         isMatchCompleted = true;
-        const inn1 = await db.models.Innings.findOne({ match_id: matchId, innings_number: 1 }, 'total_runs batting_team_id overs balls wickets').lean();
-        const runsDiff = (inn1?.total_runs || 0) - innings.total_runs;
-        if (runsDiff > 0) {
-          const winnerTeam = await db.models.Team.findOne({ id: inn1.batting_team_id }, 'name').lean();
-          match.result_summary = `${winnerTeam?.name || 'Defending Team'} won by ${runsDiff} runs`;
-          match.winner_id = inn1.batting_team_id;
-          match.bonus_point_winner = computeAutoBonusWinner(match, inn1, innings, match.winner_id);
-        } else if (runsDiff === 0) {
-          match.result_summary = 'Match Tied';
-          match.winner_id = 'TIE';
-          match.bonus_point_winner = false;
-        }
       }
     }
 
@@ -764,6 +743,37 @@ class DeliveryService {
 
     await Promise.all(coreWrites);
     _timings.writes = hrMs(tWriteStart);
+
+    // 3b. Only AFTER final delivery and innings totals are saved: verify, re-read from DB, compute result, and mark COMPLETED
+    if (isMatchCompleted) {
+      await verifyInningsTotals(matchId, { repair: true, logAudit: true });
+      const [savedInn1, savedInn2] = await Promise.all([
+        db.models.Innings.findOne({ match_id: matchId, innings_number: 1 }).lean(),
+        db.models.Innings.findOne({ match_id: matchId, innings_number: 2 }).lean()
+      ]);
+      const effInn2 = savedInn2 || innings;
+      const teamDocs = await db.models.Team.find(
+        { id: { $in: [match.team_a_id, match.team_b_id, savedInn1?.batting_team_id, effInn2?.batting_team_id].filter(Boolean) } },
+        'id name'
+      ).lean();
+      const computed = computeMatchResult(match, savedInn1, effInn2, teamDocs);
+      match.status = 'COMPLETED';
+      match.winner_id = computed.winner_id;
+      match.result_summary = computed.result_summary;
+      match.bonus_point_winner = (computed.winner_id && computed.winner_id !== 'TIE' && computed.winner_id !== 'NO_RESULT')
+        ? computeAutoBonusWinner(match, savedInn1, effInn2, computed.winner_id)
+        : false;
+
+      const finalScoreStr = `${effInn2.total_runs}/${effInn2.wickets} (${effInn2.overs}.${effInn2.balls} Ov)`;
+      const finalMatchPatch = {
+        status: 'COMPLETED',
+        winner_id: match.winner_id,
+        result_summary: match.result_summary,
+        bonus_point_winner: Boolean(match.bonus_point_winner),
+        ...(effInn2.batting_team_id === match.team_a_id ? { score_a: finalScoreStr } : { score_b: finalScoreStr })
+      };
+      await db.models.Match.updateOne({ id: matchId }, { $set: finalMatchPatch });
+    }
 
     // 4. Invalidate portal-home cache & emit Socket.IO delta immediately
     const tEmitStart = process.hrtime.bigint();

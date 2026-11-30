@@ -248,6 +248,38 @@ async function calculateTeamStatistics(db, teamDoc, teamReg, reqUser, reqTeam) {
 // PROTECTED TEAM ROUTES (JWT required)
 // ──────────────────────────────────────────────
 
+function getNextLogoChangeDate(lastUpdatedAt) {
+  if (!lastUpdatedAt) return null;
+  const d = new Date(lastUpdatedAt);
+  if (Number.isNaN(d.getTime())) return null;
+  const targetMonth = d.getMonth() + 1;
+  const next = new Date(d);
+  next.setMonth(targetMonth);
+  if (next.getMonth() !== targetMonth % 12) {
+    next.setDate(0);
+  }
+  next.setHours(0, 0, 0, 0);
+  return next;
+}
+
+function canChangeTeamLogo(lastUpdatedAt, now = new Date()) {
+  const nextAllowedAt = getNextLogoChangeDate(lastUpdatedAt);
+  if (!nextAllowedAt) {
+    return { allowed: true, nextAllowedAt: null };
+  }
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return {
+    allowed: today.getTime() >= nextAllowedAt.getTime(),
+    nextAllowedAt
+  };
+}
+
+function formatLogoDate(date) {
+  if (!date) return '';
+  return new Date(date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
 /**
  * GET /api/team/profile
  * Get the logged-in team's profile from MongoDB
@@ -278,6 +310,8 @@ router.get('/profile', requireTeamAuth, async (req, res) => {
     }
 
     const image = team?.photo || team?.logo || team?.image_path || teamReg?.photo || teamReg?.logo || teamReg?.image_path || req.user?.photo || null;
+    const logoUpdatedAt = team?.logo_updated_at || teamReg?.logo_updated_at || null;
+    const logoEligibility = canChangeTeamLogo(logoUpdatedAt);
 
     const profile = {
       id: team?.id || teamReg?.id || teamId,
@@ -299,6 +333,9 @@ router.get('/profile', requireTeamAuth, async (req, res) => {
       logo: image,
       image_path: image,
       image: image,
+      logoUpdatedAt,
+      canChangeLogo: logoEligibility.allowed,
+      nextLogoChangeAt: logoEligibility.nextAllowedAt,
       stats: await calculateTeamStatistics(db, team, teamReg, req.user, req.team)
     };
     res.json({ success: true, profile, team: profile });
@@ -321,6 +358,26 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
 
     const img = photo !== undefined ? photo : (logo !== undefined ? logo : (teamLogo !== undefined ? teamLogo : (image_path !== undefined ? image_path : image)));
 
+    const teamLookupQuery = {
+      $or: [
+        { id: teamId },
+        { team_id: teamId },
+        ...(coachEmail ? [{ coach_email: coachEmail }] : []),
+        ...(req.team?.name ? [{ name: { $regex: new RegExp(`^${req.team.name}$`, 'i') } }] : [])
+      ]
+    };
+    const existingTeam = await db.models.Team.findOne(teamLookupQuery).lean();
+    const existingReg = await db.models.TeamRegistration.findOne({
+      $or: [
+        { id: teamId },
+        ...(coachEmail ? [{ coach_email: coachEmail }] : []),
+        ...(req.team?.name ? [{ team_name: { $regex: new RegExp(`^${req.team.name}$`, 'i') } }] : [])
+      ]
+    }).lean();
+
+    const existingImg = existingTeam?.photo || existingTeam?.logo || existingTeam?.image_path || existingReg?.photo || existingReg?.logo || existingReg?.image_path || null;
+    const existingLogoUpdatedAt = existingTeam?.logo_updated_at || existingReg?.logo_updated_at || null;
+
     const updates = {};
     if (coachPhone !== undefined) updates.phone = coachPhone;
     if (homeGround !== undefined) updates.home_ground = homeGround;
@@ -328,8 +385,26 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     if (viceCaptain !== undefined) updates.vice_captain = viceCaptain;
     if (certification !== undefined) updates.certification = certification;
 
+    let logoUpdatedNow = null;
     if (img !== undefined) {
       const cleanImg = img ? String(img).trim() : null;
+      const isDeletingLogo = cleanImg === null;
+      const isLogoChanged = cleanImg !== (existingImg ? String(existingImg).trim() : null);
+
+      if (isLogoChanged && !isDeletingLogo) {
+        const eligibility = canChangeTeamLogo(existingLogoUpdatedAt);
+        if (!eligibility.allowed) {
+          return res.status(403).json({
+            success: false,
+            code: 'LOGO_MONTHLY_LIMIT',
+            nextLogoChangeAt: eligibility.nextAllowedAt,
+            error: `Team logo can only be changed once a month. Next change allowed on ${formatLogoDate(eligibility.nextAllowedAt)}. You can still delete your current logo.`
+          });
+        }
+        logoUpdatedNow = new Date();
+        updates.logo_updated_at = logoUpdatedNow;
+      }
+
       updates.photo = cleanImg;
       updates.logo = cleanImg;
       updates.image_path = cleanImg;
@@ -363,6 +438,9 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
       regUpdates.photo = updates.photo;
       regUpdates.logo = updates.logo;
       regUpdates.image_path = updates.image_path;
+      if (logoUpdatedNow) {
+        regUpdates.logo_updated_at = logoUpdatedNow;
+      }
     }
     if (Object.keys(regUpdates).length > 0) {
       await db.models.TeamRegistration.updateMany(
@@ -385,15 +463,21 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
       );
     }
 
+    const finalLogoUpdatedAt = logoUpdatedNow || updated?.logo_updated_at || existingLogoUpdatedAt || null;
+    const finalEligibility = canChangeTeamLogo(finalLogoUpdatedAt);
+
     res.json({
       success: true,
       message: 'Team profile and logo updated successfully.',
       team: updated,
       profile: {
         ...(updated || {}),
-        photo: updates.photo,
-        logo: updates.logo,
-        image_path: updates.image_path
+        photo: updates.photo !== undefined ? updates.photo : existingImg,
+        logo: updates.logo !== undefined ? updates.logo : existingImg,
+        image_path: updates.image_path !== undefined ? updates.image_path : existingImg,
+        logoUpdatedAt: finalLogoUpdatedAt,
+        canChangeLogo: finalEligibility.allowed,
+        nextLogoChangeAt: finalEligibility.nextAllowedAt
       }
     });
   } catch (err) {
@@ -408,12 +492,48 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
 router.post('/upload-photo', requireTeamAuth, uploadLogo, processImageUpload, async (req, res) => {
   try {
     const db = require('../config/db');
+    await db.initDb();
     const photo = req.fileUrl || req.body?.photo || req.body?.logo || req.body?.image || req.body?.image_path || req.body?.teamLogo;
     const teamId = req.team?.id || req.user?.teamId || 'TM-01';
     const coachEmail = (req.user?.email || req.team?.coachEmail || '').toLowerCase().trim();
     const cleanImg = photo ? String(photo).trim() : null;
 
+    const existingTeam = await db.models.Team.findOne({
+      $or: [
+        { id: teamId },
+        { team_id: teamId },
+        ...(coachEmail ? [{ coach_email: coachEmail }] : [])
+      ]
+    }).lean();
+    const existingReg = await db.models.TeamRegistration.findOne({
+      $or: [
+        { id: teamId },
+        ...(coachEmail ? [{ coach_email: coachEmail }] : [])
+      ]
+    }).lean();
+    const existingImg = existingTeam?.photo || existingTeam?.logo || existingTeam?.image_path || existingReg?.photo || existingReg?.logo || existingReg?.image_path || null;
+    const existingLogoUpdatedAt = existingTeam?.logo_updated_at || existingReg?.logo_updated_at || null;
+    const isDeletingLogo = cleanImg === null;
+    const isLogoChanged = cleanImg !== (existingImg ? String(existingImg).trim() : null);
+
+    let logoUpdatedNow = null;
+    if (isLogoChanged && !isDeletingLogo) {
+      const eligibility = canChangeTeamLogo(existingLogoUpdatedAt);
+      if (!eligibility.allowed) {
+        return res.status(403).json({
+          success: false,
+          code: 'LOGO_MONTHLY_LIMIT',
+          nextLogoChangeAt: eligibility.nextAllowedAt,
+          error: `Team logo can only be changed once a month. Next change allowed on ${formatLogoDate(eligibility.nextAllowedAt)}. You can still delete your current logo.`
+        });
+      }
+      logoUpdatedNow = new Date();
+    }
+
     const updates = { photo: cleanImg, logo: cleanImg, image_path: cleanImg };
+    if (logoUpdatedNow) {
+      updates.logo_updated_at = logoUpdatedNow;
+    }
 
     const updated = await db.models.Team.findOneAndUpdate(
       {
@@ -444,11 +564,17 @@ router.post('/upload-photo', requireTeamAuth, uploadLogo, processImageUpload, as
       );
     }
 
+    const finalLogoUpdatedAt = logoUpdatedNow || updated?.logo_updated_at || existingLogoUpdatedAt || null;
+    const finalEligibility = canChangeTeamLogo(finalLogoUpdatedAt);
+
     res.json({
       success: true,
       message: 'Team photo uploaded successfully!',
       photo: cleanImg,
       logo: cleanImg,
+      logoUpdatedAt: finalLogoUpdatedAt,
+      canChangeLogo: finalEligibility.allowed,
+      nextLogoChangeAt: finalEligibility.nextAllowedAt,
       team: updated
     });
   } catch (err) {
@@ -469,26 +595,55 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
     const teamName = teamDoc?.name || req.team?.name || '';
     const coachEmail = (req.team?.coachEmail || req.user?.coachEmail || req.user?.email || '').toLowerCase().trim();
 
-    let players = await db.models.Player.find({
+    const teamReg = await db.models.TeamRegistration.findOne({
       $or: [
-        { team_id: teamId },
-        ...(teamName ? [{ club_choice: new RegExp(`^${teamName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }] : [])
+        { id: teamId },
+        ...(teamDoc?.id ? [{ id: teamDoc.id }] : []),
+        ...(coachEmail ? [{ coach_email: coachEmail }, { coachEmail: coachEmail }] : []),
+        ...(teamName ? [{ team_name: new RegExp(`^${teamName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }] : [])
       ]
     }).lean();
 
-    // If empty or less, check TeamRegistration players
-    if (!players || players.length === 0) {
-      const reg = await db.models.TeamRegistration.findOne({
-        $or: [
-          { id: teamId },
-          ...(coachEmail ? [{ coach_email: coachEmail }, { coachEmail: coachEmail }] : []),
-          ...(teamName ? [{ team_name: new RegExp(`^${teamName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }] : [])
-        ]
-      }).lean();
+    const candidateTeamIds = [...new Set([teamId, teamDoc?.id, teamDoc?.team_id, teamReg?.id].filter(Boolean))];
+    const directPlayers = await db.models.Player.find({
+      $or: [
+        { team_id: { $in: candidateTeamIds } },
+        ...(teamName ? [{
+          $and: [
+            { $or: [{ team_id: null }, { team_id: '' }, { team_id: { $exists: false } }] },
+            { club_choice: new RegExp(`^${teamName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+          ]
+        }] : [])
+      ],
+      status: { $nin: ['DELETED', 'REJECTED'] }
+    }).lean();
 
-      if (reg && Array.isArray(reg.players) && reg.players.length > 0) {
-        players = reg.players.map((rp, idx) => ({
-          id: rp._id ? String(rp._id) : (rp.id || `PL-${reg.id}-${idx + 1}`),
+    // Merge TeamRegistration.players without duplicating players already in Player collection
+    const mergedMap = new Map();
+    const seenEmails = new Set();
+    const seenIds = new Set();
+
+    for (const p of directPlayers || []) {
+      const pEmail = (p.email || '').toLowerCase().trim();
+      const pId = p.id || (p._id ? String(p._id) : '');
+      const key = pEmail || pId;
+      if (!key || (pEmail && seenEmails.has(pEmail)) || (pId && seenIds.has(pId))) continue;
+      if (pEmail) seenEmails.add(pEmail);
+      if (pId) seenIds.add(pId);
+      mergedMap.set(key, p);
+    }
+
+    if (teamReg && Array.isArray(teamReg.players) && teamReg.players.length > 0) {
+      teamReg.players.forEach((rp, idx) => {
+        const pEmail = (rp.email || '').toLowerCase().trim();
+        const pId = rp.player_id || rp.id || (rp._id ? String(rp._id) : `PL-${teamReg.id}-${idx + 1}`);
+        const key = pEmail || pId;
+        if (!key || (pEmail && seenEmails.has(pEmail)) || (pId && seenIds.has(pId))) return;
+        if (pEmail) seenEmails.add(pEmail);
+        if (pId) seenIds.add(pId);
+        mergedMap.set(key, {
+          id: pId,
+          associationPlayerId: rp.associationPlayerId || null,
           name: rp.name,
           email: rp.email,
           role: rp.role || 'All-Rounder',
@@ -500,56 +655,69 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
           image_path: rp.image_path || rp.photo || null,
           status: rp.status || 'ACTIVE',
           stats: rp.stats || { runs: 0, balls: 0, wickets: 0 }
-        }));
-      }
+        });
+      });
     }
 
-    // Pre-fetch player and user photos for any player missing photo
-    const emailsToFetch = (players || [])
+    const players = Array.from(mergedMap.values());
+
+    // Pre-fetch player and user photos, canonical IDs & associationPlayerIds
+    const emailsToFetch = players
       .map(p => (p.email || '').toLowerCase().trim())
       .filter(Boolean);
 
     let photoMap = {};
     let idMap = {};
+    let assocIdMap = {};
     if (emailsToFetch.length > 0) {
       try {
         const [directPList, uList] = await Promise.all([
-          db.models.Player.find({ email: { $in: emailsToFetch } }, 'id email photo image_path').lean(),
-          db.models.User.find({ email: { $in: emailsToFetch } }, 'id email photo image_path player_details').lean()
+          db.models.Player.find({ email: { $in: emailsToFetch } }, 'id associationPlayerId email photo image_path').lean(),
+          db.models.User.find({ email: { $in: emailsToFetch } }, 'id associationPlayerId email photo image_path player_details').lean()
         ]);
         (uList || []).forEach(u => {
           const e = (u.email || '').toLowerCase();
           const img = u.photo || u.image_path || u.player_details?.photo || u.player_details?.image_path;
           if (e && img && !photoMap[e]) photoMap[e] = img;
           if (e && u.id) idMap[e] = u.id;
+          if (e && u.associationPlayerId) assocIdMap[e] = u.associationPlayerId;
         });
         (directPList || []).forEach(dp => {
           const e = (dp.email || '').toLowerCase();
           const img = dp.photo || dp.image_path;
           if (e && img) photoMap[e] = img;
           if (e && dp.id) idMap[e] = dp.id;
+          if (e && dp.associationPlayerId && !assocIdMap[e]) assocIdMap[e] = dp.associationPlayerId;
         });
-      } catch (_e) {}
+      } catch (_e) { }
     }
 
-    const squad = (players || []).map((p, idx) => {
+    const capName = String(teamDoc?.captain || teamReg?.captain || '').trim().toLowerCase();
+    const vcName = String(teamDoc?.vice_captain || teamReg?.vice_captain || '').trim().toLowerCase();
+
+    const squad = players.map((p, idx) => {
       const pEmail = (p.email || '').toLowerCase().trim();
       const resolvedPhoto = p.photo || p.image_path || photoMap[pEmail] || null;
       const resolvedId = idMap[pEmail] || p.id || (p._id ? String(p._id) : `PL-${idx + 1}`);
+      const resolvedAssocId = p.associationPlayerId || assocIdMap[pEmail] || null;
+      const pNameLower = String(p.name || '').trim().toLowerCase();
       return {
         id: resolvedId,
         playerId: resolvedId,
+        associationPlayerId: resolvedAssocId,
         name: p.name,
         email: p.email,
         role: p.role,
         jerseyNumber: p.jersey_number || p.jerseyNumber || (idx + 1),
         battingStyle: p.batting_style || p.battingStyle || 'Right Hand Bat',
-        bowlingStyle: p.bowling_style || p.bowlingStyle || 'Right Arm Medium',
+        bowlingStyle: p.bowling_style || p.bowlingStyle || 'None',
         mobile: p.mobile || p.phone || '',
         photo: resolvedPhoto,
         image_path: resolvedPhoto,
         image: resolvedPhoto,
-        status: p.status === 'ACTIVE' ? 'Verified' : p.status,
+        isCaptain: Boolean(p.isCaptain || (capName && pNameLower === capName)),
+        isViceCaptain: Boolean(p.isViceCaptain || (vcName && pNameLower === vcName)),
+        status: p.status === 'ACTIVE' ? 'Verified' : (p.status || 'Verified'),
         stats: p.stats || { runs: 0, balls: 0, wickets: 0 }
       };
     });
@@ -1155,7 +1323,7 @@ router.put('/notifications/:id/read', requireTeamAuth, async (req, res) => {
     await db.initDb();
     const isMongoId = mongoose.Types.ObjectId.isValid(req.params.id);
     const query = isMongoId ? { $or: [{ id: req.params.id }, { _id: req.params.id }] } : { id: req.params.id };
-    
+
     const notif = await db.models.Notification.findOne(query).lean();
     if (!notif) {
       return res.status(404).json({ success: false, error: 'Notification not found.' });
@@ -1168,9 +1336,9 @@ router.put('/notifications/:id/read', requireTeamAuth, async (req, res) => {
     if (!isAdmin) {
       const allowedIds = [teamId, req.user?.id].filter(Boolean);
       const isOwner = (notif.recipient_id && allowedIds.includes(notif.recipient_id)) ||
-                      (notif.team_id && allowedIds.includes(notif.team_id)) ||
-                      (notif.target_id && allowedIds.includes(notif.target_id)) ||
-                      (notif.recipient_email && notif.recipient_email.toLowerCase() === coachEmail);
+        (notif.team_id && allowedIds.includes(notif.team_id)) ||
+        (notif.target_id && allowedIds.includes(notif.target_id)) ||
+        (notif.recipient_email && notif.recipient_email.toLowerCase() === coachEmail);
       if (!isOwner) {
         return res.status(403).json({ success: false, error: 'Forbidden: Cannot modify notifications belonging to another team.' });
       }
@@ -1210,26 +1378,83 @@ const formatDisplayRole = (r) => {
 };
 
 /**
+ * GET /api/team/search-players?q=...
+ * Search verified registered players by Name, Email, or Association Player ID for Team Dashboard
+ */
+router.get('/search-players', requireTeamAuth, async (req, res) => {
+  try {
+    const playerLookupService = require('../services/playerLookupService');
+    const q = String(req.query?.q || '');
+    const players = await playerLookupService.searchVerifiedPlayers(q, 15, {
+      allowNameAndId: true,
+      minLength: 2
+    });
+    res.json({ success: true, players });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.message || 'Search failed' });
+  }
+});
+
+/**
+ * GET /api/team/lookup-player?playerId=...&email=...&associationPlayerId=...
+ * Fetch verified registered player profile by DB ID, Association ID, or Email
+ */
+router.get('/lookup-player', requireTeamAuth, async (req, res) => {
+  try {
+    const playerLookupService = require('../services/playerLookupService');
+    const playerId = String(req.query?.playerId || '');
+    const email = String(req.query?.email || '');
+    const associationPlayerId = String(req.query?.associationPlayerId || '');
+    const result = await playerLookupService.getVerifiedPlayerProfile({
+      playerId,
+      email,
+      associationPlayerId
+    });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.message || 'Lookup failed' });
+  }
+});
+
+/**
  * POST /api/team/players
- * Add a new player to the team (updates Player collection and TeamRegistration.players)
+ * Add a verified registered player to the team using their actual database ID / verified identity
  */
 router.post('/players', requireTeamAuth, async (req, res) => {
   try {
     const db = require('../config/db');
     await db.initDb();
     const { TeamRegistration, Player, Team } = db.models;
+    const playerLookupService = require('../services/playerLookupService');
 
     const teamEmail = (req.team?.coachEmail || req.user?.coachEmail || req.user?.email || '').toLowerCase().trim();
     const teamId = req.team?.id || req.user?.teamId || 'TM-01';
     const teamDoc = await Team.findOne({ $or: [{ id: teamId }, { team_id: teamId }] }).lean();
     const teamName = teamDoc?.name || req.team?.name || '';
 
-    const { name, email, role, jerseyNumber, battingStyle, bowlingStyle, mobile, aadhaar } = req.body;
-    if (!name || !name.trim()) return res.status(400).json({ success: false, error: 'Player name is required.' });
-    if (!email || !email.trim()) return res.status(400).json({ success: false, error: 'Player email is required.' });
+    const { playerId: reqPlayerId, associationPlayerId: reqAssocId, email, role, jerseyNumber, battingStyle, bowlingStyle, mobile, aadhaar } = req.body;
+    if (!reqPlayerId && !reqAssocId && (!email || !String(email).trim())) {
+      return res.status(400).json({ success: false, error: 'Please select a registered verified player (by ID, Association ID, or email).' });
+    }
 
-    const cleanEmail = email.trim().toLowerCase();
-    const newId = 'PL-' + Date.now();
+    const lookup = await playerLookupService.getVerifiedPlayerProfile({
+      playerId: reqPlayerId,
+      email,
+      associationPlayerId: reqAssocId
+    });
+    if (!lookup.found || !lookup.verified || !lookup.player) {
+      const statusCode = lookup.code === 'NOT_FOUND' ? 404 : (lookup.code === 'NOT_VERIFIED' || lookup.code === 'INELIGIBLE' ? 403 : 400);
+      return res.status(statusCode).json({
+        success: false,
+        code: lookup.code || 'INELIGIBLE',
+        error: lookup.message || 'Only verified registered players can be added to a team.'
+      });
+    }
+
+    const verifiedPlayer = lookup.player;
+    const cleanEmail = verifiedPlayer.email;
+    const verifiedName = verifiedPlayer.name;
+    const resolvedAssocId = verifiedPlayer.associationPlayerId || null;
 
     // Find TeamRegistration
     let teamReg = await TeamRegistration.findOne({
@@ -1240,60 +1465,80 @@ router.post('/players', requireTeamAuth, async (req, res) => {
       ]
     });
 
-    if (teamReg && Array.isArray(teamReg.players)) {
-      const existing = teamReg.players.find(p => p.email && p.email.toLowerCase() === cleanEmail);
-      if (existing) {
-        return res.status(400).json({ success: false, error: 'A player with this email already exists in your team.' });
-      }
-    }
-
-    const schemaRole = normalizeRole(role);
-    const displayRole = formatDisplayRole(role);
+    const schemaRole = normalizeRole(role || verifiedPlayer.role);
+    const displayRole = formatDisplayRole(role || verifiedPlayer.role);
     const resolvedTeamId = teamDoc?.id || teamReg?.id || teamId;
 
-    if (jerseyNumber !== undefined && jerseyNumber !== null && String(jerseyNumber).trim() !== '') {
-      const targetJersey = Number(jerseyNumber);
-      if (!Number.isInteger(targetJersey) || targetJersey < 1 || targetJersey > 999) {
-        return res.status(400).json({ success: false, message: 'Jersey number must be between 1 and 999.' });
-      }
-      const existingByPlayer = await Player.findOne({
-        team_id: resolvedTeamId,
-        jersey_number: targetJersey,
-        email: { $ne: cleanEmail }
-      }).lean();
-      const existingInReg = (teamReg?.players || []).find(
-        (rp) =>
-          Number(rp.jerseyNumber ?? rp.jersey_number) === targetJersey &&
-          String(rp.email || '').toLowerCase() !== cleanEmail
-      );
-      if (existingByPlayer || existingInReg) {
-        return res.status(400).json({
-          success: false,
-          message: `Jersey #${targetJersey} is already assigned to another player in this team.`
-        });
+    // Check duplicate in TeamRegistration.players by player_id, id, associationPlayerId, or email
+    if (teamReg && Array.isArray(teamReg.players)) {
+      const existingRegPlayer = teamReg.players.find((p) => {
+        const pEmail = p.email ? p.email.toLowerCase() : '';
+        const pId = p.player_id || p.id || '';
+        const pAssoc = p.associationPlayerId || '';
+        return (
+          (cleanEmail && pEmail === cleanEmail) ||
+          (verifiedPlayer.id && pId && pId === verifiedPlayer.id) ||
+          (resolvedAssocId && pAssoc && pAssoc === resolvedAssocId)
+        );
+      });
+      if (existingRegPlayer) {
+        return res.status(409).json({ success: false, error: 'This player is already added to your team.' });
       }
     }
 
-    // 1. Save or update in Player collection
-    let playerDoc = await Player.findOne({ email: cleanEmail });
+    // Check duplicate in Player collection for this team
+    const existingTeamPlayer = await Player.findOne({
+      team_id: resolvedTeamId,
+      $or: [
+        { email: cleanEmail },
+        { id: verifiedPlayer.id },
+        ...(resolvedAssocId ? [{ associationPlayerId: resolvedAssocId }] : [])
+      ]
+    }).lean();
+    if (existingTeamPlayer) {
+      return res.status(409).json({ success: false, error: 'This player is already added to your team.' });
+    }
+
+    // 1. Save or update in Player collection (preserve actual player DB ID & associationPlayerId)
+    let playerDoc = await Player.findOne({
+      $or: [
+        { email: cleanEmail },
+        { id: verifiedPlayer.id },
+        ...(resolvedAssocId ? [{ associationPlayerId: resolvedAssocId }] : [])
+      ]
+    });
+    const finalPlayerId = playerDoc?.id || verifiedPlayer.id || ('PL-' + Date.now());
     if (!playerDoc) {
       playerDoc = await Player.create({
-        id: newId,
+        id: finalPlayerId,
+        ...(resolvedAssocId ? { associationPlayerId: resolvedAssocId } : {}),
         team_id: resolvedTeamId,
         club_choice: teamName || teamReg?.team_name || '',
-        name: name.trim(),
+        name: verifiedName,
         email: cleanEmail,
+        mobile: mobile || verifiedPlayer.phone || '',
+        phone: mobile || verifiedPlayer.phone || '',
+        photo: verifiedPlayer.photo || null,
+        image_path: verifiedPlayer.photo || null,
         role: schemaRole,
         jersey_number: jerseyNumber ? Number(jerseyNumber) : (teamReg?.players?.length ? teamReg.players.length + 1 : 1),
-        batting_style: battingStyle || 'Right Hand Bat',
-        bowling_style: bowlingStyle || 'Right Arm Medium',
+        batting_style: battingStyle || verifiedPlayer.batting_style || 'Right Hand Bat',
+        bowling_style: bowlingStyle || verifiedPlayer.bowling_style || 'Right Arm Medium',
         status: 'ACTIVE',
         stats: { runs: 0, balls: 0, wickets: 0 }
       });
     } else {
       playerDoc.team_id = resolvedTeamId;
-      playerDoc.name = name.trim();
+      playerDoc.club_choice = teamName || teamReg?.team_name || playerDoc.club_choice || '';
+      playerDoc.name = verifiedName;
       playerDoc.role = schemaRole;
+      if (!playerDoc.associationPlayerId && resolvedAssocId) {
+        playerDoc.associationPlayerId = resolvedAssocId;
+      }
+      if (verifiedPlayer.photo && !playerDoc.photo) {
+        playerDoc.photo = verifiedPlayer.photo;
+        playerDoc.image_path = verifiedPlayer.photo;
+      }
       if (jerseyNumber !== undefined) playerDoc.jersey_number = Number(jerseyNumber);
       if (battingStyle) playerDoc.batting_style = battingStyle;
       if (bowlingStyle !== undefined) playerDoc.bowling_style = bowlingStyle;
@@ -1302,18 +1547,21 @@ router.post('/players', requireTeamAuth, async (req, res) => {
 
     // 2. Also save to TeamRegistration if exists
     const newRegPlayer = {
-      id: newId,
-      name: name.trim(),
+      id: finalPlayerId,
+      player_id: finalPlayerId,
+      ...(resolvedAssocId ? { associationPlayerId: resolvedAssocId } : {}),
+      name: verifiedName,
       email: cleanEmail,
       role: displayRole,
       jerseyNumber: jerseyNumber ? Number(jerseyNumber) : (playerDoc.jersey_number || 1),
       jersey_number: jerseyNumber ? Number(jerseyNumber) : (playerDoc.jersey_number || 1),
-      battingStyle: battingStyle || 'Right Hand Bat',
-      batting_style: battingStyle || 'Right Hand Bat',
-      bowlingStyle: bowlingStyle || '',
-      bowling_style: bowlingStyle || '',
-      mobile: mobile || '',
+      battingStyle: battingStyle || verifiedPlayer.batting_style || 'Right Hand Bat',
+      batting_style: battingStyle || verifiedPlayer.batting_style || 'Right Hand Bat',
+      bowlingStyle: bowlingStyle || verifiedPlayer.bowling_style || '',
+      bowling_style: bowlingStyle || verifiedPlayer.bowling_style || '',
+      mobile: mobile || verifiedPlayer.phone || '',
       aadhaar: aadhaar || '',
+      photo: verifiedPlayer.photo || null,
       status: 'ACTIVE',
       joinedAt: new Date()
     };
@@ -1354,6 +1602,9 @@ router.put('/players/:playerId', requireTeamAuth, async (req, res) => {
     const teamName = teamDoc?.name || req.team?.name || '';
 
     const { playerId } = req.params;
+    if (req.body?.associationPlayerId !== undefined || req.body?.association_player_id !== undefined) {
+      return res.status(403).json({ success: false, error: 'Association Player ID is permanent and cannot be modified.' });
+    }
     const { name, role, jerseyNumber, battingStyle, bowlingStyle, mobile, aadhaar, email, photo, image, image_path } = req.body;
     const playerImg = photo !== undefined ? photo : (image !== undefined ? image : image_path);
 

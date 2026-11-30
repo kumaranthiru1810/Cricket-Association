@@ -189,8 +189,10 @@ router.post('/users', async (req, res) => {
     };
 
     if (targetRole === 'PLAYER') {
+      const associationIdService = require('../services/associationIdService');
       const { getTodayYyyyMmDd } = require('../utils/playerDetailsValidation');
       const serverDeclarationDate = getTodayYyyyMmDd();
+      userDoc.associationPlayerId = await associationIdService.generateNextAssociationPlayerId(new Date());
       userDoc.player_details = {
         role: playingRole || 'Batsman',
         playing_role: playingRole || 'Batsman',
@@ -1369,7 +1371,7 @@ router.get('/home-popup', async (req, res) => {
       try {
         const parsed = JSON.parse(record.description);
         config = { ...config, ...parsed, enabled: Boolean(record.is_active) };
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, popup: config });
   } catch (err) {
@@ -1453,7 +1455,7 @@ router.get('/emblem-sequence', async (req, res) => {
             sequence: parsed.sequence
           };
         }
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, config });
   } catch (err) {
@@ -1520,7 +1522,7 @@ router.get('/rule-15', async (req, res) => {
           minPlayers: (!isNaN(parsedMin) && parsedMin >= 1 && parsedMin <= 11) ? parsedMin : 9,
           ruleText: typeof parsed.ruleText === 'string' ? parsed.ruleText : ''
         };
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, config });
   } catch (err) {
@@ -1605,7 +1607,7 @@ router.get('/committee-members', async (req, res) => {
           ...parsed,
           enabled: record.is_active !== false
         };
-      } catch (_e) {}
+      } catch (_e) { }
     }
     res.json({ success: true, config });
   } catch (err) {
@@ -1621,19 +1623,19 @@ router.put('/committee-members', async (req, res) => {
     const sectionTitle = String(req.body.sectionTitle || DEFAULT_COMMITTEE_CONFIG.sectionTitle).trim();
     const roles = Array.isArray(req.body.roles)
       ? req.body.roles
-          .map(r => ({
-            roleTitle: String(r?.roleTitle || '').trim(),
-            members: String(r?.members || '').trim()
-          }))
-          .filter(r => r.roleTitle && r.members)
+        .map(r => ({
+          roleTitle: String(r?.roleTitle || '').trim(),
+          members: String(r?.members || '').trim()
+        }))
+        .filter(r => r.roleTitle && r.members)
       : [];
     const groundInCharges = Array.isArray(req.body.groundInCharges)
       ? req.body.groundInCharges
-          .map(g => ({
-            groundName: String(g?.groundName || '').trim(),
-            inCharge: String(g?.inCharge || '').trim()
-          }))
-          .filter(g => g.groundName && g.inCharge)
+        .map(g => ({
+          groundName: String(g?.groundName || '').trim(),
+          inCharge: String(g?.inCharge || '').trim()
+        }))
+        .filter(g => g.groundName && g.inCharge)
       : [];
 
     const payload = {
@@ -2002,87 +2004,6 @@ router.get('/reports', async (req, res) => {
       tournaments: reportTournaments,
       matches: reportMatches
     });
-  } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-/**
- * Secretariat Inquiries Management (Admin & Super Admin)
- */
-router.get('/inquiries', async (req, res) => {
-  try {
-    const db = require('../config/db');
-    await db.initDb();
-    const inquiries = await db.models.Inquiry.find({})
-      .sort({ createdAt: -1 })
-      .lean();
-    const unreadCount = inquiries.filter(item => item.status === 'UNREAD').length;
-    return res.json({
-      success: true,
-      inquiries,
-      total: inquiries.length,
-      unreadCount
-    });
-  } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-router.patch('/inquiries/:id/read', async (req, res) => {
-  try {
-    const db = require('../config/db');
-    const mongoose = require('mongoose');
-    await db.initDb();
-    const { id } = req.params;
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { $or: [{ id }, { _id: id }] }
-      : { id };
-
-    const inquiry = await db.models.Inquiry.findOneAndUpdate(
-      query,
-      {
-        $set: {
-          status: 'READ',
-          readAt: new Date(),
-          readBy: req.user?.email || req.user?.name || req.user?.id || 'ADMIN'
-        }
-      },
-      { new: true }
-    ).lean();
-
-    if (!inquiry) {
-      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
-    }
-    try {
-      const { broadcastInquiryEvent } = require('../services/socketService');
-      broadcastInquiryEvent('inquiry:read', { inquiry });
-    } catch (_sockErr) {}
-    return res.json({ success: true, inquiry });
-  } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
-  }
-});
-
-router.delete('/inquiries/:id', async (req, res) => {
-  try {
-    const db = require('../config/db');
-    const mongoose = require('mongoose');
-    await db.initDb();
-    const { id } = req.params;
-    const query = mongoose.Types.ObjectId.isValid(id)
-      ? { $or: [{ id }, { _id: id }] }
-      : { id };
-
-    const deleted = await db.models.Inquiry.findOneAndDelete(query).lean();
-    if (!deleted) {
-      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
-    }
-    try {
-      const { broadcastInquiryEvent } = require('../services/socketService');
-      broadcastInquiryEvent('inquiry:deleted', { id: deleted.id || String(deleted._id) });
-    } catch (_sockErr) {}
-    return res.json({ success: true, message: 'Inquiry deleted successfully.', id: deleted.id });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
   }

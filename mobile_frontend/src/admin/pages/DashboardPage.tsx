@@ -308,7 +308,7 @@ export const DashboardPage: React.FC<Props> = ({ onNavigate }) => {
                     <StatusBadge status={m.status} size="sm" />
                   </View>
                   <Text style={styles.matchTeams}>
-                    {m.teamA} <Text style={{ color: '#94a3b8' }}>vs</Text> {m.teamB}
+                    {typeof m.teamA === 'object' ? (m.teamA as any)?.name || (m.teamA as any)?.shortName || 'Team A' : m.teamA} <Text style={{ color: '#94a3b8' }}>vs</Text> {typeof m.teamB === 'object' ? (m.teamB as any)?.name || (m.teamB as any)?.shortName || 'Team B' : m.teamB}
                   </Text>
                   <Text style={styles.matchVenue}>
                     📍 {m.venue} • {m.date} at {m.time}
@@ -325,10 +325,10 @@ export const DashboardPage: React.FC<Props> = ({ onNavigate }) => {
                             ⚠️ Squad Selection Status:
                           </Text>
                           <Text style={{ fontSize: 10, fontWeight: '600', color: m.team_a_allocation_status === 'SUBMITTED' ? '#15803D' : '#B91C1C' }}>
-                            {m.team_a_allocation_status === 'SUBMITTED' ? '✅' : '❌'} {m.teamA}: {m.team_a_allocation_status === 'SUBMITTED' ? '11 Selected' : 'Pending Selection'}
+                            {m.team_a_allocation_status === 'SUBMITTED' ? '✅' : '❌'} {typeof m.teamA === 'object' ? (m.teamA as any)?.name || 'Team A' : m.teamA}: {m.team_a_allocation_status === 'SUBMITTED' ? '11 Selected' : 'Pending Selection'}
                           </Text>
                           <Text style={{ fontSize: 10, fontWeight: '600', color: m.team_b_allocation_status === 'SUBMITTED' ? '#15803D' : '#B91C1C' }}>
-                            {m.team_b_allocation_status === 'SUBMITTED' ? '✅' : '❌'} {m.teamB}: {m.team_b_allocation_status === 'SUBMITTED' ? '11 Selected' : 'Pending Selection'}
+                            {m.team_b_allocation_status === 'SUBMITTED' ? '✅' : '❌'} {typeof m.teamB === 'object' ? (m.teamB as any)?.name || 'Team B' : m.teamB}: {m.team_b_allocation_status === 'SUBMITTED' ? '11 Selected' : 'Pending Selection'}
                           </Text>
                         </View>
                       )}

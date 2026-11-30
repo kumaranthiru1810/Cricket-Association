@@ -164,6 +164,7 @@ class PlayerService {
 
     return {
       id: playerDoc?.id || userDoc?.id || `PLY-${email.replace(/[^a-z0-9]/g, '')}`,
+      associationPlayerId: userDoc?.associationPlayerId || playerDoc?.associationPlayerId || null,
       name,
       email,
       mobile,
@@ -208,6 +209,10 @@ class PlayerService {
     const cleanEmail = (userEmail || userDoc?.email || playerDoc?.email || '').toLowerCase();
     if (!cleanEmail) {
       throw { status: 400, message: 'Valid user email is required to update profile.' };
+    }
+
+    if (updates.associationPlayerId !== undefined || updates.association_player_id !== undefined) {
+      throw { status: 403, message: 'Association Player ID is permanent and cannot be modified.' };
     }
 
     const canEdit = [

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 
 import { useScorerNavigation } from '../../navigation/ScorerNavigationContext';
 import SharedFooter from '../../components/scorer/SharedFooter';
-import { ScorerApi } from '../../services/api';
+import { ScorerApi, resolveImageUrl } from '../../services/api';
 import WagonWheel from '../../components/analytics/WagonWheel';
 import PitchMap from '../../components/analytics/PitchMap';
 import ErrorBoundary from '../../components/common/ErrorBoundary';
@@ -1695,15 +1695,30 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                         gap: 10
                       }}
                     >
-                      <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: accentColor, alignItems: 'center', justifyContent: 'center' }}>
-                        <Text style={{ color: '#ffffff', fontSize: 11.5, fontWeight: '900' }}>
-                          {getInitials(pl.name)}
-                        </Text>
+                      <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: pl.photo ? '#f8fafc' : accentColor, borderWidth: 1, borderColor: '#e2e8f0', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                        {pl.photo ? (
+                          <Image
+                            source={{ uri: resolveImageUrl(pl.photo) || pl.photo }}
+                            style={[{ width: 38, height: 38, borderRadius: 19 }, Platform.OS === 'web' && ({ objectFit: 'contain' } as any)]}
+                            resizeMode="contain"
+                          />
+                        ) : (
+                          <Text style={{ color: '#ffffff', fontSize: 11.5, fontWeight: '900' }}>
+                            {getInitials(pl.name)}
+                          </Text>
+                        )}
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }} numberOfLines={1}>
-                          {pl.name}{pl.isCaptain ? ' (C)' : ''}{pl.isKeeper ? ' (WK)' : ''}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#0f172a' }} numberOfLines={1}>
+                            {pl.name}{pl.isCaptain ? ' (C)' : ''}{pl.isKeeper ? ' (WK)' : ''}
+                          </Text>
+                          {pl.associationPlayerId ? (
+                            <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                              <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#92400e' }}>{pl.associationPlayerId}</Text>
+                            </View>
+                          ) : null}
+                        </View>
                         <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748b', marginTop: 1 }}>
                           {String(pl.role || 'PLAYER').replace(/_/g, ' ')}
                         </Text>
@@ -1935,7 +1950,9 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                           }}
                         >
                           <View style={{ width: 46, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#cbd5e1', paddingRight: 6 }}>
-                            <Text style={{ fontSize: 11, fontWeight: '900', color: '#0f172a' }}>Ov {ovNum + 1}</Text>
+                            <Text style={{ fontSize: 11, fontWeight: '900', color: '#0f172a' }}>
+                              Ov {Math.min(Number(match?.overs || 20), Math.max(1, ovNum))}
+                            </Text>
                             <Text style={{ fontSize: 10, fontWeight: '700', color: '#b45309' }}>{ovRuns}r</Text>
                           </View>
                           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>

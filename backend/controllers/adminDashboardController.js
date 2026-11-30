@@ -593,6 +593,7 @@ class AdminDashboardController {
       (players || []).forEach(p => {
         allPlayers.push({
           id: p.id,
+          associationPlayerId: p.associationPlayerId || null,
           name: p.name,
           teamId: p.team_id,
           teamName: teamMap[p.team_id] || 'District Pool',
@@ -632,7 +633,8 @@ class AdminDashboardController {
         const q = search.toLowerCase();
         filtered = filtered.filter(p =>
           p.name.toLowerCase().includes(q) ||
-          p.teamName.toLowerCase().includes(q)
+          p.teamName.toLowerCase().includes(q) ||
+          (p.associationPlayerId && p.associationPlayerId.toLowerCase().includes(q))
         );
       }
 
@@ -693,6 +695,9 @@ class AdminDashboardController {
   async updatePlayer(req, res) {
     try {
       const { id } = req.params;
+      if (req.body.associationPlayerId !== undefined || req.body.association_player_id !== undefined) {
+        return res.status(403).json({ success: false, message: 'Association Player ID is permanent and cannot be modified.' });
+      }
       const { name, teamId, role, jerseyNumber, battingStyle, bowlingStyle, status } = req.body;
       await db.query(
         `UPDATE players SET name = ?, team_id = ?, role = ?, jersey_number = ?, batting_style = ?, bowling_style = ?, status = ?, updated_at = NOW()

@@ -68,7 +68,8 @@ app.use(helmet({
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   hsts: env.isProduction ? { maxAge: 31536000, includeSubDomains: true } : false,
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
-  crossOriginEmbedderPolicy: false
+  crossOriginEmbedderPolicy: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 
 // Initialize Socket.IO on HTTP server for real-time live scoring
@@ -338,6 +339,9 @@ if (require.main === module) {
           });
           require('./services/passportPhotoService').cleanupExpiredRejectedPhotos().catch((err) => {
             console.warn('[NightlyPhotoCleanup]', err?.message || err);
+          });
+          require('./services/scoring/resultService').runNightlyInningsIntegrityCheck().catch((err) => {
+            console.warn('[NightlyInningsIntegrity]', err?.message || err);
           });
         } catch (_e) {}
       }, NIGHTLY_MS).unref();

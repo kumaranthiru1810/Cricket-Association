@@ -415,7 +415,10 @@ router.get('/search', authRateLimiter, async (req, res) => {
     if (q.length < 3) {
       return res.status(200).json({ success: true, players: [] });
     }
-    const players = await playerLookupService.searchVerifiedPlayers(q, 5);
+    const players = await playerLookupService.searchVerifiedPlayers(q, 5, {
+      allowNameAndId: true,
+      minLength: 3
+    });
     return res.status(200).json({ success: true, players });
   } catch (err) {
     return res.status(500).json({ success: false, players: [], message: err.message || 'Player search failed.' });
