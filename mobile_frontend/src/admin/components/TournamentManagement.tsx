@@ -3021,8 +3021,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 <View style={styles.formSection}>
                   <Text style={styles.sectionHeading}>Championship Schedule & Playing Rules</Text>
 
-                  {/* Championship Dates & Registration Window - commented out as requested */}
-                  {/*
+                  {/* Championship Dates & Registration Window */}
                   <View style={styles.formRow}>
                     <View style={styles.formColHalf}>
                       <Text style={styles.inputLabel}>Championship Start Date</Text>
@@ -3066,7 +3065,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       />
                     </View>
                   </View>
-                  */}
 
                   <View style={styles.formRow}>
                     <View style={styles.formColFull}>
