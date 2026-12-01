@@ -14,6 +14,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 
 const LOCAL_MOBILE_PRELOADER_VIDEO = require('../../../assets/videos/preloader-mobile.mp4');
 const LOCAL_INTRO_VIDEO = require('../../../assets/videos/intro-first-load.mp4');
+const LOCAL_INTRO_MOBILE_VIDEO = require('../../../assets/videos/intro-first-load-mobile.mp4');
 
 interface NativeVideoComponentProps {
   source: any;
@@ -81,7 +82,7 @@ export default function VideoPreloader({ onComplete, mode = 'preloader', muted =
   const isIntro = mode === 'intro';
   const isMuted = muted || isIntro;
   const webVideoSrc = isIntro
-    ? '/intro-first-load.mp4'
+    ? (width <= 768 ? '/intro-first-load-mobile.mp4' : '/intro-first-load.mp4')
     : (width <= 768 ? '/preloader-mobile.mp4' : '/preloader.mp4');
 
   const [isDismissed, setIsDismissed] = useState<boolean>(false);
@@ -278,7 +279,7 @@ export default function VideoPreloader({ onComplete, mode = 'preloader', muted =
           </>
         ) : (
           <NativeVideoComponent
-            source={isIntro ? LOCAL_INTRO_VIDEO : LOCAL_MOBILE_PRELOADER_VIDEO}
+            source={isIntro ? (isPortrait || width <= 768 ? LOCAL_INTRO_MOBILE_VIDEO : LOCAL_INTRO_VIDEO) : LOCAL_MOBILE_PRELOADER_VIDEO}
             muted={isMuted}
             onProgress={(pct) => setProgress(pct)}
             onEnded={() => handleDismiss()}
