@@ -4176,9 +4176,13 @@ export default function HomeScreen() {
                 © 2026 Cricket Federation of Virudhunagar District. All Rights Reserved.
               </Text>
               <View style={styles.legalLinksRow}>
-                <Text style={styles.legalLink}>Privacy Policy</Text>
+                <TouchableOpacity onPress={() => router.push('/privacy-policy')} activeOpacity={0.75}>
+                  <Text style={styles.legalLink}>Privacy Policy</Text>
+                </TouchableOpacity>
                 <Text style={styles.legalDot}>•</Text>
-                <Text style={styles.legalLink}>Terms of Use</Text>
+                <TouchableOpacity onPress={() => router.push('/terms-of-use')} activeOpacity={0.75}>
+                  <Text style={styles.legalLink}>Terms of Use</Text>
+                </TouchableOpacity>
                 <Text style={styles.legalDot}>•</Text>
                 <Text style={styles.legalLink}>Constitution &amp; Ethics</Text>
               </View>

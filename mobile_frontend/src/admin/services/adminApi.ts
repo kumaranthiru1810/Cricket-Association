@@ -947,6 +947,75 @@ export const adminApi = {
     });
   },
 
+  getPrivacyPolicy: async () => {
+    return adminRequest(`/admin/privacy-policy?_t=${Date.now()}`);
+  },
+
+  updatePrivacyPolicy: async (config: {
+    title?: string;
+    organizationName?: string;
+    contactEmail?: string;
+    lastUpdated?: string;
+    content: string;
+  }) => {
+    return adminRequest('/admin/privacy-policy', {
+      method: 'PUT',
+      body: JSON.stringify(config)
+    });
+  },
+
+  getTermsOfUse: async () => {
+    return adminRequest(`/admin/terms-of-use?_t=${Date.now()}`);
+  },
+
+  updateTermsOfUse: async (config: {
+    title?: string;
+    organizationName?: string;
+    contactEmail?: string;
+    lastUpdated?: string;
+    content: string;
+  }) => {
+    return adminRequest('/admin/terms-of-use', {
+      method: 'PUT',
+      body: JSON.stringify(config)
+    });
+  },
+
+  getInfrastructure: async () => {
+    return adminRequest(`/admin/infrastructure?_t=${Date.now()}`);
+  },
+
+  createInfrastructure: async (item: any) => {
+    return adminRequest('/admin/infrastructure', {
+      method: 'POST',
+      body: JSON.stringify(item)
+    });
+  },
+
+  updateInfrastructure: async (id: string, item: any) => {
+    return adminRequest(`/admin/infrastructure/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(item)
+    });
+  },
+
+  deleteInfrastructure: async (id: string) => {
+    return adminRequest(`/admin/infrastructure/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
+  },
+
+  getCfvdPages: async () => {
+    return adminRequest(`/admin/cfvd-pages?_t=${Date.now()}`);
+  },
+
+  updateCfvdPages: async (pages: any) => {
+    return adminRequest('/admin/cfvd-pages', {
+      method: 'PUT',
+      body: JSON.stringify(pages)
+    });
+  },
+
   getEmailStatus: async () => {
     return adminRequest('/admin/email-status');
   },

@@ -1445,6 +1445,22 @@ export const ScorerApi = {
     return request('/portal/rule-15');
   },
 
+  getPrivacyPolicy: async () => {
+    return request(`/portal/privacy-policy?_t=${Date.now()}`, { cache: 'no-store' });
+  },
+
+  getTermsOfUse: async () => {
+    return request(`/portal/terms-of-use?_t=${Date.now()}`, { cache: 'no-store' });
+  },
+
+  getInfrastructure: async () => {
+    return request(`/portal/infrastructure?_t=${Date.now()}`, { cache: 'no-store' });
+  },
+
+  getCfvdPages: async () => {
+    return request(`/portal/cfvd-pages?_t=${Date.now()}`, { cache: 'no-store' });
+  },
+
   startMatch: async (matchId: string, setup: any) => {
     return request(`/scorer/matches/${matchId}/start`, {
       method: 'POST',

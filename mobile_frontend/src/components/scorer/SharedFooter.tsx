@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image, Platform, useWindowDimensions, TouchableOpacity } from 'react-native';
+import { router } from 'expo-router';
 
 const IMG_LOGO = require('../../../assets/logo_transparent.png');
 
@@ -39,11 +40,11 @@ export default function SharedFooter({ style }: Props) {
             © 2026 CFVD • All Rights Reserved
           </Text>
           <View style={styles.linksRow}>
-            <TouchableOpacity activeOpacity={0.7}>
+            <TouchableOpacity activeOpacity={0.7} onPress={() => router.push('/privacy-policy')}>
               <Text style={styles.linkText}>Privacy</Text>
             </TouchableOpacity>
             <Text style={styles.bullet}>•</Text>
-            <TouchableOpacity activeOpacity={0.7}>
+            <TouchableOpacity activeOpacity={0.7} onPress={() => router.push('/terms-of-use')}>
               <Text style={styles.linkText}>Terms</Text>
             </TouchableOpacity>
             <Text style={styles.bullet}>•</Text>

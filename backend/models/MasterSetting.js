@@ -20,7 +20,11 @@ const MasterSettingSchema = new mongoose.Schema({
       'umpire_certification',
       'state',
       'district_venue',
-      'ground'
+      'ground',
+      'association_rules',
+      'legal_policies',
+      'infrastructure_facilities',
+      'cfvd_pages'
     ]
   },
   name: { type: String, required: true, trim: true },

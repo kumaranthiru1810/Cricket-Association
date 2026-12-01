@@ -18,6 +18,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { useAppNavigation } from '../navigation/AppNavigator';
 import { ScorerApi, getCurrentUser, setCurrentUser, setAuthToken, logoutAndClearAllSessions } from '../services/api';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -111,6 +112,26 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Search Modal state
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  // CFVD Dropdown state (Desktop & Mobile)
+  const [cfvdDropdownOpen, setCfvdDropdownOpen] = useState(false);
+  const [mobileCfvdOpen, setMobileCfvdOpen] = useState(false);
+
+  const CFVD_DROPDOWN_ITEMS = [
+    { label: 'About', route: '/cfvd/about', icon: 'information-circle-outline' },
+    { label: 'Our Story', route: '/cfvd/our-story', icon: 'book-outline' },
+    { label: 'Office Bearers', route: '/cfvd/office-bearers', icon: 'people-outline' },
+    { label: 'Apex Council', route: '/cfvd/apex-council', icon: 'shield-checkmark-outline' },
+    { label: 'Infrastructure', route: '/cfvd/infrastructure', icon: 'business-outline' }
+  ] as const;
+
+  const handleOpenCfvdPage = (route: string) => {
+    setCfvdDropdownOpen(false);
+    setMobileCfvdOpen(false);
+    setIsNavOpen(false);
+    setInternalActiveNav('cfvd');
+    if (propOnSelectNav) propOnSelectNav('cfvd');
+    router.push(route as any);
+  };
 
   const handleNavClick = (navId: string, action: () => void) => {
     setInternalActiveNav(navId);
@@ -509,6 +530,82 @@ export const Header: React.FC<HeaderProps> = ({
               />
             </TouchableOpacity> */}
 
+            {/* CFVD Dropdown */}
+            <View
+              style={styles.cfvdDropdownWrapper}
+              {...(Platform.OS === 'web'
+                ? ({
+                    onMouseEnter: () => {
+                      setHoveredNav('cfvd');
+                      setCfvdDropdownOpen(true);
+                    },
+                    onMouseLeave: () => {
+                      setHoveredNav(null);
+                      setCfvdDropdownOpen(false);
+                    }
+                  } as any)
+                : {})}
+            >
+              <TouchableOpacity
+                style={[
+                  styles.navUnderlineItem,
+                  activeNav === 'cfvd' && styles.navUnderlineItemActive,
+                ]}
+                onPress={() => setCfvdDropdownOpen((prev) => !prev)}
+                activeOpacity={0.8}
+                {...({ className: `cfvd-nav-link ${activeNav === 'cfvd' ? 'cfvd-nav-active' : ''}` } as any)}
+              >
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={14}
+                  color={activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen ? '#f5c43d' : '#cbd5e1'}
+                  style={{ marginRight: 5 }}
+                  {...({ className: 'cfvd-nav-icon' } as any)}
+                />
+                <Text
+                  style={[
+                    styles.navUnderlineText,
+                    (activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen) && styles.navUnderlineTextActive,
+                  ]}
+                  {...({ className: 'cfvd-nav-text' } as any)}
+                >
+                  CFVD
+                </Text>
+                <Ionicons
+                  name={cfvdDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                  size={13}
+                  color={activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen ? '#f5c43d' : '#cbd5e1'}
+                  style={{ marginLeft: 4 }}
+                />
+                <View
+                  style={[
+                    styles.navUnderlineBar,
+                    (activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen) && styles.navUnderlineBarActive,
+                  ]}
+                  {...({ className: 'cfvd-nav-underline' } as any)}
+                />
+              </TouchableOpacity>
+
+              {cfvdDropdownOpen && (
+                <View style={styles.cfvdDropdownMenu}>
+                  {CFVD_DROPDOWN_ITEMS.map((item, idx) => (
+                    <TouchableOpacity
+                      key={item.route}
+                      style={[
+                        styles.cfvdDropdownItem,
+                        idx === CFVD_DROPDOWN_ITEMS.length - 1 && { borderBottomWidth: 0 }
+                      ]}
+                      onPress={() => handleOpenCfvdPage(item.route)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name={item.icon as any} size={15} color="#f5c43d" style={{ marginRight: 9 }} />
+                      <Text style={styles.cfvdDropdownItemText}>{item.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
+
             {/* Register Link */}
             <TouchableOpacity
               style={[
@@ -725,10 +822,29 @@ export const Header: React.FC<HeaderProps> = ({
             <Ionicons name="location-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
             <Text style={styles.mobileNavText}>Grounds & Facilities</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('about')}>
+          {/* CFVD Collapsible Dropdown in Mobile Drawer */}
+          <TouchableOpacity
+            style={styles.mobileNavItem}
+            onPress={() => setMobileCfvdOpen((prev) => !prev)}
+          >
             <Ionicons name="shield-checkmark-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>About CFVD Heritage</Text>
+            <Text style={[styles.mobileNavText, { flex: 1, fontWeight: '700', color: '#f5c43d' }]}>CFVD</Text>
+            <Ionicons name={mobileCfvdOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#f5c43d" />
           </TouchableOpacity>
+          {mobileCfvdOpen && (
+            <View style={styles.mobileCfvdSubList}>
+              {CFVD_DROPDOWN_ITEMS.map((item) => (
+                <TouchableOpacity
+                  key={item.route}
+                  style={styles.mobileCfvdSubItem}
+                  onPress={() => handleOpenCfvdPage(item.route)}
+                >
+                  <Ionicons name={item.icon as any} size={16} color="#f5c43d" style={{ marginRight: 10 }} />
+                  <Text style={styles.mobileCfvdSubText}>{item.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
           <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('contact')}>
             <Ionicons name="mail-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
             <Text style={styles.mobileNavText}>Contact & Secretariat</Text>
@@ -771,7 +887,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#040a1b',
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(212, 175, 55, 0.25)',
-    zIndex: 100,
+    zIndex: 1000,
+    overflow: 'visible',
     ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)' } as any) : {})
   },
   headerInner: {
@@ -851,6 +968,61 @@ const styles = StyleSheet.create({
     gap: 2,
     marginHorizontal: 8,
     height: '100%',
+    overflow: 'visible',
+    zIndex: 1001,
+  },
+  cfvdDropdownWrapper: {
+    position: 'relative',
+    zIndex: 1002,
+  },
+  cfvdDropdownMenu: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    minWidth: 195,
+    backgroundColor: '#040a1b',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.35)',
+    paddingVertical: 4,
+    zIndex: 9999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 12,
+  },
+  cfvdDropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  cfvdDropdownItemText: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  mobileCfvdSubList: {
+    paddingLeft: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderRadius: 8,
+    marginBottom: 4,
+  },
+  mobileCfvdSubItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  mobileCfvdSubText: {
+    color: '#e2e8f0',
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   navUnderlineItem: {
     height: 48,
