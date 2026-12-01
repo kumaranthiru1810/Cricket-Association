@@ -4112,7 +4112,7 @@ export default function HomeScreen() {
               </View>
             </View>
 
-            {/* Prominent Developed By Section with Company & Capitalized Team Names */}
+            {/* Developed By Section */}
             <View style={{
               marginTop: 16,
               paddingTop: 14,
@@ -4122,52 +4122,13 @@ export default function HomeScreen() {
             }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <Text style={{ color: '#facc15', fontSize: 12.5, fontWeight: '900', letterSpacing: 1 }}>
-                  DEVELOPED BY ANJANA INFOTECH &amp; TEAM
+                  DEVELOPED BY ANJANA INFOTECH
                 </Text>
                 <TouchableOpacity onPress={() => Linking.openURL('https://anjanainfotech.in')} activeOpacity={0.75}>
-                  <Text style={{ color: '#93c5fd', fontSize: 11.5, fontWeight: '700', textDecorationLine: 'underline' }}>
+                  <Text style={{ color: '#93c5fd', fontSize: 12, fontWeight: '700', textDecorationLine: 'underline' }}>
                     (anjanainfotech.in)
                   </Text>
                 </TouchableOpacity>
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' }}>
-                {[
-                  { name: 'M. ATHI LINGAM', email: 'athilingam3336@gmail.com' },
-                  { name: 'S. PON RAMANAN', email: 'ponramanan21@gmail.com' },
-                  { name: 'M. THIRUKUMARAN', email: 'thirukumaran18102006@gmail.com' },
-                  { name: 'K. MATHANKUMAR', email: 'mathan33msd@gmail.com' }
-                ].map((dev) => {
-                  const gmailUrl =
-                    Platform.OS === 'web'
-                      ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(dev.email)}`
-                      : `mailto:${dev.email}`;
-                  return (
-                    <View
-                      key={dev.email}
-                      style={{
-                        flexDirection: 'column',
-                        alignItems: 'flex-start',
-                        gap: 3,
-                        minWidth: isMobile ? '100%' : '22%',
-                        backgroundColor: 'rgba(15, 23, 42, 0.65)',
-                        borderWidth: 1,
-                        borderColor: 'rgba(250, 204, 21, 0.25)',
-                        borderRadius: 8,
-                        paddingHorizontal: 12,
-                        paddingVertical: 8
-                      }}
-                    >
-                      <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.5 }}>
-                        {dev.name}
-                      </Text>
-                      <TouchableOpacity onPress={() => Linking.openURL(gmailUrl)} activeOpacity={0.7}>
-                        <Text style={{ color: '#93c5fd', fontSize: 12.5, fontWeight: '600', textDecorationLine: 'underline' }}>
-                          {dev.email}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })}
               </View>
             </View>
 
@@ -4183,8 +4144,6 @@ export default function HomeScreen() {
                 <TouchableOpacity onPress={() => router.push('/terms-of-use')} activeOpacity={0.75}>
                   <Text style={styles.legalLink}>Terms of Use</Text>
                 </TouchableOpacity>
-                <Text style={styles.legalDot}>•</Text>
-                <Text style={styles.legalLink}>Constitution &amp; Ethics</Text>
               </View>
             </View>
           </View>
