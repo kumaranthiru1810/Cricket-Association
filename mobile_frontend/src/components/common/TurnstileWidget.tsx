@@ -27,7 +27,8 @@ declare global {
 }
 
 const SITE_KEY =
-  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_TURNSTILE_SITE_KEY) || '';
+  (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_TURNSTILE_SITE_KEY) ||
+  '0x4AAAAAAGWxYrmZdzsXuxSV';
 
 /**
  * Lightweight Cloudflare Turnstile widget for Web.
@@ -37,6 +38,8 @@ const SITE_KEY =
 export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({ onToken, resetSignal = 0 }) => {
   const containerRef = useRef<any>(null);
   const widgetIdRef = useRef<string | null>(null);
+  const onTokenRef = useRef(onToken);
+  onTokenRef.current = onToken;
 
   useEffect(() => {
     if (Platform.OS !== 'web' || !SITE_KEY) {
@@ -55,9 +58,9 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({ onToken, reset
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: SITE_KEY,
         theme: 'light',
-        callback: (token: string) => onToken(token),
-        'expired-callback': () => onToken(null),
-        'error-callback': () => onToken(null)
+        callback: (token: string) => onTokenRef.current(token),
+        'expired-callback': () => onTokenRef.current(null),
+        'error-callback': () => onTokenRef.current(null)
       });
     };
 
@@ -87,7 +90,7 @@ export const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({ onToken, reset
         widgetIdRef.current = null;
       }
     };
-  }, [onToken]);
+  }, []);
 
   useEffect(() => {
     if (Platform.OS === 'web' && widgetIdRef.current && window.turnstile?.reset) {

@@ -282,10 +282,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   const [turnstileToken, setTurnstileTokenState] = useState<string | null>(null);
   const turnstileTokenRef = useRef<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState<number>(0);
-  const setTurnstileToken = (tok: string | null) => {
+  const setTurnstileToken = React.useCallback((tok: string | null) => {
     turnstileTokenRef.current = tok;
     setTurnstileTokenState(tok);
-  };
+  }, []);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusType, setStatusType] = useState<'info' | 'success' | 'error' | null>(null);
@@ -1941,7 +1941,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
           phone: (p.phone || p.mobile || '').replace(/\D/g, ''),
           mobile: (p.phone || p.mobile || '').replace(/\D/g, '')
         })),
-        otp: otpCode.trim()
+        otp: otpCode.trim(),
+        turnstileToken: turnstileTokenRef.current || undefined
       };
 
       const resp = adminMode
@@ -2077,7 +2078,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         mobile,
         taluk: targetTaluk,
         certificationLevel: sLevel,
-        otp: otpCode.trim()
+        otp: otpCode.trim(),
+        turnstileToken: turnstileTokenRef.current || undefined
       };
       const resp = adminMode
         ? await adminApi.createUser({ ...scorerPayload, role: 'SCORER', status: 'ACTIVE' })
@@ -2209,7 +2211,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         taluk: targetDistrict,
         profilePhoto: uProfilePhoto.trim() || undefined,
         additionalInfo: uAdditionalInfo.trim() || undefined,
-        otp: otpCode.trim()
+        otp: otpCode.trim(),
+        turnstileToken: turnstileTokenRef.current || undefined
       };
       const resp = adminMode
         ? await adminApi.createUser({ ...umpirePayload, role: 'UMPIRE', status: 'ACTIVE' })
