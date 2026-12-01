@@ -26,9 +26,12 @@ declare global {
   }
 }
 
-const SITE_KEY =
+const SITE_KEY = (
   (typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_TURNSTILE_SITE_KEY) ||
-  '0x4AAAAAAGWxYrmZdzsXuxSV';
+  '0x4AAAAAAGWxYrmZdzsXuxSV'
+)
+  .replace(/^["']|["']$/g, '')
+  .trim();
 
 /**
  * Lightweight Cloudflare Turnstile widget for Web.

@@ -1530,12 +1530,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       return;
     }
 
-    /* Temporarily bypassed: Google OAuth & Email OTP verification
     if (!isEmailVerified) {
       warnAndScroll('Email Verification Required', 'Please choose Continue with Google or Verify with Email OTP in Section 6 before submitting.', 'emailVerification');
       return;
     }
-    */
 
     if (emailErr) {
       setFieldErrors((prev) => ({ ...prev, email: emailErr }));
@@ -1543,12 +1541,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       return;
     }
 
-    /* Temporarily bypassed: Google OAuth & Email OTP verification
     if (!isEmailVerified) {
       warnAndScroll('Email Verification Required', 'Please verify your email via Continue with Google or Email OTP before submitting registration.', 'emailVerification');
       return;
     }
-    */
 
     const parsedAgeNum = Number(pAge.trim());
     const isMinorPlayer = !Number.isNaN(parsedAgeNum) && parsedAgeNum > 0 && parsedAgeNum < 18;
@@ -1885,13 +1881,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
-    /* Temporarily bypassed: Email OTP verification
     if (!isEmailVerified) {
       warnAndScroll('Email Verification Required', 'Please verify Coach email with OTP before submitting registration.', 'emailVerification');
       openOtpModal(true);
       return;
     }
-    */
 
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
@@ -2041,13 +2035,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
-    /* Temporarily bypassed: Email OTP verification
     if (!isEmailVerified) {
       warnAndScroll('Email Verification Required', 'Please verify your official email with OTP before submitting registration.', 'emailVerification');
       openOtpModal(true);
       return;
     }
-    */
 
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
@@ -2165,13 +2157,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
-    /* Temporarily bypassed: Email OTP verification
     if (!isEmailVerified) {
       warnAndScroll('Email Verification Required', 'Please verify your official email with OTP before submitting registration.', 'emailVerification');
       openOtpModal(true);
       return;
     }
-    */
 
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
@@ -2254,56 +2244,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     return (
       <View ref={setFieldRef('emailVerification')} style={styles.verifBox}>
         <View style={styles.sectionHeaderBox}>
-          <Text style={styles.sectionHeaderText}>
-            {isPlayerSelfReg ? '📧 EMAIL & PASSWORD SETUP' : '🔒 ACCOUNT PASSWORD SETUP'}
-          </Text>
+          <Text style={styles.sectionHeaderText}>📧 EMAIL VERIFICATION &amp; PASSWORD SETUP</Text>
         </View>
 
-        {/* Temporarily bypassed: Google OAuth & Email OTP verification */}
-        {isPlayerSelfReg && (
-          <View ref={setFieldRef('email')} style={{ marginBottom: 10 }}>
-            <Text style={styles.label}>Player Email Address *</Text>
-            <TextInput
-              style={[styles.input, fieldErrors.email && styles.inputError]}
-              value={pEmail}
-              onChangeText={(val) => {
-                const sanitized = val.replace(/\s+/g, '').replace(/[^a-zA-Z0-9_.@+-]/g, '').toLowerCase();
-                setPEmail(sanitized);
-                const err = validateEmailOnType(sanitized, 'Player Email Address');
-                setFieldErrors((prev) => ({ ...prev, email: err }));
-              }}
-              onBlur={() => {
-                if (pEmail) {
-                  const err = validateEmailValue(pEmail, 'Player Email Address');
-                  setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
-                }
-              }}
-              placeholder="e.g. player@gmail.com"
-              onKeyPress={preventSpaceKey}
-              keyboardType="email-address"
-              placeholderTextColor="#94a3b8"
-              autoCapitalize="none"
-            />
-            <EmailDomainSuggestions
-              value={pEmail}
-              onSelectDomain={(completed) => {
-                setPEmail(completed);
-                const err = validateEmailValue(completed, 'Player Email Address');
-                setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
-              }}
-            />
-            {fieldErrors.email ? (
-              <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.email}</Text>
-            ) : null}
-          </View>
-        )}
-
-        {!adminMode && (
-          <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
-        )}
-
-        {false && (
-          <>
         {(!adminMode || isPlayerSelfReg) && (!isPlayerSelfReg || missingItems.length === 0) && (
           <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
         )}
@@ -2584,11 +2527,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
             )}
           </View>
         )}
-          </>
-        )}
 
-        <View style={{ marginTop: 6 }}>
-          <View style={styles.formRow}>
+        {isEmailVerified && (
+          <View style={{ marginTop: 6 }}>
+            <View style={styles.formRow}>
               <View ref={setFieldRef('password')} style={{ flex: 1 }}>
                 <Text style={styles.label}>Account Password *</Text>
                 <View style={[styles.passwordContainer, fieldErrors.password && styles.inputError]}>
@@ -2698,6 +2640,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
               </View>
             </View>
           </View>
+        )}
       </View>
     );
   };
