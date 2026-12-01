@@ -55,6 +55,17 @@ import { mapBallToEvents, normalizeExtraType, normalizeDismissal } from '../src/
 import VideoPreloader from '../src/components/common/VideoPreloader';
 import BootstrapPagination from '../src/components/common/BootstrapPagination';
 import ChampionshipTreeRoadmap from '../src/components/portal/ChampionshipTreeRoadmap';
+import SectionHeader from '../src/components/portal/SectionHeader';
+import { PORTAL_COLORS, PORTAL_FONTS } from '../src/theme/portalTheme';
+import {
+  usePortalWebStyles,
+  useReducedMotion,
+  Reveal,
+  HeroWordReveal,
+  useCountUp,
+  ShimmerSkeleton,
+  AnimatedProgressBar,
+} from '../src/utils/motion';
 import {
   Ionicons,
   MaterialCommunityIcons,
@@ -82,10 +93,15 @@ import { styles } from './home/HomeStyles';
 
 export default function HomeScreen() {
   const { navigate } = useAppNavigation();
+  usePortalWebStyles();
+  const reducedMotion = useReducedMotion();
 
   // Authentication Session State (JWT Bearer / Cookie)
   const [sessionUser, setSessionUser] = useState<any>(() => getCurrentUser());
   const [showIntroVideo, setShowIntroVideo] = useState<boolean>(false);
+  const [headerCompact, setHeaderCompact] = useState<boolean>(false);
+  const [tickerPaused, setTickerPaused] = useState<boolean>(false);
+  const [isLoadingPortalData, setIsLoadingPortalData] = useState<boolean>(true);
 
   useEffect(() => {
     // 1. Check local session cache
@@ -617,6 +633,7 @@ export default function HomeScreen() {
   };
 
   const loadPortalData = async () => {
+    setIsLoadingPortalData(true);
     try {
       const res = await ScorerApi.getPortalHome();
       if (res && res.success && res.data) {
@@ -654,6 +671,8 @@ export default function HomeScreen() {
       }
     } catch (err: any) {
       console.warn('Failed to load portal data from MongoDB:', err.message);
+    } finally {
+      setIsLoadingPortalData(false);
     }
   };
 
@@ -957,11 +976,12 @@ export default function HomeScreen() {
       <StatusBar style="light" />
 
       {/* SOLID CLEAN PAGE BACKGROUND (NO BACKGROUND IMAGE) */}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: '#f6f2e9', pointerEvents: 'none' as const }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: PORTAL_COLORS.pageBg, pointerEvents: 'none' as const }]} />
 
       {/* TOP HEADER / NAVBAR (Extracted Layout Component) */}
       <Header
         sessionUser={sessionUser}
+        compactHeader={headerCompact}
         onLogout={handleLogout}
         onNavigateToUserPortal={handleNavigateToUserPortal}
         scrollToSection={scrollToSection}
@@ -1047,16 +1067,31 @@ export default function HomeScreen() {
         const lastCompletedMatch = compM[0] || null;
 
         return (
-          <View style={styles.liveTickerBar}>
+          <View
+            style={styles.liveTickerBar}
+            {...(Platform.OS === 'web'
+              ? ({
+                  onMouseEnter: () => setTickerPaused(true),
+                  onMouseLeave: () => setTickerPaused(false),
+                  onFocus: () => setTickerPaused(true),
+                  onBlur: () => setTickerPaused(false),
+                } as any)
+              : {})}
+          >
             <View style={styles.liveTickerInner}>
               {/* Live Ticker Badge when live match exists; Highlights Badge otherwise */}
-              <View style={[styles.liveTickerBadge, !liveM && { backgroundColor: '#b45309' }]}>
+              <View
+                style={[styles.liveTickerBadge, !liveM && { backgroundColor: PORTAL_COLORS.yellowDarkText }]}
+                {...(Platform.OS === 'web' && liveM && !tickerPaused && !reducedMotion
+                  ? ({ className: 'cfvd-live-pulse' } as any)
+                  : {})}
+              >
                 {liveM ? (
                   <View style={styles.liveTickerDot} />
                 ) : (
                   <Ionicons name="trophy" size={11} color="#ffffff" style={{ marginRight: 4 }} />
                 )}
-                <Text style={styles.liveTickerBadgeText}>{liveM ? 'LIVE TICKER' : 'HIGHLIGHTS'}</Text>
+                <Text style={styles.liveTickerBadgeText}>{liveM ? 'LIVE' : 'HIGHLIGHTS'}</Text>
               </View>
 
               {/* Marquee Updates Content */}
@@ -1103,26 +1138,21 @@ export default function HomeScreen() {
         style={styles.mainScroll}
         contentContainerStyle={styles.mainScrollContent}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          const y = e.nativeEvent.contentOffset.y;
+          setHeaderCompact(y > 80);
+        }}
       >
         {/* ─── 1. PRESTIGIOUS ATHLETIC HERO SECTION ──────────────── */}
         <View style={styles.oasoHeroSection}>
-          {/* Deep Athletic Light Gradient matching Clean Federation Theme */}
           <LinearGradient
-            colors={[
-              '#ffffff',
-              '#fbf9f4',
-              '#f6f2e9'
-            ]}
+            colors={[PORTAL_COLORS.surface, PORTAL_COLORS.pageBg]}
             start={{ x: 0, y: 0 }}
             end={{ x: 0, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
 
-          {/* Subtle Decorative Atmosphere Rings */}
-          <View style={styles.heroDecoRing1} pointerEvents="none" />
-          <View style={styles.heroDecoRing2} pointerEvents="none" />
-
-          {/* Bootstrap Responsive Container */}
           <View style={[styles.container, containerResponsiveStyle, styles.oasoHeroContainer]}>
             <View style={[styles.oasoHeroRow, isMobile && styles.oasoHeroRowMobile]}>
               
@@ -1132,31 +1162,40 @@ export default function HomeScreen() {
                 {/* Overline Badge */}
                 <View style={[
                   styles.oasoOverlineBadge,
+                  { backgroundColor: PORTAL_COLORS.yellowSoft, borderColor: PORTAL_COLORS.border },
                   isMobile && { alignSelf: 'center', flexWrap: 'wrap', justifyContent: 'center', maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 6, gap: 6 }
                 ]}>
-                  <View style={styles.oasoPulseGoldDot} />
+                  <View style={[styles.oasoPulseGoldDot, { backgroundColor: PORTAL_COLORS.yellow }]} />
                   <Text style={[
                     styles.oasoOverlineText,
+                    { color: PORTAL_COLORS.yellowDarkText },
                     isMobile && { textAlign: 'center', flexShrink: 1 },
                     isSmallMobile && { fontSize: 9.5 }
                   ]}>
                     CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
                   </Text>
-                  <View style={styles.oasoAffiliatedBadge}>
-                    <Text style={[styles.oasoAffiliatedBadgeText, isSmallMobile && { fontSize: 8.5 }]}>OFFICIAL UNIT</Text>
+                  <View style={[styles.oasoAffiliatedBadge, { backgroundColor: PORTAL_COLORS.yellow }]}>
+                    <Text style={[styles.oasoAffiliatedBadgeText, { color: PORTAL_COLORS.ink }, isSmallMobile && { fontSize: 8.5 }]}>OFFICIAL UNIT</Text>
                   </View>
                 </View>
 
-                {/* Big, Condensed Bold Headline matching OASO Typography */}
-                <Text style={[
-                  styles.oasoHeroTitle,
-                  isMobile && styles.oasoHeroTitleMobile,
-                  isSmallMobile && { fontSize: 32, lineHeight: 36 }
-                ]}>
-                  CHASING{'\n'}
-                  <Text style={{ color: '#b45309' }}>CRICKET{'\n'}EXCELLENCE</Text>{'\n'}
-                  TOGETHER
-                </Text>
+                {/* Word-by-word Hero Headline */}
+                <View style={{ marginBottom: 14 }}>
+                  <HeroWordReveal
+                    lines={[
+                      { text: 'CHASING' },
+                      { text: 'CRICKET EXCELLENCE', highlight: true },
+                      { text: 'TOGETHER' },
+                    ]}
+                    textStyle={[
+                      styles.oasoHeroTitle,
+                      { fontFamily: PORTAL_FONTS.heading, color: PORTAL_COLORS.ink, marginBottom: 0 },
+                      isMobile && styles.oasoHeroTitleMobile,
+                      isSmallMobile && { fontSize: 32, lineHeight: 36 }
+                    ]}
+                    highlightStyle={{ color: PORTAL_COLORS.yellowDarkText }}
+                  />
+                </View>
 
                 {/* Punchy Tagline / Extra Headline Content */}
                 <View style={[{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }, isMobile && { justifyContent: 'center' }]}>
@@ -1185,175 +1224,200 @@ export default function HomeScreen() {
               authority of Cricket Federation of Virudhunagar District.
             </Text>
 
-            {/* 3 Hero Action Buttons */}
-            <View
-              style={[
-                styles.heroButtonsRow,
-                isMobile && {
-                  flexDirection: isSmallMobile ? 'column' : 'row',
-                  justifyContent: 'center',
-                  alignSelf: 'center',
-                  gap: 10,
-                  marginBottom: 24,
-                  width: '100%',
-                }
-              ]}
-            >
-              {/* 1. Match Centre Live (Solid Navy with Gold Border) */}
-              <TouchableOpacity
+            {/* 3 Hero Action Buttons (Reveal Last) */}
+            <Reveal delay={320} distance={14} duration={420} immediate>
+              <View
                 style={[
-                  styles.heroBtnNavy,
+                  styles.heroButtonsRow,
                   isMobile && {
-                    flex: isSmallMobile ? undefined : 1,
-                    width: isSmallMobile ? '100%' : undefined,
-                    minWidth: isSmallMobile ? '100%' : 140,
-                    maxWidth: isSmallMobile ? '100%' : 200,
+                    flexDirection: isSmallMobile ? 'column' : 'row',
                     justifyContent: 'center',
+                    alignSelf: 'center',
+                    gap: 10,
+                    marginBottom: 24,
+                    width: '100%',
                   }
                 ]}
-                onPress={() => scrollToSection('matchCentre')}
-                activeOpacity={0.85}
               >
-                <Animated.View style={[styles.heroRedDot, { opacity: pulseAnim }]} />
-                <Text style={styles.heroBtnNavyText} numberOfLines={1}>Match Centre Live</Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.heroBtnNavy,
+                    isMobile && {
+                      flex: isSmallMobile ? undefined : 1,
+                      width: isSmallMobile ? '100%' : undefined,
+                      minWidth: isSmallMobile ? '100%' : 140,
+                      maxWidth: isSmallMobile ? '100%' : 200,
+                      justifyContent: 'center',
+                    }
+                  ]}
+                  onPress={() => scrollToSection('matchCentre')}
+                  activeOpacity={0.85}
+                >
+                  <Animated.View style={[styles.heroRedDot, { opacity: reducedMotion ? 1 : pulseAnim }]} />
+                  <Text style={styles.heroBtnNavyText} numberOfLines={1}>Match Centre Live</Text>
+                </TouchableOpacity>
 
-              {/* 3. Live Scorecard (Solid Crisp White) */}
-              <TouchableOpacity
-                style={[
-                  styles.heroBtnWhite,
-                  isMobile && {
-                    flex: isSmallMobile ? undefined : 1,
-                    width: isSmallMobile ? '100%' : undefined,
-                    minWidth: isSmallMobile ? '100%' : 140,
-                    maxWidth: isSmallMobile ? '100%' : 200,
-                    justifyContent: 'center',
-                  }
-                ]}
-                onPress={() => {
-                  const targetMatch = publicMatches.find(m => (m.status || '').toLowerCase() === 'live') || publicMatches[0] || { id: 'M001' };
-                  handleOpenScorecard(targetMatch);
-                }}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.heroBtnWhiteText} numberOfLines={1}>📡 Live Scorecard</Text>
-              </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.heroBtnWhite,
+                    isMobile && {
+                      flex: isSmallMobile ? undefined : 1,
+                      width: isSmallMobile ? '100%' : undefined,
+                      minWidth: isSmallMobile ? '100%' : 140,
+                      maxWidth: isSmallMobile ? '100%' : 200,
+                      justifyContent: 'center',
+                    }
+                  ]}
+                  onPress={() => {
+                    const targetMatch = publicMatches.find(m => (m.status || '').toLowerCase() === 'live') || publicMatches[0] || { id: 'M001' };
+                    handleOpenScorecard(targetMatch);
+                  }}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="radio-outline" size={16} color={PORTAL_COLORS.ink} style={{ marginRight: 6 }} />
+                  <Text style={styles.heroBtnWhiteText} numberOfLines={1}>Live Scorecard</Text>
+                </TouchableOpacity>
 
-              {/* 4. Watch Intro Video (Professional Preloader Replay) */}
-              <TouchableOpacity
-                style={[
-                  styles.heroBtnWhite,
-                  { backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(245, 158, 11, 0.7)' },
-                  isMobile && {
-                    flex: isSmallMobile ? undefined : 1,
-                    width: isSmallMobile ? '100%' : undefined,
-                    minWidth: isSmallMobile ? '100%' : 140,
-                    maxWidth: isSmallMobile ? '100%' : 200,
-                    justifyContent: 'center',
-                  }
-                ]}
-                onPress={() => setShowIntroVideo(true)}
-                activeOpacity={0.85}
-              >
-                <Text style={[styles.heroBtnWhiteText, { color: '#fbbf24', fontWeight: '800' }]} numberOfLines={1}>🎬 Watch Intro</Text>
-              </TouchableOpacity>
-            </View>
+                <TouchableOpacity
+                  style={[
+                    styles.heroBtnWhite,
+                    { backgroundColor: PORTAL_COLORS.yellowSoft, borderColor: PORTAL_COLORS.yellow },
+                    isMobile && {
+                      flex: isSmallMobile ? undefined : 1,
+                      width: isSmallMobile ? '100%' : undefined,
+                      minWidth: isSmallMobile ? '100%' : 140,
+                      maxWidth: isSmallMobile ? '100%' : 200,
+                      justifyContent: 'center',
+                    }
+                  ]}
+                  onPress={() => navigate('Registration')}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="person-add-outline" size={16} color={PORTAL_COLORS.yellowDarkText} style={{ marginRight: 6 }} />
+                  <Text style={[styles.heroBtnWhiteText, { color: PORTAL_COLORS.yellowDarkText, fontWeight: '700' }]} numberOfLines={1}>Player Portal</Text>
+                </TouchableOpacity>
+              </View>
+            </Reveal>
 
               </View>
 
-              {/* Right Column: CFVD Crest inside Container */}
+              {/* Right Column: CFVD Temple Emblem (Fade + Scale 0.96 -> 1 in 600ms, no concentric rings) */}
               <View style={[styles.oasoHeroCrestCol, isMobile && styles.oasoHeroCrestColMobile]}>
-                <View
-                  style={[
-                    styles.oasoCrestAuraRing,
-                    isMobile && {
-                      width: Math.min(windowWidth * 0.88, 340),
-                      height: Math.min(windowWidth * 0.88, 340),
-                      borderRadius: Math.min(windowWidth * 0.88, 340) / 2
-                    }
-                  ]}
-                />
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.oasoCrestAuraRing,
-                    isMobile && {
-                      width: Math.min(windowWidth * 0.88, 340),
-                      height: Math.min(windowWidth * 0.88, 340),
-                      borderRadius: Math.min(windowWidth * 0.88, 340) / 2
-                    }
-                  ]}
-                />
-                <View
-                  pointerEvents="none"
-                  style={[
-                    styles.oasoCrestAuraRingInner,
-                    isMobile && {
-                      width: Math.min(windowWidth * 0.72, 260),
-                      height: Math.min(windowWidth * 0.72, 260),
-                      borderRadius: Math.min(windowWidth * 0.72, 260) / 2
-                    }
-                  ]}
-                />
-                
-                {/* Crest Wrapper with Stealth Hotspots */}
-                <View
-                  style={[
-                    styles.stealthCrestWrapper,
-                    {
-                      width: isMobile ? Math.min(windowWidth * 0.88, 360) : 460,
-                      height: isMobile ? Math.min(windowWidth * 0.88, 360) : 460,
-                    }
-                  ]}
-                >
-                  <Image
-                    source={IMG_LOGO}
+                <Reveal delay={120} distance={0} duration={600} immediate>
+                  <View
                     style={[
-                      styles.oasoCrestImage,
+                      styles.stealthCrestWrapper,
                       {
-                        width: isMobile ? Math.min(windowWidth * 0.88, 360) : 460,
-                        height: isMobile ? Math.min(windowWidth * 0.88, 360) : 460,
+                        width: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
+                        height: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
                       }
                     ]}
-                    resizeMode="contain"
-                  />
+                  >
+                    <Image
+                      source={IMG_LOGO}
+                      style={[
+                        styles.oasoCrestImage,
+                        {
+                          width: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
+                          height: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
+                        }
+                      ]}
+                      resizeMode="contain"
+                    />
 
-                  {/* Stealth Developer Mode Hotspot: Left Ball (9 o'clock position on crest) */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => handleSecretBallTap('LEFT')}
-                    style={[styles.stealthBallHotspot, { left: '0%', top: '35%', width: '28%', height: '28%' }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Crest emblem left"
-                  />
+                    {/* Stealth Developer Mode Hotspot: Left Ball */}
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => handleSecretBallTap('LEFT')}
+                      style={[styles.stealthBallHotspot, { left: '0%', top: '35%', width: '28%', height: '28%' }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Crest emblem left"
+                    />
 
-                  {/* Stealth Developer Mode Hotspot: Right Ball (3 o'clock position on crest) */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => handleSecretBallTap('RIGHT')}
-                    style={[styles.stealthBallHotspot, { right: '0%', top: '35%', width: '28%', height: '28%' }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Crest emblem right"
-                  />
+                    {/* Stealth Developer Mode Hotspot: Right Ball */}
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => handleSecretBallTap('RIGHT')}
+                      style={[styles.stealthBallHotspot, { right: '0%', top: '35%', width: '28%', height: '28%' }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Crest emblem right"
+                    />
 
-                  {/* Stealth Developer Mode Hotspot: Center Ball (in flight near batsman swing) */}
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => handleSecretBallTap('CENTER')}
-                    style={[styles.stealthBallHotspot, { left: '52%', top: '23%', width: '28%', height: '26%' }]}
-                    accessibilityRole="button"
-                    accessibilityLabel="Crest emblem center"
-                  />
-                </View>
+                    {/* Stealth Developer Mode Hotspot: Center Ball */}
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => handleSecretBallTap('CENTER')}
+                      style={[styles.stealthBallHotspot, { left: '52%', top: '23%', width: '28%', height: '26%' }]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Crest emblem center"
+                    />
+                  </View>
+                </Reveal>
 
-                <View style={styles.oasoCrestFloatingBadge}>
-                  <Ionicons name="shield-checkmark" size={13} color="#059669" style={{ marginRight: 5 }} />
-                  <Text style={styles.oasoCrestFloatingText}>Official District Governing Body • CFVD</Text>
+                <View style={[styles.oasoCrestFloatingBadge, { backgroundColor: PORTAL_COLORS.surface, borderColor: PORTAL_COLORS.border }]}>
+                  <Ionicons name="shield-checkmark" size={13} color={PORTAL_COLORS.yellowDarkText} style={{ marginRight: 5 }} />
+                  <Text style={[styles.oasoCrestFloatingText, { color: PORTAL_COLORS.ink }]}>Official District Governing Body • CFVD</Text>
                 </View>
               </View>
 
             </View>
-            {/* Description */}
+            {/* Real-Data Headline Stats Strip (Count-up once when visible) */}
+            <Reveal delay={200} distance={16} duration={450}>
+              <View style={{
+                marginTop: 28,
+                paddingTop: 18,
+                borderTopWidth: 1,
+                borderTopColor: PORTAL_COLORS.border,
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                gap: 12,
+                justifyContent: 'space-between',
+              }}>
+                {[
+                  { label: 'Sanctioned Tournaments', raw: portalTournaments.length > 0 ? portalTournaments.length : null },
+                  { label: 'Published Matches', raw: publicMatches.length > 0 ? publicMatches.length : null },
+                  { label: 'Standings Clubs', raw: portalPointsTable.length > 0 ? portalPointsTable.length : null },
+                  { label: 'Registered Stars', raw: portalAllPlayers.length > 0 ? portalAllPlayers.length : null },
+                ].map((stat, sIdx) => {
+                  const StatCountValue = () => {
+                    const counted = useCountUp(stat.raw, true, reducedMotion, 900);
+                    return (
+                      <Text style={{
+                        fontFamily: PORTAL_FONTS.heading,
+                        fontSize: isMobile ? 20 : 24,
+                        fontWeight: '700',
+                        color: PORTAL_COLORS.ink,
+                        ...(PORTAL_FONTS.tabular as any),
+                      }}>
+                        {counted !== null ? counted : '—'}
+                      </Text>
+                    );
+                  };
+                  return (
+                    <View key={sIdx} style={{
+                      flex: 1,
+                      minWidth: isMobile ? '46%' : 180,
+                      backgroundColor: PORTAL_COLORS.surface,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: PORTAL_COLORS.border,
+                      padding: 14,
+                    }}>
+                      <StatCountValue />
+                      <Text style={{
+                        fontFamily: PORTAL_FONTS.body,
+                        fontSize: 12,
+                        fontWeight: '600',
+                        color: PORTAL_COLORS.grey,
+                        marginTop: 2,
+                      }}>
+                        {stat.label}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </Reveal>
           </View>
         </View>
 
@@ -1368,16 +1432,14 @@ export default function HomeScreen() {
           }}
         >
           <View style={[styles.container, containerResponsiveStyle]}>
-            <View style={styles.sectionHead}>
-              <View style={styles.sectionTagBadge}>
-                <MaterialCommunityIcons name="cricket" size={15} color="#0e184e" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTagBadgeText}>OFFICIAL MATCH CENTRE</Text>
-              </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>Official Matches, Fixtures & Results</Text>
-              <Text style={styles.sectionSubtitle}>
-                Real-time coverage displaying complete logistics: Match Date, Time, Venues & Assigned Officials
-              </Text>
-            </View>
+            <Reveal distance={24} duration={450}>
+              <SectionHeader
+                label="OFFICIAL MATCH CENTRE"
+                title="Official Matches, Fixtures & Results"
+                description="Real-time coverage displaying match dates, times, venues, and assigned officials."
+                align="center"
+              />
+            </Reveal>
 
             {/* Broadcast Match Highlights & Milestones Showcase */}
             <MatchHighlightsBanner />
@@ -1999,18 +2061,22 @@ export default function HomeScreen() {
           }}
         >
           <View style={[styles.container, containerResponsiveStyle]}>
-            <View style={styles.sectionHead}>
-              <View style={styles.sectionTagBadge}>
-                <Ionicons name="trophy-outline" size={15} color="#0e184e" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTagBadgeText}>LEAGUE STRUCTURE</Text>
-              </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>Official Sanctioned Tournaments</Text>
-              <Text style={styles.sectionSubtitle}>
-                Promoting multi-day red-ball traditional cricket and modern white-ball collegiate and district leagues
-              </Text>
-            </View>
+            <Reveal distance={24} duration={450}>
+              <SectionHeader
+                label="LEAGUE STRUCTURE"
+                title="Official Sanctioned Tournaments"
+                description="Promoting multi-day red-ball cricket and white-ball collegiate and district leagues."
+                align="center"
+              />
+            </Reveal>
 
-            {(() => {
+            {isLoadingPortalData && portalTournaments.length === 0 ? (
+              <View style={[styles.grid2Col, isMobile && { flexDirection: 'column', flexWrap: 'nowrap' }]}>
+                {[0, 1].map((sk) => (
+                  <ShimmerSkeleton key={sk} height={220} width={isMobile ? '100%' : '48%'} borderRadius={10} />
+                ))}
+              </View>
+            ) : (() => {
               const totalTournamentPages = Math.ceil(portalTournaments.length / TOURNAMENTS_PER_PAGE) || 1;
               const safeTournamentPage = Math.min(tournamentPage, totalTournamentPages);
               const paginatedTournaments = portalTournaments.slice(
@@ -2040,15 +2106,23 @@ export default function HomeScreen() {
                         const isOpenForReg = t.status === 'REGISTRATION_OPEN';
 
                         return (
-                          <View
+                          <Reveal
                             key={t.id || idx}
+                            delay={Math.min(idx, 7) * 70}
+                            distance={20}
+                            duration={450}
                             style={[
-                              styles.tournamentCard,
                               !isMobile && { flex: 1 },
-                              isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' },
-                              isSmallMobile && { padding: 12 }
+                              isMobile && { width: '100%' },
                             ]}
                           >
+                            <View
+                              style={[
+                                styles.tournamentCard,
+                                isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' },
+                                isSmallMobile && { padding: 12 }
+                              ]}
+                            >
                             <View style={[styles.tBadgeWrap, { flexWrap: 'wrap' }]}>
                               <Text style={styles.badgeGoldPill}>{t.category || 'District League'}</Text>
                               <Text style={styles.badgeBluePill}>{formatLabel}{t.overs_per_match ? ` • ${t.overs_per_match} Ov` : ''}</Text>
@@ -2106,6 +2180,7 @@ export default function HomeScreen() {
                               </TouchableOpacity>
                             </View>
                           </View>
+                          </Reveal>
                         );
                       })
                     )}
@@ -2140,16 +2215,14 @@ export default function HomeScreen() {
           }}
         >
           <View style={[styles.container, containerResponsiveStyle]}>
-            <View style={styles.sectionHead}>
-              <View style={styles.sectionTagBadge}>
-                <Ionicons name="podium-outline" size={15} color="#0e184e" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTagBadgeText}>LEAGUE STANDINGS</Text>
-              </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>Official League Points Table 2026-27</Text>
-              <Text style={styles.sectionSubtitle}>
-                Updated in accordance with official District Federation League points calculation rules
-              </Text>
-            </View>
+            <Reveal distance={24} duration={450}>
+              <SectionHeader
+                label="LEAGUE STANDINGS"
+                title="Official League Points Table 2026-27"
+                description="Updated in accordance with official District Federation League points calculation rules."
+                align="center"
+              />
+            </Reveal>
 
             {/* Dynamic Tournament Select Dropdown + Right-Side Search Bar */}
             {(() => {
@@ -2230,9 +2303,10 @@ export default function HomeScreen() {
               return (
                 <View style={{ width: '100%' }}>
                   {isLoadingPointsTable ? (
-                    <View style={{ padding: 28, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', maxWidth: 820, width: '100%', alignSelf: 'center' }}>
-                      <ActivityIndicator size="small" color="#d97706" />
-                      <Text style={{ color: '#64748b', fontSize: 12, marginTop: 8 }}>Loading Tournament Standings...</Text>
+                    <View style={{ maxWidth: 820, width: '100%', alignSelf: 'center', gap: 10 }}>
+                      {[0, 1, 2, 3, 4].map((sk) => (
+                        <ShimmerSkeleton key={sk} height={46} width="100%" borderRadius={8} />
+                      ))}
                     </View>
                   ) : fullStandingsList.length === 0 ? (
                     <View style={{ padding: 28, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', maxWidth: 820, width: '100%', alignSelf: 'center' }}>
@@ -2379,15 +2453,23 @@ export default function HomeScreen() {
                         const pPts = row.points ?? row.pts ?? 0;
                         const pForm = Array.isArray(row.recent_form) ? row.recent_form : (Array.isArray(row.form) ? row.form : []);
 
+                        const maxPts = Math.max(2, ...paginatedStandings.map((r: any) => Number(r.points ?? r.pts ?? 0)));
+                        const ptsRatio = Math.max(0.06, Math.min(1, Number(pPts) / maxPts));
+
                         return (
-                          <View
+                          <Reveal
                             key={row.team_id || row.teamId || idx}
-                            style={[
-                              styles.tableRow,
-                              idx % 2 === 1 && styles.tableRowAlt,
-                              standNum <= 3 && styles.tableRowQualified
-                            ]}
+                            delay={Math.min(idx, 7) * 55}
+                            distance={14}
+                            duration={380}
                           >
+                            <View
+                              style={[
+                                styles.tableRow,
+                                idx % 2 === 1 && styles.tableRowAlt,
+                                standNum <= 3 && styles.tableRowQualified
+                              ]}
+                            >
                             <View style={{ width: 60, alignItems: 'center' }}>
                               <View
                                 style={[
@@ -2424,27 +2506,37 @@ export default function HomeScreen() {
                             </Text>
                             <Text style={[styles.tableTd, { flex: 0.6, minWidth: 60, textAlign: 'center' }]}>{pBonus}</Text>
                             <Text style={[styles.tableTd, { flex: 0.8, minWidth: 75, textAlign: 'center' }]}>{pNrr}</Text>
-                            <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center', color: '#0e184e', fontWeight: '800' }]}>
+                            <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '800', ...(PORTAL_FONTS.tabular as any) }]}>
                               {pPts}
                             </Text>
-                            <View style={{ flex: 1.2, minWidth: 130, flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
-                              {pForm.map((f: string, fi: number) => (
-                                <View
-                                  key={fi}
-                                  style={[
-                                    styles.formPill,
-                                    String(f).toLowerCase() === 'w'
-                                      ? styles.formPillW
-                                      : String(f).toLowerCase() === 'l'
-                                        ? styles.formPillL
-                                        : styles.formPillNR
-                                  ]}
-                                >
-                                  <Text style={styles.formPillText}>{String(f).toUpperCase()}</Text>
-                                </View>
-                              ))}
+                            <View style={{ flex: 1.2, minWidth: 130, alignItems: 'center', gap: 5 }}>
+                              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
+                                {pForm.map((f: string, fi: number) => (
+                                  <View
+                                    key={fi}
+                                    style={[
+                                      styles.formPill,
+                                      String(f).toLowerCase() === 'w'
+                                        ? styles.formPillW
+                                        : String(f).toLowerCase() === 'l'
+                                          ? styles.formPillL
+                                          : styles.formPillNR
+                                    ]}
+                                  >
+                                    <Text style={styles.formPillText}>{String(f).toUpperCase()}</Text>
+                                  </View>
+                                ))}
+                              </View>
+                              <View style={{ width: '80%' }}>
+                                <AnimatedProgressBar
+                                  progress={ptsRatio}
+                                  color={standNum <= 2 ? PORTAL_COLORS.yellow : '#D4CBB3'}
+                                  height={4}
+                                />
+                              </View>
                             </View>
                           </View>
+                          </Reveal>
                         );
                       })}
                     </View>
@@ -2477,16 +2569,14 @@ export default function HomeScreen() {
           }}
         >
           <View style={[styles.container, containerResponsiveStyle]}>
-            <View style={styles.sectionHead}>
-              <View style={styles.sectionTagBadge}>
-                <Ionicons name="trending-up-outline" size={15} color="#0e184e" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTagBadgeText}>PERFORMANCE RECORDS</Text>
-              </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>Season 2026-27 Player Performance</Text>
-              <Text style={styles.sectionSubtitle}>
-                Batting (50s/100s, Role: Batter), Bowling (Runs, 3w/5w counts), and Fielding Stats across official competitions
-              </Text>
-            </View>
+            <Reveal distance={24} duration={450}>
+              <SectionHeader
+                label="PERFORMANCE RECORDS"
+                title="Season 2026-27 Player Performance"
+                description="Batting, bowling, and fielding statistics across official district competitions."
+                align="center"
+              />
+            </Reveal>
 
             {/* Left Search Bar + Right Performance Select Dropdowns */}
             <View style={{
@@ -3881,16 +3971,19 @@ export default function HomeScreen() {
 
         {/* ─── 14B. TOURNAMENT COMMITTEE & OFFICE BEARERS ───────────────── */}
         {committeeConfig?.enabled && (
-          <View style={{ backgroundColor: '#f8fafc', paddingVertical: 28, borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
+          <View
+            nativeID="cfvd-section-committee"
+            {...({ id: 'cfvd-section-committee' } as any)}
+            style={{ backgroundColor: PORTAL_COLORS.pageBg, paddingVertical: isMobile ? 48 : 80, borderTopWidth: 1, borderTopColor: PORTAL_COLORS.border }}
+          >
             <View style={[styles.container, containerResponsiveStyle]}>
-              <View style={{ marginBottom: 16 }}>
-                <Text style={{ fontSize: 11, fontWeight: '800', color: '#b45309', letterSpacing: 1, textTransform: 'uppercase' }}>
-                  Official District Administration
-                </Text>
-                <Text style={{ fontSize: isMobile ? 19 : 23, fontWeight: '900', color: '#0f172a', marginTop: 2 }}>
-                  👥 {committeeConfig.sectionTitle || 'Tournament Committee & Office Bearers'}
-                </Text>
-              </View>
+              <Reveal distance={24} duration={450}>
+                <SectionHeader
+                  label="OFFICIAL DISTRICT ADMINISTRATION"
+                  title={committeeConfig.sectionTitle || 'Tournament Committee & Office Bearers'}
+                  description="Authorized governing officials and ground in-charges for Virudhunagar District."
+                />
+              </Reveal>
 
               <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 16, alignItems: 'stretch' }}>
                 {/* Committee Roles Card */}
