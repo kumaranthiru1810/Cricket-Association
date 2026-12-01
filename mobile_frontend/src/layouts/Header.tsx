@@ -1055,12 +1055,12 @@ const styles = StyleSheet.create({
   navUnderlineText: {
     color: '#cbd5e1',
     fontSize: 12.5,
-    fontWeight: '600',
+    fontWeight: '700',
     letterSpacing: 0.1,
   },
   navUnderlineTextActive: {
     color: '#ffffff',
-    fontWeight: '800',
+    fontWeight: '700',
   },
   navHomePill: {
     backgroundColor: 'rgba(255, 255, 255, 0.12)',

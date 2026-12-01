@@ -3,13 +3,13 @@ import {
   View,
   Text,
   Image,
-  ActivityIndicator,
   StyleSheet,
   useWindowDimensions
 } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import CfvdPageLayout, { CFVD_WEB_FONT, cfvdSharedStyles } from '../../components/common/CfvdPageLayout';
+import CricketPreloader from '../../components/common/CricketPreloader';
 import { ScorerApi, resolveImageUrl } from '../../services/api';
 import { DEFAULT_CFVD_PAGES, CfvdPagesConfig } from '../../constants/cfvdPages';
 
@@ -51,7 +51,7 @@ export default function CfvdApexCouncilPage() {
       title={data.title}
       subtitle={data.subtitle}
     >
-      {loading && <ActivityIndicator size="small" color="#d97706" style={{ marginVertical: 12 }} />}
+      {loading && <CricketPreloader visible={true} fullscreen={false} loop={true} />}
 
       {!!bannerUri && (
         <Image source={{ uri: bannerUri }} style={styles.bannerImage} resizeMode="cover" />

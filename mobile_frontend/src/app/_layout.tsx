@@ -1,20 +1,42 @@
-import React, { useState } from 'react';
-import { Stack } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { Stack, usePathname } from 'expo-router';
 import { Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import ErrorBoundary from '../components/common/ErrorBoundary';
 import VideoPreloader from '../components/common/VideoPreloader';
+import CricketPreloader from '../components/common/CricketPreloader';
 import '../utils/sweetalert';
 
 export default function RootLayout() {
   const [showPreloader, setShowPreloader] = useState<boolean>(() => {
     if (Platform.OS === 'web') {
-      // index.html executes the initial web preloader natively before JS bundle hydration
+      // index.html executes the initial web intro video on first load
       return false;
     }
     return true;
   });
+
+  const [showCricketPreloader, setShowCricketPreloader] = useState<boolean>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      return (window as any).__cfvdIsFirstLoad === false;
+    }
+    return false;
+  });
+
+  const pathname = usePathname();
+  const prevPathnameRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevPathnameRef.current === null) {
+      prevPathnameRef.current = pathname;
+      return;
+    }
+    if (prevPathnameRef.current !== pathname) {
+      prevPathnameRef.current = pathname;
+      setShowCricketPreloader(true);
+    }
+  }, [pathname]);
 
   return (
     <SafeAreaProvider style={{ flex: 1, backgroundColor: '#020612', width: '100%', maxWidth: '100%', overflow: 'hidden' }}>
@@ -41,6 +63,7 @@ export default function RootLayout() {
           <Stack.Screen name="scorecard/index" />
           <Stack.Screen name="privacy-policy" />
           <Stack.Screen name="terms-of-use" />
+          <Stack.Screen name="preloader" />
           <Stack.Screen name="cfvd/about" />
           <Stack.Screen name="cfvd/our-story" />
           <Stack.Screen name="cfvd/office-bearers" />
@@ -49,7 +72,15 @@ export default function RootLayout() {
           <Stack.Screen name="+not-found" options={{ title: 'Page Not Found' }} />
         </Stack>
         {showPreloader && (
-          <VideoPreloader onComplete={() => setShowPreloader(false)} />
+          <VideoPreloader mode="intro" muted={true} onComplete={() => setShowPreloader(false)} />
+        )}
+        {showCricketPreloader && (
+          <CricketPreloader
+            visible={true}
+            fullscreen={true}
+            loop={false}
+            onComplete={() => setShowCricketPreloader(false)}
+          />
         )}
       </ErrorBoundary>
     </SafeAreaProvider>

@@ -5,7 +5,6 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   Linking,
   useWindowDimensions,
   Platform
@@ -14,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../../layouts/Header';
+import CricketPreloader from './CricketPreloader';
 
 const WEB_FONT_FAMILY = Platform.OS === 'web' ? 'Inter, system-ui, -apple-system, sans-serif' : undefined;
 
@@ -123,8 +123,7 @@ export default function LegalDocumentScreen({
 
           {loading ? (
             <View style={styles.loadingWrap}>
-              <ActivityIndicator size="large" color="#d97706" />
-              <Text style={styles.loadingText}>{loadingLabel}</Text>
+              <CricketPreloader visible={true} fullscreen={false} loop={true} />
             </View>
           ) : (
             <View style={styles.bodySection}>
