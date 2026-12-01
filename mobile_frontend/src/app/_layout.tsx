@@ -39,6 +39,13 @@ export default function RootLayout() {
           <Stack.Screen name="umpire/index" />
           <Stack.Screen name="scorer/index" />
           <Stack.Screen name="scorecard/index" />
+          <Stack.Screen name="privacy-policy" />
+          <Stack.Screen name="terms-of-use" />
+          <Stack.Screen name="cfvd/about" />
+          <Stack.Screen name="cfvd/our-story" />
+          <Stack.Screen name="cfvd/office-bearers" />
+          <Stack.Screen name="cfvd/apex-council" />
+          <Stack.Screen name="cfvd/infrastructure" />
           <Stack.Screen name="+not-found" options={{ title: 'Page Not Found' }} />
         </Stack>
         {showPreloader && (

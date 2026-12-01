@@ -1661,4 +1661,72 @@ router.get('/tournament-roadmap', cacheResponse(15, 'portal-tournament-roadmap')
   }
 });
 
+/**
+ * GET /api/portal/privacy-policy
+ * Public endpoint returning the dynamic Privacy Policy stored in MasterSetting
+ */
+router.get('/privacy-policy', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    await db.initDb();
+    const { parsePrivacyPolicyRecord } = require('../utils/defaultPrivacyPolicy');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_PRIVACY_POLICY' }).lean();
+    const config = parsePrivacyPolicyRecord(record);
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/terms-of-use
+ * Public endpoint returning the dynamic Terms and Conditions stored in MasterSetting
+ */
+router.get('/terms-of-use', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    await db.initDb();
+    const { parseTermsOfUseRecord } = require('../utils/defaultTermsOfUse');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_TERMS_OF_USE' }).lean();
+    const config = parseTermsOfUseRecord(record);
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/infrastructure
+ * Public endpoint returning dynamic CFVD Infrastructure & Facilities items
+ */
+router.get('/infrastructure', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    await db.initDb();
+    const { parseInfrastructureRecord } = require('../utils/defaultInfrastructure');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_INFRASTRUCTURE' }).lean();
+    const items = parseInfrastructureRecord(record).filter((item) => item.isActive !== false);
+    res.json({ success: true, items });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/cfvd-pages
+ * Public endpoint returning dynamic CFVD pages (About, Our Story, Office Bearers, Apex Council)
+ */
+router.get('/cfvd-pages', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    await db.initDb();
+    const { parseCfvdPagesRecord } = require('../utils/defaultCfvdPages');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CFVD_PAGES' }).lean();
+    const pages = parseCfvdPagesRecord(record);
+    res.json({ success: true, pages });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 module.exports = router;

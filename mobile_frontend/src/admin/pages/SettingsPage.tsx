@@ -42,6 +42,14 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { adminApi } from '../services/adminApi';
 import { useAdminLayout } from '../components/AdminLayout';
+import { DEFAULT_PRIVACY_POLICY_CONFIG } from '../../constants/privacyPolicy';
+import { DEFAULT_TERMS_OF_USE_CONFIG } from '../../constants/termsOfUse';
+import {
+  DEFAULT_INFRASTRUCTURE_ITEMS,
+  INFRASTRUCTURE_CATEGORIES,
+  InfrastructureItem
+} from '../../constants/infrastructure';
+import CfvdPagesSettingsCard from '../components/CfvdPagesSettingsCard';
 
 export interface DynamicCategoryDef {
   key: string;
@@ -312,6 +320,40 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
   const [contactEmail, setContactEmail] = useState<string>('info@cfvd-cricket.org / secretary@cfvd-cricket.org');
   const [contactSaving, setContactSaving] = useState<boolean>(false);
   const [contactExpanded, setContactExpanded] = useState<boolean>(false);
+
+  // Privacy Policy Configuration State (Database-backed for Admin & Super Admin)
+  const [policyTitle, setPolicyTitle] = useState<string>(DEFAULT_PRIVACY_POLICY_CONFIG.title);
+  const [policyOrgName, setPolicyOrgName] = useState<string>(DEFAULT_PRIVACY_POLICY_CONFIG.organizationName);
+  const [policyContactEmail, setPolicyContactEmail] = useState<string>(DEFAULT_PRIVACY_POLICY_CONFIG.contactEmail);
+  const [policyLastUpdated, setPolicyLastUpdated] = useState<string>(DEFAULT_PRIVACY_POLICY_CONFIG.lastUpdated);
+  const [policyContent, setPolicyContent] = useState<string>(DEFAULT_PRIVACY_POLICY_CONFIG.content);
+  const [policySaving, setPolicySaving] = useState<boolean>(false);
+  const [policyExpanded, setPolicyExpanded] = useState<boolean>(false);
+
+  // Terms and Conditions Configuration State (Database-backed for Admin & Super Admin)
+  const [termsTitle, setTermsTitle] = useState<string>(DEFAULT_TERMS_OF_USE_CONFIG.title);
+  const [termsOrgName, setTermsOrgName] = useState<string>(DEFAULT_TERMS_OF_USE_CONFIG.organizationName);
+  const [termsContactEmail, setTermsContactEmail] = useState<string>(DEFAULT_TERMS_OF_USE_CONFIG.contactEmail);
+  const [termsLastUpdated, setTermsLastUpdated] = useState<string>(DEFAULT_TERMS_OF_USE_CONFIG.lastUpdated);
+  const [termsContent, setTermsContent] = useState<string>(DEFAULT_TERMS_OF_USE_CONFIG.content);
+  const [termsSaving, setTermsSaving] = useState<boolean>(false);
+  const [termsExpanded, setTermsExpanded] = useState<boolean>(false);
+
+  // Infrastructure & Facilities Management State (Database-backed for Admin & Super Admin)
+  const [infraItems, setInfraItems] = useState<InfrastructureItem[]>(DEFAULT_INFRASTRUCTURE_ITEMS);
+  const [infraExpanded, setInfraExpanded] = useState<boolean>(false);
+  const [infraSaving, setInfraSaving] = useState<boolean>(false);
+  const [infraEditingId, setInfraEditingId] = useState<string | null>(null);
+  const [infraFormOpen, setInfraFormOpen] = useState<boolean>(false);
+  const [infraCategory, setInfraCategory] = useState<string>(INFRASTRUCTURE_CATEGORIES[0]);
+  const [infraName, setInfraName] = useState<string>('');
+  const [infraLocation, setInfraLocation] = useState<string>('');
+  const [infraCapacity, setInfraCapacity] = useState<string>('');
+  const [infraPitchType, setInfraPitchType] = useState<string>('');
+  const [infraFloodlights, setInfraFloodlights] = useState<boolean>(false);
+  const [infraFacilitiesText, setInfraFacilitiesText] = useState<string>('');
+  const [infraDescription, setInfraDescription] = useState<string>('');
+  const [infraImageUrl, setInfraImageUrl] = useState<string>('');
   const [emailStatus, setEmailStatus] = useState<{
     date?: string;
     count?: number;
@@ -369,6 +411,41 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
           if (typeof res.config.signatoryTitle === 'string') setSignatoryTitle(res.config.signatoryTitle);
           if (typeof res.config.signatoryName === 'string') setSignatoryName(res.config.signatoryName);
           if (typeof res.config.noticeDate === 'string') setNoticeDate(res.config.noticeDate);
+        }
+      })
+      .catch(() => {});
+
+    adminApi
+      .getPrivacyPolicy()
+      .then((res: any) => {
+        if (res?.success && res.config) {
+          if (res.config.title) setPolicyTitle(res.config.title);
+          if (res.config.organizationName) setPolicyOrgName(res.config.organizationName);
+          if (res.config.contactEmail) setPolicyContactEmail(res.config.contactEmail);
+          if (res.config.lastUpdated) setPolicyLastUpdated(res.config.lastUpdated);
+          if (res.config.content) setPolicyContent(res.config.content);
+        }
+      })
+      .catch(() => {});
+
+    adminApi
+      .getTermsOfUse()
+      .then((res: any) => {
+        if (res?.success && res.config) {
+          if (res.config.title) setTermsTitle(res.config.title);
+          if (res.config.organizationName) setTermsOrgName(res.config.organizationName);
+          if (res.config.contactEmail) setTermsContactEmail(res.config.contactEmail);
+          if (res.config.lastUpdated) setTermsLastUpdated(res.config.lastUpdated);
+          if (res.config.content) setTermsContent(res.config.content);
+        }
+      })
+      .catch(() => {});
+
+    adminApi
+      .getInfrastructure()
+      .then((res: any) => {
+        if (res?.success && Array.isArray(res.items)) {
+          setInfraItems(res.items);
         }
       })
       .catch(() => {});
@@ -480,6 +557,158 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       showToast(err?.message || 'Failed to save Rule 15 settings.', 'error');
     } finally {
       setRule15Saving(false);
+    }
+  };
+
+  const handleSavePrivacyPolicy = async () => {
+    const trimmedContent = policyContent.trim();
+    if (!trimmedContent) {
+      showToast('Privacy Policy content cannot be empty.', 'error');
+      return;
+    }
+    setPolicySaving(true);
+    try {
+      const res = await adminApi.updatePrivacyPolicy({
+        title: policyTitle.trim() || DEFAULT_PRIVACY_POLICY_CONFIG.title,
+        organizationName: policyOrgName.trim() || DEFAULT_PRIVACY_POLICY_CONFIG.organizationName,
+        contactEmail: policyContactEmail.trim() || DEFAULT_PRIVACY_POLICY_CONFIG.contactEmail,
+        lastUpdated: policyLastUpdated.trim() || DEFAULT_PRIVACY_POLICY_CONFIG.lastUpdated,
+        content: trimmedContent
+      });
+      if (res?.success) {
+        showToast('Privacy Policy saved to database successfully.', 'success');
+      } else {
+        showToast(res?.error || 'Failed to save Privacy Policy.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save Privacy Policy.', 'error');
+    } finally {
+      setPolicySaving(false);
+    }
+  };
+
+  const handleSaveTermsOfUse = async () => {
+    const trimmedContent = termsContent.trim();
+    if (!trimmedContent) {
+      showToast('Terms and Conditions content cannot be empty.', 'error');
+      return;
+    }
+    setTermsSaving(true);
+    try {
+      const res = await adminApi.updateTermsOfUse({
+        title: termsTitle.trim() || DEFAULT_TERMS_OF_USE_CONFIG.title,
+        organizationName: termsOrgName.trim() || DEFAULT_TERMS_OF_USE_CONFIG.organizationName,
+        contactEmail: termsContactEmail.trim() || DEFAULT_TERMS_OF_USE_CONFIG.contactEmail,
+        lastUpdated: termsLastUpdated.trim() || DEFAULT_TERMS_OF_USE_CONFIG.lastUpdated,
+        content: trimmedContent
+      });
+      if (res?.success) {
+        showToast('Terms and Conditions saved to database successfully.', 'success');
+      } else {
+        showToast(res?.error || 'Failed to save Terms and Conditions.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save Terms and Conditions.', 'error');
+    } finally {
+      setTermsSaving(false);
+    }
+  };
+
+  const resetInfraForm = () => {
+    setInfraEditingId(null);
+    setInfraCategory(INFRASTRUCTURE_CATEGORIES[0]);
+    setInfraName('');
+    setInfraLocation('');
+    setInfraCapacity('');
+    setInfraPitchType('');
+    setInfraFloodlights(false);
+    setInfraFacilitiesText('');
+    setInfraDescription('');
+    setInfraImageUrl('');
+  };
+
+  const handleEditInfra = (item: InfrastructureItem) => {
+    setInfraEditingId(item.id);
+    setInfraCategory(item.category || INFRASTRUCTURE_CATEGORIES[0]);
+    setInfraName(item.name || '');
+    setInfraLocation(item.location || '');
+    setInfraCapacity(item.capacity || '');
+    setInfraPitchType(item.pitchType || '');
+    setInfraFloodlights(Boolean(item.floodlights));
+    setInfraFacilitiesText(Array.isArray(item.facilities) ? item.facilities.join(', ') : '');
+    setInfraDescription(item.description || '');
+    const imgs = Array.isArray(item.images) && item.images.length > 0
+      ? item.images
+      : item.imageUrl
+        ? [item.imageUrl]
+        : [];
+    setInfraImageUrl(imgs.join('\n'));
+    setInfraFormOpen(true);
+  };
+
+  const handleSaveInfra = async () => {
+    if (!infraName.trim()) {
+      showToast('Please enter the ground / facility name.', 'error');
+      return;
+    }
+    setInfraSaving(true);
+    try {
+      const parsedImages = infraImageUrl
+        .split(/[\n,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const payload = {
+        category: infraCategory,
+        name: infraName.trim(),
+        location: infraLocation.trim() || 'Virudhunagar District',
+        capacity: infraCapacity.trim(),
+        pitchType: infraPitchType.trim(),
+        floodlights: infraFloodlights,
+        facilities: infraFacilitiesText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        description: infraDescription.trim(),
+        imageUrl: parsedImages[0] || '',
+        images: parsedImages,
+        isActive: true
+      };
+      const res = infraEditingId
+        ? await adminApi.updateInfrastructure(infraEditingId, payload)
+        : await adminApi.createInfrastructure(payload);
+
+      if (res?.success && Array.isArray(res.items)) {
+        setInfraItems(res.items);
+        resetInfraForm();
+        setInfraFormOpen(false);
+        showToast(
+          infraEditingId ? 'Infrastructure updated in database.' : 'Infrastructure added to database.',
+          'success'
+        );
+      } else {
+        showToast(res?.error || 'Failed to save infrastructure.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save infrastructure.', 'error');
+    } finally {
+      setInfraSaving(false);
+    }
+  };
+
+  const handleDeleteInfra = async (id: string) => {
+    setInfraSaving(true);
+    try {
+      const res = await adminApi.deleteInfrastructure(id);
+      if (res?.success && Array.isArray(res.items)) {
+        setInfraItems(res.items);
+        showToast('Infrastructure removed from database.', 'success');
+      } else {
+        showToast(res?.error || 'Failed to delete infrastructure.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete infrastructure.', 'error');
+    } finally {
+      setInfraSaving(false);
     }
   };
 
@@ -1139,6 +1368,868 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   </Text>
                 </TouchableOpacity>
               </View>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* PRIVACY POLICY MANAGEMENT (ADMIN & SUPER ADMIN -> PUBLIC PRIVACY POLICY PAGE) */}
+      <View style={{
+        backgroundColor: '#ffffff',
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: '#cbd5e1',
+        marginBottom: 16,
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 4,
+        elevation: 2
+      }}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setPolicyExpanded(prev => !prev)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            backgroundColor: '#f8fafc'
+          }}
+        >
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="shield-checkmark-outline" size={16} color="#0f172a" />
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                  Privacy Policy (Website &amp; Portal)
+                </Text>
+              </View>
+              <View style={{
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: '#dbeafe',
+                borderWidth: 1,
+                borderColor: '#93c5fd'
+              }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#1d4ed8' }}>
+                  DATABASE SYNCED
+                </Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+              Edit the official CFVD Privacy Policy shown when users click Privacy Policy in the footer
+            </Text>
+          </View>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569' }}>
+            {policyExpanded ? '▲' : '▼'}
+          </Text>
+        </TouchableOpacity>
+
+        {policyExpanded && (
+          <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9', gap: 12 }}>
+            <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Policy Title
+                </Text>
+                <TextInput
+                  value={policyTitle}
+                  onChangeText={setPolicyTitle}
+                  placeholder="Privacy Policy"
+                  placeholderTextColor="#94a3b8"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Last Modified Date
+                </Text>
+                <TextInput
+                  value={policyLastUpdated}
+                  onChangeText={setPolicyLastUpdated}
+                  placeholder="e.g. 1st December, 2026"
+                  placeholderTextColor="#94a3b8"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+            </View>
+
+            <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Organization Name
+                </Text>
+                <TextInput
+                  value={policyOrgName}
+                  onChangeText={setPolicyOrgName}
+                  placeholder="Cricket Federation of Virudhunagar District (CFVD)"
+                  placeholderTextColor="#94a3b8"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Privacy Contact Email
+                </Text>
+                <TextInput
+                  value={policyContactEmail}
+                  onChangeText={setPolicyContactEmail}
+                  placeholder="info@cfvd-cricket.org"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                Privacy Policy Full Text
+              </Text>
+              <TextInput
+                value={policyContent}
+                onChangeText={setPolicyContent}
+                multiline
+                numberOfLines={12}
+                placeholder="Enter full Privacy Policy text..."
+                placeholderTextColor="#94a3b8"
+                textAlignVertical="top"
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  fontSize: 13,
+                  lineHeight: 20,
+                  color: '#0f172a',
+                  backgroundColor: '#f8fafc',
+                  minHeight: 240
+                }}
+              />
+            </View>
+
+            <View style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              gap: 8,
+              flexWrap: 'wrap',
+              paddingTop: 4
+            }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setPolicyTitle(DEFAULT_PRIVACY_POLICY_CONFIG.title);
+                  setPolicyOrgName(DEFAULT_PRIVACY_POLICY_CONFIG.organizationName);
+                  setPolicyContactEmail(DEFAULT_PRIVACY_POLICY_CONFIG.contactEmail);
+                  setPolicyLastUpdated(DEFAULT_PRIVACY_POLICY_CONFIG.lastUpdated);
+                  setPolicyContent(DEFAULT_PRIVACY_POLICY_CONFIG.content);
+                }}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  backgroundColor: '#f8fafc'
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>Reset Default</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSavePrivacyPolicy}
+                disabled={policySaving}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  backgroundColor: '#0f172a',
+                  opacity: policySaving ? 0.6 : 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5
+                }}
+              >
+                {!policySaving && <Ionicons name="checkmark" size={14} color="#ffffff" />}
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#ffffff' }}>
+                  {policySaving ? 'Saving...' : 'Save Privacy Policy'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* TERMS AND CONDITIONS MANAGEMENT (ADMIN & SUPER ADMIN -> PUBLIC TERMS OF USE PAGE) */}
+      <View style={{
+        backgroundColor: '#ffffff',
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: '#cbd5e1',
+        marginBottom: 16,
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 4,
+        elevation: 2
+      }}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setTermsExpanded(prev => !prev)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            backgroundColor: '#f8fafc'
+          }}
+        >
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="document-text-outline" size={16} color="#0f172a" />
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                  Terms &amp; Conditions (Website &amp; Portal)
+                </Text>
+              </View>
+              <View style={{
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: '#dbeafe',
+                borderWidth: 1,
+                borderColor: '#93c5fd'
+              }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#1d4ed8' }}>
+                  DATABASE SYNCED
+                </Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+              Edit the official CFVD Terms and Conditions shown when users click Terms of Use in the footer
+            </Text>
+          </View>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569' }}>
+            {termsExpanded ? '▲' : '▼'}
+          </Text>
+        </TouchableOpacity>
+
+        {termsExpanded && (
+          <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9', gap: 12 }}>
+            <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Document Title
+                </Text>
+                <TextInput
+                  value={termsTitle}
+                  onChangeText={setTermsTitle}
+                  placeholder="Terms and Conditions"
+                  placeholderTextColor="#94a3b8"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Last Modified Date
+                </Text>
+                <TextInput
+                  value={termsLastUpdated}
+                  onChangeText={setTermsLastUpdated}
+                  placeholder="e.g. 1st December, 2026"
+                  placeholderTextColor="#94a3b8"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+            </View>
+
+            <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Organization Name
+                </Text>
+                <TextInput
+                  value={termsOrgName}
+                  onChangeText={setTermsOrgName}
+                  placeholder="Cricket Federation of Virudhunagar District (CFVD)"
+                  placeholderTextColor="#94a3b8"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                  Contact Email
+                </Text>
+                <TextInput
+                  value={termsContactEmail}
+                  onChangeText={setTermsContactEmail}
+                  placeholder="info@cfvd-cricket.org"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 10,
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc'
+                  }}
+                />
+              </View>
+            </View>
+
+            <View>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                Terms &amp; Conditions Full Text
+              </Text>
+              <TextInput
+                value={termsContent}
+                onChangeText={setTermsContent}
+                multiline
+                numberOfLines={12}
+                placeholder="Enter full Terms and Conditions text..."
+                placeholderTextColor="#94a3b8"
+                textAlignVertical="top"
+                style={{
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  fontSize: 13,
+                  lineHeight: 20,
+                  color: '#0f172a',
+                  backgroundColor: '#f8fafc',
+                  minHeight: 240
+                }}
+              />
+            </View>
+
+            <View style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              gap: 8,
+              flexWrap: 'wrap',
+              paddingTop: 4
+            }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setTermsTitle(DEFAULT_TERMS_OF_USE_CONFIG.title);
+                  setTermsOrgName(DEFAULT_TERMS_OF_USE_CONFIG.organizationName);
+                  setTermsContactEmail(DEFAULT_TERMS_OF_USE_CONFIG.contactEmail);
+                  setTermsLastUpdated(DEFAULT_TERMS_OF_USE_CONFIG.lastUpdated);
+                  setTermsContent(DEFAULT_TERMS_OF_USE_CONFIG.content);
+                }}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  backgroundColor: '#f8fafc'
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>Reset Default</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSaveTermsOfUse}
+                disabled={termsSaving}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  backgroundColor: '#0f172a',
+                  opacity: termsSaving ? 0.6 : 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5
+                }}
+              >
+                {!termsSaving && <Ionicons name="checkmark" size={14} color="#ffffff" />}
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#ffffff' }}>
+                  {termsSaving ? 'Saving...' : 'Save Terms & Conditions'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
+
+      {/* CFVD PAGES MANAGEMENT (About, Our Story, Office Bearers, Apex Council) */}
+      <CfvdPagesSettingsCard isMobile={isMobile} showToast={showToast} />
+
+      {/* INFRASTRUCTURE & FACILITIES MANAGEMENT (ADMIN & SUPER ADMIN -> /cfvd/infrastructure) */}
+      <View style={{
+        backgroundColor: '#ffffff',
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: '#cbd5e1',
+        marginBottom: 16,
+        overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.05,
+        shadowRadius: 4,
+        elevation: 2
+      }}>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => setInfraExpanded(prev => !prev)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            backgroundColor: '#f8fafc'
+          }}
+        >
+          <View style={{ flex: 1, marginRight: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <MaterialCommunityIcons name="stadium-variant" size={16} color="#0f172a" />
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                  Infrastructure &amp; Facilities (CFVD Page)
+                </Text>
+              </View>
+              <View style={{
+                paddingHorizontal: 8,
+                paddingVertical: 2,
+                borderRadius: 999,
+                backgroundColor: '#dcfce7',
+                borderWidth: 1,
+                borderColor: '#86efac'
+              }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#166534' }}>
+                  {infraItems.length} FACILITIES
+                </Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
+              Add, edit, or remove stadiums, grounds, academies, and complexes shown on the CFVD Infrastructure page
+            </Text>
+          </View>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569' }}>
+            {infraExpanded ? '▲' : '▼'}
+          </Text>
+        </TouchableOpacity>
+
+        {infraExpanded && (
+          <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9', gap: 14 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#475569' }}>
+                Manage TNCA-style infrastructure cards stored in MongoDB
+              </Text>
+              <TouchableOpacity
+                onPress={() => {
+                  if (infraFormOpen && !infraEditingId) {
+                    setInfraFormOpen(false);
+                  } else {
+                    resetInfraForm();
+                    setInfraFormOpen(true);
+                  }
+                }}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  backgroundColor: '#0f172a',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <PlusIcon size={14} color="#ffffff" />
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#ffffff' }}>
+                  {infraFormOpen && !infraEditingId ? 'Close Form' : 'Add Infrastructure'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {infraFormOpen && (
+              <View style={{
+                backgroundColor: '#f8fafc',
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#cbd5e1',
+                padding: 14,
+                gap: 10
+              }}>
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0f172a' }}>
+                  {infraEditingId ? 'Edit Infrastructure Entry' : 'Add New Infrastructure Entry'}
+                </Text>
+
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155' }}>Category</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {INFRASTRUCTURE_CATEGORIES.map((cat) => {
+                    const active = infraCategory === cat;
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        onPress={() => setInfraCategory(cat)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: active ? '#d97706' : '#cbd5e1',
+                          backgroundColor: active ? '#fef3c7' : '#ffffff'
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? '#92400e' : '#334155' }}>
+                          {cat}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                      Facility / Stadium Name *
+                    </Text>
+                    <TextInput
+                      value={infraName}
+                      onChangeText={setInfraName}
+                      placeholder="e.g. District Sports Complex Stadium"
+                      placeholderTextColor="#94a3b8"
+                      style={{
+                        borderWidth: 1,
+                        borderColor: '#cbd5e1',
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff'
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                      Location / Address
+                    </Text>
+                    <TextInput
+                      value={infraLocation}
+                      onChangeText={setInfraLocation}
+                      placeholder="e.g. Collectorate Road, Virudhunagar"
+                      placeholderTextColor="#94a3b8"
+                      style={{
+                        borderWidth: 1,
+                        borderColor: '#cbd5e1',
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff'
+                      }}
+                    />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                      Capacity / Scale
+                    </Text>
+                    <TextInput
+                      value={infraCapacity}
+                      onChangeText={setInfraCapacity}
+                      placeholder="e.g. 5,000+ Spectators"
+                      placeholderTextColor="#94a3b8"
+                      style={{
+                        borderWidth: 1,
+                        borderColor: '#cbd5e1',
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff'
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                      Pitch Type
+                    </Text>
+                    <TextInput
+                      value={infraPitchType}
+                      onChangeText={setInfraPitchType}
+                      placeholder="e.g. Turf Wickets (4 Main + 6 Practice)"
+                      placeholderTextColor="#94a3b8"
+                      style={{
+                        borderWidth: 1,
+                        borderColor: '#cbd5e1',
+                        borderRadius: 8,
+                        paddingHorizontal: 10,
+                        paddingVertical: 8,
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff'
+                      }}
+                    />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155' }}>
+                    Floodlights / Day-Night Capability
+                  </Text>
+                  <Switch
+                    value={infraFloodlights}
+                    onValueChange={setInfraFloodlights}
+                    trackColor={{ false: '#cbd5e1', true: '#f59e0b' }}
+                    thumbColor="#ffffff"
+                  />
+                </View>
+
+                <View>
+                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                    Facilities / Amenities (comma-separated)
+                  </Text>
+                  <TextInput
+                    value={infraFacilitiesText}
+                    onChangeText={setInfraFacilitiesText}
+                    placeholder="e.g. Turf Wickets, Practice Nets, Pavilion, Dressing Rooms"
+                    placeholderTextColor="#94a3b8"
+                    style={{
+                      borderWidth: 1,
+                      borderColor: '#cbd5e1',
+                      borderRadius: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#ffffff'
+                    }}
+                  />
+                </View>
+
+                <View>
+                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                    Image URLs (one per line or comma-separated for carousel)
+                  </Text>
+                  <TextInput
+                    value={infraImageUrl}
+                    onChangeText={setInfraImageUrl}
+                    multiline
+                    numberOfLines={2}
+                    placeholder="https://... (add multiple URLs for < > carousel)"
+                    placeholderTextColor="#94a3b8"
+                    autoCapitalize="none"
+                    textAlignVertical="top"
+                    style={{
+                      borderWidth: 1,
+                      borderColor: '#cbd5e1',
+                      borderRadius: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#ffffff',
+                      minHeight: 54
+                    }}
+                  />
+                </View>
+
+                <View>
+                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
+                    Description
+                  </Text>
+                  <TextInput
+                    value={infraDescription}
+                    onChangeText={setInfraDescription}
+                    multiline
+                    numberOfLines={3}
+                    placeholder="Brief description of the stadium, ground, or facility..."
+                    placeholderTextColor="#94a3b8"
+                    textAlignVertical="top"
+                    style={{
+                      borderWidth: 1,
+                      borderColor: '#cbd5e1',
+                      borderRadius: 8,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#ffffff',
+                      minHeight: 72
+                    }}
+                  />
+                </View>
+
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingTop: 4 }}>
+                  <TouchableOpacity
+                    onPress={() => {
+                      resetInfraForm();
+                      setInfraFormOpen(false);
+                    }}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: '#cbd5e1',
+                      backgroundColor: '#ffffff'
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleSaveInfra}
+                    disabled={infraSaving}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      backgroundColor: '#d97706',
+                      opacity: infraSaving ? 0.6 : 1
+                    }}
+                  >
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#ffffff' }}>
+                      {infraSaving ? 'Saving...' : infraEditingId ? 'Update Facility' : 'Save Facility'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
+            {/* Existing Infrastructure List */}
+            <View style={{ gap: 10 }}>
+              {infraItems.map((item) => (
+                <View
+                  key={item.id}
+                  style={{
+                    borderWidth: 1,
+                    borderColor: '#e2e8f0',
+                    borderRadius: 10,
+                    padding: 12,
+                    backgroundColor: '#ffffff',
+                    flexDirection: isMobile ? 'column' : 'row',
+                    justifyContent: 'space-between',
+                    alignItems: isMobile ? 'flex-start' : 'center',
+                    gap: 10
+                  }}
+                >
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0f172a' }}>{item.name}</Text>
+                      <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: '#fef3c7' }}>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400e' }}>{item.category}</Text>
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 12, color: '#64748b' }}>
+                      {item.location}{item.capacity ? ` • ${item.capacity}` : ''}{item.floodlights ? ' • Floodlit' : ''}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => handleEditInfra(item)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 6,
+                        backgroundColor: '#eff6ff',
+                        borderWidth: 1,
+                        borderColor: '#bfdbfe'
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1d4ed8' }}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleDeleteInfra(item.id)}
+                      disabled={infraSaving}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 6,
+                        backgroundColor: '#fef2f2',
+                        borderWidth: 1,
+                        borderColor: '#fecaca'
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#dc2626' }}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
             </View>
           </View>
         )}
