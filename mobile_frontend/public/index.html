@@ -315,49 +315,20 @@
         }
       }
 
-      /* Full Responsive Screen Video Coverage - Zero Hidden Content */
-      #cfvd-preloader-video {
-        width: 100% !important;
-        height: 100% !important;
-        max-width: 100vw !important;
-        max-height: 100vh !important;
-        max-height: 100dvh !important;
-        object-fit: contain !important;
-        object-position: center center !important;
-        background-color: transparent !important;
-      }
-
-      @media (max-width: 768px), (orientation: portrait), (max-aspect-ratio: 1/1) {
-        #cfvd-preloader-video {
-          width: 100% !important;
-          height: 100% !important;
-          max-width: 100vw !important;
-          max-height: 100vh !important;
-          max-height: 100dvh !important;
-          object-fit: contain !important;
-          object-position: center center !important;
-        }
-      }
-      /* Main Video Responsive Sizing: Full-screen cover in landscape, full-view contain in portrait */
+      /* Full-Width Screen Video Coverage */
       #cfvd-preloader-video {
         position: absolute;
         top: 0;
         left: 0;
-        width: 100vw;
-        height: 100vh;
-        height: 100dvh;
-        max-width: 100vw;
-        max-height: 100vh;
-        max-height: 100dvh;
-        object-fit: cover;
-        object-position: center center;
-        background: transparent;
-      }
-
-      @media (max-aspect-ratio: 1/1) {
-        #cfvd-preloader-video {
-          object-fit: contain;
-        }
+        width: 100vw !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-width: 100vw !important;
+        max-height: 100vh !important;
+        max-height: 100dvh !important;
+        object-fit: cover !important;
+        object-position: center center !important;
+        background-color: transparent !important;
       }
     </style>
   </head>
@@ -463,50 +434,6 @@
           preload="auto"
         ></video>
       </div>
-
-      <!-- Bottom Progress Bar & Title -->
-      <div style="
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        z-index: 10;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        background: linear-gradient(to top, rgba(2, 6, 18, 0.95) 0%, rgba(2, 6, 18, 0) 100%);
-        padding: 28px 20px 16px 20px;
-        pointer-events: none;
-      ">
-        <div style="
-          font-size: 11.5px;
-          font-weight: 700;
-          color: #94a3b8;
-          letter-spacing: 1.2px;
-          text-transform: uppercase;
-          margin-bottom: 10px;
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        ">
-          VIRUDHUNAGAR DISTRICT CRICKET ASSOCIATION • OFFICIAL PORTAL
-        </div>
-        <!-- Progress Bar Track -->
-        <div style="
-          width: 100%;
-          max-width: 480px;
-          height: 3.5px;
-          background: rgba(255, 255, 255, 0.14);
-          border-radius: 3px;
-          overflow: hidden;
-        ">
-          <div id="cfvd-preloader-progress" style="
-            width: 0%;
-            height: 100%;
-            background: linear-gradient(90deg, #f59e0b, #fbbf24);
-            border-radius: 3px;
-            transition: width 0.1s linear;
-          "></div>
-        </div>
-      </div>
     </div>
 
     <script>
@@ -520,18 +447,22 @@
 
         if (!preloader || !video) return;
 
-        // Check if user already saw the preloader in this session
-        var hasSeen = false;
+        // First load of each browser session shows the new intro video (muted, no sound).
+        // Subsequent reloads in the same session show the previous preloader video.
+        var isFirstLoad = true;
         try {
-          hasSeen = Boolean(sessionStorage.getItem('cfvd_preloader_seen'));
+          isFirstLoad = !sessionStorage.getItem('cfvd_intro_video_seen');
         } catch(e) {}
+        window.__cfvdIsFirstLoad = isFirstLoad;
 
         var dismissed = false;
         window.__dismissCfvdPreloader = function(immediate) {
           if (dismissed) return;
           dismissed = true;
           try {
-            sessionStorage.setItem('cfvd_preloader_seen', 'true');
+            if (isFirstLoad) {
+              sessionStorage.setItem('cfvd_intro_video_seen', 'true');
+            }
           } catch(e) {}
 
           var root = document.getElementById('root');
@@ -590,7 +521,7 @@
           }, 650);
         };
 
-        if (hasSeen) {
+        if (!isFirstLoad) {
           window.__dismissCfvdPreloader(true);
           return;
         }
@@ -622,61 +553,72 @@
         var soundBadge = document.getElementById('cfvd-sound-badge');
         var soundStatusText = document.getElementById('cfvd-sound-status-text');
 
-        function forceEnableStadiumAudio() {
-          try {
-            video.muted = false;
-            video.volume = 1.0;
-            var p = video.play();
-            if (p !== undefined) {
-              p.catch(function(e) {
-                console.warn('[CFVD Audio] Retry play error:', e);
-              });
-            }
-          } catch(e) {}
+        if (isFirstLoad) {
+          // No sound on first-load intro video
+          if (soundBadge) soundBadge.style.display = 'none';
           if (soundHint) soundHint.style.display = 'none';
-          if (soundStatusText) soundStatusText.textContent = 'SOUND ON';
+          try {
+            sessionStorage.setItem('cfvd_intro_video_seen', 'true');
+          } catch(e) {}
+        } else {
+          function forceEnableStadiumAudio() {
+            try {
+              video.muted = false;
+              video.volume = 1.0;
+              var p = video.play();
+              if (p !== undefined) {
+                p.catch(function(e) {
+                  console.warn('[CFVD Audio] Retry play error:', e);
+                });
+              }
+            } catch(e) {}
+            if (soundHint) soundHint.style.display = 'none';
+            if (soundStatusText) soundStatusText.textContent = 'SOUND ON';
+            if (soundBadge) {
+              soundBadge.style.borderColor = 'rgba(245, 158, 11, 0.9)';
+              soundBadge.style.background = 'rgba(245, 158, 11, 0.28)';
+            }
+          }
+
           if (soundBadge) {
-            soundBadge.style.borderColor = 'rgba(245, 158, 11, 0.9)';
-            soundBadge.style.background = 'rgba(245, 158, 11, 0.28)';
+            soundBadge.style.cursor = 'pointer';
+            soundBadge.addEventListener('click', forceEnableStadiumAudio);
+            soundBadge.addEventListener('touchend', forceEnableStadiumAudio);
+          }
+
+          // Global touch & click listener for mobile devices to unmute on first gesture
+          var gestureEvents = ['touchstart', 'touchend', 'click', 'pointerdown', 'keydown'];
+          function handleUserGesture() {
+            forceEnableStadiumAudio();
+            gestureEvents.forEach(function(evt) {
+              window.removeEventListener(evt, handleUserGesture, true);
+            });
+          }
+          gestureEvents.forEach(function(evt) {
+            window.addEventListener(evt, handleUserGesture, { capture: true, once: true });
+          });
+
+          // Also tapping the preloader video directly un-mutes audio on mobile
+          preloader.addEventListener('touchstart', handleUserGesture, { passive: true, once: true });
+          preloader.addEventListener('click', handleUserGesture, { passive: true, once: true });
+
+          if (soundHint) {
+            soundHint.addEventListener('click', function(e) {
+              e.stopPropagation();
+              forceEnableStadiumAudio();
+            });
+            soundHint.addEventListener('touchend', function(e) {
+              e.stopPropagation();
+              forceEnableStadiumAudio();
+            });
           }
         }
 
-        if (soundBadge) {
-          soundBadge.style.cursor = 'pointer';
-          soundBadge.addEventListener('click', forceEnableStadiumAudio);
-          soundBadge.addEventListener('touchend', forceEnableStadiumAudio);
-        }
-
-        // Global touch & click listener for mobile devices to unmute on first gesture
-        var gestureEvents = ['touchstart', 'touchend', 'click', 'pointerdown', 'keydown'];
-        function handleUserGesture() {
-          forceEnableStadiumAudio();
-          gestureEvents.forEach(function(evt) {
-            window.removeEventListener(evt, handleUserGesture, true);
-          });
-        }
-        gestureEvents.forEach(function(evt) {
-          window.addEventListener(evt, handleUserGesture, { capture: true, once: true });
-        });
-
-        // Also tapping the preloader video directly un-mutes audio on mobile
-        preloader.addEventListener('touchstart', handleUserGesture, { passive: true, once: true });
-        preloader.addEventListener('click', handleUserGesture, { passive: true, once: true });
-
-        if (soundHint) {
-          soundHint.addEventListener('click', function(e) {
-            e.stopPropagation();
-            forceEnableStadiumAudio();
-          });
-          soundHint.addEventListener('touchend', function(e) {
-            e.stopPropagation();
-            forceEnableStadiumAudio();
-          });
-        }
-
-        // Select mobile vs desktop preloader video based on viewport width
+        // Select first-load intro video vs subsequent preloader video
         var isMobileView = window.innerWidth <= 768;
-        var preloaderSrc = isMobileView ? '/preloader-mobile.mp4' : '/preloader.mp4';
+        var preloaderSrc = isFirstLoad
+          ? '/intro-first-load.mp4'
+          : (isMobileView ? '/preloader-mobile.mp4' : '/preloader.mp4');
         var backdropVideo = document.getElementById('cfvd-preloader-backdrop');
         if (backdropVideo) {
           backdropVideo.src = preloaderSrc;

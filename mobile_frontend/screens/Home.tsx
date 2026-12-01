@@ -4866,7 +4866,7 @@ export default function HomeScreen() {
 
       {/* Full-Screen Video Preloader / Intro Player */}
       {showIntroVideo && (
-        <VideoPreloader onComplete={() => setShowIntroVideo(false)} />
+        <VideoPreloader mode="intro" muted={true} onComplete={() => setShowIntroVideo(false)} />
       )}
 
       {/* Dynamic Admin-Controlled Home Portal Popup */}

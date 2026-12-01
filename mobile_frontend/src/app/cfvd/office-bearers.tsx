@@ -2,7 +2,6 @@ import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
-  ActivityIndicator,
   Image,
   StyleSheet,
   useWindowDimensions
@@ -10,6 +9,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import CfvdPageLayout, { CFVD_WEB_FONT } from '../../components/common/CfvdPageLayout';
+import CricketPreloader from '../../components/common/CricketPreloader';
 import { ScorerApi, resolveImageUrl } from '../../services/api';
 import { DEFAULT_CFVD_PAGES, CfvdPagesConfig } from '../../constants/cfvdPages';
 
@@ -51,7 +51,7 @@ export default function CfvdOfficeBearersPage() {
       subtitle={data.subtitle}
     >
       {loading ? (
-        <ActivityIndicator size="small" color="#d97706" style={{ marginVertical: 28 }} />
+        <CricketPreloader visible={true} fullscreen={false} loop={true} />
       ) : (
         <View style={styles.tncaGrid}>
           {data.members.map((member, idx) => {

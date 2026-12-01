@@ -3,7 +3,6 @@ import {
   View,
   Text,
   TouchableOpacity,
-  ActivityIndicator,
   StyleSheet,
   Image,
   ScrollView,
@@ -12,6 +11,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import CfvdPageLayout, { CFVD_WEB_FONT } from '../../components/common/CfvdPageLayout';
+import CricketPreloader from '../../components/common/CricketPreloader';
 import { ScorerApi, resolveImageUrl } from '../../services/api';
 import {
   DEFAULT_INFRASTRUCTURE_ITEMS,
@@ -248,8 +248,7 @@ export default function CfvdInfrastructurePage() {
 
       {loading ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color="#d97706" />
-          <Text style={styles.loadingText}>Loading CFVD infrastructure &amp; venues...</Text>
+          <CricketPreloader visible={true} fullscreen={false} loop={true} />
         </View>
       ) : filteredItems.length === 0 ? (
         <View style={styles.emptyBox}>
