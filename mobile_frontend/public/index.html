@@ -614,11 +614,9 @@
           }
         }
 
-        // Select first-load intro video vs subsequent preloader video
+        // Select desktop vs mobile first-load intro video
         var isMobileView = window.innerWidth <= 768;
-        var preloaderSrc = isFirstLoad
-          ? '/intro-first-load.mp4'
-          : (isMobileView ? '/preloader-mobile.mp4' : '/preloader.mp4');
+        var preloaderSrc = isMobileView ? '/intro-first-load-mobile.mp4' : '/intro-first-load.mp4';
         var backdropVideo = document.getElementById('cfvd-preloader-backdrop');
         if (backdropVideo) {
           backdropVideo.src = preloaderSrc;
