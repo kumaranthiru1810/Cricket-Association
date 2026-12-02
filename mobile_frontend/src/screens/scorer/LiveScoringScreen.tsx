@@ -9677,7 +9677,7 @@ export default function LiveScoringScreen() {
                   )}
 
                   {/* Live Rule 8: Powerplay & Fielding Restrictions Pill + 1-Tap Fielding Violation No-Ball */}
-                  {(() => {
+                  {/* {(() => {
                     const ppOvers = Number(tournamentRules?.powerplay_overs ?? 5);
                     const curOverNum = Math.floor((balls || 0) / 6) + 1;
                     const inPP = curOverNum <= ppOvers;
@@ -9729,7 +9729,7 @@ export default function LiveScoringScreen() {
                         </TouchableOpacity>
                       </View>
                     );
-                  })()}
+                  })()} */}
 
                   {/* Umpire Signals & DLS/VJD Quick Navigation Buttons */}
                   <View style={{ flexDirection: 'row', gap: isDesktop ? 8 : 4, marginBottom: isDesktop ? 10 : 6, flexWrap: 'nowrap' }}>
