@@ -992,7 +992,7 @@ class ScorerService {
         strikerName: (d.striker_id && playerMap[d.striker_id]?.name) || strikerName || 'Striker',
         nonStrikerName: (d.non_striker_id && playerMap[d.non_striker_id]?.name) || nonStrikerName || 'Non-Striker',
         bowlerName: (d.bowler_id && playerMap[d.bowler_id]?.name) || bowlerName || 'Bowler',
-        text: d.wicket ? 'W' : (d.extra_type === 'WIDE' ? 'WD' : (d.extra_type === 'NO_BALL' ? 'NB' : d.runs_batter)),
+        text: d.wicket ? 'W' : (d.extra_type === 'WIDE' ? 'WD' : (d.extra_type === 'NO_BALL' ? 'NB' : (d.extra_type === 'PENALTY' ? `${d.runs_extras || d.total_runs || 5}P` : (d.extra_type === 'BYE' ? `${d.runs_extras || 0}B` : (d.extra_type === 'LEG_BYE' ? `${d.runs_extras || 0}LB` : d.runs_batter))))),
         dismissalText: d.dismissal_text,
         commentary: d.commentary
       })),
