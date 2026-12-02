@@ -72,8 +72,8 @@ router.get('/overview', async (req, res) => {
  */
 router.get('/users', async (req, res) => {
   try {
-    const { role, status } = req.query;
-    const users = await adminService.getUsers(role, status);
+    const { role, status, teamId } = req.query;
+    const users = await adminService.getUsers(role, status, teamId);
     return sendListResponse(res, users, { users });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -278,9 +278,13 @@ router.post('/users', async (req, res) => {
  */
 router.patch('/users/:id/status', async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status, reason, suspendFrom, suspendTo } = req.body;
     const adminEmail = req.adminUser?.email || 'system-admin';
-    const user = await adminService.updateUserStatus(req.params.id, status, adminEmail);
+    const user = await adminService.updateUserStatus(req.params.id, status, adminEmail, {
+      reason,
+      suspendFrom,
+      suspendTo
+    });
     res.json({ success: true, message: `User status set to ${status}`, user });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
@@ -2101,6 +2105,42 @@ router.patch('/users/:id/photo-verification', requireAdminAuth, async (req, res)
 });
 
 /**
+ * POST /api/admin/matches/:matchId/allocate-players
+ * Allocate playing XI / squad players to Team A and Team B for a scheduled match
+ */
+router.post('/matches/:matchId/allocate-players', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const { matchId } = req.params;
+    const { teamAPlayingXI, teamBPlayingXI } = req.body || {};
+
+    const match = await db.models.Match.findOne({ id: matchId });
+    if (!match) {
+      return res.status(404).json({ success: false, message: 'Match not found.' });
+    }
+
+    if (Array.isArray(teamAPlayingXI)) {
+      match.team_a_playing_xi = teamAPlayingXI;
+      match.team_a_allocation_status = teamAPlayingXI.length > 0 ? 'SUBMITTED' : 'PENDING';
+    }
+    if (Array.isArray(teamBPlayingXI)) {
+      match.team_b_playing_xi = teamBPlayingXI;
+      match.team_b_allocation_status = teamBPlayingXI.length > 0 ? 'SUBMITTED' : 'PENDING';
+    }
+    match.schedule_confirmation_status = 'CONFIRMED';
+    await match.save();
+
+    return res.json({
+      success: true,
+      message: 'Match squad players allocated successfully.',
+      match: match.toObject()
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+/**
  * GET /api/admin/reports
  * Day / Month / Year wise report of Tournaments and Matches (with Man of the Match & Points)
  */
@@ -2267,7 +2307,11 @@ router.get('/reports', async (req, res) => {
         player_of_match: m.potm_player_name || m.player_of_match || m.man_of_the_match || '—',
         team_a_points: teamAPoints,
         team_b_points: teamBPoints,
-        points_summary: pointsSummary
+        points_summary: pointsSummary,
+        is_postponed: st === 'POSTPONED' || Boolean(m.postponement?.is_postponed),
+        postponed_reason: m.postponement?.reason || '',
+        original_date: m.postponement?.original_date || '',
+        rescheduled_date: m.postponement?.rescheduled_date || ''
       };
     });
 
@@ -2280,7 +2324,8 @@ router.get('/reports', async (req, res) => {
         totalMatches: reportMatches.length,
         completedMatches: reportMatches.filter(m => m.status === 'COMPLETED').length,
         liveMatches: reportMatches.filter(m => m.status === 'LIVE' || m.status === 'INNINGS_BREAK').length,
-        scheduledMatches: reportMatches.filter(m => m.status === 'SCHEDULED').length
+        scheduledMatches: reportMatches.filter(m => m.status === 'SCHEDULED').length,
+        postponedMatches: reportMatches.filter(m => m.status === 'POSTPONED' || m.is_postponed).length
       },
       tournaments: reportTournaments,
       matches: reportMatches

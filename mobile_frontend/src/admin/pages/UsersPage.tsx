@@ -46,10 +46,11 @@ export const UsersPage: React.FC = () => {
   const [showDualSecurityModal, setShowDualSecurityModal] = useState(false);
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [teamFilter, setTeamFilter] = useState('ALL');
+  const [teamsList, setTeamsList] = useState<Array<{ id: string; name: string }>>([]);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [photoVerifyOnly, setPhotoVerifyOnly] = useState(false);
-  const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
+  const [teamDropdownOpen, setTeamDropdownOpen] = useState(false);
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
 
   // Edit / View Modal
@@ -122,6 +123,17 @@ export const UsersPage: React.FC = () => {
     targetStatus: string;
   }>({ visible: false, user: null, targetStatus: 'ACTIVE' });
 
+  // Suspend Player Modal (Reason + From Date + To Date)
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [suspendModal, setSuspendModal] = useState<{
+    visible: boolean;
+    user: any | null;
+    reason: string;
+    fromDate: string;
+    toDate: string;
+    submitting: boolean;
+  }>({ visible: false, user: null, reason: '', fromDate: todayStr, toDate: '', submitting: false });
+
   // Permanent User Deletion confirmation
   const [confirmDeleteUser, setConfirmDeleteUser] = useState<{
     visible: boolean;
@@ -135,12 +147,13 @@ export const UsersPage: React.FC = () => {
   // Admin Photo Verification Reason & Loading
   const [photoRejectReason, setPhotoRejectReason] = useState('');
   const [verifyingPhoto, setVerifyingPhoto] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{ title: string; uri: string } | null>(null);
 
   const loadUsers = async () => {
     setLoading(true);
     try {
       const res = await adminApi.getUsers({
-        role: roleFilter !== 'ALL' ? roleFilter : undefined,
+        teamId: teamFilter !== 'ALL' ? teamFilter : undefined,
         status: statusFilter !== 'ALL' ? statusFilter : undefined
       });
       if (res && res.success) {
@@ -157,8 +170,17 @@ export const UsersPage: React.FC = () => {
   };
 
   useEffect(() => {
+    adminApi.getAssignableTeams()
+      .then((res: any) => {
+        const list = Array.isArray(res?.teams) ? res.teams : (Array.isArray(res?.data) ? res.data : []);
+        setTeamsList(list.map((t: any) => ({ id: t.id || t.teamId, name: t.name })));
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     loadUsers();
-  }, [roleFilter, statusFilter]);
+  }, [teamFilter, statusFilter]);
 
   // 10-Minute Countdown Timer Effect
   useEffect(() => {
@@ -565,23 +587,31 @@ export const UsersPage: React.FC = () => {
       header: 'Email / Contact',
       sortable: true,
       width: 240,
-      render: item => (
-        <View>
-          <Text style={styles.userEmailText}>{item.email}</Text>
-          {item.mobile && (
+      render: item => {
+        const phoneNum = item.mobile || item.phone || item.player_details?.phone || item.player_details?.mobile || '';
+        const teamLabel = item.team_name || item.player_details?.team_name || item.player_details?.club_choice || '';
+        return (
+          <View>
+            <Text style={styles.userEmailText}>{item.email}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
               <Ionicons name="call-outline" size={11} color="#64748b" />
-              <Text style={styles.userMobileSub}>{item.mobile}</Text>
+              <Text style={styles.userMobileSub}>{phoneNum || 'No Number'}</Text>
             </View>
-          )}
-          {item.aadhaar && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-              <Ionicons name="card-outline" size={11} color="#991b1b" />
-              <Text style={{ color: '#991b1b', fontSize: 10, fontWeight: '700' }}>UIDAI: {item.aadhaar}</Text>
-            </View>
-          )}
-        </View>
-      )
+            {Boolean(teamLabel) && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                <Ionicons name="shield-outline" size={11} color="#0284c7" />
+                <Text style={{ color: '#0284c7', fontSize: 10.5, fontWeight: '700' }}>{teamLabel}</Text>
+              </View>
+            )}
+            {item.aadhaar && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                <Ionicons name="card-outline" size={11} color="#991b1b" />
+                <Text style={{ color: '#991b1b', fontSize: 10, fontWeight: '700' }}>UIDAI: {item.aadhaar}</Text>
+              </View>
+            )}
+          </View>
+        );
+      }
     },
     {
       key: 'role',
@@ -632,6 +662,16 @@ export const UsersPage: React.FC = () => {
         return (
           <View style={{ gap: 4, alignItems: 'flex-start' }}>
             <StatusBadge status={item.status || 'ACTIVE'} size="sm" />
+            {item.status === 'SUSPENDED' && item.suspend_to && (
+              <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#b91c1c' }}>
+                Until {new Date(item.suspend_to).toLocaleDateString()}
+              </Text>
+            )}
+            {item.status === 'SUSPENDED' && Boolean(item.suspend_reason) && (
+              <Text style={{ fontSize: 9.5, color: '#64748b' }} numberOfLines={1}>
+                {item.suspend_reason}
+              </Text>
+            )}
             {String(item.role || '').toUpperCase() === 'PLAYER' && (pvs === 'PENDING_REVIEW' || pvs === 'REJECTED') && (
               <View style={{ backgroundColor: pvs === 'REJECTED' ? '#fef2f2' : '#fffbeb', borderWidth: 1, borderColor: pvs === 'REJECTED' ? '#fca5a5' : '#fcd34d', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
                 <Text style={{ fontSize: 9.5, fontWeight: '800', color: pvs === 'REJECTED' ? '#dc2626' : '#b45309' }}>
@@ -693,6 +733,49 @@ export const UsersPage: React.FC = () => {
         }
 
         const isDynamicAdmin = item.role === 'ADMIN';
+        const isPendingUser = !isDynamicAdmin && item.status === 'PENDING';
+
+        if (isPendingUser) {
+          return (
+            <View style={styles.actionsRow}>
+              <TouchableOpacity
+                style={styles.actionBtn}
+                onPress={() => handleOpenView(item)}
+                accessibilityLabel="View Details"
+              >
+                <EyeIcon size={14} color="#0f2452" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btnApproveCompact, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                onPress={() =>
+                  setConfirmToggle({
+                    visible: true,
+                    user: item,
+                    targetStatus: 'ACTIVE'
+                  })
+                }
+                accessibilityLabel="Approve Player"
+              >
+                <Ionicons name="checkmark" size={12} color="#ffffff" />
+                <Text style={styles.btnApproveCompactText}>Approve</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btnRejectCompact, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                onPress={() =>
+                  setConfirmToggle({
+                    visible: true,
+                    user: item,
+                    targetStatus: 'REJECTED'
+                  })
+                }
+                accessibilityLabel="Reject Player"
+              >
+                <Ionicons name="close" size={12} color="#ffffff" />
+                <Text style={styles.btnRejectCompactText}>Reject</Text>
+              </TouchableOpacity>
+            </View>
+          );
+        }
 
         return (
           <View style={styles.actionsRow}>
@@ -718,10 +801,13 @@ export const UsersPage: React.FC = () => {
                   if (isDynamicAdmin) {
                     handleInitiateAdminStatusAction(item, 'SUSPEND_ADMIN');
                   } else {
-                    setConfirmToggle({
+                    setSuspendModal({
                       visible: true,
                       user: item,
-                      targetStatus: 'INACTIVE'
+                      reason: '',
+                      fromDate: new Date().toISOString().slice(0, 10),
+                      toDate: '',
+                      submitting: false
                     });
                   }
                 }}
@@ -811,62 +897,62 @@ export const UsersPage: React.FC = () => {
             <ShieldIcon size={15} color="#ffffff" style={{ marginRight: 6 }} />
             <Text style={styles.addAdminBtnText} numberOfLines={1}>🛡️ Dual-Admin Security</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.addAdminBtn,
-              isMobile && { flex: 1, minWidth: 140, justifyContent: 'center', paddingHorizontal: 10 }
-            ]}
-            onPress={() => setShowAddAdminModal(true)}
-            activeOpacity={0.8}
-          >
-            <ShieldIcon size={15} color="#ffffff" style={{ marginRight: 6 }} />
-            <Text style={styles.addAdminBtnText} numberOfLines={1}>+ Add Administrator</Text>
-          </TouchableOpacity>
         </View>
       </View>
 
       {/* Role & Status Filter Dropdowns */}
       <View style={[styles.filtersBar, { zIndex: 50, position: 'relative' }]}>
         <View style={styles.filterDropdownsRow}>
-          {/* Role Filter Dropdown */}
-          <View style={[styles.filterDropdownCol, roleDropdownOpen && { zIndex: 100 }]}>
-            <Text style={styles.filterLabel}>Role Filter:</Text>
+          {/* Team Filter Dropdown */}
+          <View style={[styles.filterDropdownCol, teamDropdownOpen && { zIndex: 100 }]}>
+            <Text style={styles.filterLabel}>Team Filter:</Text>
             <View style={{ position: 'relative', flex: 1 }}>
               <TouchableOpacity
-                style={[styles.dropdownTrigger, roleDropdownOpen && styles.dropdownTriggerActive]}
+                style={[styles.dropdownTrigger, teamDropdownOpen && styles.dropdownTriggerActive]}
                 onPress={() => {
-                  setRoleDropdownOpen(prev => !prev);
+                  setTeamDropdownOpen(prev => !prev);
                   setStatusDropdownOpen(false);
                 }}
                 activeOpacity={0.8}
               >
                 <Text style={styles.dropdownTriggerText} numberOfLines={1}>
-                  {roleFilter === 'ADMIN' ? 'ADMINISTRATORS' : roleFilter}
+                  {teamFilter === 'ALL' ? 'ALL TEAMS' : (teamsList.find(t => t.id === teamFilter)?.name || teamFilter)}
                 </Text>
-                <Text style={styles.dropdownCaret}>{roleDropdownOpen ? '▲' : '▼'}</Text>
+                <Text style={styles.dropdownCaret}>{teamDropdownOpen ? '▲' : '▼'}</Text>
               </TouchableOpacity>
-              {roleDropdownOpen && (
-                <View style={styles.dropdownMenu}>
-                  {['ALL', 'ADMIN', 'PLAYER', 'USER'].map(r => {
-                    const label = r === 'ADMIN' ? 'ADMINISTRATORS' : r;
-                    const isSelected = roleFilter === r;
+              {teamDropdownOpen && (
+                <ScrollView style={[styles.dropdownMenu, { maxHeight: 240 }]} nestedScrollEnabled>
+                  <TouchableOpacity
+                    style={[styles.dropdownMenuItem, teamFilter === 'ALL' && styles.dropdownMenuItemActive]}
+                    onPress={() => {
+                      setTeamFilter('ALL');
+                      setTeamDropdownOpen(false);
+                    }}
+                  >
+                    <Text style={[styles.dropdownMenuItemText, teamFilter === 'ALL' && styles.dropdownMenuItemTextActive]}>
+                      ALL TEAMS
+                    </Text>
+                    {teamFilter === 'ALL' && <Text style={styles.dropdownCheck}>✓</Text>}
+                  </TouchableOpacity>
+                  {teamsList.map(t => {
+                    const isSelected = teamFilter === t.id;
                     return (
                       <TouchableOpacity
-                        key={r}
+                        key={t.id}
                         style={[styles.dropdownMenuItem, isSelected && styles.dropdownMenuItemActive]}
                         onPress={() => {
-                          setRoleFilter(r);
-                          setRoleDropdownOpen(false);
+                          setTeamFilter(t.id);
+                          setTeamDropdownOpen(false);
                         }}
                       >
-                        <Text style={[styles.dropdownMenuItemText, isSelected && styles.dropdownMenuItemTextActive]}>
-                          {label}
+                        <Text style={[styles.dropdownMenuItemText, isSelected && styles.dropdownMenuItemTextActive]} numberOfLines={1}>
+                          {t.name}
                         </Text>
                         {isSelected && <Text style={styles.dropdownCheck}>✓</Text>}
                       </TouchableOpacity>
                     );
                   })}
-                </View>
+                </ScrollView>
               )}
             </View>
           </View>
@@ -879,7 +965,7 @@ export const UsersPage: React.FC = () => {
                 style={[styles.dropdownTrigger, statusDropdownOpen && styles.dropdownTriggerActive]}
                 onPress={() => {
                   setStatusDropdownOpen(prev => !prev);
-                  setRoleDropdownOpen(false);
+                  setTeamDropdownOpen(false);
                 }}
                 activeOpacity={0.8}
               >
@@ -1408,6 +1494,63 @@ export const UsersPage: React.FC = () => {
                           </View>
                         </View>
 
+                        {/* Uploaded Player Documents Gallery (Passport, Aadhaar Card, Bonafide, Offer Letter) */}
+                        {(() => {
+                          const toDisplayUri = (raw: any) => {
+                            if (!raw || typeof raw !== 'string') return '';
+                            return raw.startsWith('data:') ? raw : (resolveImageUrl(raw) || raw);
+                          };
+                          const docs = [
+                            { key: 'passport', label: 'Passport Photo', uri: toDisplayUri(photoUri) },
+                            { key: 'aadhaar', label: 'Aadhaar Card', uri: toDisplayUri(pd.aadhaar_card_image || activeUser.aadhaar_card_image) },
+                            { key: 'bonafide', label: 'Bonafide Certificate', uri: toDisplayUri(pd.bonafide_certificate_image || activeUser.bonafide_certificate_image) },
+                            { key: 'offer', label: 'Offer Letter', uri: toDisplayUri(pd.offer_letter_image || activeUser.offer_letter_image) }
+                          ].filter((d) => Boolean(d.uri));
+
+                          return (
+                            <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#cbd5e1', gap: 8 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0f2452' }}>
+                                🗂️ Uploaded Documents ({docs.length})
+                              </Text>
+                              {docs.length === 0 ? (
+                                <Text style={{ fontSize: 11, color: '#64748b' }}>
+                                  No documents uploaded for this player yet.
+                                </Text>
+                              ) : (
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                                  {docs.map((doc) => (
+                                    <TouchableOpacity
+                                      key={doc.key}
+                                      activeOpacity={0.8}
+                                      onPress={() => setPreviewDoc({ title: `${activeUser.name} — ${doc.label}`, uri: doc.uri })}
+                                      style={{
+                                        width: 125,
+                                        backgroundColor: '#f8fafc',
+                                        borderWidth: 1,
+                                        borderColor: '#cbd5e1',
+                                        borderRadius: 8,
+                                        padding: 6,
+                                        alignItems: 'center',
+                                        gap: 4
+                                      }}
+                                    >
+                                      <Image
+                                        source={{ uri: doc.uri }}
+                                        style={{ width: 110, height: 80, borderRadius: 6, backgroundColor: '#e2e8f0' }}
+                                        resizeMode="cover"
+                                      />
+                                      <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a', textAlign: 'center' }} numberOfLines={1}>
+                                        {doc.label}
+                                      </Text>
+                                      <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#2563eb' }}>Tap to View</Text>
+                                    </TouchableOpacity>
+                                  ))}
+                                </View>
+                              )}
+                            </View>
+                          );
+                        })()}
+
                         {/* Admin Passport Photo Verification Panel */}
                         <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#cbd5e1', gap: 8 }}>
                           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
@@ -1665,6 +1808,22 @@ export const UsersPage: React.FC = () => {
                         <Text style={[styles.btnCancelText, { color: '#0f2452' }]}>🖨️ Print Form</Text>
                       </TouchableOpacity>
                     )}
+                    {activeUser.status === 'PENDING' && (
+                      <TouchableOpacity
+                        style={[styles.btnSave, { backgroundColor: '#16a34a' }]}
+                        onPress={() => {
+                          const target = activeUser;
+                          setActiveUser(null);
+                          setConfirmToggle({
+                            visible: true,
+                            user: target,
+                            targetStatus: 'ACTIVE'
+                          });
+                        }}
+                      >
+                        <Text style={styles.btnSaveText}>✓ Approve Player</Text>
+                      </TouchableOpacity>
+                    )}
                     <TouchableOpacity style={styles.btnCancel} onPress={() => setActiveUser(null)}>
                       <Text style={styles.btnCancelText}>Close</Text>
                     </TouchableOpacity>
@@ -1679,6 +1838,36 @@ export const UsersPage: React.FC = () => {
         </Modal>
       )}
 
+      {/* Full-Size Uploaded Document Preview Modal */}
+      <Modal
+        visible={Boolean(previewDoc)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPreviewDoc(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialog, { maxWidth: 680 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                {previewDoc?.title || 'Document Preview'}
+              </Text>
+              <TouchableOpacity onPress={() => setPreviewDoc(null)}>
+                <CloseIcon size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+            <View style={{ padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f172a' }}>
+              {previewDoc?.uri ? (
+                <Image
+                  source={{ uri: previewDoc.uri }}
+                  style={{ width: '100%', height: 420, borderRadius: 8 }}
+                  resizeMode="contain"
+                />
+              ) : null}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Status Toggle Confirmation */}
       <ConfirmDialog
         visible={confirmToggle.visible}
@@ -1689,6 +1878,156 @@ export const UsersPage: React.FC = () => {
         onConfirm={handleConfirmStatusToggle}
         onCancel={() => setConfirmToggle(prev => ({ ...prev, visible: false }))}
       />
+
+      {/* Suspend Player Modal (Reason + From Date + To Date) */}
+      <Modal
+        visible={suspendModal.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSuspendModal(prev => ({ ...prev, visible: false }))}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialog, { maxWidth: 460 }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>Suspend Player</Text>
+                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
+                  {suspendModal.user?.name} ({suspendModal.user?.id})
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setSuspendModal(prev => ({ ...prev, visible: false }))}>
+                <CloseIcon size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.modalBody, { gap: 14 }]}>
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Suspension Reason *</Text>
+                <TextInput
+                  style={[styles.fieldInput, { minHeight: 74, textAlignVertical: 'top' }]}
+                  value={suspendModal.reason}
+                  onChangeText={(val) => setSuspendModal(prev => ({ ...prev, reason: val }))}
+                  placeholder="Enter reason for suspension..."
+                  placeholderTextColor="#94a3b8"
+                  multiline
+                />
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={styles.fieldLabel}>From Date *</Text>
+                  {Platform.OS === 'web' ? (
+                    <input
+                      type="date"
+                      value={suspendModal.fromDate}
+                      onChange={(e: any) => setSuspendModal(prev => ({ ...prev, fromDate: e.target.value }))}
+                      style={{
+                        height: 40,
+                        padding: '0 10px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff'
+                      }}
+                    />
+                  ) : (
+                    <TextInput
+                      style={styles.fieldInput}
+                      value={suspendModal.fromDate}
+                      onChangeText={(val) => setSuspendModal(prev => ({ ...prev, fromDate: val }))}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  )}
+                </View>
+
+                <View style={[styles.fieldGroup, { flex: 1 }]}>
+                  <Text style={styles.fieldLabel}>To Date *</Text>
+                  {Platform.OS === 'web' ? (
+                    <input
+                      type="date"
+                      value={suspendModal.toDate}
+                      min={suspendModal.fromDate || undefined}
+                      onChange={(e: any) => setSuspendModal(prev => ({ ...prev, toDate: e.target.value }))}
+                      style={{
+                        height: 40,
+                        padding: '0 10px',
+                        borderRadius: 8,
+                        border: '1px solid #cbd5e1',
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff'
+                      }}
+                    />
+                  ) : (
+                    <TextInput
+                      style={styles.fieldInput}
+                      value={suspendModal.toDate}
+                      onChangeText={(val) => setSuspendModal(prev => ({ ...prev, toDate: val }))}
+                      placeholder="YYYY-MM-DD"
+                      placeholderTextColor="#94a3b8"
+                    />
+                  )}
+                </View>
+              </View>
+
+              <Text style={{ fontSize: 11.5, color: '#64748b' }}>
+                Note: After the end date finishes, the player's status will automatically revert to ACTIVE in the database.
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 8, backgroundColor: '#f1f5f9' }}
+                onPress={() => setSuspendModal(prev => ({ ...prev, visible: false }))}
+                disabled={suspendModal.submitting}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ paddingHorizontal: 16, paddingVertical: 9, borderRadius: 8, backgroundColor: '#dc2626', opacity: suspendModal.submitting ? 0.6 : 1 }}
+                disabled={suspendModal.submitting}
+                onPress={async () => {
+                  const reason = suspendModal.reason.trim();
+                  const fromDate = suspendModal.fromDate.trim();
+                  const toDate = suspendModal.toDate.trim();
+                  if (!reason) {
+                    showToast('Please enter a suspension reason.', 'error');
+                    return;
+                  }
+                  if (!fromDate || !toDate) {
+                    showToast('Please select both From Date and To Date.', 'error');
+                    return;
+                  }
+                  if (toDate < fromDate) {
+                    showToast('To Date must be on or after From Date.', 'error');
+                    return;
+                  }
+                  setSuspendModal(prev => ({ ...prev, submitting: true }));
+                  try {
+                    await adminApi.updateUserStatus(suspendModal.user.id, 'SUSPENDED', {
+                      reason,
+                      suspendFrom: fromDate,
+                      suspendTo: toDate
+                    });
+                    showToast(`${suspendModal.user.name} suspended until ${toDate}.`, 'success');
+                    setSuspendModal(prev => ({ ...prev, visible: false, submitting: false }));
+                    loadUsers();
+                  } catch (err: any) {
+                    showToast(`Suspend failed: ${err.message}`, 'error');
+                    setSuspendModal(prev => ({ ...prev, submitting: false }));
+                  }
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#ffffff' }}>
+                  {suspendModal.submitting ? 'Suspending...' : 'Confirm Suspend'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* 1. Add Administrator Modal */}
       {showAddAdminModal && (

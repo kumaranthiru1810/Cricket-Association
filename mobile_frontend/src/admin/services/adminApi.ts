@@ -207,11 +207,12 @@ export const adminApi = {
   },
 
   // 3. Users Management
-  getUsers: async (params?: { search?: string; role?: string; status?: string }) => {
+  getUsers: async (params?: { search?: string; role?: string; status?: string; teamId?: string }) => {
     const cleanParams: Record<string, string> = {};
     if (params?.search) cleanParams.search = params.search;
     if (params?.role && params.role !== 'ALL') cleanParams.role = params.role;
     if (params?.status && params.status !== 'ALL') cleanParams.status = params.status;
+    if (params?.teamId && params.teamId !== 'ALL') cleanParams.teamId = params.teamId;
     const query = new URLSearchParams(cleanParams).toString();
     return adminRequest(`/admin/users${query ? '?' + query : ''}`);
   },
@@ -240,10 +241,14 @@ export const adminApi = {
     });
   },
 
-  updateUserStatus: async (id: string, status: string) => {
+  updateUserStatus: async (
+    id: string,
+    status: string,
+    options?: { reason?: string; suspendFrom?: string; suspendTo?: string }
+  ) => {
     return adminRequest(`/admin/users/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status })
+      body: JSON.stringify({ status, ...(options || {}) })
     });
   },
 
@@ -1070,6 +1075,16 @@ export const adminApi = {
     role?: string;
   }) => {
     return adminRequest('/admin/assign/player', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  allocateMatchPlayers: async (matchId: string, payload: {
+    teamAPlayingXI: string[];
+    teamBPlayingXI: string[];
+  }) => {
+    return adminRequest(`/admin/matches/${encodeURIComponent(matchId)}/allocate-players`, {
       method: 'POST',
       body: JSON.stringify(payload)
     });

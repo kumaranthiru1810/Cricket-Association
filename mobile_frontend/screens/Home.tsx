@@ -727,6 +727,9 @@ export default function HomeScreen() {
             scoreB: payload.scoreB !== undefined ? payload.scoreB : (payload.battingTeamId === m.teamBId ? payload.score : m.scoreB),
             lastDelivery: latestDelivery,
             lastEvent: latestDelivery,
+            currentBatters: payload.currentBatters !== undefined ? payload.currentBatters : m.currentBatters,
+            currentBowler: payload.currentBowler !== undefined ? payload.currentBowler : m.currentBowler,
+            currentInningsNumber: payload.currentInningsNumber !== undefined ? payload.currentInningsNumber : m.currentInningsNumber,
             currentInnings: payload.currentInnings || m.currentInnings,
             status: payload.status || m.status,
             rawStatus: payload.status || m.rawStatus,
@@ -770,8 +773,11 @@ export default function HomeScreen() {
             if (!lm) return m;
             return {
               ...m,
-              scoreA: lm.scoreA !== undefined ? lm.scoreA : m.scoreA,
-              scoreB: lm.scoreB !== undefined ? lm.scoreB : m.scoreB,
+              scoreA: lm.scoreA !== undefined && lm.scoreA !== null ? lm.scoreA : m.scoreA,
+              scoreB: lm.scoreB !== undefined && lm.scoreB !== null ? lm.scoreB : m.scoreB,
+              currentBatters: lm.currentBatters !== undefined ? lm.currentBatters : m.currentBatters,
+              currentBowler: lm.currentBowler !== undefined ? lm.currentBowler : m.currentBowler,
+              currentInningsNumber: lm.currentInningsNumber !== undefined ? lm.currentInningsNumber : m.currentInningsNumber,
               status: lm.status || m.status
             };
           }));
@@ -1803,6 +1809,41 @@ export default function HomeScreen() {
                           </View>
                         </View>
 
+                        {/* Live Crease: Current Batsmen & Bowler */}
+                        {isLive && (Array.isArray(m.currentBatters) && m.currentBatters.length > 0 || m.currentBowler) && (
+                          <View
+                            style={{
+                              backgroundColor: '#f8fafc',
+                              borderWidth: 1,
+                              borderColor: '#e2e8f0',
+                              borderRadius: 8,
+                              paddingHorizontal: 10,
+                              paddingVertical: 7,
+                              marginTop: 6,
+                              marginBottom: 4,
+                              gap: 4
+                            }}
+                          >
+                            {Array.isArray(m.currentBatters) && m.currentBatters.length > 0 && (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                                {m.currentBatters.map((bt: any, bIdx: number) => (
+                                  <Text
+                                    key={bt.id || bIdx}
+                                    style={{ fontSize: 11.5, fontWeight: bt.isStriker ? '800' : '600', color: '#0f172a' }}
+                                  >
+                                    🏏 {bt.name}{bt.isStriker ? '*' : ''} {bt.runs}({bt.balls})
+                                  </Text>
+                                ))}
+                              </View>
+                            )}
+                            {Boolean(m.currentBowler) && (
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#0369a1' }}>
+                                ⚾ {m.currentBowler.name}: {m.currentBowler.overs}-{m.currentBowler.maidens ?? 0}-{m.currentBowler.runs ?? 0}-{m.currentBowler.wickets ?? 0}
+                              </Text>
+                            )}
+                          </View>
+                        )}
+
                         {/* VPL Broadcast Live Ball Action Overlay */}
                         {isLive && (() => {
                           const lastDel = m.lastDelivery || m.lastEvent;
@@ -1867,7 +1908,7 @@ export default function HomeScreen() {
                           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Ionicons name="time-outline" size={12} color="#f5c43d" style={{ marginRight: 4 }} />
                             <Text style={[styles.matchStatusNoteGold, isSmallMobile && { fontSize: 11 }]}>
-                              Live Inning in Progress ({m.overs || 20} Overs)
+                              {m.currentInningsNumber === 2 ? '2nd Innings in Progress' : 'Live Inning in Progress'} ({m.overs || 20} Overs)
                             </Text>
                           </View>
                         ) : isUpcoming ? (
@@ -3478,7 +3519,7 @@ export default function HomeScreen() {
                 <Ionicons name="business-outline" size={15} color="#0e184e" style={{ marginRight: 6 }} />
                 <Text style={styles.sectionTagBadgeText}>GOVERNING CRICKET BODY</Text>
               </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>The Heritage of Cricket in Virudhunagar</Text>
+              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>The Heritage of Cricket in Virudhunagar District</Text>
             </View>
 
             <View style={[styles.aboutGrid, isMobile && { flexDirection: 'column' }]}>
@@ -3878,141 +3919,6 @@ export default function HomeScreen() {
             </View>
           </View>
         </View>
-
-        {/* ─── 14B. TOURNAMENT COMMITTEE & OFFICE BEARERS ───────────────── */}
-        {committeeConfig?.enabled && (
-          <View style={{ backgroundColor: '#f8fafc', paddingVertical: 28, borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
-            <View style={[styles.container, containerResponsiveStyle]}>
-              <View style={{ marginBottom: 16 }}>
-                <Text style={{ fontSize: 11, fontWeight: '800', color: '#b45309', letterSpacing: 1, textTransform: 'uppercase' }}>
-                  Official District Administration
-                </Text>
-                <Text style={{ fontSize: isMobile ? 19 : 23, fontWeight: '900', color: '#0f172a', marginTop: 2 }}>
-                  👥 {committeeConfig.sectionTitle || 'Tournament Committee & Office Bearers'}
-                </Text>
-              </View>
-
-              <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 16, alignItems: 'stretch' }}>
-                {/* Committee Roles Card */}
-                <View style={{
-                  flex: 1.2,
-                  backgroundColor: '#ffffff',
-                  borderRadius: 14,
-                  padding: 16,
-                  borderWidth: 1,
-                  borderColor: '#e2e8f0',
-                  gap: 10
-                }}>
-                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#1e3a8a', marginBottom: 2 }}>
-                    Tournament Coordinators & Officials
-                  </Text>
-                  {(() => {
-                    const allRoles = committeeConfig.roles || [];
-                    const totalRolePages = Math.ceil(allRoles.length / COMMITTEE_ROLES_PER_PAGE) || 1;
-                    const safeRolePage = Math.min(committeeRolePage, totalRolePages);
-                    const paginatedRoles = allRoles.slice(
-                      (safeRolePage - 1) * COMMITTEE_ROLES_PER_PAGE,
-                      safeRolePage * COMMITTEE_ROLES_PER_PAGE
-                    );
-                    return (
-                      <>
-                        {paginatedRoles.map((r: any, idx: number) => (
-                          <View
-                            key={`home-role-${idx}`}
-                            style={{
-                              paddingVertical: 8,
-                              borderBottomWidth: idx < paginatedRoles.length - 1 ? 1 : 0,
-                              borderBottomColor: '#f1f5f9'
-                            }}
-                          >
-                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#64748b', textTransform: 'uppercase' }}>
-                              {r.roleTitle}
-                            </Text>
-                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>
-                              {r.members}
-                            </Text>
-                          </View>
-                        ))}
-                        <BootstrapPagination
-                          currentPage={safeRolePage}
-                          totalPages={totalRolePages}
-                          onPageChange={(p) => setCommitteeRolePage(p)}
-                          totalItems={allRoles.length}
-                          pageSize={COMMITTEE_ROLES_PER_PAGE}
-                          itemLabel="officials"
-                        />
-                      </>
-                    );
-                  })()}
-                </View>
-
-                {/* Ground In-Charges + Notice Card */}
-                <View style={{
-                  flex: 1,
-                  backgroundColor: '#ffffff',
-                  borderRadius: 14,
-                  padding: 16,
-                  borderWidth: 1,
-                  borderColor: '#e2e8f0',
-                  justifyContent: 'space-between',
-                  gap: 14
-                }}>
-                  <View>
-                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#065f46', marginBottom: 10 }}>
-                      🏟️ Ground In-Charges
-                    </Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      {(committeeConfig.groundInCharges || []).map((g: any, idx: number) => (
-                        <View
-                          key={`home-ground-${idx}`}
-                          style={{
-                            paddingHorizontal: 10,
-                            paddingVertical: 7,
-                            borderRadius: 10,
-                            backgroundColor: '#f0fdf4',
-                            borderWidth: 1,
-                            borderColor: '#bbf7d0'
-                          }}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#166534' }}>{g.groundName}</Text>
-                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#0f172a' }}>{g.inCharge}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-
-                  {(committeeConfig.teamNotice || committeeConfig.signatoryName) && (
-                    <View style={{
-                      padding: 12,
-                      borderRadius: 10,
-                      backgroundColor: '#fffbeb',
-                      borderWidth: 1,
-                      borderColor: '#fde68a',
-                      gap: 8
-                    }}>
-                      {committeeConfig.teamNotice ? (
-                        <Text style={{ fontSize: 12.5, color: '#78350f', lineHeight: 18 }}>
-                          <Text style={{ fontWeight: '800' }}>Request to Teams: </Text>
-                          {committeeConfig.teamNotice}
-                        </Text>
-                      ) : null}
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#64748b' }}>
-                          {committeeConfig.noticeDate ? `Date: ${committeeConfig.noticeDate}` : ''}
-                        </Text>
-                        {committeeConfig.signatoryName ? (
-                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0f172a' }}>
-                            {committeeConfig.signatoryTitle || 'Secretary'}: {committeeConfig.signatoryName}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </View>
-          </View>
-        )}
 
         {/* ─── 15. MAIN FOOTER ───────────────────────────────────────────── */}
         <View style={[styles.footer, { paddingTop: 22, paddingBottom: 16 }]}>

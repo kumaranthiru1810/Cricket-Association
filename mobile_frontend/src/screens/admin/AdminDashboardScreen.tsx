@@ -447,6 +447,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [scorers, setScorers] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [umpires, setUmpires] = useState<any[]>([]);
+  const [totalPlayersCount, setTotalPlayersCount] = useState<number>(0);
   const [newsList, setNewsList] = useState<any[]>([]);
 
   // Filters
@@ -654,6 +655,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
   // Match Inspection, Cancel, Postpone & Reschedule Modals
   const [selectedMatchModal, setSelectedMatchModal] = useState<any | null>(null);
+  const [allocateModal, setAllocateModal] = useState<{
+    visible: boolean;
+    match: any | null;
+    activeTeam: 'A' | 'B';
+    loading: boolean;
+    saving: boolean;
+    teamAPlayers: any[];
+    teamBPlayers: any[];
+    selectedA: Record<string, boolean>;
+    selectedB: Record<string, boolean>;
+  }>({
+    visible: false,
+    match: null,
+    activeTeam: 'A',
+    loading: false,
+    saving: false,
+    teamAPlayers: [],
+    teamBPlayers: [],
+    selectedA: {},
+    selectedB: {}
+  });
   const [isConfirmingScheduleId, setIsConfirmingScheduleId] = useState<string | null>(null);
   const [cancelMatchModal, setCancelMatchModal] = useState<{ id: string; teamA: string; teamB: string } | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState<string>('Inclement weather / ground unplayable');
@@ -984,6 +1006,20 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       setTeams(backendTeams);
       setScorers(backendScorers);
       setUmpires(backendUmpires);
+
+      // Fetch real total players count from DB
+      try {
+        const dashStats = await adminApi.getDashboardStats();
+        if (dashStats?.success && dashStats?.stats?.totalPlayers !== undefined) {
+          setTotalPlayersCount(Number(dashStats.stats.totalPlayers) || 0);
+        } else {
+          const fallbackPlayers = backendTeams.reduce((acc, t) => acc + (Array.isArray(t.members) ? t.members.length : 0), 0);
+          setTotalPlayersCount(fallbackPlayers);
+        }
+      } catch (_e) {
+        const fallbackPlayers = backendTeams.reduce((acc, t) => acc + (Array.isArray(t.members) ? t.members.length : 0), 0);
+        setTotalPlayersCount(fallbackPlayers);
+      }
 
       // 2. Fetch live news from MongoDB
       const newsRes = await ScorerApi.getNews();
@@ -1769,6 +1805,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         notes: match_notes || ''
       };
 
+      let newlyCreatedMatch: any = null;
       if (editingMatch) {
         await ScorerApi.updateMatch(editingMatch.id, payload);
         const alertMsg = notifyTeamsOnTimeChange
@@ -1783,13 +1820,14 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         );
       } else {
         const res = await ScorerApi.scheduleMatch(payload);
-        const newId = res?.match?.id || res?.match?._id || 'Created';
-        showNotification(`✓ New match fixture successfully scheduled (ID: ${newId}).`);
+        newlyCreatedMatch = res?.match || null;
+        const newId = newlyCreatedMatch?.id || newlyCreatedMatch?._id || 'Created';
+        showNotification(`✓ New match fixture successfully scheduled (ID: ${newId}) and released to Scorer.`);
 
         // Requirement 3.E: Successful Scheduling dialog
         await showSuccess(
           'Match Scheduled Successfully!',
-          `The fixture between ${teamAName} and ${teamBName} has been saved successfully.`
+          `The fixture between ${teamAName} and ${teamBName} has been saved and sent to the assigned Scorer. You can now allocate players for both teams.`
         );
       }
 
@@ -1799,6 +1837,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       setEditingMatch(null);
       setScheduleStep(1);
       await loadMatchesAndLogistics();
+      if (newlyCreatedMatch && newlyCreatedMatch.id) {
+        handleOpenAllocateModal(newlyCreatedMatch);
+      }
     } catch (err: any) {
       // Requirement 3.F: API Error with retry option and preserve form data
       setScheduleFormError(err.message || 'Failed to save match schedule.');
@@ -1814,6 +1855,68 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       }
     } finally {
       setIsSubmittingSchedule(false);
+    }
+  };
+
+  const handleOpenAllocateModal = async (matchObj: any) => {
+    if (!matchObj) return;
+    setAllocateModal({
+      visible: true,
+      match: matchObj,
+      activeTeam: 'A',
+      loading: true,
+      saving: false,
+      teamAPlayers: [],
+      teamBPlayers: [],
+      selectedA: {},
+      selectedB: {}
+    });
+    try {
+      const [resA, resB] = await Promise.all([
+        adminApi.getAssignablePlayers({ teamId: matchObj.team_a_id, limit: 200 }).catch(() => ({ players: [] })),
+        adminApi.getAssignablePlayers({ teamId: matchObj.team_b_id, limit: 200 }).catch(() => ({ players: [] }))
+      ]);
+      const listA = Array.isArray(resA?.players) ? resA.players : [];
+      const listB = Array.isArray(resB?.players) ? resB.players : [];
+      const xiA = new Set((matchObj.team_a_playing_xi || []).map(String));
+      const xiB = new Set((matchObj.team_b_playing_xi || []).map(String));
+      const selA: Record<string, boolean> = {};
+      listA.forEach((p: any) => {
+        const pid = String(p.playerId || p.id);
+        selA[pid] = xiA.has(pid) || xiA.has(String(p.id));
+      });
+      const selB: Record<string, boolean> = {};
+      listB.forEach((p: any) => {
+        const pid = String(p.playerId || p.id);
+        selB[pid] = xiB.has(pid) || xiB.has(String(p.id));
+      });
+      setAllocateModal(prev => ({
+        ...prev,
+        loading: false,
+        teamAPlayers: listA,
+        teamBPlayers: listB,
+        selectedA: selA,
+        selectedB: selB
+      }));
+    } catch (_e) {
+      setAllocateModal(prev => ({ ...prev, loading: false }));
+    }
+  };
+
+  const handleSaveAllocatePlayers = async () => {
+    const m = allocateModal.match;
+    if (!m) return;
+    const teamAPlayingXI = Object.keys(allocateModal.selectedA).filter(k => allocateModal.selectedA[k]);
+    const teamBPlayingXI = Object.keys(allocateModal.selectedB).filter(k => allocateModal.selectedB[k]);
+    setAllocateModal(prev => ({ ...prev, saving: true }));
+    try {
+      await adminApi.allocateMatchPlayers(m.id, { teamAPlayingXI, teamBPlayingXI });
+      showNotification(`✓ Match players allocated (${teamAPlayingXI.length} & ${teamBPlayingXI.length}) and synced to Scorer.`);
+      setAllocateModal(prev => ({ ...prev, visible: false, saving: false }));
+      await loadMatchesAndLogistics();
+    } catch (err: any) {
+      showError('Allocation Failed', err?.message || 'Unable to allocate match players.');
+      setAllocateModal(prev => ({ ...prev, saving: false }));
     }
   };
 
@@ -2439,6 +2542,76 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const overallRejected = scorerRejected + teamRejected + umpireRejected;
   const overallSegments = getDonutSegments(overallApproved, overallPending, overallRejected, totalOverall);
 
+  // Real DB Latest Entries for Overview (sorted newest first across Teams, Scorers, Umpires)
+  const latestEntries = useMemo(() => {
+    const entries: any[] = [];
+    teams.forEach((t) => {
+      entries.push({
+        id: `TEAM-${t.teamId}`,
+        name: t.teamName || 'Registered Club',
+        category: 'CLUB',
+        status: (t.status || 'Pending').toUpperCase(),
+        subtitle: `Coach ${t.coach?.name || 'N/A'} • ${t.taluk || 'Virudhunagar'} • ${t.members?.length ?? 0} Squad Players`,
+        phone: t.coach?.phone || '',
+        date: t.registrationDate || '',
+        tab: 'teams' as AdminTab
+      });
+    });
+    scorers.forEach((s) => {
+      entries.push({
+        id: `SCORER-${s.scorerId}`,
+        name: s.scorerName || 'Scorer',
+        category: 'SCORER',
+        status: (s.status || 'Pending').toUpperCase(),
+        subtitle: `${s.grade || 'District Panel'} • ${s.experienceYears || 0} Yrs Exp${s.taluk ? ` • ${s.taluk}` : ''}`,
+        phone: s.phone && s.phone !== '—' ? s.phone : '',
+        date: s.registrationDate || '',
+        tab: 'scorers' as AdminTab
+      });
+    });
+    umpires.forEach((u) => {
+      entries.push({
+        id: `UMPIRE-${u.umpireId}`,
+        name: u.umpireName || 'Umpire',
+        category: 'UMPIRE',
+        status: (u.status || 'Pending').toUpperCase(),
+        subtitle: `${u.qualification || 'District Panel'} • ${u.district || 'Virudhunagar'}${u.certificationNumber && u.certificationNumber !== '—' ? ` • Cert ${u.certificationNumber}` : ''}`,
+        phone: u.phone && u.phone !== '—' ? u.phone : '',
+        date: u.registrationDate || '',
+        tab: 'umpires' as AdminTab
+      });
+    });
+    return entries
+      .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())
+      .slice(0, 5);
+  }, [teams, scorers, umpires]);
+
+  // Real DB District Registry Breakdown Chart (Teams, Players, Scorers, Umpires, Completed Matches)
+  const registryChart = useMemo(() => {
+    const items = [
+      { key: 'teams', label: 'Teams', count: teams.length, color: '#2563eb' },
+      { key: 'players', label: 'Players', count: totalPlayersCount, color: '#10b981' },
+      { key: 'scorers', label: 'Scorers', count: scorers.length, color: '#7c3aed' },
+      { key: 'umpires', label: 'Umpires', count: umpires.length, color: '#0284c7' },
+      { key: 'completed', label: 'Completed Matches', count: completedMatchesCount, color: '#f59e0b' }
+    ];
+    const total = items.reduce((sum, it) => sum + it.count, 0);
+    let cursor = 0;
+    const stops: string[] = [];
+    const enriched = items.map((it) => {
+      const pct = total > 0 ? Math.round((it.count / total) * 100) : 20;
+      const start = cursor;
+      const end = Math.min(100, start + (total > 0 ? (it.count / total) * 100 : 20));
+      stops.push(`${it.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`);
+      cursor = end;
+      return { ...it, pct };
+    });
+    const conicGradient = total > 0
+      ? `conic-gradient(${stops.join(', ')})`
+      : 'conic-gradient(#e2e8f0 0% 100%)';
+    return { items: enriched, total, conicGradient };
+  }, [teams.length, totalPlayersCount, scorers.length, umpires.length, completedMatchesCount]);
+
   const renderSidebarContent = (isMobileDrawer: boolean = false) => {
     const isCollapsed = !isMobileDrawer && sidebarCollapsed;
     return (
@@ -2516,7 +2689,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             <Ionicons name="person-outline" size={18} color={activeTab === 'users' ? '#ffffff' : '#475569'} />
             {!isCollapsed && (
               <Text style={[styles.sidebarNavLabel, activeTab === 'users' && styles.sidebarNavLabelActive]}>
-                Players
+                Player Registration
               </Text>
             )}
           </TouchableOpacity>
@@ -2570,7 +2743,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             )}
           </TouchableOpacity>
 
-          {/* Assign Players to Teams */}
+          {/* Transfer Players Between Teams */}
           <TouchableOpacity
             style={[
               styles.sidebarNavItem,
@@ -2586,7 +2759,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             <MaterialCommunityIcons name="account-switch" size={18} color={activeTab === 'assign' ? '#ffffff' : '#475569'} />
             {!isCollapsed && (
               <Text style={[styles.sidebarNavLabel, activeTab === 'assign' && styles.sidebarNavLabelActive]}>
-                Assign
+                Transfer
               </Text>
             )}
           </TouchableOpacity>
@@ -3078,9 +3251,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {activeTab === 'settings' && <Ionicons name="settings-outline" size={22} color="#0f172a" />}
                     <Text style={[styles.pageHeaderTitle, !isDesktop && { fontSize: 17 }]}>
                       {activeTab === 'overview' && 'Command Center Overview'}
-                      {activeTab === 'users' && 'Players Management'}
+                      {activeTab === 'users' && 'Player Registration'}
                       {activeTab === 'teams' && 'Team Registrations'}
-                      {activeTab === 'assign' && 'Assign Players to Teams'}
+                      {activeTab === 'assign' && 'Transfer Players'}
                       {activeTab === 'scorers' && 'Scorer Management'}
                       {activeTab === 'umpires' && 'Umpires Management'}
                       {activeTab === 'schedules' && 'Match Schedules'}
@@ -4626,100 +4799,84 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
 
                     <View style={{ gap: 10, marginTop: 14 }}>
-                      {/* Entry 1 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#059669' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>Virudhunagar Spartans CC</Text>
-                            <View style={styles.badgeCategoryEmerald}>
-                              <Text style={styles.badgeCategoryEmeraldText}>CLUB • APPROVED</Text>
-                            </View>
-                          </View>
-                          <Text style={styles.overviewActivitySub}>Coach M. Gurumoorthy • Virudhunagar Central • 15 Squad Players</Text>
+                      {latestEntries.length === 0 ? (
+                        <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+                          <Ionicons name="document-text-outline" size={28} color="#94a3b8" />
+                          <Text style={{ fontSize: 13, color: '#64748b', marginTop: 6, fontWeight: '600' }}>
+                            No submissions recorded in database yet.
+                          </Text>
                         </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewEmerald}
-                          onPress={() => setActiveTab('teams')}
-                        >
-                          <Text style={styles.btnActionViewEmeraldText}>Review</Text>
-                        </TouchableOpacity>
-                      </View>
+                      ) : (
+                        latestEntries.map((entry) => {
+                          const isApproved = entry.status === 'APPROVED';
+                          const isRejected = entry.status === 'REJECTED';
+                          const dotColor = isApproved ? '#059669' : isRejected ? '#dc2626' : '#f59e0b';
+                          const badgeStyle = isApproved
+                            ? styles.badgeCategoryEmerald
+                            : isRejected
+                              ? styles.badgeCategoryAmber
+                              : styles.badgeCategoryPurple;
+                          const badgeTextStyle = isApproved
+                            ? styles.badgeCategoryEmeraldText
+                            : isRejected
+                              ? styles.badgeCategoryAmberText
+                              : styles.badgeCategoryPurpleText;
+                          const btnStyle = entry.tab === 'scorers'
+                            ? styles.btnActionViewViolet
+                            : entry.tab === 'umpires'
+                              ? styles.btnActionViewCyan
+                              : styles.btnActionViewEmerald;
+                          const btnTextStyle = entry.tab === 'scorers'
+                            ? styles.btnActionViewVioletText
+                            : entry.tab === 'umpires'
+                              ? styles.btnActionViewCyanText
+                              : styles.btnActionViewEmeraldText;
 
-                      {/* Entry 2 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#4f46e5' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>Rajesh Kumar M</Text>
-                            <View style={styles.badgeCategoryPurple}>
-                              <Text style={styles.badgeCategoryPurpleText}>SCORER • AUTHORIZED</Text>
+                          return (
+                            <View key={entry.id} style={styles.overviewActivityRow}>
+                              <View style={[styles.overviewActivityDot, { backgroundColor: dotColor }]} />
+                              <View style={{ flex: 1 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <Text style={styles.overviewActivityName}>{entry.name}</Text>
+                                  <View style={badgeStyle}>
+                                    <Text style={badgeTextStyle}>
+                                      {entry.category} • {entry.status}
+                                    </Text>
+                                  </View>
+                                </View>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                  <Text style={styles.overviewActivitySub}>{entry.subtitle}</Text>
+                                  {Boolean(entry.phone) && (
+                                    <>
+                                      <Ionicons name="call-outline" size={11} color="#64748b" />
+                                      <Text style={styles.overviewActivitySub}>{entry.phone}</Text>
+                                    </>
+                                  )}
+                                </View>
+                              </View>
+                              <TouchableOpacity
+                                style={btnStyle}
+                                onPress={() => setActiveTab(entry.tab)}
+                              >
+                                <Text style={btnTextStyle}>{entry.tab === 'umpires' ? 'Inspect' : 'Review'}</Text>
+                              </TouchableOpacity>
                             </View>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivitySub}>Grade A Elite Panel • 5 Yrs Exp •</Text>
-                            <Ionicons name="call-outline" size={11} color="#64748b" />
-                            <Text style={styles.overviewActivitySub}>+91 94431 82741</Text>
-                          </View>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewViolet}
-                          onPress={() => setActiveTab('scorers')}
-                        >
-                          <Text style={styles.btnActionViewVioletText}>Review</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* Entry 3 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#f59e0b' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>P. Soundararajan</Text>
-                            <View style={styles.badgeCategoryAmber}>
-                              <Text style={styles.badgeCategoryAmberText}>UMPIRE • PENDING</Text>
-                            </View>
-                          </View>
-                          <Text style={styles.overviewActivitySub}>TNCA District Panel • Sivakasi Taluk • Cert TNCA-D-8821</Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewCyan}
-                          onPress={() => setActiveTab('umpires')}
-                        >
-                          <Text style={styles.btnActionViewCyanText}>Inspect</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* Entry 4 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#d97706' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>Rajapalayam Royals CC</Text>
-                            <View style={styles.badgeCategoryAmber}>
-                              <Text style={styles.badgeCategoryAmberText}>CLUB • PENDING</Text>
-                            </View>
-                          </View>
-                          <Text style={styles.overviewActivitySub}>Coach S. Ramanathan • Rajapalayam Taluk • 15 Squad Players</Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewEmerald}
-                          onPress={() => setActiveTab('teams')}
-                        >
-                          <Text style={styles.btnActionViewEmeraldText}>Review</Text>
-                        </TouchableOpacity>
-                      </View>
+                          );
+                        })
+                      )}
                     </View>
                   </View>
 
-                  {/* Right Column: District Registration Distribution Donut Gauge */}
+                  {/* Right Column: District Accreditation Gauge (Teams, Players, Scorers, Umpires, Completed Matches) */}
                   <View style={[styles.whiteItemCard, styles.donutCardAlign, { flex: 1 }]}>
                     <View style={styles.overviewSectionHeaderRow}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <Ionicons name="pie-chart-outline" size={18} color="#0284c7" />
                         <View>
                           <Text style={styles.overviewSectionTitle}>District Accreditation Gauge</Text>
-                          <Text style={styles.overviewSectionSubtitle}>Proportional clearance distribution</Text>
+                          <Text style={styles.overviewSectionSubtitle}>
+                            Teams, Players, Scorers, Umpires & Completed Matches
+                          </Text>
                         </View>
                       </View>
                     </View>
@@ -4732,23 +4889,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           !isDesktop && { width: 140, height: 140, borderRadius: 70 },
                           Platform.OS === 'web'
                             ? ({
-                              background: `conic-gradient(#10b981 0% ${overallSegments.appPct}%, #f59e0b ${overallSegments.appPct}% ${overallSegments.appPct + overallSegments.pendPct}%, #ef4444 ${overallSegments.appPct + overallSegments.pendPct}% 100%)`,
-                              backgroundImage: `conic-gradient(#10b981 0% ${overallSegments.appPct}%, #f59e0b ${overallSegments.appPct}% ${overallSegments.appPct + overallSegments.pendPct}%, #ef4444 ${overallSegments.appPct + overallSegments.pendPct}% 100%)`
+                              background: registryChart.conicGradient,
+                              backgroundImage: registryChart.conicGradient
                             } as any)
                             : {
                               borderWidth: 10,
-                              borderColor: '#10b981',
+                              borderColor: '#2563eb',
                               borderTopColor: '#10b981',
-                              borderRightColor: overallSegments.pendPct > 0 ? '#f59e0b' : '#10b981',
-                              borderBottomColor: overallSegments.rejPct > 0 ? '#ef4444' : '#10b981',
-                              borderLeftColor: '#10b981',
+                              borderRightColor: '#7c3aed',
+                              borderBottomColor: '#f59e0b',
+                              borderLeftColor: '#0284c7',
                               backgroundColor: '#ffffff'
                             }
                         ]}
                       >
                         <View style={[styles.donutHole, { backgroundColor: '#ffffff' }, !isDesktop && { width: 80, height: 80, borderRadius: 40 }]}>
-                          <Text style={[styles.donutNumber, { color: '#0f172a' }, !isDesktop && { fontSize: 24 }]}>{totalOverall}</Text>
-                          <Text style={[styles.donutUnitLabel, { color: '#d97706' }, !isDesktop && { fontSize: 8 }]}>OFFICIALS</Text>
+                          <Text style={[styles.donutNumber, { color: '#0f172a' }, !isDesktop && { fontSize: 24 }]}>
+                            {registryChart.total}
+                          </Text>
+                          <Text style={[styles.donutUnitLabel, { color: '#0284c7' }, !isDesktop && { fontSize: 8 }]}>
+                            RECORDS
+                          </Text>
                         </View>
                       </View>
                     </View>
@@ -4756,36 +4917,32 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {/* Proportional Distribution Bar */}
                     <View style={styles.distributionBarWrapper}>
                       <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {overallSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${overallSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                        {registryChart.items.map((it) =>
+                          it.count > 0 ? (
+                            <View
+                              key={it.key}
+                              style={[
+                                styles.distributionBarSegment,
+                                {
+                                  width: `${Math.max(4, it.pct)}%`,
+                                  backgroundColor: it.color
+                                }
+                              ]}
+                            />
+                          ) : null
                         )}
-                        {overallSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${overallSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {overallSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${overallSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
-                      </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{overallSegments.appPct}% Approved ({overallApproved})</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{overallSegments.pendPct}% Pending ({overallPending})</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{overallSegments.rejPct}% Rejected ({overallRejected})</Text>
                       </View>
                     </View>
 
-                    <View style={styles.donutLegendRow}>
-                      <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-                        <Text style={[styles.legendText, { color: '#334155' }]}>Approved ({overallApproved})</Text>
-                      </View>
-                      <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#f59e0b' }]} />
-                        <Text style={[styles.legendText, { color: '#334155' }]}>Pending ({overallPending})</Text>
-                      </View>
-                      <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#ef4444' }]} />
-                        <Text style={[styles.legendText, { color: '#334155' }]}>Rejected ({overallRejected})</Text>
-                      </View>
+                    <View style={[styles.donutLegendRow, { flexWrap: 'wrap', justifyContent: 'center', gap: 10 }]}>
+                      {registryChart.items.map((it) => (
+                        <View key={it.key} style={styles.legendItem}>
+                          <View style={[styles.legendDot, { backgroundColor: it.color }]} />
+                          <Text style={[styles.legendText, { color: '#334155' }]}>
+                            {it.label}: {it.count} ({registryChart.total > 0 ? it.pct : 0}%)
+                          </Text>
+                        </View>
+                      ))}
                     </View>
                   </View>
                 </View>
@@ -5453,6 +5610,15 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               </View>
                             </View>
                             <View style={styles.metaCell}>
+                              <Text style={styles.metaLabel}>Official Umpires</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                <MaterialCommunityIcons name="scale-balance" size={12} color="#475569" />
+                                <Text style={styles.metaVal} numberOfLines={1}>
+                                  {[m.umpire1_name, m.umpire2_name].filter(Boolean).join(' • ') || 'Not Assigned'}
+                                </Text>
+                              </View>
+                            </View>
+                            <View style={styles.metaCell}>
                               <Text style={styles.metaLabel}>Current Status</Text>
                               <Text style={styles.metaVal}>
                                 {isLive ? 'Scorecard Active' : (isCompleted ? 'Finalized' : (isCancelled ? 'Cancelled' : (isPostponed ? 'Postponed' : 'Awaiting Toss')))}
@@ -5654,6 +5820,17 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                             {isScheduled && (
                               <>
+                                <TouchableOpacity
+                                  style={[styles.btnOutlineEdit, { borderColor: '#2563eb', backgroundColor: '#eff6ff', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                  onPress={() => handleOpenAllocateModal(m)}
+                                  activeOpacity={0.8}
+                                >
+                                  <Ionicons name="people-outline" size={13} color="#1d4ed8" />
+                                  <Text style={[styles.btnOutlineEditText, { color: '#1d4ed8', fontWeight: '700' }]}>
+                                    Allocate Players
+                                  </Text>
+                                </TouchableOpacity>
+
                                 {m.schedule_confirmation_status !== 'CONFIRMED' && (
                                   <TouchableOpacity
                                     style={[
@@ -9130,6 +9307,153 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   <Text style={styles.modalApproveBtnText}>Edit Schedule</Text>
                 </TouchableOpacity>
               )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Allocate Match Players Modal */}
+      <Modal
+        visible={allocateModal.visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAllocateModal(prev => ({ ...prev, visible: false }))}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogMedium, { maxWidth: 640, maxHeight: '88%' }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalTitle}>Allocate Players to Match</Text>
+                <Text style={styles.modalSubtitle}>
+                  {allocateModal.match?.team_a_name || 'Team A'} vs {allocateModal.match?.team_b_name || 'Team B'} • {allocateModal.match?.id}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setAllocateModal(prev => ({ ...prev, visible: false }))}
+                style={styles.modalCloseBtn}
+              >
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Team Switcher Tabs */}
+            <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingTop: 10 }}>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  paddingVertical: 9,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  backgroundColor: allocateModal.activeTeam === 'A' ? '#0f2452' : '#f1f5f9'
+                }}
+                onPress={() => setAllocateModal(prev => ({ ...prev, activeTeam: 'A' }))}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: allocateModal.activeTeam === 'A' ? '#ffffff' : '#334155' }}>
+                  {allocateModal.match?.team_a_name || 'Team A'} ({Object.values(allocateModal.selectedA).filter(Boolean).length}/{allocateModal.teamAPlayers.length})
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{
+                  flex: 1,
+                  paddingVertical: 9,
+                  borderRadius: 8,
+                  alignItems: 'center',
+                  backgroundColor: allocateModal.activeTeam === 'B' ? '#0f2452' : '#f1f5f9'
+                }}
+                onPress={() => setAllocateModal(prev => ({ ...prev, activeTeam: 'B' }))}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: allocateModal.activeTeam === 'B' ? '#ffffff' : '#334155' }}>
+                  {allocateModal.match?.team_b_name || 'Team B'} ({Object.values(allocateModal.selectedB).filter(Boolean).length}/{allocateModal.teamBPlayers.length})
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ paddingHorizontal: 18, paddingVertical: 12, maxHeight: 380 }}>
+              {allocateModal.loading ? (
+                <View style={{ paddingVertical: 32, alignItems: 'center' }}>
+                  <ActivityIndicator size="large" color="#0f2452" />
+                  <Text style={{ marginTop: 8, color: '#64748b', fontSize: 12.5 }}>Loading team players...</Text>
+                </View>
+              ) : (() => {
+                const isA = allocateModal.activeTeam === 'A';
+                const list = isA ? allocateModal.teamAPlayers : allocateModal.teamBPlayers;
+                const selMap = isA ? allocateModal.selectedA : allocateModal.selectedB;
+                if (list.length === 0) {
+                  return (
+                    <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+                      <Ionicons name="people-outline" size={28} color="#94a3b8" />
+                      <Text style={{ marginTop: 6, color: '#64748b', fontSize: 13 }}>
+                        No players found in this team. Use Transfer Players to add players to the team.
+                      </Text>
+                    </View>
+                  );
+                }
+                return (
+                  <View style={{ gap: 8 }}>
+                    {list.map((p: any, idx: number) => {
+                      const pid = String(p.playerId || p.id);
+                      const checked = Boolean(selMap[pid]);
+                      return (
+                        <TouchableOpacity
+                          key={pid}
+                          onPress={() => {
+                            setAllocateModal(prev => ({
+                              ...prev,
+                              [isA ? 'selectedA' : 'selectedB']: {
+                                ...(isA ? prev.selectedA : prev.selectedB),
+                                [pid]: !checked
+                              }
+                            }));
+                          }}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: 10,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: checked ? '#10b981' : '#e2e8f0',
+                            backgroundColor: checked ? '#ecfdf5' : '#ffffff'
+                          }}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>
+                              {idx + 1}. {p.name}
+                            </Text>
+                            <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                              {p.role || 'PLAYER'}{p.jerseyNumber ? ` • #${p.jerseyNumber}` : ''}{p.phone || p.mobile ? ` • ${p.phone || p.mobile}` : ''}
+                            </Text>
+                          </View>
+                          <Ionicons
+                            name={checked ? 'checkbox' : 'square-outline'}
+                            size={22}
+                            color={checked ? '#059669' : '#94a3b8'}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                );
+              })()}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setAllocateModal(prev => ({ ...prev, visible: false }))}
+                disabled={allocateModal.saving}
+              >
+                <Text style={styles.modalCancelBtnText}>Close</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalApproveBtn, { opacity: allocateModal.saving ? 0.6 : 1 }]}
+                onPress={handleSaveAllocatePlayers}
+                disabled={allocateModal.saving}
+              >
+                <Text style={styles.modalApproveBtnText}>
+                  {allocateModal.saving ? 'Saving...' : 'Save Player Allocation'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>

@@ -910,8 +910,8 @@ export const ScorerApi = {
   // Team Registration with 15 Squad Players (PDF Module 3)
   registerTeam: async (payload: {
     teamName: string;
-    coachName: string;
-    coachEmail: string;
+    coachName?: string;
+    coachEmail?: string;
     coachPhone?: string;
     coachMobile?: string;
     phone?: string;
@@ -921,7 +921,7 @@ export const ScorerApi = {
     password?: string;
     taluk?: string;
     city?: string;
-    players: Array<{ name: string; email: string; role?: string; jerseyNumber?: number; phone?: string; aadhaar?: string }>;
+    players?: Array<{ name: string; email: string; role?: string; jerseyNumber?: number; phone?: string; aadhaar?: string }>;
     otp?: string;
   }) => {
     const res = await request('/auth/register-team', {

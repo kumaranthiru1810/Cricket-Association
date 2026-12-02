@@ -32,17 +32,13 @@ class MatchService {
     const match = await db.models.Match.findOne({ id: matchId }).lean();
     if (!match) throw { status: 404, message: `Match '${matchId}' not found in MongoDB database.` };
 
-    if (match.status === 'SCHEDULED' && match.schedule_confirmation_status !== 'CONFIRMED' && user?.role !== 'ADMIN') {
-      throw { status: 403, message: 'Match schedule is pending confirmation by Admin after team allocations.' };
-    }
-
     const teamMap = await scorerService.getTeamMap();
     const teamA = teamMap[match.team_a_id] || { id: match.team_a_id, name: match.team_a_id };
     const teamB = teamMap[match.team_b_id] || { id: match.team_b_id, name: match.team_b_id };
 
-    const [teamAPlayers, teamBPlayers, teamASubstitutePlayers, teamBSubstitutePlayers, rule15, tournamentDoc] = await Promise.all([
-      scorerService.getSquadForTeam(match.team_a_id, match),
-      scorerService.getSquadForTeam(match.team_b_id, match),
+    const [rawTeamAPlayers, rawTeamBPlayers, teamASubstitutePlayers, teamBSubstitutePlayers, rule15, tournamentDoc] = await Promise.all([
+      scorerService.getSquadForTeam(match.team_a_id, null),
+      scorerService.getSquadForTeam(match.team_b_id, null),
       scorerService.getSubstitutesForTeam(match.team_a_id, match),
       scorerService.getSubstitutesForTeam(match.team_b_id, match),
       this.getRule15Config(),
@@ -53,6 +49,17 @@ class MatchService {
         ]
       }).lean()
     ]);
+
+    const xiSetA = new Set((match.team_a_playing_xi || []).map(String));
+    const xiSetB = new Set((match.team_b_playing_xi || []).map(String));
+    const teamAPlayers = (rawTeamAPlayers || []).map(p => ({
+      ...p,
+      is_playing_xi: xiSetA.has(String(p.id)) || (p._id && xiSetA.has(String(p._id)))
+    }));
+    const teamBPlayers = (rawTeamBPlayers || []).map(p => ({
+      ...p,
+      is_playing_xi: xiSetB.has(String(p.id)) || (p._id && xiSetB.has(String(p._id)))
+    }));
 
     const buildTournamentRules = (tDoc, mDoc) => {
       const FORMAT_LABELS = {
@@ -198,10 +205,6 @@ class MatchService {
 
     const match = await db.models.Match.findOne({ id: matchId });
     if (!match) throw { status: 404, message: `Match '${matchId}' not found.` };
-
-    if (match.schedule_confirmation_status !== 'CONFIRMED' && user?.role !== 'ADMIN') {
-      throw { status: 403, message: 'Cannot start match: Schedule confirmation is pending Admin approval.' };
-    }
 
     const winnerTeamId = tossWinner || match.team_a_id;
     const decision = tossDecision || 'BAT';
