@@ -227,6 +227,9 @@ class InningsService {
       match.postponement.is_postponed = false;
       match.status_comment = 'Resumed live by official scorer';
     }
+    if (normalized === 'LIVE' && String(match.result_summary || '').trim().toLowerCase().startsWith('postponed:')) {
+      match.result_summary = null;
+    }
 
     if (normalized === 'LIVE') {
       const inn1 = await db.models.Innings.findOne({ match_id: matchId, innings_number: 1 });

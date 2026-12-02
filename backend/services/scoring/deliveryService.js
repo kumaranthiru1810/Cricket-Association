@@ -577,6 +577,10 @@ class DeliveryService {
       matchUpdateFields.current_break = null;
       matchUpdateFields.status_comment = '';
     }
+    if (!isMatchCompleted && String(matchUpdateFields.result_summary || '').trim().toLowerCase().startsWith('postponed:')) {
+      matchUpdateFields.result_summary = null;
+      matchUpdateFields['postponement.is_postponed'] = false;
+    }
 
     const deliveryId = 'DEL-' + Date.now() + '-' + String(++deliverySequence).padStart(6, '0');
 

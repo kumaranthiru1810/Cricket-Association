@@ -2368,14 +2368,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       else if (matchFilter === 'POSTPONED') matchStatusFilter = statusUpper === 'POSTPONED' || !!m.postponement?.is_postponed;
       else if (matchFilter === 'REQUESTS') matchStatusFilter = m.umpire_postponement_request?.status === 'PENDING';
 
-      const q = matchSearchQuery.toLowerCase().trim();
+      const q = matchSearchQuery.toLowerCase().trim().replace(/\s+/g, ' ');
+      const teamA = (m.team_a_name || m.team_a_id || '').toLowerCase();
+      const teamB = (m.team_b_name || m.team_b_id || '').toLowerCase();
+      const searchableText = [
+        teamA,
+        teamB,
+        `${teamA} vs ${teamB}`,
+        `${teamB} vs ${teamA}`,
+        `${teamA} v ${teamB}`,
+        `${teamB} v ${teamA}`,
+        (m.venue || '').toLowerCase(),
+        (m.tournament_name || '').toLowerCase(),
+        (m.id || '').toLowerCase(),
+        (m.match_date || '').toLowerCase(),
+        (m.assigned_scorer_name || m.scorer_name || '').toLowerCase()
+      ].join(' ');
+      const tokens = q.split(/\s+/).filter(t => t && t !== 'vs' && t !== 'vs.' && t !== 'v');
       const matchSearch =
         !q ||
-        (m.team_a_name || m.team_a_id || '').toLowerCase().includes(q) ||
-        (m.team_b_name || m.team_b_id || '').toLowerCase().includes(q) ||
-        (m.venue || '').toLowerCase().includes(q) ||
-        (m.tournament_name || '').toLowerCase().includes(q) ||
-        (m.id || '').toLowerCase().includes(q);
+        searchableText.includes(q) ||
+        (tokens.length > 0 && tokens.every(tok => searchableText.includes(tok)));
 
       return matchStatusFilter && matchSearch;
     });
@@ -8036,8 +8049,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
 
                     {/* Duplicate Umpire Validation Banner */}
-                    {scheduleForm.umpire1_name && scheduleForm.umpire2_name &&
-                     scheduleForm.umpire1_name.trim().toLowerCase() === scheduleForm.umpire2_name.trim().toLowerCase() && (
+                    {Boolean(
+                      scheduleForm.umpire1_name &&
+                      scheduleForm.umpire2_name &&
+                      scheduleForm.umpire1_name.trim().toLowerCase() === scheduleForm.umpire2_name.trim().toLowerCase()
+                    ) && (
                       <View style={{ backgroundColor: '#fee2e2', padding: 8, borderRadius: 6, borderWidth: 1, borderColor: '#fca5a5', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Ionicons name="warning" size={14} color="#991b1b" />
                         <Text style={{ fontSize: 11.5, color: '#991b1b', fontWeight: '700', flex: 1 }}>

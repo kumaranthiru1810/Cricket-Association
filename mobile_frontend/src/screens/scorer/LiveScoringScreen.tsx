@@ -691,6 +691,10 @@ export default function LiveScoringScreen() {
   const [selectedOverthrowFielders, setSelectedOverthrowFielders] = useState<string[]>([]);
   const [isOverthrowFielderDropdownOpen, setIsOverthrowFielderDropdownOpen] = useState<boolean>(false);
   const [showExtrasModal, setShowExtrasModal] = useState<boolean>(false);
+  const [extrasModalStep, setExtrasModalStep] = useState<'MAIN' | 'NO_BALL' | 'WIDE'>('MAIN');
+  const [selectedNoBallType, setSelectedNoBallType] = useState<string>('NO_BALL');
+  const [noBallRuns, setNoBallRuns] = useState<number>(0);
+  const [wideRuns, setWideRuns] = useState<number>(0);
   const [showDeadBallModal, setShowDeadBallModal] = useState<boolean>(false);
   const [deadBallReason, setDeadBallReason] = useState<string>('Umpire intervention / Play stopped');
   const [showFieldingModal, setShowFieldingModal] = useState<boolean>(false);
@@ -1065,13 +1069,6 @@ export default function LiveScoringScreen() {
       } else if (payload?.action === 'BREAK_ADDED' && payload?.currentBreak) {
         setCurrentBreak(payload.currentBreak);
       }
-      if (payload?.noBallWarning && !dismissedNoBallBowlers.includes(payload.noBallWarning.bowlerId)) {
-        setNoBallAlert({
-          bowlerId: payload.noBallWarning.bowlerId,
-          bowlerName: payload.noBallWarning.bowlerName || bowler?.name || 'Current Bowler',
-          count: payload.noBallWarning.noBallCount || 2
-        });
-      }
     });
 
     // Full sync every 60s & reconnect flush
@@ -1080,7 +1077,7 @@ export default function LiveScoringScreen() {
         handleSyncOfflineQueue();
       }
       if (deliveryQueueRef.current.length === 0) {
-        loadLiveState(false).catch(() => {});
+        loadLiveState(false).catch(() => { });
       }
     }, 60000);
 
@@ -1089,7 +1086,7 @@ export default function LiveScoringScreen() {
         if (deliveryQueueRef.current.length > 0) {
           flushDeliveryQueue();
         } else {
-          loadLiveState(false).catch(() => {});
+          loadLiveState(false).catch(() => { });
         }
       });
     }
@@ -1701,10 +1698,10 @@ export default function LiveScoringScreen() {
         setShowBowlerModal(true);
       }
       if (deliveryQueueRef.current.length === 0) {
-        loadLiveState(false).catch(() => {});
+        loadLiveState(false).catch(() => { });
       }
     } else if (res.data?.isMatchCompleted || res.matchStatus === 'INNINGS_BREAK' || res.matchStatus === 'COMPLETED') {
-      loadLiveState(false).catch(() => {});
+      loadLiveState(false).catch(() => { });
     }
 
     if (res.isFreeHit || res.data?.isFreeHit || type === 'noball') {
@@ -1822,18 +1819,6 @@ export default function LiveScoringScreen() {
         maxQuota: bqWarn.maxQuota
       });
     }
-
-    const nbWarn = res?.noBallWarning || res?.data?.noBallWarning;
-    const currentBowlerNoBalls = (bowler?.no_balls || bowler?.noBalls || 0) + (type === 'noball' ? 1 : 0);
-    const isSecondNoBall = (nbWarn && (nbWarn.noBallCount >= 2 || nbWarn.beamerCount >= 2)) || (type === 'noball' && currentBowlerNoBalls >= 2);
-    const targetBowlerId = nbWarn?.bowlerId || bowler?.id || 'B1';
-    if (isSecondNoBall && !dismissedNoBallBowlers.includes(targetBowlerId)) {
-      setNoBallAlert({
-        bowlerId: targetBowlerId,
-        bowlerName: nbWarn?.bowlerName || bowler?.name || 'Current Bowler',
-        count: nbWarn?.noBallCount || currentBowlerNoBalls || 2
-      });
-    }
   };
 
   const flushDeliveryQueue = async () => {
@@ -1877,7 +1862,7 @@ export default function LiveScoringScreen() {
               deliveryQueueRef.current = [];
               setPendingSyncCount(0);
               isFlushingQueueRef.current = false;
-              await loadLiveState(false).catch(() => {});
+              await loadLiveState(false).catch(() => { });
               const errMsg = String(err?.message || '');
               const isStaleConflict = err?.status === 409 || errMsg.toLowerCase().includes('stale delivery state');
               if (isStaleConflict) {
@@ -1933,6 +1918,12 @@ export default function LiveScoringScreen() {
       return;
     }
 
+    if (!isBallInProgress) {
+      const msg = 'Please click "START OVER ▶" before scoring runs or deliveries.';
+      Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Start Over Required', msg);
+      return;
+    }
+
     // Auto-prompt Wagon Wheel for boundaries (4s and 6s) ONLY IF enabled by user (otherwise instant scoring)
     if (autoPromptWagonWheel && (run === 4 || run === 6) && type === 'normal' && !customOpts.wagonSector) {
       setPendingBoundaryRun(run);
@@ -1959,7 +1950,7 @@ export default function LiveScoringScreen() {
       runsExtras = 0;
     } else if (type === 'wide') {
       runsBatter = 0;
-      runsExtras = 1 + run;
+      runsExtras = typeof customOpts.runsExtras === 'number' ? customOpts.runsExtras : (1 + run);
     } else if (type === 'noball') {
       if (customOpts.isByeOrLegBye) {
         runsBatter = 0;
@@ -2093,6 +2084,7 @@ export default function LiveScoringScreen() {
       const temp = updatedStriker;
       updatedStriker = updatedNonStriker;
       updatedNonStriker = temp;
+      setIsBallInProgress(false);
     }
 
     setStriker(updatedStriker);
@@ -2109,7 +2101,8 @@ export default function LiveScoringScreen() {
 
     const optimisticDel = {
       id: `temp-${Date.now()}`,
-      ball: `${ovNum}.${bNum}`,
+      overNumber: ovNum + 1,
+      ball: `${ovNum + 1}.${bNum}`,
       runs: totalDelRuns,
       runsBatter,
       runsExtras,
@@ -2117,11 +2110,9 @@ export default function LiveScoringScreen() {
       extraType: customOpts.extraType || extraTypeMap[type] || 'NONE',
       noBallReason: customOpts.noBallReason || undefined,
       wicket: false,
-      text: ballLabel,
-      overNumber: ovNum
+      text: ballLabel
     };
     setRecentDeliveries(prev => [optimisticDel, ...(prev || [])]);
-    setIsBallInProgress(false);
 
     // =========================================================================
     // ORDERED SEQUENTIAL QUEUE SYNC: NEVER BLOCKS NEXT BALL TAP
@@ -2234,7 +2225,7 @@ export default function LiveScoringScreen() {
         remarks: finalReason
       });
     } else if (moreRunsReasonKey === 'WIDE' || finalReason.toLowerCase().includes('wide')) {
-      await handleScore(1, 'wide', {
+      await handleScore(Math.max(0, totalR - 1), 'wide', {
         runsExtras: totalR,
         extraType: 'WIDE',
         remarks: finalReason
@@ -2244,7 +2235,19 @@ export default function LiveScoringScreen() {
         extraType: 'NO_BALL',
         remarks: finalReason
       });
-    } else if (moreRunsReasonKey === 'PENALTY' || moreRunsReasonKey === 'RULE_PENALTY_RUNS' || finalReason.toLowerCase().includes('penalty')) {
+    } else if (moreRunsReasonKey === 'OVERTHROW') {
+      await handleScore(totalR, 'bye', {
+        extraType: 'BYE',
+        isOverthrow: true,
+        remarks: finalReason
+      });
+    } else if (moreRunsReasonKey === 'PENALTY') {
+      await handleScore(0, 'normal', {
+        runsExtras: 5,
+        extraType: 'PENALTY',
+        remarks: finalReason
+      });
+    } else if (moreRunsReasonKey === 'RULE_PENALTY_RUNS' || finalReason.toLowerCase().includes('penalty')) {
       await handleScore(0, 'normal', {
         runsExtras: totalR,
         extraType: 'PENALTY',
@@ -2298,31 +2301,60 @@ export default function LiveScoringScreen() {
   };
 
   const handleExtrasSelect = async (extraTypeKey: string) => {
+    if (extraTypeKey === 'NO_BALL_MENU') {
+      setSelectedNoBallType('NO_BALL');
+      setNoBallRuns(0);
+      setExtrasModalStep('NO_BALL');
+      return;
+    }
+    if (extraTypeKey === 'WIDE_MENU') {
+      setWideRuns(0);
+      setExtrasModalStep('WIDE');
+      return;
+    }
     setShowExtrasModal(false);
-    if (extraTypeKey === 'WIDE') {
-      await handleScore(0, 'wide');
-    } else if (extraTypeKey === 'NO_BALL') {
-      await handleScore(0, 'noball', { remarks: 'Front-foot crease overstep' });
-    } else if (extraTypeKey === 'NO_BALL_BEAMER') {
-      await handleScore(0, 'noball', { noBallReason: 'BEAMER', isDangerousDelivery: true, remarks: 'Dangerous waist-high full toss (Law 41.7)' });
-    } else if (extraTypeKey === 'NO_BALL_BOUNCER') {
-      await handleScore(0, 'noball', { noBallReason: 'BOUNCER', remarks: 'Bouncer limit exceeded (Law 41.6)' });
+    setExtrasModalStep('MAIN');
+    if (extraTypeKey === 'MORE_RUNS') {
+      setMoreRunsReasonKey('');
+      setMoreRunsReason('');
+      setCustomMoreRunsReason('');
+      setShowMoreRunsModal(true);
     } else if (extraTypeKey === 'DEAD_BALL') {
       setShowDeadBallModal(true);
     } else if (extraTypeKey === 'BYE') {
       await handleScore(1, 'bye');
     } else if (extraTypeKey === 'LEG_BYE') {
       await handleScore(1, 'legbye');
-    } else if (extraTypeKey === 'NO_BALL_BYE') {
-      await handleScore(1, 'noball', { isByeOrLegBye: true, remarks: 'No Ball + 1 Bye (Law 21.18)' });
-    } else if (extraTypeKey === 'NO_BALL_LEG_BYE') {
-      await handleScore(1, 'noball', { isByeOrLegBye: true, remarks: 'No Ball + 1 Leg Bye (Law 21.18)' });
-    } else if (extraTypeKey === 'NO_BALL_RUNS') {
-      setCustomCategory('noball_bat');
-      setCustomRunsInput('1');
-      setShowCustomModal(true);
     } else if (extraTypeKey === 'PENALTY') {
       setShowPenaltyModal(true);
+    }
+  };
+
+  const handleConfirmWideExtra = async () => {
+    const r = Math.max(0, Number(wideRuns) || 0);
+    setShowExtrasModal(false);
+    setExtrasModalStep('MAIN');
+    await handleScore(r, 'wide', {
+      remarks: r > 0 ? `Wide + ${r} runs` : 'Wide ball'
+    });
+  };
+
+  const handleConfirmNoBallExtra = async () => {
+    const r = Math.max(0, Number(noBallRuns) || 0);
+    setShowExtrasModal(false);
+    setExtrasModalStep('MAIN');
+    if (selectedNoBallType === 'NO_BALL_BEAMER') {
+      await handleScore(r, 'noball', { noBallReason: 'BEAMER', isDangerousDelivery: true, remarks: 'Dangerous waist-high full toss (Law 41.7)' });
+    } else if (selectedNoBallType === 'NO_BALL_BOUNCER') {
+      await handleScore(r, 'noball', { noBallReason: 'BOUNCER', remarks: 'Bouncer limit exceeded (Law 41.6)' });
+    } else if (selectedNoBallType === 'NO_BALL_BYE') {
+      await handleScore(r, 'noball', { isByeOrLegBye: true, remarks: `No Ball + ${r} Bye (Law 21.18)` });
+    } else if (selectedNoBallType === 'NO_BALL_LEG_BYE') {
+      await handleScore(r, 'noball', { isByeOrLegBye: true, remarks: `No Ball + ${r} Leg Bye (Law 21.18)` });
+    } else if (selectedNoBallType === 'NO_BALL_RUNS') {
+      await handleScore(r, 'noball', { remarks: `No Ball + ${r} Runs Off Bat` });
+    } else {
+      await handleScore(r, 'noball', { remarks: r > 0 ? `Front-foot crease overstep + ${r} bat runs` : 'Front-foot crease overstep' });
     }
   };
 
@@ -3273,9 +3305,9 @@ export default function LiveScoringScreen() {
       const targetTeamName = penaltyTargetTeam === 'B'
         ? (matchInfo?.teamB || 'Team B')
         : (matchInfo?.teamA || 'Team A');
-      const targetTeamId = penaltyTargetTeam === 'B'
+      const targetTeamId = (penaltyTargetTeam === 'B'
         ? matchInfo?.teamBId
-        : matchInfo?.teamAId;
+        : matchInfo?.teamAId) || undefined;
 
       const finalReason = customPenaltyReason.trim()
         ? customPenaltyReason.trim()
@@ -3614,7 +3646,7 @@ export default function LiveScoringScreen() {
         dismissedPlayerId: dismissedId
       };
       await ScorerApi.editDelivery(matchId, editingDelivery.id, payload);
-      
+
       const isWkt = Boolean(payload.wicket);
       const isWd = payload.extraType === 'WIDE';
       const isNb = payload.extraType === 'NO_BALL';
@@ -3970,7 +4002,7 @@ export default function LiveScoringScreen() {
                   <Text style={styles.drawerMenuIconText}>🏏</Text>
                 </View>
                 <View style={styles.drawerMenuTextBox}>
-                  <Text style={styles.drawerMenuLabel}>End Innings</Text>
+                  <Text style={styles.drawerMenuLabel}>End Match</Text>
                   <Text style={styles.drawerMenuDesc}>All Out / Innings Complete</Text>
                 </View>
                 <Text style={styles.drawerMenuChevron}>›</Text>
@@ -4477,22 +4509,22 @@ export default function LiveScoringScreen() {
           clockPickerTarget === 'RESCHEDULE_TIME'
             ? 'Select Reschedule Time'
             : clockPickerTarget === 'BREAK_START'
-            ? 'Select Break Start Time'
-            : 'Select Break End Time'
+              ? 'Select Break Start Time'
+              : 'Select Break End Time'
         }
         initialTime={
           clockPickerTarget === 'RESCHEDULE_TIME'
             ? (rescheduledTimeInput || undefined)
             : clockPickerTarget === 'BREAK_START'
-            ? breakStartTime
-            : breakEndTime
+              ? breakStartTime
+              : breakEndTime
         }
         referenceStartTime={
           clockPickerTarget === 'BREAK_END'
             ? breakStartTime
             : (clockPickerTarget === 'RESCHEDULE_TIME' && (!rescheduledDateInput || rescheduledDateInput === new Date().toISOString().split('T')[0])
-                ? getCurrentTimeFormatted()
-                : undefined)
+              ? getCurrentTimeFormatted()
+              : undefined)
         }
         selectedDate={clockPickerTarget === 'RESCHEDULE_TIME' ? rescheduledDateInput : new Date().toISOString().split('T')[0]}
         disablePast={true}
@@ -6762,7 +6794,7 @@ export default function LiveScoringScreen() {
                   try {
                     router.replace('/');
                   } catch (_e) {
-                    try { router.push('/'); } catch (_e2) {}
+                    try { router.push('/'); } catch (_e2) { }
                   }
                 }}
               >
@@ -6798,7 +6830,7 @@ export default function LiveScoringScreen() {
                     <View style={styles.endInningsBadge}>
                       <Text style={styles.endInningsBadgeText}>CFVD OFFICIAL MATCH SCORING</Text>
                     </View>
-                    <Text style={styles.endInningsTitle}>End Innings</Text>
+                    <Text style={styles.endInningsTitle}>End Match</Text>
                   </View>
                   <TouchableOpacity
                     style={styles.endInningsCloseBtn}
@@ -6865,9 +6897,9 @@ export default function LiveScoringScreen() {
 
                 {/* Confirmation Box */}
                 <View style={styles.endInningsConfirmBox}>
-                  <Text style={styles.endInningsConfirmQuestion}>Are you sure you want to end this innings?</Text>
+                  <Text style={styles.endInningsConfirmQuestion}>Are you sure you want to end this match?</Text>
                   <Text style={styles.endInningsConfirmSub}>
-                    This will conclude current innings and transition to Innings Break / Scorecard.
+                    This will conclude the current match/innings and transition to the Summary / Scorecard.
                   </Text>
                 </View>
 
@@ -6885,7 +6917,7 @@ export default function LiveScoringScreen() {
                     onPress={handleEndInningsSubmit}
                     activeOpacity={0.85}
                   >
-                    <Text style={styles.endInningsConfirmSubmitText}>End Innings ✓</Text>
+                    <Text style={styles.endInningsConfirmSubmitText}>End Match ✓</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -6902,12 +6934,12 @@ export default function LiveScoringScreen() {
         animationType="fade"
         onRequestClose={() => setShowMoreRunsModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxWidth: 440, width: '92%', borderRadius: 16, borderWidth: 1.5, borderColor: '#3b82f6', padding: 18 }]}>
-            <View style={styles.revisedModalHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <View style={[styles.modalOverlay, { paddingVertical: 16, paddingHorizontal: 12 }]}>
+          <View style={[styles.modalContent, { maxWidth: 440, width: '94%', maxHeight: '90%', borderRadius: 16, borderWidth: 1.5, borderColor: '#3b82f6', padding: 0, overflow: 'hidden' }]}>
+            <View style={[styles.revisedModalHeader, { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, marginBottom: 0, borderBottomWidth: 1, borderBottomColor: '#e2e8f0', backgroundColor: '#f8fafc' }]}>
+              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, marginRight: 8 }}>
                 <Text style={{ fontSize: 18 }}>🏃</Text>
-                <Text style={[styles.revisedModalTitle, { color: '#1e40af' }]}>MORE RUNS OFF DELIVERY</Text>
+                <Text style={[styles.revisedModalTitle, { color: '#1e40af', flexShrink: 1 }]} numberOfLines={1}>MORE RUNS OFF DELIVERY</Text>
               </View>
               <TouchableOpacity
                 style={styles.redCloseBtn}
@@ -6922,177 +6954,193 @@ export default function LiveScoringScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 8, fontWeight: '500' }}>
-              Select run value, delivery reason, or apply a Tournament Rule Violation penalty:
-            </Text>
+            <ScrollView
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ padding: 16, paddingTop: 12 }}
+              showsVerticalScrollIndicator={true}
+              keyboardShouldPersistTaps="handled"
+            >
 
-            {/* Active Tournament Rule Context Banner */}
-            {(() => {
-              const ppOv = Number(tournamentRules?.powerplay_overs ?? 5);
-              const curOv = Math.floor((balls || 0) / 6) + 1;
-              const inPP = curOv <= ppOv;
-              const maxOut = inPP
-                ? Number(tournamentRules?.max_outside_powerplay ?? 2)
-                : Number(tournamentRules?.max_outside_post_powerplay ?? 5);
-              return (
-                <View style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
+              <Text style={{ fontSize: 12, color: '#64748b', marginBottom: 8, fontWeight: '500' }}>
+                Select run value, delivery reason, or apply a Tournament Rule Violation penalty:
+              </Text>
+
+              {/* Active Tournament Rule Context Banner */}
+              {(() => {
+                const ppOv = Number(tournamentRules?.powerplay_overs ?? 5);
+                const curOv = Math.floor((balls || 0) / 6) + 1;
+                const inPP = curOv <= ppOv;
+                const maxOut = inPP
+                  ? Number(tournamentRules?.max_outside_powerplay ?? 2)
+                  : Number(tournamentRules?.max_outside_post_powerplay ?? 5);
+                return (
+                  <View style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    borderRadius: 8,
+                    backgroundColor: inPP ? '#fef3c7' : '#f1f5f9',
+                    borderWidth: 1,
+                    borderColor: inPP ? '#f59e0b' : '#cbd5e1',
+                    marginBottom: 10
+                  }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: inPP ? '#92400e' : '#334155' }}>
+                      {inPP ? `⚡ Powerplay Active (Ov ${curOv}/${ppOv})` : `🛡️ Post-Powerplay (Ov ${curOv})`} • Max {maxOut} Outside • Max {tournamentRules?.max_on_side_fielders ?? 5} Leg-Side • Max {tournamentRules?.max_on_side_behind_crease ?? 2} Behind Crease
+                    </Text>
+                  </View>
+                );
+              })()}
+
+              {/* Quick Run Selection Buttons */}
+              <Text style={{ fontSize: 11, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase', marginBottom: 6 }}>
+                1. SELECT RUNS TO AWARD:
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+                {[5, 7, 8, 9, 10, 11].map((r) => {
+                  const isSelected = moreRunsSelected === r;
+                  return (
+                    <TouchableOpacity
+                      key={`more-${r}`}
+                      style={{
+                        width: 54,
+                        height: 42,
+                        borderRadius: 8,
+                        backgroundColor: isSelected ? '#2563eb' : '#f1f5f9',
+                        borderWidth: 1.5,
+                        borderColor: isSelected ? '#1d4ed8' : '#cbd5e1',
+                        justifyContent: 'center',
+                        alignItems: 'center'
+                      }}
+                      onPress={() => handleMoreRunsSelect(r)}
+                    >
+                      <Text style={{ fontSize: 17, fontWeight: '900', color: isSelected ? '#ffffff' : '#1e293b' }}>{r}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Reason Selection Options */}
+              <Text style={{ fontSize: 11, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase', marginBottom: 6 }}>
+                2. SELECT DELIVERY REASON:
+              </Text>
+              <View style={{ gap: 6, marginBottom: 12 }}>
+                {[
+                  { key: 'WIDE', label: `Wide + ${moreRunsSelected - 1} (Overthrow/Boundary)` },
+                  { key: 'NO_BALL', label: `No Ball + ${moreRunsSelected - 1} (Bat Boundary)` },
+                  { key: 'OVERTHROW', label: `${moreRunsSelected} Overthrow Runs (All Extras)` },
+                  { key: 'RUNNING', label: `${moreRunsSelected} Running Runs (Between Wickets)` },
+                  { key: 'PENALTY', label: `Penalty 5 Runs (Law 28 - Helmet Hit)` },
+                  { key: 'FIELDING_VIOLATION_NB', label: `🚫 Rule 8 Fielding Violation → No-Ball (+1 Run${tournamentRules?.free_hit_on_all_noballs !== false ? ' + Free Hit' : ''})` },
+                  { key: 'RULE_PENALTY_RUNS', label: `⚖️ Rule Break → +${moreRunsSelected} Penalty Runs (Law 41 / Unfair Play)` },
+                  { key: 'OFFICIAL_WARNING', label: `⚠️ Rule Break → Official Umpire Warning (0 Runs)` }
+                ].map((reasonItem) => {
+                  const isSelected = moreRunsReasonKey === reasonItem.key;
+                  return (
+                    <TouchableOpacity
+                      key={`reason-opt-${reasonItem.key}`}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingVertical: 7,
+                        paddingHorizontal: 10,
+                        borderRadius: 8,
+                        backgroundColor: isSelected ? '#eff6ff' : '#f8fafc',
+                        borderWidth: 1.2,
+                        borderColor: isSelected ? '#3b82f6' : '#e2e8f0'
+                      }}
+                      onPress={() => {
+                        setMoreRunsReasonKey(reasonItem.key);
+                        setMoreRunsReason(reasonItem.label);
+                        setCustomMoreRunsReason('');
+                      }}
+                    >
+                      <View style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: 8,
+                        borderWidth: 1.5,
+                        borderColor: isSelected ? '#2563eb' : '#94a3b8',
+                        backgroundColor: isSelected ? '#2563eb' : '#ffffff',
+                        marginRight: 8,
+                        justifyContent: 'center',
+                        alignItems: 'center'
+                      }}>
+                        {isSelected && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#ffffff' }} />}
+                      </View>
+                      <Text style={{ fontSize: 12, fontWeight: isSelected ? '800' : '600', color: isSelected ? '#1d4ed8' : '#334155' }}>
+                        {reasonItem.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Custom Reason Input (Last entry) */}
+              <Text style={{ fontSize: 11, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: 4 }}>
+                ✍️ OR TYPE CUSTOM REASON:
+              </Text>
+              <TextInput
+                style={{
+                  backgroundColor: '#ffffff',
+                  borderWidth: 1.2,
+                  borderColor: customMoreRunsReason.trim() ? '#2563eb' : '#cbd5e1',
                   borderRadius: 8,
-                  backgroundColor: inPP ? '#fef3c7' : '#f1f5f9',
-                  borderWidth: 1,
-                  borderColor: inPP ? '#f59e0b' : '#cbd5e1',
-                  marginBottom: 10
-                }}>
-                  <Text style={{ fontSize: 11, fontWeight: '800', color: inPP ? '#92400e' : '#334155' }}>
-                    {inPP ? `⚡ Powerplay Active (Ov ${curOv}/${ppOv})` : `🛡️ Post-Powerplay (Ov ${curOv})`} • Max {maxOut} Outside • Max {tournamentRules?.max_on_side_fielders ?? 5} Leg-Side • Max {tournamentRules?.max_on_side_behind_crease ?? 2} Behind Crease
-                  </Text>
-                </View>
-              );
-            })()}
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  fontSize: 12.5,
+                  color: '#0f172a',
+                  marginBottom: 14
+                }}
+                placeholder="e.g. Overthrow + boundary 4, short run, misfield..."
+                placeholderTextColor="#94a3b8"
+                value={customMoreRunsReason}
+                onChangeText={(text) => {
+                  setCustomMoreRunsReason(text);
+                  if (text.trim()) {
+                    setMoreRunsReasonKey('');
+                    setMoreRunsReason('');
+                  }
+                }}
+              />
 
-            {/* Quick Run Selection Buttons */}
-            <Text style={{ fontSize: 11, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase', marginBottom: 6 }}>
-              1. SELECT RUNS TO AWARD:
-            </Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-              {[5, 7, 8, 9, 10, 11].map((r) => {
-                const isSelected = moreRunsSelected === r;
+              {/* Confirm Submit Button - Strictly Disabled until Reason is chosen or typed */}
+              {(() => {
+                const hasReason = Boolean(customMoreRunsReason.trim() || moreRunsReasonKey || moreRunsReason);
                 return (
-                  <TouchableOpacity
-                    key={`more-${r}`}
-                    style={{
-                      width: 54,
-                      height: 42,
-                      borderRadius: 8,
-                      backgroundColor: isSelected ? '#2563eb' : '#f1f5f9',
-                      borderWidth: 1.5,
-                      borderColor: isSelected ? '#1d4ed8' : '#cbd5e1',
-                      justifyContent: 'center',
-                      alignItems: 'center'
-                    }}
-                    onPress={() => handleMoreRunsSelect(r)}
-                  >
-                    <Text style={{ fontSize: 17, fontWeight: '900', color: isSelected ? '#ffffff' : '#1e293b' }}>{r}</Text>
-                  </TouchableOpacity>
+                  <View>
+                    <TouchableOpacity
+                      disabled={!hasReason}
+                      style={{
+                        backgroundColor: hasReason ? '#2563eb' : '#94a3b8',
+                        borderRadius: 10,
+                        paddingVertical: 12,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        opacity: hasReason ? 1 : 0.65
+                      }}
+                      onPress={handleAwardMoreRuns}
+                      activeOpacity={hasReason ? 0.85 : 1}
+                    >
+                      <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.5 }}>
+                        {!hasReason
+                          ? `Select or Type a Reason to Award ${moreRunsSelected} Runs`
+                          : moreRunsReasonKey === 'PENALTY'
+                            ? 'Award 5 Penalty Runs ✓'
+                            : moreRunsReasonKey === 'FIELDING_VIOLATION_NB'
+                              ? 'Award No-Ball (+1 Run) ✓'
+                              : moreRunsReasonKey === 'OFFICIAL_WARNING'
+                                ? 'Log Official Warning (0 Runs) ✓'
+                                : `Award ${moreRunsSelected} Runs ✓`}
+                      </Text>
+                    </TouchableOpacity>
+                    {!hasReason && (
+                      <Text style={{ fontSize: 11, color: '#ef4444', textAlign: 'center', marginTop: 6, fontWeight: '600' }}>
+                        * Please select a reason above or type a custom reason to enable run awarding.
+                      </Text>
+                    )}
+                  </View>
                 );
-              })}
-            </View>
-
-            {/* Reason Selection Options */}
-            <Text style={{ fontSize: 11, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase', marginBottom: 6 }}>
-              2. SELECT DELIVERY REASON:
-            </Text>
-            <View style={{ gap: 6, marginBottom: 12 }}>
-              {[
-                { key: 'WIDE', label: `Wide + ${moreRunsSelected - 1} (Overthrow/Boundary)` },
-                { key: 'NO_BALL', label: `No Ball + ${moreRunsSelected - 1} (Bat Boundary)` },
-                { key: 'OVERTHROW', label: `${moreRunsSelected} Overthrow Runs (All Extras)` },
-                { key: 'RUNNING', label: `${moreRunsSelected} Running Runs (Between Wickets)` },
-                { key: 'PENALTY', label: `Penalty 5 Runs (Law 28 - Helmet Hit)` },
-                { key: 'FIELDING_VIOLATION_NB', label: `🚫 Rule 8 Fielding Violation → No-Ball (+1 Run${tournamentRules?.free_hit_on_all_noballs !== false ? ' + Free Hit' : ''})` },
-                { key: 'RULE_PENALTY_RUNS', label: `⚖️ Rule Break → +${moreRunsSelected} Penalty Runs (Law 41 / Unfair Play)` },
-                { key: 'OFFICIAL_WARNING', label: `⚠️ Rule Break → Official Umpire Warning (0 Runs)` }
-              ].map((reasonItem) => {
-                const isSelected = moreRunsReasonKey === reasonItem.key;
-                return (
-                  <TouchableOpacity
-                    key={`reason-opt-${reasonItem.key}`}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      paddingVertical: 7,
-                      paddingHorizontal: 10,
-                      borderRadius: 8,
-                      backgroundColor: isSelected ? '#eff6ff' : '#f8fafc',
-                      borderWidth: 1.2,
-                      borderColor: isSelected ? '#3b82f6' : '#e2e8f0'
-                    }}
-                    onPress={() => {
-                      setMoreRunsReasonKey(reasonItem.key);
-                      setMoreRunsReason(reasonItem.label);
-                      setCustomMoreRunsReason('');
-                    }}
-                  >
-                    <View style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 8,
-                      borderWidth: 1.5,
-                      borderColor: isSelected ? '#2563eb' : '#94a3b8',
-                      backgroundColor: isSelected ? '#2563eb' : '#ffffff',
-                      marginRight: 8,
-                      justifyContent: 'center',
-                      alignItems: 'center'
-                    }}>
-                      {isSelected && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#ffffff' }} />}
-                    </View>
-                    <Text style={{ fontSize: 12, fontWeight: isSelected ? '800' : '600', color: isSelected ? '#1d4ed8' : '#334155' }}>
-                      {reasonItem.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {/* Custom Reason Input (Last entry) */}
-            <Text style={{ fontSize: 11, fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: 4 }}>
-              ✍️ OR TYPE CUSTOM REASON:
-            </Text>
-            <TextInput
-              style={{
-                backgroundColor: '#ffffff',
-                borderWidth: 1.2,
-                borderColor: customMoreRunsReason.trim() ? '#2563eb' : '#cbd5e1',
-                borderRadius: 8,
-                paddingHorizontal: 10,
-                paddingVertical: 8,
-                fontSize: 12.5,
-                color: '#0f172a',
-                marginBottom: 14
-              }}
-              placeholder="e.g. Overthrow + boundary 4, short run, misfield..."
-              placeholderTextColor="#94a3b8"
-              value={customMoreRunsReason}
-              onChangeText={(text) => {
-                setCustomMoreRunsReason(text);
-                if (text.trim()) {
-                  setMoreRunsReasonKey('');
-                  setMoreRunsReason('');
-                }
-              }}
-            />
-
-            {/* Confirm Submit Button - Strictly Disabled until Reason is chosen or typed */}
-            {(() => {
-              const hasReason = Boolean(customMoreRunsReason.trim() || moreRunsReasonKey || moreRunsReason);
-              return (
-                <View>
-                  <TouchableOpacity
-                    disabled={!hasReason}
-                    style={{
-                      backgroundColor: hasReason ? '#2563eb' : '#94a3b8',
-                      borderRadius: 10,
-                      paddingVertical: 12,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      opacity: hasReason ? 1 : 0.65
-                    }}
-                    onPress={handleAwardMoreRuns}
-                    activeOpacity={hasReason ? 0.85 : 1}
-                  >
-                    <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '900', letterSpacing: 0.5 }}>
-                      {hasReason ? `Award ${moreRunsSelected} Runs ✓` : `Select or Type a Reason to Award ${moreRunsSelected} Runs`}
-                    </Text>
-                  </TouchableOpacity>
-                  {!hasReason && (
-                    <Text style={{ fontSize: 11, color: '#ef4444', textAlign: 'center', marginTop: 6, fontWeight: '600' }}>
-                      * Please select a reason above or type a custom reason to enable run awarding.
-                    </Text>
-                  )}
-                </View>
-              );
-            })()}
+              })()}
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -7114,7 +7162,7 @@ export default function LiveScoringScreen() {
                 resizeMode="cover"
               />
               <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)' }} />
-              
+
               {/* Top Left Badge */}
               <View style={{ position: 'absolute', top: 12, left: 12, backgroundColor: '#dc2626', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: '#fca5a5' }}>
                 <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '900', letterSpacing: 0.5 }}>MCC LAW 2.3 & 17.8</Text>
@@ -7700,56 +7748,223 @@ export default function LiveScoringScreen() {
         visible={showExtrasModal}
         transparent
         animationType="fade"
-        onRequestClose={() => setShowExtrasModal(false)}
+        onRequestClose={() => {
+          setShowExtrasModal(false);
+          setExtrasModalStep('MAIN');
+        }}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxWidth: 480, width: '92%', maxHeight: '86%', padding: 18, display: 'flex', flexDirection: 'column' }]}>
+          <View style={[styles.modalContent, { maxWidth: 480, width: '92%', maxHeight: '88%', padding: 18, display: 'flex', flexDirection: 'column' }]}>
             <View style={styles.revisedModalHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.revisedModalTitle}>EXTRAS & PENALTY SCORING</Text>
+              <View style={{ flex: 1, marginRight: 8 }}>
+                {extrasModalStep === 'NO_BALL' || extrasModalStep === 'WIDE' ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => setExtrasModalStep('MAIN')}
+                      style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#f1f5f9', borderWidth: 1, borderColor: '#cbd5e1' }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#0f172a' }}>← Back</Text>
+                    </TouchableOpacity>
+                    <Text style={styles.revisedModalTitle}>
+                      {extrasModalStep === 'WIDE' ? 'WIDE (WD) + RUNS' : 'NO BALL (NB) OPTIONS'}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={styles.revisedModalTitle}>EXTRAS & PENALTY SCORING</Text>
+                )}
                 <Text style={styles.revisedModalInfo}>
-                  Select extra delivery category to record:
+                  {extrasModalStep === 'WIDE'
+                    ? 'Select additional runs scored with this Wide:'
+                    : extrasModalStep === 'NO_BALL'
+                      ? 'Select No Ball type and runs scored:'
+                      : 'Select extra delivery category to record:'}
                 </Text>
               </View>
-              <TouchableOpacity style={styles.redCloseBtn} onPress={() => setShowExtrasModal(false)}>
+              <TouchableOpacity
+                style={styles.redCloseBtn}
+                onPress={() => {
+                  setShowExtrasModal(false);
+                  setExtrasModalStep('MAIN');
+                }}
+              >
                 <Text style={styles.redCloseBtnText}>✕</Text>
               </TouchableOpacity>
             </View>
             <ScrollView
-              style={{ maxHeight: isDesktop ? 460 : 380, marginTop: 10 }}
+              style={{ maxHeight: isDesktop ? 460 : 400, marginTop: 10 }}
               contentContainerStyle={{ gap: 8, paddingBottom: 12, paddingHorizontal: 2 }}
               showsVerticalScrollIndicator={true}
               nestedScrollEnabled={true}
             >
-              {[
-                { key: 'WIDE', label: 'Wide (WD)', desc: '+1 run to batting team, extra delivery re-bowled', icon: '↔️' },
-                { key: 'NO_BALL', label: 'No Ball (Crease / Overstep)', desc: '+1 penalty run + Free Hit on next delivery', icon: '🦶' },
-                { key: 'NO_BALL_BEAMER', label: 'No Ball (Dangerous Beamer)', desc: 'Waist-high full toss (Law 41.7 Warning/Suspension)', icon: '⚡' },
-                { key: 'NO_BALL_BOUNCER', label: 'No Ball (Bouncer Exceeded)', desc: '2nd bouncer in over above shoulder (Law 41.6)', icon: '🎯' },
-                { key: 'DEAD_BALL', label: 'Dead Ball (Cancel & Re-bowl)', desc: 'Umpire stops play (Law 20); ball does not count', icon: '🛑' },
-                { key: 'BYE', label: 'Bye (B)', desc: 'Runs taken without bat contact (0 bowler runs)', icon: '🏃' },
-                { key: 'LEG_BYE', label: 'Leg Bye (LB)', desc: 'Runs taken off batter pads / body (0 bowler runs)', icon: '🦵' },
-                { key: 'NO_BALL_BYE', label: 'No Ball + Bye', desc: '1 NB penalty + 1 Bye extra (2 team runs, Free Hit)', icon: '⚡' },
-                { key: 'NO_BALL_LEG_BYE', label: 'No Ball + Leg Bye', desc: '1 NB penalty + 1 Leg Bye extra (2 team runs, Free Hit)', icon: '⚡' },
-                { key: 'NO_BALL_RUNS', label: 'No Ball + Runs (Off Bat)', desc: '1 NB penalty + batter runs off bat (Free Hit)', icon: '🏏' },
-                { key: 'PENALTY', label: 'Penalty Points (5 Runs)', desc: 'Award 5 penalty runs to batting or fielding side (Law 41/42)', icon: '⚖️' }
-              ].map((item) => (
-                <TouchableOpacity
-                  key={item.key}
-                  style={styles.extraModalItem}
-                  onPress={() => handleExtrasSelect(item.key)}
-                  activeOpacity={0.7}
-                >
-                  <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ fontSize: 18 }}>{item.icon}</Text>
+              {extrasModalStep === 'MAIN' ? (
+                [
+                  { key: 'WIDE_MENU', label: 'Wide (WD)', desc: '+1 wide run + extra runs • Tap to choose runs (e.g. 1 + 2 = 3)', icon: '↔️' },
+                  { key: 'NO_BALL_MENU', label: 'No Ball (NB)', desc: '+1 penalty run + Free Hit • Tap for all No Ball options & runs', icon: '⚡' },
+                  { key: 'MORE_RUNS', label: 'More Runs / Rule Penalty', desc: 'Award 5, 7, 8, 9, 10, 11+ runs, overthrows & rule penalties', icon: '🏃' },
+                  { key: 'DEAD_BALL', label: 'Dead Ball (Cancel & Re-bowl)', desc: 'Umpire stops play (Law 20); ball does not count', icon: '🛑' },
+                  { key: 'BYE', label: 'Bye (B)', desc: 'Runs taken without bat contact (0 bowler runs)', icon: '🏃' },
+                  { key: 'LEG_BYE', label: 'Leg Bye (LB)', desc: 'Runs taken off batter pads / body (0 bowler runs)', icon: '🦵' },
+                  { key: 'PENALTY', label: 'Penalty Points (5 Runs)', desc: 'Award 5 penalty runs to batting or fielding side (Law 41/42)', icon: '⚖️' }
+                ].map((item) => (
+                  <TouchableOpacity
+                    key={item.key}
+                    style={styles.extraModalItem}
+                    onPress={() => handleExtrasSelect(item.key)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontSize: 18 }}>{item.icon}</Text>
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 10 }}>
+                      <Text style={styles.extraModalItemTitle}>{item.label}</Text>
+                      <Text style={styles.extraModalItemSub}>{item.desc}</Text>
+                    </View>
+                    <Text style={styles.drawerMenuChevron}>›</Text>
+                  </TouchableOpacity>
+                ))
+              ) : extrasModalStep === 'WIDE' ? (
+                <View style={{ gap: 12 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', textTransform: 'uppercase' }}>
+                    SELECT ADDITIONAL RUNS (WITH WIDE):
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {[0, 1, 2, 3, 4, 6].map((r) => {
+                      const active = wideRuns === r;
+                      return (
+                        <TouchableOpacity
+                          key={`wd-run-${r}`}
+                          onPress={() => setWideRuns(r)}
+                          style={{
+                            width: 52,
+                            height: 44,
+                            borderRadius: 8,
+                            backgroundColor: active ? '#2563eb' : '#f1f5f9',
+                            borderWidth: 1.5,
+                            borderColor: active ? '#1d4ed8' : '#cbd5e1',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <Text style={{ fontSize: 16, fontWeight: '900', color: active ? '#ffffff' : '#0f172a' }}>{r}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
                   </View>
-                  <View style={{ flex: 1, marginLeft: 10 }}>
-                    <Text style={styles.extraModalItemTitle}>{item.label}</Text>
-                    <Text style={styles.extraModalItemSub}>{item.desc}</Text>
+
+                  <View style={{ padding: 12, borderRadius: 8, backgroundColor: '#fefce8', borderWidth: 1, borderColor: '#fde047' }}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#854d0e' }}>
+                      Total Team Runs: 1 (Wide) + {wideRuns} (Runs) = {1 + wideRuns} Runs
+                    </Text>
                   </View>
-                  <Text style={styles.drawerMenuChevron}>›</Text>
-                </TouchableOpacity>
-              ))}
+
+                  <TouchableOpacity
+                    onPress={handleConfirmWideExtra}
+                    style={{
+                      backgroundColor: '#0f766e',
+                      borderRadius: 10,
+                      paddingVertical: 13,
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '900' }}>
+                      Record Wide (+{1 + wideRuns} Runs) ✓
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', textTransform: 'uppercase' }}>
+                    1. SELECT NO BALL TYPE:
+                  </Text>
+                  {[
+                    { key: 'NO_BALL', label: 'No Ball (Crease / Overstep)', desc: '1 NB penalty + bat runs (Free Hit)', defaultRuns: 0, icon: '🦶' },
+                    { key: 'NO_BALL_BEAMER', label: 'No Ball (Dangerous Beamer)', desc: 'Waist-high full toss (Law 41.7)', defaultRuns: 0, icon: '⚡' },
+                    { key: 'NO_BALL_BOUNCER', label: 'No Ball (Bouncer Exceeded)', desc: '2nd bouncer above shoulder (Law 41.6)', defaultRuns: 0, icon: '🎯' },
+                    { key: 'NO_BALL_BYE', label: 'No Ball + Bye', desc: '1 NB + Bye extras (0 batter runs, Free Hit)', defaultRuns: 1, icon: '🏃' },
+                    { key: 'NO_BALL_LEG_BYE', label: 'No Ball + Leg Bye', desc: '1 NB + Leg Bye extras (0 batter runs, Free Hit)', defaultRuns: 1, icon: '🦵' },
+                    { key: 'NO_BALL_RUNS', label: 'No Ball + Runs (Off Bat)', desc: '1 NB penalty + batter runs off bat (Free Hit)', defaultRuns: 1, icon: '🏏' }
+                  ].map((nbItem) => {
+                    const isSelected = selectedNoBallType === nbItem.key;
+                    return (
+                      <TouchableOpacity
+                        key={nbItem.key}
+                        style={[
+                          styles.extraModalItem,
+                          isSelected && { backgroundColor: '#eff6ff', borderColor: '#2563eb', borderWidth: 1.5 }
+                        ]}
+                        onPress={() => {
+                          setSelectedNoBallType(nbItem.key);
+                          setNoBallRuns(nbItem.defaultRuns);
+                        }}
+                        activeOpacity={0.75}
+                      >
+                        <View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: isSelected ? '#dbeafe' : '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ fontSize: 16 }}>{nbItem.icon}</Text>
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <Text style={[styles.extraModalItemTitle, isSelected && { color: '#1d4ed8' }]}>{nbItem.label}</Text>
+                          <Text style={styles.extraModalItemSub}>{nbItem.desc}</Text>
+                        </View>
+                        <Text style={{ fontSize: 14, fontWeight: '900', color: isSelected ? '#2563eb' : '#cbd5e1' }}>
+                          {isSelected ? '●' : '○'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginTop: 4 }}>
+                    2. SELECT RUNS SCORED (WITH NO BALL):
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                    {[0, 1, 2, 3, 4, 6].map((r) => {
+                      const active = noBallRuns === r;
+                      return (
+                        <TouchableOpacity
+                          key={`nb-run-${r}`}
+                          onPress={() => setNoBallRuns(r)}
+                          style={{
+                            width: 48,
+                            height: 40,
+                            borderRadius: 8,
+                            backgroundColor: active ? '#2563eb' : '#f1f5f9',
+                            borderWidth: 1.5,
+                            borderColor: active ? '#1d4ed8' : '#cbd5e1',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <Text style={{ fontSize: 15, fontWeight: '900', color: active ? '#ffffff' : '#0f172a' }}>{r}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <View style={{ padding: 10, borderRadius: 8, backgroundColor: '#fefce8', borderWidth: 1, borderColor: '#fde047' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#854d0e' }}>
+                      Total Team Runs: 1 (NB) + {noBallRuns} ({selectedNoBallType === 'NO_BALL_BYE' ? 'Bye' : selectedNoBallType === 'NO_BALL_LEG_BYE' ? 'Leg Bye' : 'Bat'}) = {1 + noBallRuns} Runs • Free Hit
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={handleConfirmNoBallExtra}
+                    style={{
+                      backgroundColor: '#dc2626',
+                      borderRadius: 10,
+                      paddingVertical: 12,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      marginTop: 2
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '900' }}>
+                      Record No Ball (+{1 + noBallRuns} Runs) ✓
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </ScrollView>
           </View>
         </View>
@@ -8477,7 +8692,7 @@ export default function LiveScoringScreen() {
                 activeOpacity={0.7}
               >
                 <Text style={styles.sidebarNavIcon}>🏁</Text>
-                {!isSidebarCollapsed && <Text style={styles.sidebarNavText}>End Innings</Text>}
+                {!isSidebarCollapsed && <Text style={styles.sidebarNavText}>End Match</Text>}
               </TouchableOpacity>
 
               {/* 8. Match Events */}
@@ -9169,7 +9384,17 @@ export default function LiveScoringScreen() {
                     </View>
                   ) : (
                     <Text style={styles.recentDeliveriesSub}>
-                      {recentDeliveries && recentDeliveries.length > 0 ? `(${recentDeliveries.length} balls recorded)` : ''}
+                      {(() => {
+                        const list = recentDeliveries || [];
+                        if (list.length === 0) return '';
+                        const getOv = (d: any) =>
+                          typeof d?.overNumber === 'number'
+                            ? d.overNumber
+                            : parseInt(String(d?.ball || '1').split('.')[0], 10);
+                        const latestOv = getOv(list[0]);
+                        const curCount = list.filter(d => getOv(d) === latestOv).length;
+                        return `(${curCount} ${curCount === 1 ? 'ball' : 'balls'} in this over)`;
+                      })()}
                     </Text>
                   )}
                 </View>
@@ -9181,36 +9406,42 @@ export default function LiveScoringScreen() {
               </View>
 
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recentDeliveriesScroll}>
-                {recentDeliveries && recentDeliveries.length > 0 ? (
-                  recentDeliveries.map((del, idx) => {
+                {(() => {
+                  const list = recentDeliveries || [];
+                  if (list.length === 0) {
+                    return (
+                      <View style={styles.emptyRecentBallsBox}>
+                        <Text style={styles.emptyRecentBallsText}>No deliveries recorded in this innings yet</Text>
+                      </View>
+                    );
+                  }
+                  const getOv = (d: any) =>
+                    typeof d?.overNumber === 'number'
+                      ? d.overNumber
+                      : parseInt(String(d?.ball || '1').split('.')[0], 10);
+                  const latestOv = getOv(list[0]);
+                  const visibleDeliveries = isEditMode
+                    ? list
+                    : [...list.filter(d => getOv(d) === latestOv)].reverse();
+
+                  return visibleDeliveries.map((del, idx) => {
                     const isWicket = Boolean(del.wicket);
                     const isFour = del.runs === 4 && !del.extra;
                     const isSix = del.runs === 6 && !del.extra;
                     const isExtra = Boolean(del.extra);
                     const isDot = del.runs === 0 && !isExtra && !isWicket;
 
-                    const overIdx = typeof del.overNumber === 'number'
-                      ? del.overNumber
-                      : parseInt(String(del.ball || '0').split('.')[0], 10);
+                    const overIdx = getOv(del);
 
-                    const prevDel = idx > 0 ? recentDeliveries[idx - 1] : null;
-                    const prevOverIdx = prevDel
-                      ? (typeof prevDel.overNumber === 'number'
-                          ? prevDel.overNumber
-                          : parseInt(String(prevDel.ball || '0').split('.')[0], 10))
-                      : null;
+                    const prevDel = idx > 0 ? visibleDeliveries[idx - 1] : null;
+                    const prevOverIdx = prevDel ? getOv(prevDel) : null;
 
                     const isNewOverSection = idx === 0 || overIdx !== prevOverIdx;
                     const theme = RECENT_OVER_THEMES[Math.abs(overIdx) % RECENT_OVER_THEMES.length];
 
                     // Total runs scored in this over
-                    const overTotalRuns = recentDeliveries
-                      .filter(d => {
-                        const o = typeof d.overNumber === 'number'
-                          ? d.overNumber
-                          : parseInt(String(d.ball || '0').split('.')[0], 10);
-                        return o === overIdx;
-                      })
+                    const overTotalRuns = visibleDeliveries
+                      .filter(d => getOv(d) === overIdx)
                       .reduce((sum, d) => sum + (Number(d.runs) || 0) + (Number(d.runsExtras) || 0), 0);
 
                     return (
@@ -9268,393 +9499,342 @@ export default function LiveScoringScreen() {
                           >
                             {del.text}
                           </Text>
-                          <Text style={[styles.ballChipOverText, { color: theme.subText }]}>{del.ball}</Text>
+                          <Text style={[styles.ballChipOverText, { color: theme.subText }]}>
+                            {(() => {
+                              const parts = String(del.ball || '0.1').split('.');
+                              const rawOv = typeof del.overNumber === 'number' ? del.overNumber : parseInt(parts[0] || '0', 10);
+                              const displayOv = typeof del.overNumber === 'number'
+                                ? Math.max(0, rawOv - 1)
+                                : (String(del.id || '').startsWith('temp-') ? rawOv : Math.max(0, rawOv - 1));
+                              const ballPart = parts[1] ?? '0';
+                              return `${displayOv}.${ballPart}`;
+                            })()}
+                          </Text>
                         </TouchableOpacity>
                       </React.Fragment>
                     );
-                  })
-                ) : (
-                  <View style={styles.emptyRecentBallsBox}>
-                    <Text style={styles.emptyRecentBallsText}>No deliveries recorded in this innings yet</Text>
-                  </View>
-                )}
+                  });
+                })()}
               </ScrollView>
             </View>
 
             {/* BOTTOM SECTION: SCORING ENGINE CONTROLS & KEYPAD (Hidden when match is COMPLETED) */}
             {matchStatus !== 'COMPLETED' ? (
               <View style={styles.controlsSection}>
-              <View style={styles.controlPanel}>
-                {/* 1. Primary Action Row: START BALL / END BALL & START OVER / END OVER */}
-                <View style={styles.primaryEngineActionBar}>
-                  <TouchableOpacity
-                    style={[
-                      styles.enginePrimaryBtn,
-                      isBallInProgress ? styles.engineEndBallBtn : styles.engineStartBallBtn,
-                      (matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) && styles.btnDisabled
-                    ]}
-                    disabled={matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded}
-                    onPress={() => setIsBallInProgress(!isBallInProgress)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.enginePrimaryBtnText}>
-                      {isBallInProgress ? '● END BALL' : 'START BALL ▶'}
-                    </Text>
-                  </TouchableOpacity>
+                <View style={styles.controlPanel}>
+                  {/* 1. Primary Action Row: START BALL / END BALL & START OVER / END OVER */}
+                  <View style={styles.primaryEngineActionBar}>
+                    <TouchableOpacity
+                      style={[
+                        styles.enginePrimaryBtn,
+                        isBallInProgress ? styles.engineEndBallBtn : styles.engineStartBallBtn,
+                        (matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) && styles.btnDisabled
+                      ]}
+                      disabled={matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded}
+                      onPress={() => setIsBallInProgress(!isBallInProgress)}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.enginePrimaryBtnText}>
+                        {isBallInProgress ? '● OVER ACTIVE' : 'START OVER ▶'}
+                      </Text>
+                    </TouchableOpacity>
 
-                  <TouchableOpacity
-                    style={[
-                      styles.enginePrimaryBtn,
-                      styles.engineOverBtn,
-                      (matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) && styles.btnDisabled
-                    ]}
-                    disabled={matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded}
-                    onPress={() => {
-                      if (isOverComplete || (balls % 6 === 0 && balls > 0)) {
-                        setShowBowlerModal(true);
-                      } else {
-                        const msg = `Current Over: ${getOvers(balls)} (${balls % 6} legal deliveries bowled). Confirm end over?`;
-                        Platform.OS === 'web'
-                          ? (window.confirm(msg) && setShowBowlerModal(true))
-                          : Alert.alert('End Over', msg, [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'End Over Now', onPress: () => setShowBowlerModal(true) }
-                          ]);
-                      }
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.enginePrimaryBtnText}>
-                      {isOverComplete ? 'START OVER' : `END OVER (${getOvers(balls)})`}
-                    </Text>
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.enginePrimaryBtn,
+                        styles.engineOverBtn,
+                        (matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) && styles.btnDisabled
+                      ]}
+                      disabled={matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded}
+                      onPress={() => {
+                        if (isOverComplete || (balls % 6 === 0 && balls > 0)) {
+                          setShowBowlerModal(true);
+                        } else {
+                          const msg = `Current Over: ${getOvers(balls)} (${balls % 6} legal deliveries bowled). Confirm end over?`;
+                          Platform.OS === 'web'
+                            ? (window.confirm(msg) && setShowBowlerModal(true))
+                            : Alert.alert('End Over', msg, [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'End Over Now', onPress: () => setShowBowlerModal(true) }
+                            ]);
+                        }
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.enginePrimaryBtnText}>
+                        {isOverComplete ? 'START OVER' : `END OVER (${getOvers(balls)})`}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
 
-                  <TouchableOpacity
-                    style={[
-                      styles.enginePrimaryBtn,
-                      {
-                        backgroundColor: selectedFieldingAction ? '#0284c7' : '#047857',
-                        borderColor: selectedFieldingAction ? '#0369a1' : '#059669',
-                      }
-                    ]}
-                    onPress={() => setShowFieldingModal(true)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.enginePrimaryBtnText} numberOfLines={1}>
-                      {selectedFieldingAction ? `🧤 ${selectedFieldingAction}` : '🧤 Fielding Type'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* SMART RULES QUICK BAR & FREE HIT LIVE BANNER */}
-                {isFreeHitActive && (
-                  <View style={styles.freeHitLiveBanner}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
-                      <Text style={{ fontSize: 18 }}>⚡</Text>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.freeHitLiveTitle}>FREE HIT IN PROGRESS!</Text>
-                        <Text style={styles.freeHitLiveSub}>Immunity: Bowled, Caught, LBW, Stumped • RUN OUT ONLY</Text>
+                  {/* SMART RULES QUICK BAR & FREE HIT LIVE BANNER */}
+                  {isFreeHitActive && (
+                    <View style={styles.freeHitLiveBanner}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                        <Text style={{ fontSize: 18 }}>⚡</Text>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.freeHitLiveTitle}>FREE HIT IN PROGRESS!</Text>
+                          <Text style={styles.freeHitLiveSub}>Immunity: Bowled, Caught, LBW, Stumped • RUN OUT ONLY</Text>
+                        </View>
                       </View>
                     </View>
-                    <TouchableOpacity
-                      style={styles.freeHitRulesBtn}
-                      onPress={() => {
-                        setActiveCricketRule('FREE_HIT');
-                        setCricketRuleContext({
-                          bowlerName: bowler?.name || 'Bowler',
-                          strikerName: striker?.name || 'Striker',
-                          nonStrikerName: nonStriker?.name || 'Non-Striker'
-                        });
-                        setShowCricketRulesModal(true);
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.freeHitRulesBtnText}>⚖️ View Rule</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                  )}
 
-                {/* Live Rule 8: Powerplay & Fielding Restrictions Pill + 1-Tap Fielding Violation No-Ball */}
-                {(() => {
-                  const ppOvers = Number(tournamentRules?.powerplay_overs ?? 5);
-                  const curOverNum = Math.floor((balls || 0) / 6) + 1;
-                  const inPP = curOverNum <= ppOvers;
-                  const maxOut = inPP
-                    ? Number(tournamentRules?.max_outside_powerplay ?? 2)
-                    : Number(tournamentRules?.max_outside_post_powerplay ?? 5);
-                  const maxLeg = Number(tournamentRules?.max_on_side_fielders ?? 5);
-                  const maxCrease = Number(tournamentRules?.max_on_side_behind_crease ?? 2);
-                  const maxBowlerOv = Number(tournamentRules?.max_overs_per_bowler || 0);
-                  const chainOverOn = Boolean(tournamentRules?.allow_chain_over);
-                  return (
-                    <View style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 6,
-                      paddingHorizontal: isDesktop ? 10 : 7,
-                      paddingVertical: isDesktop ? 6 : 3.5,
-                      marginBottom: isDesktop ? 8 : 4,
-                      borderRadius: 6,
-                      backgroundColor: inPP ? '#fef3c7' : '#f1f5f9',
-                      borderWidth: 1,
-                      borderColor: inPP ? '#f59e0b' : '#cbd5e1'
-                    }}>
-                      <Text
-                        numberOfLines={isDesktop ? undefined : 2}
-                        style={{ fontSize: isDesktop ? 11 : 9.5, lineHeight: isDesktop ? 15 : 12.5, fontWeight: '800', color: inPP ? '#92400e' : '#334155', flex: 1, minWidth: 0 }}
-                      >
-                        {inPP ? `⚡ PP (${curOverNum}/${ppOvers})` : `🛡️ POST-PP (Ov ${curOverNum})`} • Out:{maxOut} • Leg:{maxLeg} • Behind:{maxCrease}{maxBowlerOv > 0 ? ` • Max ${maxBowlerOv}Ov` : ''} • {chainOverOn ? 'Chain:ON' : 'Chain:OFF'}
-                      </Text>
-                      <TouchableOpacity
-                        disabled={matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded}
-                        onPress={() => handleScore(0, 'noball', {
-                          noBallReason: 'FIELDING_RESTRICTION',
-                          remarks: 'Rule 8 Fielding Restriction Violation — No Ball + Free Hit'
-                        })}
-                        style={{
-                          paddingHorizontal: 7,
-                          paddingVertical: 3.5,
-                          borderRadius: 5,
-                          backgroundColor: '#dc2626',
-                          flexShrink: 0,
-                          opacity: (matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) ? 0.4 : 1
-                        }}
-                      >
-                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#ffffff' }}>
-                          🚫 Fielding NB
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })()}
-
-                {/* Cricket Rules, Umpire Signals & DLS/VJD Quick Navigation Buttons */}
-                <View style={{ flexDirection: 'row', gap: isDesktop ? 8 : 4, marginBottom: isDesktop ? 10 : 6, flexWrap: 'nowrap' }}>
-                  <TouchableOpacity
-                    style={[styles.smartRulesNavBtn, { flex: 1, paddingVertical: isDesktop ? 7 : 5, paddingHorizontal: 4, marginVertical: 0 }]}
-                    onPress={() => {
-                      setActiveCricketRule('FREE_HIT');
-                      setShowCricketRulesModal(true);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.smartRulesNavBtnText, { fontSize: isDesktop ? 12 : 10.5 }]} numberOfLines={1}>
-                      {isDesktop ? '⚖️ Smart Cricket Rules' : '⚖️ Rules'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[styles.smartRulesNavBtn, { flex: 1, paddingVertical: isDesktop ? 7 : 5, paddingHorizontal: 4, marginVertical: 0, backgroundColor: '#0284c7', borderColor: '#0ea5e9' }]}
-                    onPress={() => setShowUmpireGallery(true)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.smartRulesNavBtnText, { color: '#ffffff', fontSize: isDesktop ? 12 : 10.5 }]} numberOfLines={1}>
-                      {isDesktop ? '🏁 Umpire Hand Signals' : '🏁 Signals'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[styles.smartRulesNavBtn, { flex: 1, paddingVertical: isDesktop ? 7 : 5, paddingHorizontal: 4, marginVertical: 0, backgroundColor: '#0e7490', borderColor: '#0891b2' }]}
-                    onPress={() => setShowDlsModal(true)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.smartRulesNavBtnText, { color: '#ffffff', fontSize: isDesktop ? 12 : 10.5 }]} numberOfLines={1}>
-                      {isDesktop ? '🧮 DLS & VJD Methods' : '🧮 DLS / VJD'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Main Scoring Keypad Grid */}
-                <View style={styles.engineKeypadContainer}>
-                  {/* Row 1: 0, 1, 2 */}
-                  <View style={styles.engineKeypadRow}>
-                    {[0, 1, 2].map((run) => {
-                      const isDisabled =
-                        isOverComplete ||
-                        showBowlerModal ||
-                        matchStatus !== 'LIVE' ||
-                        isInningsBreak ||
-                        isMatchEnded;
-
-                      return (
-                        <TouchableOpacity
-                          key={`key-${run}`}
-                          disabled={isDisabled}
-                          delayPressIn={0}
-                          style={[
-                            styles.engineKeypadBtn,
-                            run === 0 ? styles.scoreBtnDot : styles.scoreBtnNormal,
-                            isDisabled && styles.btnDisabled
-                          ]}
-                          onPress={() => handleScore(run, 'normal')}
-                          activeOpacity={0.6}
+                  {/* Live Rule 8: Powerplay & Fielding Restrictions Pill + 1-Tap Fielding Violation No-Ball */}
+                  {(() => {
+                    const ppOvers = Number(tournamentRules?.powerplay_overs ?? 5);
+                    const curOverNum = Math.floor((balls || 0) / 6) + 1;
+                    const inPP = curOverNum <= ppOvers;
+                    const maxOut = inPP
+                      ? Number(tournamentRules?.max_outside_powerplay ?? 2)
+                      : Number(tournamentRules?.max_outside_post_powerplay ?? 5);
+                    const maxLeg = Number(tournamentRules?.max_on_side_fielders ?? 5);
+                    const maxCrease = Number(tournamentRules?.max_on_side_behind_crease ?? 2);
+                    const maxBowlerOv = Number(tournamentRules?.max_overs_per_bowler || 0);
+                    const chainOverOn = Boolean(tournamentRules?.allow_chain_over);
+                    return (
+                      <View style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 6,
+                        paddingHorizontal: isDesktop ? 10 : 7,
+                        paddingVertical: isDesktop ? 6 : 3.5,
+                        marginBottom: isDesktop ? 8 : 4,
+                        borderRadius: 6,
+                        backgroundColor: inPP ? '#fef3c7' : '#f1f5f9',
+                        borderWidth: 1,
+                        borderColor: inPP ? '#f59e0b' : '#cbd5e1'
+                      }}>
+                        <Text
+                          numberOfLines={isDesktop ? undefined : 2}
+                          style={{ fontSize: isDesktop ? 11 : 9.5, lineHeight: isDesktop ? 15 : 12.5, fontWeight: '800', color: inPP ? '#92400e' : '#334155', flex: 1, minWidth: 0 }}
                         >
-                          <Text
-                            style={[
-                              styles.engineKeypadText,
-                              run === 0 ? styles.scoreBtnTextDot : styles.scoreBtnTextNormal
-                            ]}
-                          >
-                            {run}
+                          {inPP ? `⚡ PP (${curOverNum}/${ppOvers})` : `🛡️ POST-PP (Ov ${curOverNum})`} • Out:{maxOut} • Leg:{maxLeg} • Behind:{maxCrease}{maxBowlerOv > 0 ? ` • Max ${maxBowlerOv}Ov` : ''} • {chainOverOn ? 'Chain:ON' : 'Chain:OFF'}
+                        </Text>
+                        <TouchableOpacity
+                          disabled={matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded}
+                          onPress={() => handleScore(0, 'noball', {
+                            noBallReason: 'FIELDING_RESTRICTION',
+                            remarks: 'Rule 8 Fielding Restriction Violation — No Ball + Free Hit'
+                          })}
+                          style={{
+                            paddingHorizontal: 7,
+                            paddingVertical: 3.5,
+                            borderRadius: 5,
+                            backgroundColor: '#dc2626',
+                            flexShrink: 0,
+                            opacity: (matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) ? 0.4 : 1
+                          }}
+                        >
+                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#ffffff' }}>
+                            🚫 Fielding NB
                           </Text>
                         </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                      </View>
+                    );
+                  })()}
 
-                  {/* Row 2: 3, 4, 6 */}
-                  <View style={styles.engineKeypadRow}>
-                    {[3, 4, 6].map((run) => {
-                      const isDisabled =
-                        isOverComplete ||
-                        showBowlerModal ||
-                        matchStatus !== 'LIVE' ||
-                        isInningsBreak ||
-                        isMatchEnded;
-
-                      let bStyle = styles.scoreBtnNormal;
-                      let tStyle: any = [styles.engineKeypadText, styles.scoreBtnTextNormal];
-                      if (run === 4) {
-                        bStyle = styles.scoreBtnFour;
-                        tStyle = [styles.engineKeypadText, styles.scoreBtnTextBoundary];
-                      }
-                      if (run === 6) {
-                        bStyle = styles.scoreBtnSix;
-                        tStyle = [styles.engineKeypadText, styles.scoreBtnTextSix];
-                      }
-
-                      return (
-                        <TouchableOpacity
-                          key={`key-${run}`}
-                          disabled={isDisabled}
-                          delayPressIn={0}
-                          style={[styles.engineKeypadBtn, bStyle, isDisabled && styles.btnDisabled]}
-                          onPress={() => handleScore(run, 'normal')}
-                          activeOpacity={0.6}
-                        >
-                          <Text style={tStyle}>{run}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {/* Row 3: MORE RUNS, OVER THROW, EXTRAS */}
-                  <View style={styles.engineKeypadRow}>
+                  {/* Umpire Signals & DLS/VJD Quick Navigation Buttons */}
+                  <View style={{ flexDirection: 'row', gap: isDesktop ? 8 : 4, marginBottom: isDesktop ? 10 : 6, flexWrap: 'nowrap' }}>
                     <TouchableOpacity
-                      style={[styles.engineKeypadBtn, styles.engineAuxKeypadBtn]}
-                      onPress={() => {
-                        setMoreRunsReasonKey('');
-                        setMoreRunsReason('');
-                        setCustomMoreRunsReason('');
-                        setShowMoreRunsModal(true);
-                      }}
+                      style={[styles.smartRulesNavBtn, { flex: 1, paddingVertical: isDesktop ? 7 : 5, paddingHorizontal: 4, marginVertical: 0, backgroundColor: '#0284c7', borderColor: '#0ea5e9' }]}
+                      onPress={() => setShowUmpireGallery(true)}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.engineAuxKeypadText}>MORE RUNS</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[styles.engineKeypadBtn, styles.engineAuxKeypadBtn]}
-                      onPress={() => setShowOverThrowModal(true)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.engineAuxKeypadText}>OVER THROW</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[styles.engineKeypadBtn, styles.engineAuxKeypadBtn, { backgroundColor: '#005960', borderColor: '#0d9488' }]}
-                      onPress={() => setShowExtrasModal(true)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.engineAuxKeypadText, { color: '#fef08a' }]}>EXTRAS</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Row 4: WICKET */}
-                  <View style={styles.engineKeypadRow}>
-                    <TouchableOpacity
-                      disabled={
-                        isOverComplete ||
-                        showBowlerModal ||
-                        isSubmittingDelivery ||
-                        matchStatus !== 'LIVE' ||
-                        isInningsBreak ||
-                        isMatchEnded
-                      }
-                      style={[
-                        styles.engineKeypadBtn,
-                        styles.wicketBtn,
-                        { flex: 1 },
-                        (isOverComplete || isSubmittingDelivery || matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) && styles.btnDisabled
-                      ]}
-                      onPress={handleWicketClick}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={[styles.engineKeypadText, styles.wicketBtnText]}>🛑 WICKET</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
-
-              {/* Bottom Actions Bar */}
-              <View style={styles.actionPanel}>
-                {isMatchEnded ? (
-                  <>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, { backgroundColor: '#059669', borderColor: '#047857', flex: 1 }]}
-                      onPress={() => navigate('Dashboard')}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={[styles.actionBtnText, { color: '#ffffff', fontWeight: 'bold' }]}>
-                        🏠 Back to Scorer Dashboard
+                      <Text style={[styles.smartRulesNavBtnText, { color: '#ffffff', fontSize: isDesktop ? 12 : 10.5 }]} numberOfLines={1}>
+                        {isDesktop ? '🏁 Umpire Hand Signals' : '🏁 Signals'}
                       </Text>
                     </TouchableOpacity>
+
                     <TouchableOpacity
-                      style={[styles.actionBtn, styles.scorecardBtn, { flex: 1 }]}
-                      onPress={() => navigate('Scorecard', { matchId, returnTo: 'LiveScoring', status: 'COMPLETED' })}
-                      activeOpacity={0.85}
+                      style={[styles.smartRulesNavBtn, { flex: 1, paddingVertical: isDesktop ? 7 : 5, paddingHorizontal: 4, marginVertical: 0, backgroundColor: '#0e7490', borderColor: '#0891b2' }]}
+                      onPress={() => setShowDlsModal(true)}
+                      activeOpacity={0.7}
                     >
-                      <Text style={styles.scorecardBtnText}>📊 View Full Scorecard</Text>
+                      <Text style={[styles.smartRulesNavBtnText, { color: '#ffffff', fontSize: isDesktop ? 12 : 10.5 }]} numberOfLines={1}>
+                        {isDesktop ? '🧮 DLS & VJD Methods' : '🧮 DLS / VJD'}
+                      </Text>
                     </TouchableOpacity>
-                  </>
-                ) : (
-                  <>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.undoBtn]}
-                      onPress={handleUndoLastDelivery}
-                      disabled={isUndoingDelivery || balls === 0 || matchStatus !== 'LIVE'}
-                    >
-                      {isUndoingDelivery ? (
-                        <ActivityIndicator size="small" color="#FFF" />
-                      ) : (
-                        <Text
-                          style={[
-                            styles.actionBtnText,
-                            { color: balls === 0 || matchStatus !== 'LIVE' ? '#94a3b8' : '#FFF' }
-                          ]}
-                        >
-                          ↺ Undo Last Ball
+                  </View>
+
+                  {/* Main Scoring Keypad Grid */}
+                  <View style={styles.engineKeypadContainer}>
+                    {/* Row 1: 0, 1, 2 */}
+                    <View style={styles.engineKeypadRow}>
+                      {[0, 1, 2].map((run) => {
+                        const isDisabled =
+                          isOverComplete ||
+                          showBowlerModal ||
+                          matchStatus !== 'LIVE' ||
+                          isInningsBreak ||
+                          isMatchEnded;
+
+                        return (
+                          <TouchableOpacity
+                            key={`key-${run}`}
+                            disabled={isDisabled}
+                            delayPressIn={0}
+                            style={[
+                              styles.engineKeypadBtn,
+                              run === 0 ? styles.scoreBtnDot : styles.scoreBtnNormal,
+                              isDisabled && styles.btnDisabled
+                            ]}
+                            onPress={() => handleScore(run, 'normal')}
+                            activeOpacity={0.6}
+                          >
+                            <Text
+                              style={[
+                                styles.engineKeypadText,
+                                run === 0 ? styles.scoreBtnTextDot : styles.scoreBtnTextNormal
+                              ]}
+                            >
+                              {run}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    {/* Row 2: 3, 4, 6 */}
+                    <View style={styles.engineKeypadRow}>
+                      {[3, 4, 6].map((run) => {
+                        const isDisabled =
+                          isOverComplete ||
+                          showBowlerModal ||
+                          matchStatus !== 'LIVE' ||
+                          isInningsBreak ||
+                          isMatchEnded;
+
+                        let bStyle = styles.scoreBtnNormal;
+                        let tStyle: any = [styles.engineKeypadText, styles.scoreBtnTextNormal];
+                        if (run === 4) {
+                          bStyle = styles.scoreBtnFour;
+                          tStyle = [styles.engineKeypadText, styles.scoreBtnTextBoundary];
+                        }
+                        if (run === 6) {
+                          bStyle = styles.scoreBtnSix;
+                          tStyle = [styles.engineKeypadText, styles.scoreBtnTextSix];
+                        }
+
+                        return (
+                          <TouchableOpacity
+                            key={`key-${run}`}
+                            disabled={isDisabled}
+                            delayPressIn={0}
+                            style={[styles.engineKeypadBtn, bStyle, isDisabled && styles.btnDisabled]}
+                            onPress={() => handleScore(run, 'normal')}
+                            activeOpacity={0.6}
+                          >
+                            <Text style={tStyle}>{run}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    {/* Row 3: OVER THROW, EXTRAS */}
+                    <View style={styles.engineKeypadRow}>
+                      <TouchableOpacity
+                        style={[styles.engineKeypadBtn, styles.engineAuxKeypadBtn]}
+                        onPress={() => setShowOverThrowModal(true)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.engineAuxKeypadText}>OVER THROW</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[styles.engineKeypadBtn, styles.engineAuxKeypadBtn, { backgroundColor: '#005960', borderColor: '#0d9488' }]}
+                        onPress={() => setShowExtrasModal(true)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[styles.engineAuxKeypadText, { color: '#fef08a' }]}>EXTRAS</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Row 4: WICKET */}
+                    <View style={styles.engineKeypadRow}>
+                      <TouchableOpacity
+                        disabled={
+                          isOverComplete ||
+                          showBowlerModal ||
+                          isSubmittingDelivery ||
+                          matchStatus !== 'LIVE' ||
+                          isInningsBreak ||
+                          isMatchEnded
+                        }
+                        style={[
+                          styles.engineKeypadBtn,
+                          styles.wicketBtn,
+                          { flex: 1 },
+                          (isOverComplete || isSubmittingDelivery || matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) && styles.btnDisabled
+                        ]}
+                        onPress={handleWicketClick}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[styles.engineKeypadText, styles.wicketBtnText]}>🛑 WICKET</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Bottom Actions Bar */}
+                <View style={styles.actionPanel}>
+                  {isMatchEnded ? (
+                    <>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, { backgroundColor: '#059669', borderColor: '#047857', flex: 1 }]}
+                        onPress={() => navigate('Dashboard')}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={[styles.actionBtnText, { color: '#ffffff', fontWeight: 'bold' }]}>
+                          🏠 Back to Scorer Dashboard
                         </Text>
-                      )}
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.scorecardBtn]}
-                      onPress={() => navigate('Scorecard', { matchId, returnTo: 'LiveScoring', status: matchStatus })}
-                    >
-                      <Text style={styles.scorecardBtnText}>View Full Scorecard</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.endBtn]}
-                      disabled={isInningsBreak || isMatchEnded}
-                      onPress={confirmEndInnings}
-                    >
-                      <Text style={styles.endBtnText}>End Innings</Text>
-                    </TouchableOpacity>
-                  </>
-                )}
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.scorecardBtn, { flex: 1 }]}
+                        onPress={() => navigate('Scorecard', { matchId, returnTo: 'LiveScoring', status: 'COMPLETED' })}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.scorecardBtnText}>📊 View Full Scorecard</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.undoBtn]}
+                        onPress={handleUndoLastDelivery}
+                        disabled={isUndoingDelivery || balls === 0 || matchStatus !== 'LIVE'}
+                      >
+                        {isUndoingDelivery ? (
+                          <ActivityIndicator size="small" color="#FFF" />
+                        ) : (
+                          <Text
+                            style={[
+                              styles.actionBtnText,
+                              { color: balls === 0 || matchStatus !== 'LIVE' ? '#94a3b8' : '#FFF' }
+                            ]}
+                          >
+                            ↺ Undo Last Ball
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.scorecardBtn]}
+                        onPress={() => navigate('Scorecard', { matchId, returnTo: 'LiveScoring', status: matchStatus })}
+                      >
+                        <Text style={styles.scorecardBtnText}>View Full Scorecard</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.endBtn]}
+                        disabled={isInningsBreak || isMatchEnded}
+                        onPress={confirmEndInnings}
+                      >
+                        <Text style={styles.endBtnText}>End Match</Text>
+                      </TouchableOpacity>
+                    </>
+                  )}
+                </View>
               </View>
-            </View>
             ) : null}
           </View>
 
@@ -10150,7 +10330,7 @@ export default function LiveScoringScreen() {
               </View>
               <Text style={styles.wicketModalTitle}>🏏 Change Batter at Crease</Text>
               <Text style={styles.wicketModalSub}>
-                Assign or replace the {changeBatterTarget === 'striker' ? 'striker' : 'non-striker'} from {matchInfo?.teamA || 'the batting squad'}.
+                Assign or replace the {changeBatterTarget === 'striker' ? 'striker' : 'non-striker'} from {matchInfo?.battingTeam || matchInfo?.teamA || 'the batting squad'}.
               </Text>
             </View>
 
@@ -10181,7 +10361,9 @@ export default function LiveScoringScreen() {
             </View>
 
             {/* Dropdown trigger */}
-            <Text style={styles.selectLabel}>CHOOSE FROM SATTUR SPARTANS SQUAD:</Text>
+            <Text style={styles.selectLabel}>
+              CHOOSE FROM {(matchInfo?.battingTeam || matchInfo?.teamA || 'BATTING TEAM').toUpperCase()} SQUAD:
+            </Text>
             <TouchableOpacity
               style={[
                 styles.fielderDropdownTrigger,
@@ -10628,80 +10810,6 @@ export default function LiveScoringScreen() {
         </View>
       </Modal>
 
-      {/* 2 NO-BALLS DANGEROUS BOWLING ALERT MODAL (MCC LAW 41.7) */}
-      <Modal
-        visible={noBallAlert !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setNoBallAlert(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxWidth: 440 }]}>
-            <View style={styles.wicketModalHeader}>
-              <View style={styles.modalTopHeaderRow}>
-                <View style={[styles.wicketBadgeTag, { backgroundColor: '#fee2e2', borderColor: '#fca5a5' }]}>
-                  <Text style={[styles.wicketBadgeTagText, { color: '#b91c1c' }]}>
-                    ⚠️ 2 NO-BALLS DANGEROUS BOWLING ALERT
-                  </Text>
-                </View>
-              </View>
-              <Text style={[styles.wicketModalTitle, { color: '#991b1b', marginTop: 6 }]}>
-                MCC Law 41.7 Violation
-              </Text>
-              <Text style={[styles.wicketModalSub, { color: '#475569', marginTop: 4 }]}>
-                Bowler <Text style={{ fontWeight: 'bold', color: '#0f172a' }}>{noBallAlert?.bowlerName}</Text> has bowled 2 No-Balls in this innings. Under cricket rules, the umpire directs the captain to take the bowler off immediately.
-              </Text>
-            </View>
-
-            <View style={{ backgroundColor: '#fff1f2', borderRadius: 8, padding: 12, marginVertical: 14, borderWidth: 1, borderColor: '#fecdd3' }}>
-              <Text style={{ fontSize: 12, color: '#9f1239', fontWeight: '700' }}>
-                ⚖️ Umpire Directive:
-              </Text>
-              <Text style={{ fontSize: 11.5, color: '#be123c', marginTop: 2, lineHeight: 16 }}>
-                Under Law 41.7, the bowler should be suspended from bowling for the remainder of the innings. Another bowler must complete this over.
-              </Text>
-            </View>
-
-            <View style={{ flexDirection: 'column', gap: 10 }}>
-              {/* Option 1: Suspend & Replace Bowler */}
-              <TouchableOpacity
-                style={[styles.modalConfirmBtn, { backgroundColor: '#dc2626', width: '100%', height: 44 }]}
-                onPress={() => {
-                  setNoBallAlert(null);
-                  setSelectedChangeBowlerId('');
-                  setCustomChangeBowlerName('');
-                  setIsChangeBowlerDropdownOpen(false);
-                  setChangeBowlerSearch('');
-                  setChangeBowlerReason('NO_BALL_SUSPENSION');
-                  setBowlerSituation('Umpire Suspended (2 No-Balls)');
-                  setIsSituationDropdownOpen(false);
-                  setIsSuspendingCurrentBowler(true);
-                  setShowChangeBowlerModal(true);
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.modalConfirmText}>🛑 Suspend & Replace Bowler</Text>
-              </TouchableOpacity>
-
-              {/* Option 2: Allow Bowler to Continue (Skip Warning) */}
-              <TouchableOpacity
-                style={[styles.modalCancelBtn, { width: '100%', height: 40, backgroundColor: '#f1f5f9', borderColor: '#cbd5e1', borderWidth: 1 }]}
-                onPress={() => {
-                  if (noBallAlert?.bowlerId) {
-                    setDismissedNoBallBowlers(prev => [...prev, noBallAlert.bowlerId]);
-                  }
-                  setNoBallAlert(null);
-                }}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.modalCancelText, { color: '#334155', fontWeight: '700' }]}>
-                  ▶️ Allow Bowler to Continue (Skip Warning)
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
       <Modal
         visible={showWicketModal}
         transparent
@@ -10824,22 +10932,6 @@ export default function LiveScoringScreen() {
                       );
                     })}
                   </View>
-
-                  {/* Run Out Crossing Visual Helper Button */}
-                  <TouchableOpacity
-                    style={styles.runOutHelperBtn}
-                    onPress={() => {
-                      setActiveCricketRule('RUN_OUT_CROSS');
-                      setCricketRuleContext({
-                        strikerName: striker?.name || 'Striker',
-                        nonStrikerName: nonStriker?.name || 'Non-Striker'
-                      });
-                      setShowCricketRulesModal(true);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.runOutHelperBtnText}>🏃 Open Run Out Crossing Visual Helper Diagram</Text>
-                  </TouchableOpacity>
 
                   <View style={[styles.modalActions, { marginTop: 14 }]}>
                     <TouchableOpacity
@@ -11280,61 +11372,61 @@ export default function LiveScoringScreen() {
                   </View>
 
                   {/* 6. DISMISSAL PREVIEW BOX */}
-                  <View style={styles.previewBox}>
-                    <Text style={styles.previewBoxLabel}>SCORECARD DISMISSAL PREVIEW:</Text>
-                    <Text style={styles.previewBoxText}>
-                      {dismissedTarget === 'striker' ? striker?.name || 'Striker' : nonStriker?.name || 'Non-Striker'}{' '}
-                      {wicketType === 'BOWLED' && `b ${bowler?.name || 'Bowler'}`}
-                      {wicketType === 'CAUGHT' && `c ${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Fielder'} b ${bowler?.name || 'Bowler'}`}
-                      {wicketType === 'CAUGHT_BEHIND' && `c †${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Keeper'} b ${bowler?.name || 'Bowler'}`}
-                      {wicketType === 'CAUGHT_AND_BOWLED' && `c & b ${bowler?.name || 'Bowler'}`}
-                      {wicketType === 'LBW' && `lbw b ${bowler?.name || 'Bowler'}`}
-                      {wicketType === 'RUN_OUT' && `run out (${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Fielder'})`}
-                      {wicketType === 'STUMPED' && `st †${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Keeper'} b ${bowler?.name || 'Bowler'}`}
-                      {wicketType === 'HIT_WICKET' && `hit wicket b ${bowler?.name || 'Bowler'}`}
-                      {wicketType === 'RETIRED_HURT' && 'retired hurt (not out)'}
-                      {wicketType === 'RETIRED_OUT' && 'retired out'}
-                      {wicketType === 'OBSTRUCTING_FIELD' && 'obstructing the field'}
-                      {wicketType === 'HIT_BALL_TWICE' && 'hit the ball twice'}
-                      {wicketType === 'TIMED_OUT' && 'timed out'}
-                    </Text>
-                    {wickets + 1 < 10 && (
-                      <Text style={styles.previewNextBatterText}>
-                        Incoming Batter:{' '}
-                        <Text style={{ fontWeight: 'bold', color: selectedBatterObj?.name ? '#b45309' : '#dc2626' }}>
-                          {selectedBatterObj?.name
-                            ? `${selectedBatterObj.name}${selectedBatterObj.is_substitute ? ' (Substitute)' : ''}`
-                            : '⚠️ Not selected (Required)'}
+                      <View style={styles.previewBox}>
+                        <Text style={styles.previewBoxLabel}>SCORECARD DISMISSAL PREVIEW:</Text>
+                        <Text style={styles.previewBoxText}>
+                          {dismissedTarget === 'striker' ? striker?.name || 'Striker' : nonStriker?.name || 'Non-Striker'}{' '}
+                          {wicketType === 'BOWLED' && `b ${bowler?.name || 'Bowler'}`}
+                          {wicketType === 'CAUGHT' && `c ${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Fielder'} b ${bowler?.name || 'Bowler'}`}
+                          {wicketType === 'CAUGHT_BEHIND' && `c †${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Keeper'} b ${bowler?.name || 'Bowler'}`}
+                          {wicketType === 'CAUGHT_AND_BOWLED' && `c & b ${bowler?.name || 'Bowler'}`}
+                          {wicketType === 'LBW' && `lbw b ${bowler?.name || 'Bowler'}`}
+                          {wicketType === 'RUN_OUT' && `run out (${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Fielder'})`}
+                          {wicketType === 'STUMPED' && `st †${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Keeper'} b ${bowler?.name || 'Bowler'}`}
+                          {wicketType === 'HIT_WICKET' && `hit wicket b ${bowler?.name || 'Bowler'}`}
+                          {wicketType === 'RETIRED_HURT' && 'retired hurt (not out)'}
+                          {wicketType === 'RETIRED_OUT' && 'retired out'}
+                          {wicketType === 'OBSTRUCTING_FIELD' && 'obstructing the field'}
+                          {wicketType === 'HIT_BALL_TWICE' && 'hit the ball twice'}
+                          {wicketType === 'TIMED_OUT' && 'timed out'}
                         </Text>
-                      </Text>
-                    )}
-                  </View>
+                        {wickets + 1 < 10 && (
+                          <Text style={styles.previewNextBatterText}>
+                            Incoming Batter:{' '}
+                            <Text style={{ fontWeight: 'bold', color: selectedBatterObj?.name ? '#b45309' : '#dc2626' }}>
+                              {selectedBatterObj?.name
+                                ? `${selectedBatterObj.name}${selectedBatterObj.is_substitute ? ' (Substitute)' : ''}`
+                                : '⚠️ Not selected (Required)'}
+                            </Text>
+                          </Text>
+                        )}
+                      </View>
 
-                  {/* ACTIONS */}
-                  <View style={[styles.modalActions, { marginTop: 14 }]}>
-                    <TouchableOpacity
-                      style={styles.modalCancelBtn}
-                      onPress={() => setWicketStep(1)}
-                    >
-                      <Text style={styles.modalCancelText}>← Back</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[
-                        styles.modalConfirmBtn,
-                        { backgroundColor: wicketType === 'RETIRED_HURT' ? '#2563eb' : '#dc2626' },
-                        (wickets + 1 < 10 && !selectedNextBatterId) && styles.btnDisabled
-                      ]}
-                      disabled={wickets + 1 < 10 && !selectedNextBatterId}
-                      onPress={confirmNextBatter}
-                    >
-                      <Text style={styles.modalConfirmText}>
-                        {wicketType === 'RETIRED_HURT' ? 'Confirm Retired Hurt (Not Out)' : 'Confirm & Record Wicket'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
-            </ScrollView>
+                      {/* ACTIONS */}
+                      <View style={[styles.modalActions, { marginTop: 14 }]}>
+                        <TouchableOpacity
+                          style={styles.modalCancelBtn}
+                          onPress={() => setWicketStep(1)}
+                        >
+                          <Text style={styles.modalCancelText}>← Back</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.modalConfirmBtn,
+                            { backgroundColor: wicketType === 'RETIRED_HURT' ? '#2563eb' : '#dc2626' },
+                            (wickets + 1 < 10 && !selectedNextBatterId) && styles.btnDisabled
+                          ]}
+                          disabled={wickets + 1 < 10 && !selectedNextBatterId}
+                          onPress={confirmNextBatter}
+                        >
+                          <Text style={styles.modalConfirmText}>
+                            {wicketType === 'RETIRED_HURT' ? 'Confirm Retired Hurt (Not Out)' : 'Confirm & Record Wicket'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+                </ScrollView>
           </View>
         </View>
       </Modal>
@@ -11345,8 +11437,8 @@ export default function LiveScoringScreen() {
 
         // Calculate ground-truth score at the time of this delivery
         let scoreAtBall = `${runs}/${wickets} (${getOvers(balls)} Ov)`;
-        const delIndex = recentDeliveries.findIndex(d => 
-          (d.id && inspectingDelivery.id && d.id === inspectingDelivery.id) || 
+        const delIndex = recentDeliveries.findIndex(d =>
+          (d.id && inspectingDelivery.id && d.id === inspectingDelivery.id) ||
           (d.ball === inspectingDelivery.ball && d.overNumber === inspectingDelivery.overNumber)
         );
         if (delIndex > 0) {

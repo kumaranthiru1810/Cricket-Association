@@ -1409,13 +1409,13 @@ export default function HomeScreen() {
                 const isPostponed = s === 'postponed' || raw === 'POSTPONED' || !!m.isPostponed || !!m.postponement?.is_postponed;
                 const isCompleted = !isPostponed && (s === 'completed' || raw === 'COMPLETED');
                 const isCancelled = !isPostponed && (s === 'cancelled' || raw === 'CANCELLED' || raw === 'ABANDONED');
-                const isFinished = !isPostponed && !isCompleted && !isCancelled && (
+                const isLive = !isPostponed && !isCompleted && !isCancelled && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
+                const isFinished = !isPostponed && !isCompleted && !isCancelled && !isLive && (
                   s === 'finished' ||
                   raw === 'FINISHED' ||
-                  ((s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || s === 'live' || s === 'innings_break' || raw === 'LIVE' || raw === 'INNINGS_BREAK') && isMatchDatePassed(m))
+                  ((s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED') && isMatchDatePassed(m))
                 );
-                const isLive = !isPostponed && !isFinished && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
-                const isUpcoming = !isPostponed && !isFinished && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED');
+                const isUpcoming = !isPostponed && !isFinished && !isLive && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED');
                 return { isPostponed, isLive, isCompleted, isCancelled, isFinished, isUpcoming };
               };
 
@@ -1844,7 +1844,7 @@ export default function HomeScreen() {
                               POSTPONED{m.postponement?.reason ? ` • ${m.postponement.reason}` : (m.postponementReason ? ` • ${m.postponementReason}` : (m.result ? ` • ${m.result}` : ' • Fixture Rescheduling in Progress'))}
                             </Text>
                           </View>
-                        ) : m.result ? (
+                        ) : m.result && !(isLive && /^postponed:/i.test(String(m.result).trim())) ? (
                           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Ionicons name="trophy" size={12} color="#f5c43d" style={{ marginRight: 5 }} />
                             <Text style={[styles.matchStatusNoteGold, isSmallMobile && { fontSize: 11 }]}>{m.result}</Text>
