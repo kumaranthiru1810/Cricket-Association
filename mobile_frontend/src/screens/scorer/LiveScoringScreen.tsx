@@ -11272,8 +11272,8 @@ export default function LiveScoringScreen() {
                   {wicketType === 'RUN_OUT' && (
                     <View style={{ marginTop: 4, marginBottom: 12 }}>
                       <Text style={styles.selectLabel}>RUNS COMPLETED BEFORE RUN OUT:</Text>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        {[0, 1, 2, 3].map((r) => (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {[0, 1, 2, 3, 4].map((r) => (
                           <TouchableOpacity
                             key={r}
                             style={[styles.customRunChip, runsOnWicket === r && styles.customRunChipActive]}

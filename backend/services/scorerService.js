@@ -64,10 +64,11 @@ class ScorerService {
     const playerMap = {};
     (players || []).forEach(p => {
       if (p.id) playerMap[p.id] = p;
+      if (p._id) playerMap[String(p._id)] = p;
     });
     (teamRegs || []).forEach(tr => {
       (tr.players || []).forEach((p, idx) => {
-        const pId = p.id || (p._id ? p._id.toString() : `${tr.id}-P${idx + 1}`);
+        const pId = p.player_id || p.id || (p._id ? p._id.toString() : `${tr.id}-P${idx + 1}`);
         const pObj = {
           id: pId,
           name: p.name,
@@ -76,10 +77,95 @@ class ScorerService {
           team_id: tr.id
         };
         playerMap[pId] = pObj;
+        if (p.id) playerMap[p.id] = pObj;
+        if (p._id) playerMap[String(p._id)] = pObj;
         if (p.name) playerMap[p.name] = pObj;
       });
     });
     return playerMap;
+  }
+
+  /**
+   * Resolve live crease state (scoreA, scoreB, currentBatters, currentBowler, currentInningsNumber)
+   * for Socket.IO delta broadcasts and Home live cards.
+   */
+  async getLiveCreaseState(matchId) {
+    await db.initDb();
+    const match = await db.models.Match.findOne({ id: matchId }).lean();
+    if (!match) return null;
+
+    const [teamMap, playerMap, inns] = await Promise.all([
+      this.getTeamMap(),
+      this.getPlayerMap(),
+      db.models.Innings.find({ match_id: matchId }).sort({ innings_number: 1 }).lean()
+    ]);
+
+    const teamA = teamMap[match.team_a_id] || { id: match.team_a_id, name: match.team_a_name || match.team_a_id };
+    const teamB = teamMap[match.team_b_id] || { id: match.team_b_id, name: match.team_b_name || match.team_b_id };
+    const teamAIdSet = new Set([match.team_a_id, teamA.id, teamA._id ? String(teamA._id) : null].filter(Boolean).map(String));
+    const teamBIdSet = new Set([match.team_b_id, teamB.id, teamB._id ? String(teamB._id) : null].filter(Boolean).map(String));
+
+    let scoreA = match.score_a || null;
+    let scoreB = match.score_b || null;
+    (inns || []).forEach((inn, idx) => {
+      const scoreStr = `${inn.total_runs || 0}/${inn.wickets || 0} (${inn.overs || 0}.${inn.balls || 0} Ov)`;
+      const batId = inn.batting_team_id ? String(inn.batting_team_id) : '';
+      if (teamAIdSet.has(batId)) scoreA = scoreStr;
+      else if (teamBIdSet.has(batId)) scoreB = scoreStr;
+      else if (idx === 0 && !scoreA) scoreA = scoreStr;
+      else scoreB = scoreStr;
+    });
+
+    const activeInn = (inns || []).find(i => !i.is_completed && i.status !== 'COMPLETED') || (inns || [])[inns.length - 1];
+    const currentInningsNumber = activeInn ? (activeInn.innings_number || inns.length) : 1;
+    let currentBatters = [];
+    let currentBowler = null;
+
+    if (activeInn) {
+      const latestDel = await db.models.Delivery.findOne({ match_id: matchId, innings_id: activeInn.id }).sort({ created_at: -1, _id: -1 }).lean().catch(() => null);
+      const strikerId = activeInn.current_striker_id || latestDel?.striker_id || null;
+      const nonStrikerId = activeInn.current_non_striker_id || latestDel?.non_striker_id || null;
+      const bowlerId = activeInn.current_bowler_id || latestDel?.bowler_id || null;
+
+      const [batterDocs, bowlerDoc] = await Promise.all([
+        db.models.InningsBatter.find({ innings_id: activeInn.id }).sort({ batting_position: 1 }).lean().catch(() => []),
+        bowlerId
+          ? db.models.InningsBowler.findOne({ innings_id: activeInn.id, player_id: bowlerId }).lean().catch(() => null)
+          : db.models.InningsBowler.findOne({ innings_id: activeInn.id }).sort({ updatedAt: -1 }).lean().catch(() => null)
+      ]);
+
+      const creaseIds = new Set([strikerId, nonStrikerId].filter(Boolean).map(String));
+      const pickedBatters = batterDocs.filter(b => creaseIds.has(String(b.player_id)) && !b.is_out);
+      const finalBatters = pickedBatters.length > 0 ? pickedBatters : batterDocs.filter(b => !b.is_out).slice(0, 2);
+
+      currentBatters = finalBatters.map(b => ({
+        id: b.player_id,
+        name: b.player_name || playerMap[b.player_id]?.name || 'Batter',
+        runs: Number(b.runs || 0),
+        balls: Number(b.balls || 0),
+        isStriker: Boolean(strikerId && String(b.player_id) === String(strikerId))
+      }));
+
+      if (bowlerDoc) {
+        currentBowler = {
+          id: bowlerDoc.player_id,
+          name: bowlerDoc.player_name || playerMap[bowlerDoc.player_id]?.name || 'Bowler',
+          overs: `${bowlerDoc.overs || 0}.${bowlerDoc.balls || 0}`,
+          maidens: Number(bowlerDoc.maidens || 0),
+          runs: Number(bowlerDoc.runs_conceded || bowlerDoc.runs || 0),
+          wickets: Number(bowlerDoc.wickets || 0)
+        };
+      }
+    }
+
+    return {
+      matchId,
+      scoreA,
+      scoreB: scoreB || ((match.status || '').toUpperCase() === 'LIVE' ? 'Yet to bat' : null),
+      currentBatters,
+      currentBowler,
+      currentInningsNumber
+    };
   }
 
   /**
@@ -527,19 +613,11 @@ class ScorerService {
             const pickedBatters = batterDocs.filter(b => creaseIds.has(String(b.player_id)));
             const finalBatters = pickedBatters.length > 0 ? pickedBatters : batterDocs.filter(b => !b.is_out).slice(0, 2);
 
-            const playerIdsNeeded = Array.from(new Set([
-              ...finalBatters.map(b => b.player_id),
-              bowlerDoc?.player_id
-            ].filter(Boolean)));
-            const pDocs = playerIdsNeeded.length > 0
-              ? await db.models.Player.find({ id: { $in: playerIdsNeeded } }).select('id name').lean().catch(() => [])
-              : [];
-            const pNameMap = {};
-            pDocs.forEach(p => { if (p.id) pNameMap[p.id] = p.name; });
+            const playerMap = await this.getPlayerMap();
 
             currentBatters = finalBatters.map(b => ({
               id: b.player_id,
-              name: b.player_name || pNameMap[b.player_id] || 'Batter',
+              name: b.player_name || playerMap[b.player_id]?.name || 'Batter',
               runs: Number(b.runs || 0),
               balls: Number(b.balls || 0),
               isStriker: Boolean(strikerId && String(b.player_id) === String(strikerId))
@@ -548,7 +626,7 @@ class ScorerService {
             if (bowlerDoc) {
               currentBowler = {
                 id: bowlerDoc.player_id,
-                name: bowlerDoc.player_name || pNameMap[bowlerDoc.player_id] || 'Bowler',
+                name: bowlerDoc.player_name || playerMap[bowlerDoc.player_id]?.name || 'Bowler',
                 overs: `${bowlerDoc.overs || 0}.${bowlerDoc.balls || 0}`,
                 maidens: Number(bowlerDoc.maidens || 0),
                 runs: Number(bowlerDoc.runs_conceded || bowlerDoc.runs || 0),

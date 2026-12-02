@@ -87,15 +87,12 @@ router.get('/live', async (req, res) => {
         ])
       : [[], []];
 
-    const pIdsNeeded = Array.from(new Set([
-      ...allBatters.map(b => b.player_id),
-      ...allBowlers.map(bw => bw.player_id)
-    ].filter(Boolean)));
-    const pDocs = pIdsNeeded.length > 0
-      ? await Player.find({ id: { $in: pIdsNeeded } }).select('id name').lean().catch(() => [])
-      : [];
+    const scorerService = require('../services/scorerService');
+    const pNameMapObj = await scorerService.getPlayerMap();
     const pNameMap = {};
-    pDocs.forEach(p => { if (p.id) pNameMap[p.id] = p.name; });
+    Object.entries(pNameMapObj || {}).forEach(([k, v]) => {
+      if (v && v.name) pNameMap[k] = v.name;
+    });
 
     const matches = liveMatches.map(m => {
       const mInns = innsByMatch[m.id] || [];
