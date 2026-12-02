@@ -23,31 +23,74 @@ class ExtrasService {
 
     const points = penaltyData.points ? parseInt(penaltyData.points, 10) : 5;
     const penaltyType = penaltyData.type || 'Batting Penalty';
+    const isBowlingPenalty = String(penaltyType).toLowerCase().includes('bowling');
     const reason = (penaltyData.reason || 'Penalty Points awarded').trim();
-    const targetTeamName = penaltyData.targetTeamName || penaltyData.teamName || (penaltyType === 'Batting Penalty' ? (match.team_a_name || 'Batting Team') : (match.team_b_name || 'Bowling Team'));
+    const targetTeamName = penaltyData.targetTeamName || penaltyData.teamName || (isBowlingPenalty ? (match.team_b_name || 'Bowling Team') : (match.team_a_name || 'Batting Team'));
     const targetTeamId = penaltyData.targetTeamId || null;
 
-    currentInnings.total_runs += points;
-    if (!currentInnings.extras) {
-      currentInnings.extras = { wides: 0, no_balls: 0, byes: 0, leg_byes: 0, total: 0 };
+    // Under MCC Laws:
+    // - Bowling Penalty (fielding/bowling infraction) -> +points awarded to Batting team (currentInnings)
+    // - Batting Penalty (batting infraction) -> +points awarded to Bowling/Opponent team (other innings)
+    let creditedInnings = currentInnings;
+    if (!isBowlingPenalty) {
+      const otherInningsNum = currentInnings.innings_number === 1 ? 2 : 1;
+      let otherInnings = await db.models.Innings.findOne({ match_id: matchId, innings_number: otherInningsNum });
+      if (!otherInnings) {
+        otherInnings = await db.models.Innings.create({
+          id: `INN-${matchId}-${otherInningsNum}`,
+          match_id: matchId,
+          innings_number: otherInningsNum,
+          batting_team_id: currentInnings.bowling_team_id,
+          bowling_team_id: currentInnings.batting_team_id,
+          total_runs: 0,
+          wickets: 0,
+          overs: 0,
+          balls: 0,
+          status: 'SCHEDULED',
+          is_completed: false,
+          is_over_complete: false,
+          extras: { wides: 0, no_balls: 0, byes: 0, leg_byes: 0, total: 0 }
+        });
+      }
+      creditedInnings = otherInnings;
     }
-    currentInnings.extras.total = (currentInnings.extras.total || 0) + points;
-    await currentInnings.save();
+
+    creditedInnings.total_runs += points;
+    if (!creditedInnings.extras) {
+      creditedInnings.extras = { wides: 0, no_balls: 0, byes: 0, leg_byes: 0, total: 0 };
+    }
+    creditedInnings.extras.total = (creditedInnings.extras.total || 0) + points;
+    await creditedInnings.save();
+
+    // Sync Match score_a / score_b (and target_runs if 1st innings score changed during 2nd innings)
+    const creditedScoreStr = `${creditedInnings.total_runs}/${creditedInnings.wickets} (${creditedInnings.overs}.${creditedInnings.balls} Ov)`;
+    const matchPatch = {};
+    if (creditedInnings.batting_team_id === match.team_a_id) {
+      matchPatch.score_a = creditedScoreStr;
+    } else {
+      matchPatch.score_b = creditedScoreStr;
+    }
+    if (creditedInnings.innings_number === 1 && currentInnings.innings_number === 2) {
+      matchPatch.target_runs = creditedInnings.total_runs + 1;
+      currentInnings.target = matchPatch.target_runs;
+      await currentInnings.save();
+    }
+    await db.models.Match.updateOne({ id: matchId }, { $set: matchPatch });
 
     const deliveryId = `DEL-${matchId}-${Date.now()}`;
     await db.models.Delivery.create({
       id: deliveryId,
       match_id: matchId,
-      innings_id: currentInnings.id,
-      over_number: currentInnings.overs,
-      ball_number: currentInnings.balls,
-      striker_id: currentInnings.current_striker_id || 'P1',
-      non_striker_id: currentInnings.current_non_striker_id || 'P2',
-      bowler_id: currentInnings.current_bowler_id || 'B1',
+      innings_id: creditedInnings.id,
+      over_number: creditedInnings.overs,
+      ball_number: creditedInnings.balls,
+      striker_id: creditedInnings.current_striker_id || currentInnings.current_striker_id || 'P1',
+      non_striker_id: creditedInnings.current_non_striker_id || currentInnings.current_non_striker_id || 'P2',
+      bowler_id: creditedInnings.current_bowler_id || currentInnings.current_bowler_id || 'B1',
       runs_batter: 0,
       runs_extras: points,
       total_runs: points,
-      extra_type: 'BYE',
+      extra_type: 'PENALTY',
       is_legal_delivery: false,
       reason: `[${penaltyType}] ${targetTeamName ? `(${targetTeamName}) ` : ''}${reason}`,
       commentary: `Penalty of ${points} runs awarded against ${targetTeamName}: ${reason}`

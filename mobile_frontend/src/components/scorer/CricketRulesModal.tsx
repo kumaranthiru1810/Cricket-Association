@@ -1668,46 +1668,17 @@ export default function CricketRulesModal({
                         })}
                       </View>
 
-                      {/* WHEN THE RULE APPLIES */}
-                      <View style={styles.specBox}>
-                        <Text style={styles.specBoxTitle}>
-                          {isMobile ? '📌 WHEN RULE APPLIES:' : '📌 WHEN THIS RULE APPLIES:'}
+                      {/* CONCISE ONE-LINE RULE & RUNS SUMMARY */}
+                      <View style={[styles.specBox, isMobile && { padding: 10 }]}>
+                        <Text style={[styles.specBoxText, { fontWeight: '700', color: '#0f172a' }, isMobile && { fontSize: 12, lineHeight: 17 }]}>
+                          {(() => {
+                            const cleanSummary = String(selectedRule.summary || '').trim().replace(/\.+$/, '');
+                            const cleanRuns = String(selectedRule.runsExtras || '').trim().replace(/\.+$/, '');
+                            if (!cleanSummary) return `Runs: ${cleanRuns}.`;
+                            if (!cleanRuns || cleanRuns.toLowerCase() === 'not applicable') return `${cleanSummary}.`;
+                            return `${cleanSummary} — Runs: ${cleanRuns}.`;
+                          })()}
                         </Text>
-                        <Text style={[styles.specBoxText, isMobile && { fontSize: 11, lineHeight: 15 }]}>{selectedRule.whenApplies}</Text>
-                      </View>
-
-                      {/* STEP-BY-STEP DECISION SEQUENCE */}
-                      <View style={styles.decisionSequenceCard}>
-                        <Text style={styles.sequenceCardTitle}>
-                          {isMobile ? '📋 DECISION PROCESS:' : '📋 STEP-BY-STEP DECISION PROCESS:'}
-                        </Text>
-                        {selectedRule.decisionProcess.map((step, sIdx) => (
-                          <View key={sIdx} style={styles.sequenceStepRow}>
-                            <Text style={[styles.stepBulletText, isMobile && { fontSize: 11, lineHeight: 15 }]}>{step}</Text>
-                          </View>
-                        ))}
-                      </View>
-
-                      {/* SPECIFICATIONS GRID */}
-                      <View style={styles.specsGrid}>
-                        <View style={styles.specGridItem}>
-                          <Text style={styles.specItemLabel}>
-                            {isMobile ? 'RUNS / EXTRAS:' : 'RUNS & EXTRAS:'}
-                          </Text>
-                          <Text style={[styles.specItemValue, isMobile && { fontSize: 11 }]}>{selectedRule.runsExtras}</Text>
-                        </View>
-                        <View style={styles.specGridItem}>
-                          <Text style={styles.specItemLabel}>
-                            {isMobile ? 'LEGAL BALL:' : 'LEGAL DELIVERY:'}
-                          </Text>
-                          <Text style={[styles.specItemValue, isMobile && { fontSize: 11 }]}>{selectedRule.legalBall}</Text>
-                        </View>
-                        <View style={[styles.specGridItem, { width: '100%' }]}>
-                          <Text style={styles.specItemLabel}>
-                            {isMobile ? 'DISMISSAL:' : 'DISMISSAL CONSEQUENCES:'}
-                          </Text>
-                          <Text style={[styles.specItemValue, isMobile && { fontSize: 11 }]}>{selectedRule.dismissalConsequences}</Text>
-                        </View>
                       </View>
 
                       {/* ACTION CONFIRMATION TRIGGER BUTTON */}

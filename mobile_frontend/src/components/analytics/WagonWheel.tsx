@@ -61,41 +61,41 @@ interface WagonWheelProps {
   subtitle?: string;
 }
 
-// 8 Cricket Field Sectors Definition
+// 8 Cricket Field Sectors Definition (RHB facing UP toward bowler: Off Side on Right 0°–180°, Leg Side on Left 180°–360°)
 const SECTORS = [
-  { key: 'cover', name: 'Cover / Extra Cover', startAngle: 292.5, endAngle: 337.5, side: 'OFF', color: '#10b981' },
   { key: 'long_off', name: 'Mid-Off / Long Off', startAngle: 337.5, endAngle: 22.5, side: 'OFF', color: '#06b6d4' },
-  { key: 'long_on', name: 'Mid-On / Long On', startAngle: 22.5, endAngle: 67.5, side: 'LEG', color: '#3b82f6' },
-  { key: 'midwicket', name: 'Midwicket / Cow Corner', startAngle: 67.5, endAngle: 112.5, side: 'LEG', color: '#8b5cf6' },
-  { key: 'square_leg', name: 'Square Leg', startAngle: 112.5, endAngle: 157.5, side: 'LEG', color: '#f59e0b' },
+  { key: 'cover', name: 'Cover / Extra Cover', startAngle: 22.5, endAngle: 67.5, side: 'OFF', color: '#10b981' },
+  { key: 'point', name: 'Point / Backward Point', startAngle: 67.5, endAngle: 112.5, side: 'OFF', color: '#14b8a6' },
+  { key: 'third_man', name: 'Third Man / Slips', startAngle: 112.5, endAngle: 157.5, side: 'OFF', color: '#ec4899' },
   { key: 'fine_leg', name: 'Fine Leg', startAngle: 157.5, endAngle: 202.5, side: 'LEG', color: '#ef4444' },
-  { key: 'third_man', name: 'Third Man / Slips', startAngle: 202.5, endAngle: 247.5, side: 'OFF', color: '#ec4899' },
-  { key: 'point', name: 'Point / Backward Point', startAngle: 247.5, endAngle: 292.5, side: 'OFF', color: '#14b8a6' }
+  { key: 'square_leg', name: 'Square Leg', startAngle: 202.5, endAngle: 247.5, side: 'LEG', color: '#f59e0b' },
+  { key: 'midwicket', name: 'Midwicket / Cow Corner', startAngle: 247.5, endAngle: 292.5, side: 'LEG', color: '#8b5cf6' },
+  { key: 'long_on', name: 'Mid-On / Long On', startAngle: 292.5, endAngle: 337.5, side: 'LEG', color: '#3b82f6' }
 ];
 
 const ZONE_ANGLES: Record<string, number> = {
-  'third man': 220,
-  'third_man': 220,
-  'point': 265,
-  'backward point': 250,
-  'cover': 298,
-  'extra cover': 325,
-  'extra_cover': 325,
-  'mid-off': 340,
-  'long off': 345,
-  'long_off': 345,
+  'third man': 140,
+  'third_man': 140,
+  'point': 95,
+  'backward point': 110,
+  'cover': 62,
+  'extra cover': 35,
+  'extra_cover': 35,
+  'mid-off': 20,
+  'long off': 15,
+  'long_off': 15,
   'straight': 0,
-  'long on': 25,
-  'long_on': 25,
-  'mid-on': 20,
-  'mid wicket': 68,
-  'mid_wicket': 68,
-  'midwicket': 68,
-  'cow corner': 85,
-  'square leg': 112,
-  'square_leg': 112,
-  'fine leg': 155,
-  'fine_leg': 155
+  'long on': 335,
+  'long_on': 335,
+  'mid-on': 340,
+  'mid wicket': 292,
+  'mid_wicket': 292,
+  'midwicket': 292,
+  'cow corner': 275,
+  'square leg': 248,
+  'square_leg': 248,
+  'fine leg': 205,
+  'fine_leg': 205
 };
 
 const resolveDeliveryAngleAndDist = (d: ShotDelivery): ShotDelivery => {
@@ -830,7 +830,9 @@ export default function WagonWheel({
                   return (
                     <G
                       key={del.id || `shot-${idx}`}
-                      onPress={() => setActiveShot(del)}
+                      {...(Platform.OS === 'web'
+                        ? ({ onClick: () => setActiveShot(del) } as any)
+                        : { onPress: () => setActiveShot(del) })}
                     >
                       {/* Glow backdrop on hover */}
                       {isCurrentActive && (

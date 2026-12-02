@@ -56,21 +56,21 @@ interface ZoneDef {
 }
 
 const FIELD_ZONES: ZoneDef[] = [
-  // OFF SIDE (Right Hand Batsman perspective)
-  { id: 'third_man', name: 'Third Man', shortName: '3rd Man', side: 'OFF', standardAngleRHB: 220, color: '#ec4899' },
-  { id: 'point', name: 'Point', shortName: 'Point', side: 'OFF', standardAngleRHB: 265, color: '#06b6d4' },
-  { id: 'cover', name: 'Cover', shortName: 'Cover', side: 'OFF', standardAngleRHB: 298, color: '#10b981' },
-  { id: 'extra_cover', name: 'Extra Cover', shortName: 'Ex Cover', side: 'OFF', standardAngleRHB: 325, color: '#3b82f6' },
-  { id: 'long_off', name: 'Long Off', shortName: 'Long Off', side: 'OFF', standardAngleRHB: 345, color: '#8b5cf6' },
+  // OFF SIDE (Right Hand Batsman facing UP toward bowler: 0°–180° on the right)
+  { id: 'long_off', name: 'Long Off', shortName: 'Long Off', side: 'OFF', standardAngleRHB: 15, color: '#8b5cf6' },
+  { id: 'extra_cover', name: 'Extra Cover', shortName: 'Ex Cover', side: 'OFF', standardAngleRHB: 35, color: '#3b82f6' },
+  { id: 'cover', name: 'Cover', shortName: 'Cover', side: 'OFF', standardAngleRHB: 62, color: '#10b981' },
+  { id: 'point', name: 'Point', shortName: 'Point', side: 'OFF', standardAngleRHB: 95, color: '#06b6d4' },
+  { id: 'third_man', name: 'Third Man', shortName: '3rd Man', side: 'OFF', standardAngleRHB: 140, color: '#ec4899' },
 
   // STRAIGHT
   { id: 'straight', name: 'Straight', shortName: 'Straight', side: 'STRAIGHT', standardAngleRHB: 0, color: '#eab308' },
 
-  // LEG SIDE (Right Hand Batsman perspective)
-  { id: 'long_on', name: 'Long On', shortName: 'Long On', side: 'LEG', standardAngleRHB: 25, color: '#f59e0b' },
-  { id: 'mid_wicket', name: 'Mid Wicket', shortName: 'Mid Wkt', side: 'LEG', standardAngleRHB: 68, color: '#ef4444' },
-  { id: 'square_leg', name: 'Square Leg', shortName: 'Sq Leg', side: 'LEG', standardAngleRHB: 112, color: '#f97316' },
-  { id: 'fine_leg', name: 'Fine Leg', shortName: 'Fine Leg', side: 'LEG', standardAngleRHB: 155, color: '#a855f7' }
+  // LEG SIDE (Right Hand Batsman facing UP toward bowler: 180°–360° on the left)
+  { id: 'fine_leg', name: 'Fine Leg', shortName: 'Fine Leg', side: 'LEG', standardAngleRHB: 205, color: '#a855f7' },
+  { id: 'square_leg', name: 'Square Leg', shortName: 'Sq Leg', side: 'LEG', standardAngleRHB: 248, color: '#f97316' },
+  { id: 'mid_wicket', name: 'Mid Wicket', shortName: 'Mid Wkt', side: 'LEG', standardAngleRHB: 292, color: '#ef4444' },
+  { id: 'long_on', name: 'Long On', shortName: 'Long On', side: 'LEG', standardAngleRHB: 335, color: '#f59e0b' }
 ];
 
 export const InteractiveWagonWheelModal: React.FC<InteractiveWagonWheelModalProps> = ({
@@ -111,7 +111,7 @@ export const InteractiveWagonWheelModal: React.FC<InteractiveWagonWheelModalProp
   const strikerY = cy + 14; // Striker stands at bottom batting crease
 
   // Landing position state (initialized based on runs)
-  const defaultAngle = runs >= 6 ? 325 : (runs === 4 ? 298 : 345);
+  const defaultAngle = runs >= 6 ? 35 : (runs === 4 ? 62 : 15);
   const defaultDist = runs >= 6 ? 96 : (runs === 4 ? 92 : 60);
 
   const getPosFromAngleDist = (angleDeg: number, distPct: number) => {
@@ -159,7 +159,7 @@ export const InteractiveWagonWheelModal: React.FC<InteractiveWagonWheelModalProp
   // Re-trigger animation when modal opens
   useEffect(() => {
     if (visible) {
-      const defAngle = runs >= 6 ? 325 : (runs === 4 ? 298 : 345);
+      const defAngle = runs >= 6 ? 35 : (runs === 4 ? 62 : 15);
       const defDist = runs >= 6 ? 96 : (runs === 4 ? 92 : 60);
       let adjustedAngle = defAngle;
       if (battingHand === 'LEFT') {
