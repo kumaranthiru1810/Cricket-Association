@@ -1680,7 +1680,7 @@ export default function LiveScoringScreen() {
         setApiError(err.message || 'Unable to connect to live scoring database.');
       }
     } finally {
-      if (isInitial && reqSeq === liveStateSeqRef.current) {
+      if (reqSeq === liveStateSeqRef.current) {
         setIsInitialLoading(false);
       }
     }
