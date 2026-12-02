@@ -1,0 +1,806 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { adminApi } from '../services/adminApi';
+import { DEFAULT_CFVD_PAGES, CfvdPagesConfig } from '../../constants/cfvdPages';
+
+interface Props {
+  isMobile: boolean;
+  showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
+}
+
+type CfvdSubTab = 'about' | 'ourStory' | 'officeBearers' | 'apexCouncil';
+
+export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState<CfvdSubTab>('officeBearers');
+  const [saving, setSaving] = useState(false);
+  const [pages, setPages] = useState<CfvdPagesConfig>(DEFAULT_CFVD_PAGES);
+
+  useEffect(() => {
+    adminApi
+      .getCfvdPages()
+      .then((res: any) => {
+        if (res?.success && res?.pages) {
+          setPages({
+            about: { ...DEFAULT_CFVD_PAGES.about, ...(res.pages.about || {}) },
+            ourStory: { ...DEFAULT_CFVD_PAGES.ourStory, ...(res.pages.ourStory || {}) },
+            officeBearers: { ...DEFAULT_CFVD_PAGES.officeBearers, ...(res.pages.officeBearers || {}) },
+            apexCouncil: { ...DEFAULT_CFVD_PAGES.apexCouncil, ...(res.pages.apexCouncil || {}) }
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const res = await adminApi.updateCfvdPages(pages);
+      if (res?.success) {
+        if (res.pages) setPages(res.pages);
+        showToast('CFVD Pages saved to database successfully.', 'success');
+      } else {
+        showToast(res?.error || 'Failed to save CFVD Pages.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save CFVD Pages.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.card}>
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={() => setExpanded((prev) => !prev)}
+        style={styles.headerBtn}
+      >
+        <View style={{ flex: 1, marginRight: 12 }}>
+          <View style={styles.titleRow}>
+            <Ionicons name="layers-outline" size={16} color="#0f172a" />
+            <Text style={styles.cardTitle}>CFVD Pages (About, Story, Office Bearers, Apex Council)</Text>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>DATABASE SYNCED</Text>
+            </View>
+          </View>
+          <Text style={styles.cardSubtitle}>
+            Edit content, portraits, and images for all CFVD dropdown pages
+          </Text>
+        </View>
+        <Text style={styles.chevron}>{expanded ? '▲' : '▼'}</Text>
+      </TouchableOpacity>
+
+      {expanded && (
+        <View style={styles.body}>
+          {/* Sub-tabs */}
+          <View style={styles.tabsRow}>
+            {(
+              [
+                { key: 'officeBearers', label: 'Office Bearers' },
+                { key: 'about', label: 'About' },
+                { key: 'ourStory', label: 'Our Story' },
+                { key: 'apexCouncil', label: 'Apex Council' }
+              ] as const
+            ).map((t) => {
+              const active = activeSubTab === t.key;
+              return (
+                <TouchableOpacity
+                  key={t.key}
+                  onPress={() => setActiveSubTab(t.key)}
+                  style={[styles.tabPill, active && styles.tabPillActive]}
+                >
+                  <Text style={[styles.tabText, active && styles.tabTextActive]}>{t.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {/* OFFICE BEARERS TAB */}
+          {activeSubTab === 'officeBearers' && (
+            <View style={styles.section}>
+              <View style={[styles.rowBetween, isMobile && { flexDirection: 'column', alignItems: 'flex-start' }]}>
+                <Text style={styles.sectionHeading}>Office Bearers (TNCA 3-Column Portrait Grid)</Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    setPages((prev) => ({
+                      ...prev,
+                      officeBearers: {
+                        ...prev.officeBearers,
+                        members: [
+                          ...prev.officeBearers.members,
+                          { name: '', designation: '', photoUrl: '' }
+                        ]
+                      }
+                    }))
+                  }
+                  style={styles.addBtn}
+                >
+                  <Text style={styles.addBtnText}>+ Add Member</Text>
+                </TouchableOpacity>
+              </View>
+
+              {pages.officeBearers.members.map((m, idx) => (
+                <View key={`ob-${idx}`} style={styles.itemBox}>
+                  <View style={[styles.flexRow, isMobile && { flexDirection: 'column' }]}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Full Name</Text>
+                      <TextInput
+                        value={m.name}
+                        onChangeText={(val) =>
+                          setPages((prev) => {
+                            const next = [...prev.officeBearers.members];
+                            next[idx] = { ...next[idx], name: val };
+                            return { ...prev, officeBearers: { ...prev.officeBearers, members: next } };
+                          })
+                        }
+                        placeholder="e.g. Shri P. Mohanraj"
+                        placeholderTextColor="#94a3b8"
+                        style={styles.input}
+                      />
+                    </View>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Designation (Uppercase)</Text>
+                      <TextInput
+                        value={m.designation}
+                        onChangeText={(val) =>
+                          setPages((prev) => {
+                            const next = [...prev.officeBearers.members];
+                            next[idx] = { ...next[idx], designation: val };
+                            return { ...prev, officeBearers: { ...prev.officeBearers, members: next } };
+                          })
+                        }
+                        placeholder="e.g. PRESIDENT / SECRETARY"
+                        placeholderTextColor="#94a3b8"
+                        style={styles.input}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={[styles.flexRow, { alignItems: 'flex-end' }]}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Portrait Photo URL</Text>
+                      <TextInput
+                        value={m.photoUrl || ''}
+                        onChangeText={(val) =>
+                          setPages((prev) => {
+                            const next = [...prev.officeBearers.members];
+                            next[idx] = { ...next[idx], photoUrl: val };
+                            return { ...prev, officeBearers: { ...prev.officeBearers, members: next } };
+                          })
+                        }
+                        placeholder="https://... or /uploads/..."
+                        placeholderTextColor="#94a3b8"
+                        autoCapitalize="none"
+                        style={styles.input}
+                      />
+                    </View>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setPages((prev) => ({
+                          ...prev,
+                          officeBearers: {
+                            ...prev.officeBearers,
+                            members: prev.officeBearers.members.filter((_, i) => i !== idx)
+                          }
+                        }))
+                      }
+                      style={styles.deleteBtn}
+                    >
+                      <Text style={styles.deleteBtnText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* ABOUT TAB */}
+          {activeSubTab === 'about' && (
+            <View style={styles.section}>
+              <Text style={styles.label}>Page Title</Text>
+              <TextInput
+                value={pages.about.title}
+                onChangeText={(val) => setPages((p) => ({ ...p, about: { ...p.about, title: val } }))}
+                style={styles.input}
+              />
+              <Text style={styles.label}>Subtitle</Text>
+              <TextInput
+                value={pages.about.subtitle}
+                onChangeText={(val) => setPages((p) => ({ ...p, about: { ...p.about, subtitle: val } }))}
+                style={styles.input}
+              />
+              <Text style={styles.label}>Banner Image URL (optional)</Text>
+              <TextInput
+                value={pages.about.imageUrl || ''}
+                onChangeText={(val) => setPages((p) => ({ ...p, about: { ...p.about, imageUrl: val } }))}
+                placeholder="https://... or /uploads/..."
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="none"
+                style={styles.input}
+              />
+              <Text style={styles.label}>Overview Text</Text>
+              <TextInput
+                value={pages.about.overviewText}
+                onChangeText={(val) => setPages((p) => ({ ...p, about: { ...p.about, overviewText: val } }))}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                style={[styles.input, styles.textArea]}
+              />
+
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionHeading}>Highlight Cards</Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    setPages((p) => ({
+                      ...p,
+                      about: {
+                        ...p.about,
+                        cards: [...p.about.cards, { badge: 'NEW', title: '', body: '', imageUrl: '' }]
+                      }
+                    }))
+                  }
+                  style={styles.addBtn}
+                >
+                  <Text style={styles.addBtnText}>+ Add Card</Text>
+                </TouchableOpacity>
+              </View>
+
+              {pages.about.cards.map((c, idx) => (
+                <View key={`ab-${idx}`} style={styles.itemBox}>
+                  <View style={[styles.flexRow, isMobile && { flexDirection: 'column' }]}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Badge</Text>
+                      <TextInput
+                        value={c.badge}
+                        onChangeText={(val) =>
+                          setPages((p) => {
+                            const next = [...p.about.cards];
+                            next[idx] = { ...next[idx], badge: val };
+                            return { ...p, about: { ...p.about, cards: next } };
+                          })
+                        }
+                        style={styles.input}
+                      />
+                    </View>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Title</Text>
+                      <TextInput
+                        value={c.title}
+                        onChangeText={(val) =>
+                          setPages((p) => {
+                            const next = [...p.about.cards];
+                            next[idx] = { ...next[idx], title: val };
+                            return { ...p, about: { ...p.about, cards: next } };
+                          })
+                        }
+                        style={styles.input}
+                      />
+                    </View>
+                  </View>
+                  <Text style={styles.label}>Card Image URL (optional)</Text>
+                  <TextInput
+                    value={c.imageUrl || ''}
+                    onChangeText={(val) =>
+                      setPages((p) => {
+                        const next = [...p.about.cards];
+                        next[idx] = { ...next[idx], imageUrl: val };
+                        return { ...p, about: { ...p.about, cards: next } };
+                      })
+                    }
+                    placeholder="https://..."
+                    placeholderTextColor="#94a3b8"
+                    autoCapitalize="none"
+                    style={styles.input}
+                  />
+                  <Text style={styles.label}>Body</Text>
+                  <TextInput
+                    value={c.body}
+                    onChangeText={(val) =>
+                      setPages((p) => {
+                        const next = [...p.about.cards];
+                        next[idx] = { ...next[idx], body: val };
+                        return { ...p, about: { ...p.about, cards: next } };
+                      })
+                    }
+                    multiline
+                    numberOfLines={2}
+                    textAlignVertical="top"
+                    style={[styles.input, { minHeight: 56 }]}
+                  />
+                  <TouchableOpacity
+                    onPress={() =>
+                      setPages((p) => ({
+                        ...p,
+                        about: { ...p.about, cards: p.about.cards.filter((_, i) => i !== idx) }
+                      }))
+                    }
+                    style={[styles.deleteBtn, { alignSelf: 'flex-end' }]}
+                  >
+                    <Text style={styles.deleteBtnText}>Remove Card</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* OUR STORY TAB */}
+          {activeSubTab === 'ourStory' && (
+            <View style={styles.section}>
+              <Text style={styles.label}>Page Title</Text>
+              <TextInput
+                value={pages.ourStory.title}
+                onChangeText={(val) => setPages((p) => ({ ...p, ourStory: { ...p.ourStory, title: val } }))}
+                style={styles.input}
+              />
+              <Text style={styles.label}>Subtitle</Text>
+              <TextInput
+                value={pages.ourStory.subtitle}
+                onChangeText={(val) => setPages((p) => ({ ...p, ourStory: { ...p.ourStory, subtitle: val } }))}
+                style={styles.input}
+              />
+              <Text style={styles.label}>Banner Image URL (optional)</Text>
+              <TextInput
+                value={pages.ourStory.imageUrl || ''}
+                onChangeText={(val) => setPages((p) => ({ ...p, ourStory: { ...p.ourStory, imageUrl: val } }))}
+                placeholder="https://..."
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="none"
+                style={styles.input}
+              />
+              <Text style={styles.label}>Our Journey Text</Text>
+              <TextInput
+                value={pages.ourStory.overviewText}
+                onChangeText={(val) => setPages((p) => ({ ...p, ourStory: { ...p.ourStory, overviewText: val } }))}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                style={[styles.input, styles.textArea]}
+              />
+
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionHeading}>Milestones</Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    setPages((p) => ({
+                      ...p,
+                      ourStory: {
+                        ...p.ourStory,
+                        milestones: [
+                          ...p.ourStory.milestones,
+                          { era: 'MILESTONE', title: '', description: '', imageUrl: '' }
+                        ]
+                      }
+                    }))
+                  }
+                  style={styles.addBtn}
+                >
+                  <Text style={styles.addBtnText}>+ Add Milestone</Text>
+                </TouchableOpacity>
+              </View>
+
+              {pages.ourStory.milestones.map((m, idx) => (
+                <View key={`ms-${idx}`} style={styles.itemBox}>
+                  <View style={[styles.flexRow, isMobile && { flexDirection: 'column' }]}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Era / Year</Text>
+                      <TextInput
+                        value={m.era}
+                        onChangeText={(val) =>
+                          setPages((p) => {
+                            const next = [...p.ourStory.milestones];
+                            next[idx] = { ...next[idx], era: val };
+                            return { ...p, ourStory: { ...p.ourStory, milestones: next } };
+                          })
+                        }
+                        style={styles.input}
+                      />
+                    </View>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Title</Text>
+                      <TextInput
+                        value={m.title}
+                        onChangeText={(val) =>
+                          setPages((p) => {
+                            const next = [...p.ourStory.milestones];
+                            next[idx] = { ...next[idx], title: val };
+                            return { ...p, ourStory: { ...p.ourStory, milestones: next } };
+                          })
+                        }
+                        style={styles.input}
+                      />
+                    </View>
+                  </View>
+                  <Text style={styles.label}>Milestone Image URL (optional)</Text>
+                  <TextInput
+                    value={m.imageUrl || ''}
+                    onChangeText={(val) =>
+                      setPages((p) => {
+                        const next = [...p.ourStory.milestones];
+                        next[idx] = { ...next[idx], imageUrl: val };
+                        return { ...p, ourStory: { ...p.ourStory, milestones: next } };
+                      })
+                    }
+                    placeholder="https://..."
+                    placeholderTextColor="#94a3b8"
+                    autoCapitalize="none"
+                    style={styles.input}
+                  />
+                  <Text style={styles.label}>Description</Text>
+                  <TextInput
+                    value={m.description}
+                    onChangeText={(val) =>
+                      setPages((p) => {
+                        const next = [...p.ourStory.milestones];
+                        next[idx] = { ...next[idx], description: val };
+                        return { ...p, ourStory: { ...p.ourStory, milestones: next } };
+                      })
+                    }
+                    multiline
+                    numberOfLines={2}
+                    textAlignVertical="top"
+                    style={[styles.input, { minHeight: 56 }]}
+                  />
+                  <TouchableOpacity
+                    onPress={() =>
+                      setPages((p) => ({
+                        ...p,
+                        ourStory: { ...p.ourStory, milestones: p.ourStory.milestones.filter((_, i) => i !== idx) }
+                      }))
+                    }
+                    style={[styles.deleteBtn, { alignSelf: 'flex-end' }]}
+                  >
+                    <Text style={styles.deleteBtnText}>Remove Milestone</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* APEX COUNCIL TAB */}
+          {activeSubTab === 'apexCouncil' && (
+            <View style={styles.section}>
+              <Text style={styles.label}>Page Title</Text>
+              <TextInput
+                value={pages.apexCouncil.title}
+                onChangeText={(val) => setPages((p) => ({ ...p, apexCouncil: { ...p.apexCouncil, title: val } }))}
+                style={styles.input}
+              />
+              <Text style={styles.label}>Subtitle</Text>
+              <TextInput
+                value={pages.apexCouncil.subtitle}
+                onChangeText={(val) => setPages((p) => ({ ...p, apexCouncil: { ...p.apexCouncil, subtitle: val } }))}
+                style={styles.input}
+              />
+              <Text style={styles.label}>Banner Image URL (optional)</Text>
+              <TextInput
+                value={pages.apexCouncil.imageUrl || ''}
+                onChangeText={(val) => setPages((p) => ({ ...p, apexCouncil: { ...p.apexCouncil, imageUrl: val } }))}
+                placeholder="https://..."
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="none"
+                style={styles.input}
+              />
+              <Text style={styles.label}>Mandate Overview</Text>
+              <TextInput
+                value={pages.apexCouncil.overviewText}
+                onChangeText={(val) => setPages((p) => ({ ...p, apexCouncil: { ...p.apexCouncil, overviewText: val } }))}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+                style={[styles.input, styles.textArea]}
+              />
+
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionHeading}>Apex Council Members (with Photos)</Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    setPages((p) => ({
+                      ...p,
+                      apexCouncil: {
+                        ...p.apexCouncil,
+                        members: [...p.apexCouncil.members, { name: '', designation: '', photoUrl: '' }]
+                      }
+                    }))
+                  }
+                  style={styles.addBtn}
+                >
+                  <Text style={styles.addBtnText}>+ Add Member</Text>
+                </TouchableOpacity>
+              </View>
+
+              {pages.apexCouncil.members.map((m, idx) => (
+                <View key={`ac-${idx}`} style={styles.itemBox}>
+                  <View style={[styles.flexRow, isMobile && { flexDirection: 'column' }]}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Member Name</Text>
+                      <TextInput
+                        value={m.name}
+                        onChangeText={(val) =>
+                          setPages((p) => {
+                            const next = [...p.apexCouncil.members];
+                            next[idx] = { ...next[idx], name: val };
+                            return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
+                          })
+                        }
+                        style={styles.input}
+                      />
+                    </View>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Role / Designation</Text>
+                      <TextInput
+                        value={m.designation}
+                        onChangeText={(val) =>
+                          setPages((p) => {
+                            const next = [...p.apexCouncil.members];
+                            next[idx] = { ...next[idx], designation: val };
+                            return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
+                          })
+                        }
+                        style={styles.input}
+                      />
+                    </View>
+                  </View>
+                  <View style={[styles.flexRow, { alignItems: 'flex-end' }]}>
+                    <View style={styles.flex1}>
+                      <Text style={styles.label}>Photo URL</Text>
+                      <TextInput
+                        value={m.photoUrl || ''}
+                        onChangeText={(val) =>
+                          setPages((p) => {
+                            const next = [...p.apexCouncil.members];
+                            next[idx] = { ...next[idx], photoUrl: val };
+                            return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
+                          })
+                        }
+                        placeholder="https://..."
+                        placeholderTextColor="#94a3b8"
+                        autoCapitalize="none"
+                        style={styles.input}
+                      />
+                    </View>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setPages((p) => ({
+                          ...p,
+                          apexCouncil: {
+                            ...p.apexCouncil,
+                            members: p.apexCouncil.members.filter((_, i) => i !== idx)
+                          }
+                        }))
+                      }
+                      style={styles.deleteBtn}
+                    >
+                      <Text style={styles.deleteBtnText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Save & Reset Footer */}
+          <View style={styles.footerActions}>
+            <TouchableOpacity
+              onPress={() => setPages(DEFAULT_CFVD_PAGES)}
+              style={styles.resetBtn}
+            >
+              <Text style={styles.resetBtnText}>Reset Default</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleSave}
+              disabled={saving}
+              style={[styles.saveBtn, saving && { opacity: 0.6 }]}
+            >
+              {!saving && <Ionicons name="checkmark" size={14} color="#ffffff" />}
+              <Text style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save CFVD Pages'}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    marginBottom: 16,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  headerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#f8fafc'
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap'
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  badge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#dbeafe',
+    borderWidth: 1,
+    borderColor: '#93c5fd'
+  },
+  badgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#1d4ed8'
+  },
+  cardSubtitle: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 3
+  },
+  chevron: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569'
+  },
+  body: {
+    padding: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    gap: 14
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  tabPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc'
+  },
+  tabPillActive: {
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a'
+  },
+  tabText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155'
+  },
+  tabTextActive: {
+    color: '#f5c43d'
+  },
+  section: {
+    gap: 10
+  },
+  sectionHeading: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 4
+  },
+  flexRow: {
+    flexDirection: 'row',
+    gap: 10
+  },
+  flex1: {
+    flex: 1
+  },
+  label: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#334155',
+    marginBottom: 4
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: '#0f172a',
+    backgroundColor: '#ffffff'
+  },
+  textArea: {
+    minHeight: 84
+  },
+  itemBox: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 10,
+    padding: 12,
+    gap: 8
+  },
+  addBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#0f172a'
+  },
+  addBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#ffffff'
+  },
+  deleteBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca'
+  },
+  deleteBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#dc2626'
+  },
+  footerActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 6
+  },
+  resetBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc'
+  },
+  resetBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155'
+  },
+  saveBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#d97706',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5
+  },
+  saveBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#ffffff'
+  }
+});

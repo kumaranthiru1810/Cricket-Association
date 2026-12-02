@@ -13,18 +13,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 const LOCAL_MOBILE_PRELOADER_VIDEO = require('../../../assets/videos/preloader-mobile.mp4');
+const LOCAL_INTRO_VIDEO = require('../../../assets/videos/intro-first-load.mp4');
+const LOCAL_INTRO_MOBILE_VIDEO = require('../../../assets/videos/intro-first-load-mobile.mp4');
 
 interface NativeVideoComponentProps {
+  source: any;
+  muted?: boolean;
   onProgress: (pct: number) => void;
   onEnded: () => void;
   contentFit?: 'contain' | 'cover';
 }
 
-function NativeVideoComponent({ onProgress, onEnded, contentFit = 'contain' }: NativeVideoComponentProps) {
-  const player = useVideoPlayer(LOCAL_MOBILE_PRELOADER_VIDEO, (p) => {
+function NativeVideoComponent({ source, muted = false, onProgress, onEnded, contentFit = 'contain' }: NativeVideoComponentProps) {
+  const player = useVideoPlayer(source, (p) => {
     p.loop = false;
-    p.muted = false;
-    p.volume = 1.0;
+    p.muted = muted;
+    p.volume = muted ? 0 : 1.0;
     p.timeUpdateEventInterval = 0.1;
     p.play();
   });
@@ -67,13 +71,19 @@ function NativeVideoComponent({ onProgress, onEnded, contentFit = 'contain' }: N
 interface VideoPreloaderProps {
   onComplete?: () => void;
   autoPlay?: boolean;
+  mode?: 'preloader' | 'intro';
+  muted?: boolean;
 }
 
-export default function VideoPreloader({ onComplete }: VideoPreloaderProps) {
-  const insets = useSafeAreaInsets();
+export default function VideoPreloader({ onComplete, mode = 'preloader', muted = false }: VideoPreloaderProps) {
   const { width, height } = useWindowDimensions();
   const isPortrait = height > width;
   const isNarrow = width < 420;
+  const isIntro = mode === 'intro';
+  const isMuted = muted || isIntro;
+  const webVideoSrc = isIntro
+    ? (width <= 768 ? '/intro-first-load-mobile.mp4' : '/intro-first-load.mp4')
+    : (width <= 768 ? '/preloader-mobile.mp4' : '/preloader.mp4');
 
   const [isDismissed, setIsDismissed] = useState<boolean>(false);
   const [showHint, setShowHint] = useState<boolean>(false);
@@ -135,8 +145,15 @@ export default function VideoPreloader({ onComplete }: VideoPreloaderProps) {
       handleDismiss();
     }, 10500);
 
-    // Try unmuted audio on web immediately, register gesture listeners if blocked
+    // Try unmuted audio on web immediately (unless muted/intro), register gesture listeners if blocked
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      if (isMuted) {
+        if (webVideoRef.current) {
+          webVideoRef.current.muted = true;
+          webVideoRef.current.play().catch(() => {});
+        }
+        return () => clearTimeout(timer);
+      }
       const activateSound = () => {
         if (webVideoRef.current) {
           webVideoRef.current.muted = false;
@@ -234,7 +251,7 @@ export default function VideoPreloader({ onComplete }: VideoPreloaderProps) {
                 pointerEvents: 'none',
                 zIndex: 0,
               }}
-              src={width <= 768 ? '/preloader-mobile.mp4' : '/preloader.mp4'}
+              src={webVideoSrc}
             />
             <video
               ref={webVideoRef}
@@ -250,34 +267,26 @@ export default function VideoPreloader({ onComplete }: VideoPreloaderProps) {
                 left: 0,
                 width: '100%',
                 height: '100%',
-                objectFit: isPortrait ? 'contain' : 'cover',
+                objectFit: 'cover',
                 objectPosition: 'center center',
                 backgroundColor: 'transparent',
                 zIndex: 1,
               }}
-              src={width <= 768 ? '/preloader-mobile.mp4' : '/preloader.mp4'}
+              src={webVideoSrc}
               onEnded={() => handleDismiss()}
               onTimeUpdate={handleTimeUpdate}
             />
           </>
         ) : (
           <NativeVideoComponent
+            source={isIntro ? (isPortrait || width <= 768 ? LOCAL_INTRO_MOBILE_VIDEO : LOCAL_INTRO_VIDEO) : LOCAL_MOBILE_PRELOADER_VIDEO}
+            muted={isMuted}
             onProgress={(pct) => setProgress(pct)}
             onEnded={() => handleDismiss()}
-            contentFit={isPortrait ? 'contain' : 'cover'}
+            contentFit="cover"
           />
         )}
       </TouchableOpacity>
-
-      {/* Bottom Title & Synchronized Golden Progress Line */}
-      <View style={[styles.bottomBar, isNarrow && { bottom: 10, left: 10, right: 10 }]}>
-        <Text style={[styles.bottomSubtitle, isNarrow && { fontSize: 9, letterSpacing: 0.5 }]}>
-          VIRUDHUNAGAR DISTRICT CRICKET ASSOCIATION • OFFICIAL PORTAL
-        </Text>
-        <View style={styles.progressTrack}>
-          <View style={[styles.progressBar, { width: `${progress}%` }]} />
-        </View>
-      </View>
 
       {/* Stadium Flash Overlay during dismiss transition */}
       <Animated.View

@@ -1688,6 +1688,270 @@ router.put('/committee-members', async (req, res) => {
   }
 });
 
+// PRIVACY POLICY MANAGEMENT (Admin & Super Admin)
+router.get('/privacy-policy', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parsePrivacyPolicyRecord } = require('../utils/defaultPrivacyPolicy');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_PRIVACY_POLICY' }).lean();
+    const config = parsePrivacyPolicyRecord(record);
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/privacy-policy', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { DEFAULT_PRIVACY_POLICY_CONFIG } = require('../utils/defaultPrivacyPolicy');
+    const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
+    if (!content) {
+      return res.status(400).json({
+        success: false,
+        error: 'Privacy Policy content cannot be empty.'
+      });
+    }
+
+    const payload = {
+      title: String(req.body.title || DEFAULT_PRIVACY_POLICY_CONFIG.title).trim() || 'Privacy Policy',
+      organizationName: String(req.body.organizationName || DEFAULT_PRIVACY_POLICY_CONFIG.organizationName).trim(),
+      contactEmail: String(req.body.contactEmail || DEFAULT_PRIVACY_POLICY_CONFIG.contactEmail).trim(),
+      lastUpdated: String(req.body.lastUpdated || DEFAULT_PRIVACY_POLICY_CONFIG.lastUpdated).trim(),
+      content
+    };
+
+    await db.models.MasterSetting.findOneAndUpdate(
+      { id: 'ADMIN_PRIVACY_POLICY' },
+      {
+        $set: {
+          id: 'ADMIN_PRIVACY_POLICY',
+          category: 'legal_policies',
+          name: 'Association Privacy Policy',
+          code: 'ADMIN_PRIVACY_POLICY',
+          description: JSON.stringify(payload),
+          is_active: true,
+          updated_at: new Date()
+        }
+      },
+      { upsert: true, new: true }
+    );
+
+    res.json({ success: true, config: payload, message: 'Privacy Policy updated and saved to database.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// TERMS AND CONDITIONS MANAGEMENT (Admin & Super Admin)
+router.get('/terms-of-use', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parseTermsOfUseRecord } = require('../utils/defaultTermsOfUse');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_TERMS_OF_USE' }).lean();
+    const config = parseTermsOfUseRecord(record);
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/terms-of-use', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { DEFAULT_TERMS_OF_USE_CONFIG } = require('../utils/defaultTermsOfUse');
+    const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
+    if (!content) {
+      return res.status(400).json({
+        success: false,
+        error: 'Terms and Conditions content cannot be empty.'
+      });
+    }
+
+    const payload = {
+      title: String(req.body.title || DEFAULT_TERMS_OF_USE_CONFIG.title).trim() || 'Terms and Conditions',
+      organizationName: String(req.body.organizationName || DEFAULT_TERMS_OF_USE_CONFIG.organizationName).trim(),
+      contactEmail: String(req.body.contactEmail || DEFAULT_TERMS_OF_USE_CONFIG.contactEmail).trim(),
+      lastUpdated: String(req.body.lastUpdated || DEFAULT_TERMS_OF_USE_CONFIG.lastUpdated).trim(),
+      content
+    };
+
+    await db.models.MasterSetting.findOneAndUpdate(
+      { id: 'ADMIN_TERMS_OF_USE' },
+      {
+        $set: {
+          id: 'ADMIN_TERMS_OF_USE',
+          category: 'legal_policies',
+          name: 'Association Terms and Conditions',
+          code: 'ADMIN_TERMS_OF_USE',
+          description: JSON.stringify(payload),
+          is_active: true,
+          updated_at: new Date()
+        }
+      },
+      { upsert: true, new: true }
+    );
+
+    res.json({ success: true, config: payload, message: 'Terms and Conditions updated and saved to database.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// INFRASTRUCTURE & FACILITIES MANAGEMENT (Admin & Super Admin)
+async function saveInfrastructureItems(db, items) {
+  await db.models.MasterSetting.findOneAndUpdate(
+    { id: 'ADMIN_INFRASTRUCTURE' },
+    {
+      $set: {
+        id: 'ADMIN_INFRASTRUCTURE',
+        category: 'infrastructure_facilities',
+        name: 'Association Infrastructure & Facilities',
+        code: 'ADMIN_INFRASTRUCTURE',
+        description: JSON.stringify({ items }),
+        is_active: true,
+        updated_at: new Date()
+      }
+    },
+    { upsert: true, new: true }
+  );
+}
+
+router.get('/infrastructure', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parseInfrastructureRecord } = require('../utils/defaultInfrastructure');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_INFRASTRUCTURE' }).lean();
+    const items = parseInfrastructureRecord(record);
+    res.json({ success: true, items });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/infrastructure', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parseInfrastructureRecord, normalizeInfrastructureItem } = require('../utils/defaultInfrastructure');
+    const newItem = normalizeInfrastructureItem(req.body, `INFRA-${Date.now()}`);
+    if (!newItem.name) {
+      return res.status(400).json({ success: false, error: 'Infrastructure / Ground name is required.' });
+    }
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_INFRASTRUCTURE' }).lean();
+    const current = parseInfrastructureRecord(record);
+    const updated = [newItem, ...current];
+    await saveInfrastructureItems(db, updated);
+    res.status(201).json({ success: true, item: newItem, items: updated, message: 'Infrastructure added successfully.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/infrastructure/:id', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parseInfrastructureRecord, normalizeInfrastructureItem } = require('../utils/defaultInfrastructure');
+    const targetId = String(req.params.id || '').trim();
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_INFRASTRUCTURE' }).lean();
+    const current = parseInfrastructureRecord(record);
+    const idx = current.findIndex((it) => it.id === targetId);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, error: 'Infrastructure item not found.' });
+    }
+    const updatedItem = normalizeInfrastructureItem({ ...current[idx], ...req.body, id: targetId }, targetId);
+    if (!updatedItem.name) {
+      return res.status(400).json({ success: false, error: 'Infrastructure / Ground name is required.' });
+    }
+    const updated = [...current];
+    updated[idx] = updatedItem;
+    await saveInfrastructureItems(db, updated);
+    res.json({ success: true, item: updatedItem, items: updated, message: 'Infrastructure updated successfully.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete('/infrastructure/:id', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parseInfrastructureRecord } = require('../utils/defaultInfrastructure');
+    const targetId = String(req.params.id || '').trim();
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_INFRASTRUCTURE' }).lean();
+    const current = parseInfrastructureRecord(record);
+    const updated = current.filter((it) => it.id !== targetId);
+    if (updated.length === current.length) {
+      return res.status(404).json({ success: false, error: 'Infrastructure item not found.' });
+    }
+    await saveInfrastructureItems(db, updated);
+    res.json({ success: true, items: updated, message: 'Infrastructure deleted successfully.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// CFVD PAGES MANAGEMENT (About, Our Story, Office Bearers, Apex Council)
+router.get('/cfvd-pages', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parseCfvdPagesRecord } = require('../utils/defaultCfvdPages');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CFVD_PAGES' }).lean();
+    const pages = parseCfvdPagesRecord(record);
+    res.json({ success: true, pages });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/cfvd-pages', async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { parseCfvdPagesRecord, mergeCfvdPages } = require('../utils/defaultCfvdPages');
+    const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CFVD_PAGES' }).lean();
+    const current = parseCfvdPagesRecord(record);
+    const incoming = req.body && typeof req.body === 'object' ? req.body : {};
+    const merged = mergeCfvdPages({
+      about: incoming.about ? { ...current.about, ...incoming.about } : current.about,
+      ourStory: incoming.ourStory ? { ...current.ourStory, ...incoming.ourStory } : current.ourStory,
+      officeBearers: incoming.officeBearers ? { ...current.officeBearers, ...incoming.officeBearers } : current.officeBearers,
+      apexCouncil: incoming.apexCouncil ? { ...current.apexCouncil, ...incoming.apexCouncil } : current.apexCouncil
+    });
+
+    await db.models.MasterSetting.findOneAndUpdate(
+      { id: 'ADMIN_CFVD_PAGES' },
+      {
+        $set: {
+          id: 'ADMIN_CFVD_PAGES',
+          category: 'cfvd_pages',
+          name: 'CFVD Dynamic Pages Content',
+          code: 'ADMIN_CFVD_PAGES',
+          description: JSON.stringify(merged),
+          is_active: true,
+          updated_at: new Date()
+        }
+      },
+      { upsert: true, new: true }
+    );
+
+    res.json({ success: true, pages: merged, message: 'CFVD pages updated and saved to database.' });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ACCESS CONTROL & DUAL-ADMIN APPROVAL SYSTEM
 // ─────────────────────────────────────────────────────────────────────────────
