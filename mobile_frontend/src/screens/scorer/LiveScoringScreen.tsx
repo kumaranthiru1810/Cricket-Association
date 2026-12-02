@@ -2920,11 +2920,26 @@ export default function LiveScoringScreen() {
   };
 
   const handleSwapStrike = async () => {
-    if (matchStatus !== 'LIVE' || isInningsBreak || isMatchEnded) return;
+    if (isInningsBreak || isMatchEnded || matchStatus === 'COMPLETED' || matchStatus === 'POSTPONED') {
+      const msg = matchStatus === 'POSTPONED' ? 'Match is postponed. Resume match to swap strike.' : 'Cannot swap strike right now.';
+      Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Unavailable', msg);
+      return;
+    }
+    const prevStriker = striker;
+    const prevNonStriker = nonStriker;
+    if (prevStriker && prevNonStriker) {
+      setStriker(prevNonStriker);
+      setNonStriker(prevStriker);
+    }
     try {
+      await waitForDeliveryQueueDrain();
       await ScorerApi.swapStrike(matchId);
       await loadLiveState(false);
     } catch (err: any) {
+      if (prevStriker && prevNonStriker) {
+        setStriker(prevStriker);
+        setNonStriker(prevNonStriker);
+      }
       const msg = err.message || 'Failed to swap strike.';
       Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Error', msg);
     }

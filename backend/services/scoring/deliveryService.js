@@ -962,6 +962,10 @@ class DeliveryService {
     innings.current_non_striker_id = oldStriker;
     await innings.save();
 
+    try {
+      await broadcastScoreUpdate(matchId);
+    } catch (_) {}
+
     return {
       success: true,
       message: 'Strike swapped successfully.',
