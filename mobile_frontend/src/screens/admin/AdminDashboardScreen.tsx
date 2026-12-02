@@ -655,27 +655,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
   // Match Inspection, Cancel, Postpone & Reschedule Modals
   const [selectedMatchModal, setSelectedMatchModal] = useState<any | null>(null);
-  const [allocateModal, setAllocateModal] = useState<{
-    visible: boolean;
-    match: any | null;
-    activeTeam: 'A' | 'B';
-    loading: boolean;
-    saving: boolean;
-    teamAPlayers: any[];
-    teamBPlayers: any[];
-    selectedA: Record<string, boolean>;
-    selectedB: Record<string, boolean>;
-  }>({
-    visible: false,
-    match: null,
-    activeTeam: 'A',
-    loading: false,
-    saving: false,
-    teamAPlayers: [],
-    teamBPlayers: [],
-    selectedA: {},
-    selectedB: {}
-  });
   const [isConfirmingScheduleId, setIsConfirmingScheduleId] = useState<string | null>(null);
   const [cancelMatchModal, setCancelMatchModal] = useState<{ id: string; teamA: string; teamB: string } | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState<string>('Inclement weather / ground unplayable');
@@ -1827,7 +1806,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         // Requirement 3.E: Successful Scheduling dialog
         await showSuccess(
           'Match Scheduled Successfully!',
-          `The fixture between ${teamAName} and ${teamBName} has been saved and sent to the assigned Scorer. You can now allocate players for both teams.`
+          `The fixture between ${teamAName} and ${teamBName} has been saved and sent to the assigned Scorer.`
         );
       }
 
@@ -1837,9 +1816,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       setEditingMatch(null);
       setScheduleStep(1);
       await loadMatchesAndLogistics();
-      if (newlyCreatedMatch && newlyCreatedMatch.id) {
-        handleOpenAllocateModal(newlyCreatedMatch);
-      }
     } catch (err: any) {
       // Requirement 3.F: API Error with retry option and preserve form data
       setScheduleFormError(err.message || 'Failed to save match schedule.');
@@ -1855,68 +1831,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       }
     } finally {
       setIsSubmittingSchedule(false);
-    }
-  };
-
-  const handleOpenAllocateModal = async (matchObj: any) => {
-    if (!matchObj) return;
-    setAllocateModal({
-      visible: true,
-      match: matchObj,
-      activeTeam: 'A',
-      loading: true,
-      saving: false,
-      teamAPlayers: [],
-      teamBPlayers: [],
-      selectedA: {},
-      selectedB: {}
-    });
-    try {
-      const [resA, resB] = await Promise.all([
-        adminApi.getAssignablePlayers({ teamId: matchObj.team_a_id, limit: 200 }).catch(() => ({ players: [] })),
-        adminApi.getAssignablePlayers({ teamId: matchObj.team_b_id, limit: 200 }).catch(() => ({ players: [] }))
-      ]);
-      const listA = Array.isArray(resA?.players) ? resA.players : [];
-      const listB = Array.isArray(resB?.players) ? resB.players : [];
-      const xiA = new Set((matchObj.team_a_playing_xi || []).map(String));
-      const xiB = new Set((matchObj.team_b_playing_xi || []).map(String));
-      const selA: Record<string, boolean> = {};
-      listA.forEach((p: any) => {
-        const pid = String(p.playerId || p.id);
-        selA[pid] = xiA.has(pid) || xiA.has(String(p.id));
-      });
-      const selB: Record<string, boolean> = {};
-      listB.forEach((p: any) => {
-        const pid = String(p.playerId || p.id);
-        selB[pid] = xiB.has(pid) || xiB.has(String(p.id));
-      });
-      setAllocateModal(prev => ({
-        ...prev,
-        loading: false,
-        teamAPlayers: listA,
-        teamBPlayers: listB,
-        selectedA: selA,
-        selectedB: selB
-      }));
-    } catch (_e) {
-      setAllocateModal(prev => ({ ...prev, loading: false }));
-    }
-  };
-
-  const handleSaveAllocatePlayers = async () => {
-    const m = allocateModal.match;
-    if (!m) return;
-    const teamAPlayingXI = Object.keys(allocateModal.selectedA).filter(k => allocateModal.selectedA[k]);
-    const teamBPlayingXI = Object.keys(allocateModal.selectedB).filter(k => allocateModal.selectedB[k]);
-    setAllocateModal(prev => ({ ...prev, saving: true }));
-    try {
-      await adminApi.allocateMatchPlayers(m.id, { teamAPlayingXI, teamBPlayingXI });
-      showNotification(`✓ Match players allocated (${teamAPlayingXI.length} & ${teamBPlayingXI.length}) and synced to Scorer.`);
-      setAllocateModal(prev => ({ ...prev, visible: false, saving: false }));
-      await loadMatchesAndLogistics();
-    } catch (err: any) {
-      showError('Allocation Failed', err?.message || 'Unable to allocate match players.');
-      setAllocateModal(prev => ({ ...prev, saving: false }));
     }
   };
 
@@ -5820,17 +5734,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                             {isScheduled && (
                               <>
-                                <TouchableOpacity
-                                  style={[styles.btnOutlineEdit, { borderColor: '#2563eb', backgroundColor: '#eff6ff', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-                                  onPress={() => handleOpenAllocateModal(m)}
-                                  activeOpacity={0.8}
-                                >
-                                  <Ionicons name="people-outline" size={13} color="#1d4ed8" />
-                                  <Text style={[styles.btnOutlineEditText, { color: '#1d4ed8', fontWeight: '700' }]}>
-                                    Allocate Players
-                                  </Text>
-                                </TouchableOpacity>
-
                                 {m.schedule_confirmation_status !== 'CONFIRMED' && (
                                   <TouchableOpacity
                                     style={[
@@ -9307,153 +9210,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   <Text style={styles.modalApproveBtnText}>Edit Schedule</Text>
                 </TouchableOpacity>
               )}
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Allocate Match Players Modal */}
-      <Modal
-        visible={allocateModal.visible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setAllocateModal(prev => ({ ...prev, visible: false }))}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalDialogMedium, { maxWidth: 640, maxHeight: '88%' }]}>
-            <View style={styles.modalHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Allocate Players to Match</Text>
-                <Text style={styles.modalSubtitle}>
-                  {allocateModal.match?.team_a_name || 'Team A'} vs {allocateModal.match?.team_b_name || 'Team B'} • {allocateModal.match?.id}
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setAllocateModal(prev => ({ ...prev, visible: false }))}
-                style={styles.modalCloseBtn}
-              >
-                <Ionicons name="close" size={18} color="#475569" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Team Switcher Tabs */}
-            <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 18, paddingTop: 10 }}>
-              <TouchableOpacity
-                style={{
-                  flex: 1,
-                  paddingVertical: 9,
-                  borderRadius: 8,
-                  alignItems: 'center',
-                  backgroundColor: allocateModal.activeTeam === 'A' ? '#0f2452' : '#f1f5f9'
-                }}
-                onPress={() => setAllocateModal(prev => ({ ...prev, activeTeam: 'A' }))}
-              >
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: allocateModal.activeTeam === 'A' ? '#ffffff' : '#334155' }}>
-                  {allocateModal.match?.team_a_name || 'Team A'} ({Object.values(allocateModal.selectedA).filter(Boolean).length}/{allocateModal.teamAPlayers.length})
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={{
-                  flex: 1,
-                  paddingVertical: 9,
-                  borderRadius: 8,
-                  alignItems: 'center',
-                  backgroundColor: allocateModal.activeTeam === 'B' ? '#0f2452' : '#f1f5f9'
-                }}
-                onPress={() => setAllocateModal(prev => ({ ...prev, activeTeam: 'B' }))}
-              >
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: allocateModal.activeTeam === 'B' ? '#ffffff' : '#334155' }}>
-                  {allocateModal.match?.team_b_name || 'Team B'} ({Object.values(allocateModal.selectedB).filter(Boolean).length}/{allocateModal.teamBPlayers.length})
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={{ paddingHorizontal: 18, paddingVertical: 12, maxHeight: 380 }}>
-              {allocateModal.loading ? (
-                <View style={{ paddingVertical: 32, alignItems: 'center' }}>
-                  <ActivityIndicator size="large" color="#0f2452" />
-                  <Text style={{ marginTop: 8, color: '#64748b', fontSize: 12.5 }}>Loading team players...</Text>
-                </View>
-              ) : (() => {
-                const isA = allocateModal.activeTeam === 'A';
-                const list = isA ? allocateModal.teamAPlayers : allocateModal.teamBPlayers;
-                const selMap = isA ? allocateModal.selectedA : allocateModal.selectedB;
-                if (list.length === 0) {
-                  return (
-                    <View style={{ paddingVertical: 28, alignItems: 'center' }}>
-                      <Ionicons name="people-outline" size={28} color="#94a3b8" />
-                      <Text style={{ marginTop: 6, color: '#64748b', fontSize: 13 }}>
-                        No players found in this team. Use Transfer Players to add players to the team.
-                      </Text>
-                    </View>
-                  );
-                }
-                return (
-                  <View style={{ gap: 8 }}>
-                    {list.map((p: any, idx: number) => {
-                      const pid = String(p.playerId || p.id);
-                      const checked = Boolean(selMap[pid]);
-                      return (
-                        <TouchableOpacity
-                          key={pid}
-                          onPress={() => {
-                            setAllocateModal(prev => ({
-                              ...prev,
-                              [isA ? 'selectedA' : 'selectedB']: {
-                                ...(isA ? prev.selectedA : prev.selectedB),
-                                [pid]: !checked
-                              }
-                            }));
-                          }}
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: 10,
-                            borderRadius: 8,
-                            borderWidth: 1,
-                            borderColor: checked ? '#10b981' : '#e2e8f0',
-                            backgroundColor: checked ? '#ecfdf5' : '#ffffff'
-                          }}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>
-                              {idx + 1}. {p.name}
-                            </Text>
-                            <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
-                              {p.role || 'PLAYER'}{p.jerseyNumber ? ` • #${p.jerseyNumber}` : ''}{p.phone || p.mobile ? ` • ${p.phone || p.mobile}` : ''}
-                            </Text>
-                          </View>
-                          <Ionicons
-                            name={checked ? 'checkbox' : 'square-outline'}
-                            size={22}
-                            color={checked ? '#059669' : '#94a3b8'}
-                          />
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                );
-              })()}
-            </ScrollView>
-
-            <View style={styles.modalFooter}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setAllocateModal(prev => ({ ...prev, visible: false }))}
-                disabled={allocateModal.saving}
-              >
-                <Text style={styles.modalCancelBtnText}>Close</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalApproveBtn, { opacity: allocateModal.saving ? 0.6 : 1 }]}
-                onPress={handleSaveAllocatePlayers}
-                disabled={allocateModal.saving}
-              >
-                <Text style={styles.modalApproveBtnText}>
-                  {allocateModal.saving ? 'Saving...' : 'Save Player Allocation'}
-                </Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>
