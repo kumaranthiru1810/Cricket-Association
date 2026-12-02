@@ -137,11 +137,22 @@ function initSocket(server) {
   return io;
 }
 
-function broadcastScoreUpdate(matchId, payload) {
+async function broadcastScoreUpdate(matchId, payload) {
   if (!io || !isValidMatchId(matchId)) return;
 
-  // Emit minimal delta to match:<id> and public 'live' room (deduplicated by Socket.IO)
-  io.to(`match:${matchId}`).to('live').emit('score:update', payload);
+  let enrichedPayload = payload || {};
+  try {
+    if (!enrichedPayload.currentBatters || enrichedPayload.scoreA === undefined || enrichedPayload.scoreB === undefined) {
+      const scorerService = require('./scorerService');
+      const crease = await scorerService.getLiveCreaseState(matchId);
+      if (crease) {
+        enrichedPayload = { ...crease, ...enrichedPayload };
+      }
+    }
+  } catch (_e) {}
+
+  // Emit delta + live crease to match:<id> and public 'live' room (deduplicated by Socket.IO)
+  io.to(`match:${matchId}`).to('live').emit('score:update', enrichedPayload);
 }
 
 function broadcastSuperAdminNotification(notification) {
