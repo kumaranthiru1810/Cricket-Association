@@ -82,7 +82,7 @@ class ExtrasService {
       id: deliveryId,
       match_id: matchId,
       innings_id: creditedInnings.id,
-      over_number: creditedInnings.overs,
+      over_number: (creditedInnings.overs || 0) + 1,
       ball_number: creditedInnings.balls,
       striker_id: creditedInnings.current_striker_id || currentInnings.current_striker_id || 'P1',
       non_striker_id: creditedInnings.current_non_striker_id || currentInnings.current_non_striker_id || 'P2',
