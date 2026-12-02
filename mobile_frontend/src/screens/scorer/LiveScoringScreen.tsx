@@ -1484,6 +1484,9 @@ export default function LiveScoringScreen() {
       }
 
       const d = res.data;
+      if (!d.match) {
+        throw new Error('Match record not found in MongoDB database.');
+      }
       const curMatchStatus = d.match?.status || 'LIVE';
       matchStatusRef.current = curMatchStatus;
       setMatchStatus(curMatchStatus);
@@ -1672,9 +1675,12 @@ export default function LiveScoringScreen() {
       checkMilestones(d, isInitial);
     } catch (err: any) {
       console.error('loadLiveState error:', err);
-      setApiError(err.message || 'Unable to connect to live scoring database.');
+      // Only show full-screen connection error if we don't already have match data loaded
+      if (isInitial || !matchInfo) {
+        setApiError(err.message || 'Unable to connect to live scoring database.');
+      }
     } finally {
-      if (isInitial) {
+      if (isInitial && reqSeq === liveStateSeqRef.current) {
         setIsInitialLoading(false);
       }
     }
