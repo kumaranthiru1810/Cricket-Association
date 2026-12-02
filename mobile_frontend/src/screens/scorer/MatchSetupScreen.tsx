@@ -163,21 +163,21 @@ export default function MatchSetupScreen() {
           }
         }
 
-        // Initialize Attendance for Team A (Default: pre-selected 11 or pre-allocated Playing XI)
+        // Initialize Attendance for Team A (Only pre-check if Admin allocated Playing XI; otherwise Scorer selects)
         const attA: Record<string, boolean> = {};
         const teamAPlayersList = res.data.teamAPlayers || [];
         const hasAllocatedA = teamAPlayersList.some((p: any) => p.is_playing_xi);
-        teamAPlayersList.forEach((p: any, idx: number) => {
-          attA[p.id] = hasAllocatedA ? Boolean(p.is_playing_xi) : idx < 11;
+        teamAPlayersList.forEach((p: any) => {
+          attA[p.id] = hasAllocatedA ? Boolean(p.is_playing_xi) : false;
         });
         setAttendanceA(attA);
 
-        // Initialize Attendance for Team B (Default: pre-selected 11 or pre-allocated Playing XI)
+        // Initialize Attendance for Team B (Only pre-check if Admin allocated Playing XI; otherwise Scorer selects)
         const attB: Record<string, boolean> = {};
         const teamBPlayersList = res.data.teamBPlayers || [];
         const hasAllocatedB = teamBPlayersList.some((p: any) => p.is_playing_xi);
-        teamBPlayersList.forEach((p: any, idx: number) => {
-          attB[p.id] = hasAllocatedB ? Boolean(p.is_playing_xi) : idx < 11;
+        teamBPlayersList.forEach((p: any) => {
+          attB[p.id] = hasAllocatedB ? Boolean(p.is_playing_xi) : false;
         });
         setAttendanceB(attB);
 

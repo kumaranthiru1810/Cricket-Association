@@ -877,6 +877,95 @@ class AdminAuth {
     return results;
   }
 
+  /**
+   * Ensure an approved PLAYER user has a Player document and is linked to their selected Team
+   */
+  async syncApprovedPlayerToTeam(user) {
+    if (!user) return;
+    await db.initDb();
+    const pd = user.player_details || {};
+    let resolvedTeamId = pd.team_id || null;
+    let resolvedTeamName = pd.team_name || pd.club_choice || '';
+
+    if (db.models.Team && (resolvedTeamId || resolvedTeamName)) {
+      const teamQuery = resolvedTeamId
+        ? { $or: [{ id: resolvedTeamId }, { team_id: resolvedTeamId }] }
+        : { name: new RegExp('^' + String(resolvedTeamName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') };
+      const teamDoc = await db.models.Team.findOne(teamQuery).lean();
+      if (teamDoc) {
+        resolvedTeamId = teamDoc.id || teamDoc.team_id || resolvedTeamId;
+        resolvedTeamName = teamDoc.name || teamDoc.team_name || resolvedTeamName;
+      }
+    }
+
+    const rawRole = String(pd.playing_role || pd.role || 'BATTER').toUpperCase();
+    let mappedRole = 'BATTER';
+    if (rawRole.includes('BOWL')) mappedRole = 'BOWLER';
+    else if (rawRole.includes('ALL')) mappedRole = 'ALL_ROUNDER';
+    else if (rawRole.includes('KEEP') || pd.is_wicket_keeper) mappedRole = 'WICKET_KEEPER';
+
+    const existingPlayer = await db.models.Player.findOne({
+      $or: [{ id: user.id }, ...(user.email ? [{ email: user.email }] : [])]
+    });
+
+    if (existingPlayer) {
+      existingPlayer.status = 'ACTIVE';
+      if (resolvedTeamId) existingPlayer.team_id = resolvedTeamId;
+      if (pd.is_captain !== undefined) existingPlayer.is_captain = Boolean(pd.is_captain);
+      if (pd.is_wicket_keeper !== undefined) existingPlayer.is_wicket_keeper = Boolean(pd.is_wicket_keeper);
+      if (pd.aadhaar_card_image) existingPlayer.aadhaar_card_image = pd.aadhaar_card_image;
+      if (pd.bonafide_certificate_image) existingPlayer.bonafide_certificate_image = pd.bonafide_certificate_image;
+      if (pd.offer_letter_image) existingPlayer.offer_letter_image = pd.offer_letter_image;
+      await existingPlayer.save();
+    } else if (resolvedTeamId) {
+      await db.models.Player.create({
+        id: user.id,
+        associationPlayerId: user.associationPlayerId || undefined,
+        team_id: resolvedTeamId,
+        name: user.name,
+        email: user.email || null,
+        phone: user.mobile || pd.phone || null,
+        mobile: user.mobile || pd.mobile || null,
+        aadhaar: user.aadhaar || pd.aadhaar || null,
+        aadhaar_card_image: pd.aadhaar_card_image || null,
+        bonafide_certificate_image: pd.bonafide_certificate_image || null,
+        offer_letter_image: pd.offer_letter_image || null,
+        role: mappedRole,
+        is_captain: Boolean(pd.is_captain),
+        is_wicket_keeper: Boolean(pd.is_wicket_keeper),
+        batting_style: pd.batting_style || 'Right Hand Bat',
+        bowling_style: pd.bowling_style || 'Right Arm Medium',
+        photo: user.photo || pd.photo || null,
+        image_path: user.image_path || pd.image_path || null,
+        status: 'ACTIVE'
+      });
+    }
+
+    if (resolvedTeamId && db.models.TeamRegistration) {
+      const reg = await db.models.TeamRegistration.findOne({
+        $or: [{ id: resolvedTeamId }, { team_name: resolvedTeamName }]
+      });
+      if (reg) {
+        const alreadyInReg = (reg.players || []).some(
+          (p) => (p.email && user.email && p.email.toLowerCase() === user.email.toLowerCase()) || p.player_id === user.id
+        );
+        if (!alreadyInReg) {
+          reg.players.push({
+            player_id: user.id,
+            jersey_number: (reg.players?.length || 0) + 1,
+            name: user.name,
+            email: user.email,
+            phone: user.mobile || pd.phone || null,
+            mobile: user.mobile || pd.mobile || null,
+            role: mappedRole,
+            status: 'ACTIVE'
+          });
+          await reg.save();
+        }
+      }
+    }
+  }
+
   async approveRegistration(id, type = 'TEAM', adminId = 'ADMIN') {
     await db.initDb();
     const mongoose = require('mongoose');
@@ -917,13 +1006,11 @@ class AdminAuth {
     if (!user) throw { status: 404, message: `Registration '${id}' not found.` };
 
     user.status = 'ACTIVE';
+    user.approval_status = 'APPROVED';
     await user.save();
 
     if (user.role === 'PLAYER') {
-      await db.models.Player.updateMany(
-        { email: user.email },
-        { $set: { status: 'ACTIVE' } }
-      );
+      await this.syncApprovedPlayerToTeam(user);
     }
 
     await notificationModel.create({

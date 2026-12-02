@@ -38,10 +38,10 @@ export const AdminTopbar: React.FC<Props> = ({
   const routeTitleMap: Record<AdminRouteKey, string> = {
     dashboard: 'Association Overview & Dashboard',
     admins: 'Administrators & Super Admin Access',
-    users: 'System Users Management',
-    players: 'Cricket Players Directory',
+    users: 'Player Registration',
+    players: 'Player Registration',
     teams: 'Affiliated Teams & Clubs',
-    assign: 'Assign Players to Teams',
+    assign: 'Transfer Players',
     tournaments: 'Tournaments & Leagues',
     matches: 'Match Schedule & Scorecards',
     approvals: 'Approvals & Verification Queue',

@@ -141,35 +141,33 @@ class TeamAuth {
     if (!teamName || !teamName.trim()) {
       throw { status: 400, message: 'Team Name is required.' };
     }
-    if (!coachName || !coachName.trim()) {
-      throw { status: 400, message: 'Coach Name is required.' };
-    }
-    if (!coachEmail || !coachEmail.trim() || !coachEmail.includes('@')) {
+
+    const cleanCoachName = coachName && typeof coachName === 'string' ? coachName.trim() : '';
+    const cleanCoachEmail = coachEmail && typeof coachEmail === 'string' && coachEmail.trim()
+      ? coachEmail.trim().toLowerCase()
+      : '';
+    if (cleanCoachEmail && !cleanCoachEmail.includes('@')) {
       throw { status: 400, message: 'Valid Coach Email address is required.' };
     }
 
     const cleanCoachPhone = String(coachPhone || coachMobile || phone || mobile || '').replace(/\D/g, '');
     const cleanCoachAadhaar = String(coachAadhaar || aadhaar || '').replace(/\D/g, '');
 
-    if (!Array.isArray(players) || players.length === 0) {
-      throw { status: 400, message: 'Squad list of 15 players with names and emails is required.' };
-    }
+    const safePlayers = Array.isArray(players) ? players : [];
 
-    const cleanCoachEmail = coachEmail.trim().toLowerCase();
-
-    // Validate squad players (must have valid unique email AND must already be registered & verified as a Player)
+    // Validate squad players only if provided
     const playerLookupService = require('../playerLookupService');
     const seenPlayerEmails = new Set();
     const seenPlayerIds = new Set();
     const canonicalPlayers = [];
 
-    for (let i = 0; i < players.length; i++) {
-      const p = players[i];
+    for (let i = 0; i < safePlayers.length; i++) {
+      const p = safePlayers[i];
       if (!p.email || !p.email.trim() || !p.email.includes('@')) {
         throw { status: 400, message: `Valid Email ID for Player #${i + 1} is required.` };
       }
       const pEmailClean = p.email.trim().toLowerCase();
-      if (pEmailClean === cleanCoachEmail) {
+      if (cleanCoachEmail && pEmailClean === cleanCoachEmail) {
         throw { status: 400, message: `Coach email cannot be identical to Player #${i + 1} email.` };
       }
       if (seenPlayerEmails.has(pEmailClean)) {
@@ -217,45 +215,48 @@ class TeamAuth {
 
     const createdTeam = await teamRegistrationModel.create({
       teamName: teamName.trim(),
-      coachName: coachName.trim(),
+      coachName: cleanCoachName,
       coachEmail: cleanCoachEmail,
       coachPhone: cleanCoachPhone,
       coachAadhaar: cleanCoachAadhaar,
+      password_hash: passwordHash,
       city: city || taluk || 'Virudhunagar',
       taluk: taluk || 'Virudhunagar',
       players: canonicalPlayers
     });
 
-    let coachUser = await userModel.findByEmail(cleanCoachEmail);
-    if (!coachUser) {
-      await userModel.create({
-        id: `COACH-${Date.now()}`,
-        name: coachName.trim(),
-        email: cleanCoachEmail,
-        mobile: cleanCoachPhone || null,
-        aadhaar: cleanCoachAadhaar || null,
-        role: 'COACH',
-        password_hash: passwordHash,
-        status: 'PENDING'
-      });
-    } else {
-      await db.models.User.updateOne(
-        { email: cleanCoachEmail },
-        {
-          $set: {
-            name: coachName.trim(),
-            ...(cleanCoachPhone && { mobile: cleanCoachPhone }),
-            ...(cleanCoachAadhaar && { aadhaar: cleanCoachAadhaar }),
-            ...(passwordHash ? { password_hash: passwordHash } : {}),
-            role: 'COACH',
+    if (cleanCoachEmail) {
+      let coachUser = await userModel.findByEmail(cleanCoachEmail);
+      if (!coachUser) {
+        await userModel.create({
+          id: `COACH-${Date.now()}`,
+          name: cleanCoachName || teamName.trim(),
+          email: cleanCoachEmail,
+          mobile: cleanCoachPhone || null,
+          aadhaar: cleanCoachAadhaar || null,
+          role: 'COACH',
+          password_hash: passwordHash,
+          status: 'PENDING'
+        });
+      } else {
+        await db.models.User.updateOne(
+          { email: cleanCoachEmail },
+          {
+            $set: {
+              ...(cleanCoachName && { name: cleanCoachName }),
+              ...(cleanCoachPhone && { mobile: cleanCoachPhone }),
+              ...(cleanCoachAadhaar && { aadhaar: cleanCoachAadhaar }),
+              ...(passwordHash ? { password_hash: passwordHash } : {}),
+              role: 'COACH',
             status: 'PENDING'
           },
           $unset: { current_password: '' }
         }
       );
+      }
     }
 
-    console.log(`\n🏏 [TEAM REGISTERED] ID: ${createdTeam.id} | Team: "${createdTeam.team_name}" | Coach: ${cleanCoachEmail} | Status: PENDING\n`);
+    console.log(`\n🏏 [TEAM REGISTERED] ID: ${createdTeam.id} | Team: "${createdTeam.team_name}" | Coach: ${cleanCoachEmail || 'No Coach'} | Status: PENDING\n`);
 
     return {
       success: true,

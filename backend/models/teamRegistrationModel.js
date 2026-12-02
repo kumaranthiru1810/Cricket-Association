@@ -20,30 +20,21 @@ class TeamRegistrationModel {
   async create({ teamId, teamName, coachName, coachEmail, coachPhone, coachMobile, phone, mobile, coachAadhaar, aadhaar, password, password_hash, passkey, city, taluk, players }) {
     await db.initDb();
 
-    // 1. Validate Coach & Team Info
+    // 1. Validate Team Info (Coach details & Squad Players are optional)
     if (!teamName || typeof teamName !== 'string' || !teamName.trim()) {
       throw { status: 400, message: 'Team name is required.' };
     }
-    if (!coachName || typeof coachName !== 'string' || !coachName.trim()) {
-      throw { status: 400, message: 'Coach name is required.' };
-    }
-    if (!coachEmail || typeof coachEmail !== 'string' || !coachEmail.trim()) {
-      throw { status: 400, message: 'Coach email is required.' };
-    }
 
+    const cleanCoachName = coachName && typeof coachName === 'string' ? coachName.trim() : '';
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    const cleanCoachEmail = coachEmail.trim().toLowerCase();
-    if (!emailRegex.test(cleanCoachEmail)) {
+    const cleanCoachEmail = coachEmail && typeof coachEmail === 'string' && coachEmail.trim()
+      ? coachEmail.trim().toLowerCase()
+      : '';
+    if (cleanCoachEmail && !emailRegex.test(cleanCoachEmail)) {
       throw { status: 400, message: 'Invalid coach email address format.' };
     }
 
-    // 2. Validate Squad Players (Any number of players >= 1 allowed)
-    if (!Array.isArray(players) || players.length === 0) {
-      throw { 
-        status: 400, 
-        message: 'At least one player is required for team squad registration.' 
-      };
-    }
+    const safePlayers = Array.isArray(players) ? players : [];
 
     // 3. Duplicate checks in MongoDB
     const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -54,18 +45,20 @@ class TeamRegistrationModel {
       throw { status: 409, message: `Team name "${teamName.trim()}" is already registered.` };
     }
 
-    const existingCoach = await this.Model.findOne({ coach_email: cleanCoachEmail });
-    if (existingCoach) {
-      throw { status: 409, message: `Coach email "${cleanCoachEmail}" is already registered for team "${existingCoach.team_name}".` };
+    if (cleanCoachEmail) {
+      const existingCoach = await this.Model.findOne({ coach_email: cleanCoachEmail });
+      if (existingCoach) {
+        throw { status: 409, message: `Coach email "${cleanCoachEmail}" is already registered for team "${existingCoach.team_name}".` };
+      }
     }
 
-    // 4. Validate Squad Player details and duplicate player emails / IDs inside squad
+    // 4. Validate Squad Player details and duplicate player emails / IDs inside squad (if any)
     const seenPlayerEmails = new Set();
     const seenPlayerIds = new Set();
     const squadPlayers = [];
 
-    for (let index = 0; index < players.length; index++) {
-      const p = players[index];
+    for (let index = 0; index < safePlayers.length; index++) {
+      const p = safePlayers[index];
       const pName = (p.name || '').trim();
       const pEmail = (p.email || '').trim().toLowerCase();
       const pId = p.player_id ? String(p.player_id).trim() : null;
@@ -76,7 +69,7 @@ class TeamRegistrationModel {
       if (!pEmail || !emailRegex.test(pEmail)) {
         throw { status: 400, message: `Player "${pName || index + 1}" has an invalid email address: "${pEmail}".` };
       }
-      if (pEmail === cleanCoachEmail) {
+      if (cleanCoachEmail && pEmail === cleanCoachEmail) {
         throw { status: 400, message: `Player "${pName}" cannot have the same email as the Coach (${cleanCoachEmail}).` };
       }
       if (seenPlayerEmails.has(pEmail)) {
@@ -121,7 +114,7 @@ class TeamRegistrationModel {
     const reg = await this.Model.create({
       id: regId,
       team_name: teamName.trim(),
-      coach_name: coachName.trim(),
+      coach_name: cleanCoachName,
       coach_email: cleanCoachEmail,
       coach_phone: cleanCoachPhone || null,
       coach_aadhaar: cleanCoachAadhaar || null,
@@ -133,42 +126,44 @@ class TeamRegistrationModel {
       created_at: new Date()
     });
 
-    // Ensure Coach User account exists with status PENDING and password_hash
-    const existingUser = await userModel.findByEmail(cleanCoachEmail);
-    if (!existingUser) {
-      await userModel.create({
-        id: `COACH-${Date.now()}`,
-        name: coachName.trim(),
-        email: cleanCoachEmail,
-        mobile: cleanCoachPhone || null,
-        aadhaar: cleanCoachAadhaar || null,
-        role: 'COACH',
-        status: 'PENDING',
-        password_hash: computedPasswordHash
-      });
-    } else {
-      await db.models.User.updateOne(
-        { email: cleanCoachEmail },
-        {
-          $set: {
-            name: coachName.trim(),
-            ...(cleanCoachPhone && { mobile: cleanCoachPhone }),
-            ...(cleanCoachAadhaar && { aadhaar: cleanCoachAadhaar }),
-            role: 'COACH',
-            status: 'PENDING',
-            ...(computedPasswordHash && { password_hash: computedPasswordHash }),
-            updated_at: new Date()
-          },
-          $unset: { current_password: '' }
-        }
-      );
+    // Ensure Coach User account exists only if coachEmail was provided
+    if (cleanCoachEmail) {
+      const existingUser = await userModel.findByEmail(cleanCoachEmail);
+      if (!existingUser) {
+        await userModel.create({
+          id: `COACH-${Date.now()}`,
+          name: cleanCoachName || teamName.trim(),
+          email: cleanCoachEmail,
+          mobile: cleanCoachPhone || null,
+          aadhaar: cleanCoachAadhaar || null,
+          role: 'COACH',
+          status: 'PENDING',
+          password_hash: computedPasswordHash
+        });
+      } else {
+        await db.models.User.updateOne(
+          { email: cleanCoachEmail },
+          {
+            $set: {
+              ...(cleanCoachName && { name: cleanCoachName }),
+              ...(cleanCoachPhone && { mobile: cleanCoachPhone }),
+              ...(cleanCoachAadhaar && { aadhaar: cleanCoachAadhaar }),
+              role: 'COACH',
+              status: 'PENDING',
+              ...(computedPasswordHash && { password_hash: computedPasswordHash }),
+              updated_at: new Date()
+            },
+            $unset: { current_password: '' }
+          }
+        );
+      }
     }
 
     // Create Admin notification for governing review
     await notificationModel.create({
       type: 'TEAM_REGISTRATION',
       title: `New Team Registration: ${teamName.trim()}`,
-      message: `Coach ${coachName.trim()} (${cleanCoachEmail}) submitted team "${teamName.trim()}" with ${players.length} squad players. Awaiting administrative review and approval.`,
+      message: `${cleanCoachName ? `Coach ${cleanCoachName} (${cleanCoachEmail})` : 'Team'} submitted team "${teamName.trim()}" (${safePlayers.length} squad players). Awaiting administrative review and approval.`,
       reference_id: regId,
       status: 'UNREAD'
     });

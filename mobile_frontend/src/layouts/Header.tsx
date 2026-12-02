@@ -115,6 +115,8 @@ export const Header: React.FC<HeaderProps> = ({
   // CFVD Dropdown state (Desktop & Mobile)
   const [cfvdDropdownOpen, setCfvdDropdownOpen] = useState(false);
   const [mobileCfvdOpen, setMobileCfvdOpen] = useState(false);
+  // Account Icon Dropdown state
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const CFVD_DROPDOWN_ITEMS = [
     { label: 'About', route: '/cfvd/about', icon: 'information-circle-outline' },
@@ -660,43 +662,56 @@ export const Header: React.FC<HeaderProps> = ({
           </TouchableOpacity>
 
           {user ? (
-            <>
-              {/* On mobile show only icon, on desktop show full pill */}
+            <View style={styles.accountMenuWrapper}>
               <TouchableOpacity
-                style={[styles.headerUserPill, isMobile && styles.headerUserPillMobile]}
-                onPress={handleNavigateToUserPortal}
+                style={styles.accountIconBtn}
+                onPress={() => setAccountMenuOpen((prev) => !prev)}
                 activeOpacity={0.85}
                 accessibilityRole="button"
-                accessibilityLabel="Go to user portal"
+                accessibilityLabel="Account menu"
               >
-                <Ionicons name="person-circle-outline" size={isMobile ? 20 : 16} color="#f5c43d" />
-                {!isMobile && (
-                  <>
-                    <Text style={styles.headerUserNameText} numberOfLines={1}>
+                <Ionicons name="person-circle-outline" size={23} color="#f5c43d" />
+              </TouchableOpacity>
+
+              {accountMenuOpen && (
+                <View style={styles.accountDropdownMenu}>
+                  <View style={styles.accountDropdownHeader}>
+                    <Text style={styles.accountDropdownName} numberOfLines={1}>
                       {user.name || user.email || 'User'}
                     </Text>
-                    <View style={styles.headerUserRoleBadge}>
-                      <Text style={styles.headerUserRoleBadgeText}>
+                    <View style={styles.accountDropdownRoleBadge}>
+                      <Text style={styles.accountDropdownRoleText}>
                         {(user.role || 'USER').toUpperCase()}
                       </Text>
                     </View>
-                  </>
-                )}
-              </TouchableOpacity>
+                  </View>
 
-              <TouchableOpacity
-                style={[styles.headerLogoutBtn, isMobile && styles.headerLogoutBtnMobile]}
-                onPress={handleLogout}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityLabel="Logout"
-              >
-                <Ionicons name="log-out-outline" size={isMobile ? 18 : 13} color="#ef4444" />
-                {!isMobile && (
-                  <Text style={[styles.headerLogoutBtnText, { marginLeft: 4 }]}>Logout</Text>
-                )}
-              </TouchableOpacity>
-            </>
+                  <TouchableOpacity
+                    style={styles.accountDropdownItem}
+                    onPress={() => {
+                      setAccountMenuOpen(false);
+                      handleNavigateToUserPortal();
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="speedometer-outline" size={15} color="#f5c43d" style={{ marginRight: 8 }} />
+                    <Text style={styles.accountDropdownItemText}>Dashboard</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.accountDropdownItem, { borderBottomWidth: 0 }]}
+                    onPress={() => {
+                      setAccountMenuOpen(false);
+                      handleLogout();
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="log-out-outline" size={15} color="#ef4444" style={{ marginRight: 8 }} />
+                    <Text style={[styles.accountDropdownItemText, { color: '#ef4444' }]}>Logout</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
           ) : (
             <TouchableOpacity
               style={[styles.headerLoginBtn, isMobile && styles.headerLoginBtnMobile]}
@@ -1116,6 +1131,80 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flexShrink: 0,
+    position: 'relative',
+    zIndex: 1002,
+    overflow: 'visible',
+  },
+  accountMenuWrapper: {
+    position: 'relative',
+    zIndex: 1003,
+  },
+  accountIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(212, 175, 55, 0.16)',
+    borderWidth: 1.2,
+    borderColor: '#d4af37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accountDropdownMenu: {
+    position: 'absolute',
+    top: '100%',
+    right: 0,
+    marginTop: 6,
+    minWidth: 210,
+    backgroundColor: '#040a1b',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.35)',
+    zIndex: 9999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.38,
+    shadowRadius: 16,
+    elevation: 14,
+    overflow: 'hidden',
+  },
+  accountDropdownHeader: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(212, 175, 55, 0.08)',
+    gap: 4,
+  },
+  accountDropdownName: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '800',
+  },
+  accountDropdownRoleBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#f5c43d',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  accountDropdownRoleText: {
+    color: '#040a1b',
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  accountDropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  accountDropdownItemText: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '700',
   },
   headerActionsMobile: {
     gap: 6,

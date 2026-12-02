@@ -8,7 +8,8 @@ import {
   TextInput,
   ActivityIndicator,
   Platform,
-  Alert
+  Modal,
+  Share
 } from 'react-native';
 import { ScorerApi } from '../../services/api';
 
@@ -38,6 +39,7 @@ export default function AdminReportsPanel() {
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<any>(null);
+  const [printModalVisible, setPrintModalVisible] = useState<boolean>(false);
 
   const loadReport = useCallback(async (p: PeriodType, d: string) => {
     setLoading(true);
@@ -54,7 +56,8 @@ export default function AdminReportsPanel() {
           totalMatches: 0,
           completedMatches: 0,
           liveMatches: 0,
-          scheduledMatches: 0
+          scheduledMatches: 0,
+          postponedMatches: 0
         },
         tournaments: [],
         matches: []
@@ -77,13 +80,21 @@ export default function AdminReportsPanel() {
     loadReport(nextPeriod, nextDate);
   };
 
-  const handlePrint = () => {
+  const handleOpenPrintPreview = () => {
+    if (!report) return;
+    setPrintModalVisible(true);
+  };
+
+  const handleExecutePrint = async () => {
     if (!report) return;
     if (Platform.OS !== 'web') {
-      Alert.alert(
-        'Print Report',
-        `Report for ${period.toUpperCase()} (${dateValue}): ${report.summary?.totalTournaments || 0} Tournaments, ${report.summary?.totalMatches || 0} Matches. Please use the Web Admin portal to print PDF/hardcopy.`
-      );
+      const summaryText = `CFVD Official Report (${period.toUpperCase()} - ${dateValue})\n` +
+        `Tournaments: ${summary.totalTournaments}\n` +
+        `Total Matches: ${summary.totalMatches}\n` +
+        `Completed: ${summary.completedMatches}\n` +
+        `Postponed: ${postponedMatchesCount}\n` +
+        `Live/Scheduled: ${(summary.liveMatches || 0) + (summary.scheduledMatches || 0)}`;
+      await Share.share({ message: summaryText, title: `CFVD Report ${dateValue}` }).catch(() => {});
       return;
     }
 
@@ -96,6 +107,8 @@ export default function AdminReportsPanel() {
         bg = '#dcfce7'; color = '#166534'; border = '#86efac';
       } else if (sVal === 'LIVE' || sVal === 'ACTIVE' || sVal === 'ONGOING') {
         bg = '#fee2e2'; color = '#b91c1c'; border = '#fca5a5';
+      } else if (sVal === 'POSTPONED') {
+        bg = '#fef3c7'; color = '#b45309'; border = '#fcd34d';
       } else if (sVal === 'SCHEDULED' || sVal === 'UPCOMING') {
         bg = '#dbeafe'; color = '#1d4ed8'; border = '#93c5fd';
       }
@@ -152,7 +165,7 @@ export default function AdminReportsPanel() {
     .sub { font-size: 12px; color: #475569; margin-top: 3px; }
     .meta-right { text-align: right; }
     .period-badge { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; }
-    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px; }
     .kpi { border: 1px solid #cbd5e1; border-left: 4px solid #0e184e; border-radius: 8px; padding: 10px 14px; background: #f8fafc; }
     .kpi.blue { border-left-color: #0284c7; }
     .kpi.green { border-left-color: #16a34a; }
@@ -201,6 +214,7 @@ export default function AdminReportsPanel() {
       <div class="kpi blue"><div class="kpi-lbl">Total Matches</div><div class="kpi-val">${report.summary?.totalMatches || 0}</div></div>
       <div class="kpi green"><div class="kpi-lbl">Completed Matches</div><div class="kpi-val" style="color:#15803d">${report.summary?.completedMatches || 0}</div></div>
       <div class="kpi amber"><div class="kpi-lbl">Live / Scheduled</div><div class="kpi-val" style="color:#b45309">${(report.summary?.liveMatches || 0) + (report.summary?.scheduledMatches || 0)}</div></div>
+      <div class="kpi" style="border-left-color:#dc2626"><div class="kpi-lbl">Postponed Matches</div><div class="kpi-val" style="color:#dc2626">${postponedMatchesCount}</div></div>
     </div>
     <h2>Tournaments Conducted (${(report.tournaments || []).length})</h2>
     <table>
@@ -226,19 +240,36 @@ export default function AdminReportsPanel() {
 </body>
 </html>`;
 
-    const win = window.open('', '_blank', 'width=1024,height=768');
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      setTimeout(() => win.print(), 350);
+    if (typeof document !== 'undefined') {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      document.body.appendChild(iframe);
+      const doc = iframe.contentWindow?.document;
+      if (doc) {
+        doc.open();
+        doc.write(html);
+        doc.close();
+        setTimeout(() => {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+          setTimeout(() => {
+            try { document.body.removeChild(iframe); } catch (_e) {}
+          }, 1500);
+        }, 250);
+      }
     }
   };
 
   const tournaments = report?.tournaments || [];
   const matches = report?.matches || [];
-  const summary = report?.summary || { totalTournaments: 0, totalMatches: 0, completedMatches: 0, liveMatches: 0, scheduledMatches: 0 };
+  const postponedList = matches.filter((m: any) => String(m.status || '').toUpperCase() === 'POSTPONED' || Boolean(m.is_postponed));
+  const summary = report?.summary || { totalTournaments: 0, totalMatches: 0, completedMatches: 0, liveMatches: 0, scheduledMatches: 0, postponedMatches: 0 };
+  const postponedMatchesCount = summary.postponedMatches ?? postponedList.length;
 
   return (
     <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
@@ -253,7 +284,7 @@ export default function AdminReportsPanel() {
           </View>
           <TouchableOpacity
             style={[s.printBtn, (!report || loading) && { opacity: 0.5 }]}
-            onPress={handlePrint}
+            onPress={handleOpenPrintPreview}
             disabled={!report || loading}
           >
             <Text style={s.printBtnText}>🖨️ Print Report</Text>
@@ -351,6 +382,10 @@ export default function AdminReportsPanel() {
                 {(summary.liveMatches || 0) + (summary.scheduledMatches || 0)}
               </Text>
             </View>
+            <View style={[s.kpiCard, { borderLeftColor: '#dc2626' }]}>
+              <Text style={s.kpiLabel}>POSTPONED MATCHES</Text>
+              <Text style={[s.kpiValue, { color: '#dc2626' }]}>{postponedMatchesCount}</Text>
+            </View>
           </View>
 
           {/* Tournaments Section */}
@@ -428,8 +463,208 @@ export default function AdminReportsPanel() {
               </ScrollView>
             )}
           </View>
+          {/* Postponed Matches Section */}
+          <View style={s.card}>
+            <Text style={s.sectionTitle}>⏸️ Postponed Matches ({postponedList.length})</Text>
+            {postponedList.length === 0 ? (
+              <Text style={s.emptyText}>No postponed matches recorded for {dateValue}.</Text>
+            ) : (
+              <ScrollView horizontal showsHorizontalScrollIndicator>
+                <View style={{ minWidth: 780 }}>
+                  <View style={s.thRow}>
+                    <Text style={[s.th, { width: 110 }]}>Date</Text>
+                    <Text style={[s.th, { width: 170 }]}>Tournament</Text>
+                    <Text style={[s.th, { width: 200 }]}>Match</Text>
+                    <Text style={[s.th, { width: 200 }]}>Postponement Reason</Text>
+                    <Text style={[s.th, { width: 120 }]}>Rescheduled To</Text>
+                  </View>
+                  {postponedList.map((m: any, idx: number) => (
+                    <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                      <View style={{ width: 110 }}>
+                        <Text style={s.tdBold}>{m.original_date || m.match_date}</Text>
+                        <Text style={s.tdSub}>{m.match_time}</Text>
+                      </View>
+                      <Text style={[s.td, { width: 170 }]} numberOfLines={2}>{m.tournament_name}</Text>
+                      <Text style={[s.tdBold, { width: 200 }]} numberOfLines={2}>{m.team_a_name} vs {m.team_b_name}</Text>
+                      <Text style={[s.td, { width: 200, color: '#b45309' }]} numberOfLines={2}>
+                        {m.postponed_reason || 'Weather / Administrative'}
+                      </Text>
+                      <Text style={[s.tdBold, { width: 120, color: m.rescheduled_date ? '#15803d' : '#64748b' }]}>
+                        {m.rescheduled_date || 'Pending'}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
+            )}
+          </View>
         </>
       )}
+
+      {/* Dedicated Print Preview Modal */}
+      <Modal
+        visible={printModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPrintModalVisible(false)}
+      >
+        <View style={s.printModalOverlay}>
+          <View style={s.printModalSheet}>
+            <View style={s.printModalToolbar}>
+              <View>
+                <Text style={s.printModalToolbarTitle}>Official Report Print Preview</Text>
+                <Text style={s.printModalToolbarSub}>
+                  {period.toUpperCase()} Wise • {dateValue}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity style={s.printActionBtn} onPress={handleExecutePrint}>
+                  <Text style={s.printActionBtnText}>🖨️ Print / Save PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.printCloseBtn}
+                  onPress={() => setPrintModalVisible(false)}
+                >
+                  <Text style={s.printCloseBtnText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
+              {/* Printable Sheet Header */}
+              <View style={s.sheetHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <View style={s.sheetCrest}>
+                    <Text style={s.sheetCrestText}>CFVD</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.sheetOrgTitle}>CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</Text>
+                    <Text style={s.sheetOrgSub}>Official Association Activity & Match Operations Report</Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <View style={s.sheetPeriodBadge}>
+                    <Text style={s.sheetPeriodBadgeText}>{period.toUpperCase()} • {dateValue}</Text>
+                  </View>
+                  <Text style={{ fontSize: 10.5, color: '#64748b', marginTop: 4 }}>
+                    Generated: {new Date().toLocaleDateString()}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Printable KPIs */}
+              <View style={[s.kpiGrid, { marginTop: 14 }]}>
+                <View style={[s.kpiCard, { borderLeftColor: '#0e184e' }]}>
+                  <Text style={s.kpiLabel}>TOURNAMENTS</Text>
+                  <Text style={s.kpiValue}>{summary.totalTournaments}</Text>
+                </View>
+                <View style={[s.kpiCard, { borderLeftColor: '#0284c7' }]}>
+                  <Text style={s.kpiLabel}>TOTAL MATCHES</Text>
+                  <Text style={s.kpiValue}>{summary.totalMatches}</Text>
+                </View>
+                <View style={[s.kpiCard, { borderLeftColor: '#16a34a' }]}>
+                  <Text style={s.kpiLabel}>COMPLETED</Text>
+                  <Text style={[s.kpiValue, { color: '#15803d' }]}>{summary.completedMatches}</Text>
+                </View>
+                <View style={[s.kpiCard, { borderLeftColor: '#d97706' }]}>
+                  <Text style={s.kpiLabel}>LIVE / SCHEDULED</Text>
+                  <Text style={[s.kpiValue, { color: '#b45309' }]}>
+                    {(summary.liveMatches || 0) + (summary.scheduledMatches || 0)}
+                  </Text>
+                </View>
+                <View style={[s.kpiCard, { borderLeftColor: '#dc2626' }]}>
+                  <Text style={s.kpiLabel}>POSTPONED</Text>
+                  <Text style={[s.kpiValue, { color: '#dc2626' }]}>{postponedMatchesCount}</Text>
+                </View>
+              </View>
+
+              {/* Printable Tournaments */}
+              <Text style={[s.sectionTitle, { marginTop: 12 }]}>Tournaments Conducted ({tournaments.length})</Text>
+              {tournaments.length === 0 ? (
+                <Text style={s.emptyText}>No tournaments recorded in this period.</Text>
+              ) : (
+                <View style={{ marginBottom: 14 }}>
+                  <View style={s.thRow}>
+                    <Text style={[s.th, { flex: 1.8 }]}>Tournament</Text>
+                    <Text style={[s.th, { flex: 1 }]}>Format</Text>
+                    <Text style={[s.th, { flex: 1.3 }]}>Dates</Text>
+                    <Text style={[s.th, { flex: 0.7, textAlign: 'center' }]}>Matches</Text>
+                    <Text style={[s.th, { flex: 1 }]}>Status</Text>
+                  </View>
+                  {tournaments.map((t: any, idx: number) => (
+                    <View key={t.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                      <Text style={[s.tdBold, { flex: 1.8 }]}>{t.name}</Text>
+                      <Text style={[s.td, { flex: 1 }]}>{t.format}</Text>
+                      <Text style={[s.td, { flex: 1.3 }]}>{t.start_date} → {t.end_date}</Text>
+                      <Text style={[s.tdBold, { flex: 0.7, textAlign: 'center' }]}>{t.matches_in_period}</Text>
+                      <Text style={[s.td, { flex: 1 }]}>{t.status}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Printable Matches */}
+              <Text style={s.sectionTitle}>Matches Conducted ({matches.length})</Text>
+              {matches.length === 0 ? (
+                <Text style={s.emptyText}>No matches recorded in this period.</Text>
+              ) : (
+                <View style={{ marginBottom: 14 }}>
+                  <View style={s.thRow}>
+                    <Text style={[s.th, { flex: 0.9 }]}>Date</Text>
+                    <Text style={[s.th, { flex: 1.6 }]}>Match</Text>
+                    <Text style={[s.th, { flex: 1.3 }]}>Result</Text>
+                    <Text style={[s.th, { flex: 1.1 }]}>MOTM</Text>
+                    <Text style={[s.th, { flex: 0.9 }]}>Status</Text>
+                  </View>
+                  {matches.map((m: any, idx: number) => (
+                    <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                      <Text style={[s.tdBold, { flex: 0.9 }]}>{m.match_date}</Text>
+                      <Text style={[s.tdBold, { flex: 1.6 }]}>{m.team_a_name} vs {m.team_b_name}</Text>
+                      <Text style={[s.td, { flex: 1.3 }]}>{m.result_summary}</Text>
+                      <Text style={[s.td, { flex: 1.1 }]}>{m.potm_player_name || m.player_of_match || '—'}</Text>
+                      <Text style={[s.tdBold, { flex: 0.9 }]}>{m.status}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Printable Postponed Matches */}
+              {postponedList.length > 0 && (
+                <>
+                  <Text style={s.sectionTitle}>Postponed Matches ({postponedList.length})</Text>
+                  <View style={{ marginBottom: 14 }}>
+                    <View style={s.thRow}>
+                      <Text style={[s.th, { flex: 1 }]}>Date</Text>
+                      <Text style={[s.th, { flex: 1.5 }]}>Match</Text>
+                      <Text style={[s.th, { flex: 1.8 }]}>Reason</Text>
+                      <Text style={[s.th, { flex: 1 }]}>Rescheduled</Text>
+                    </View>
+                    {postponedList.map((m: any, idx: number) => (
+                      <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                        <Text style={[s.tdBold, { flex: 1 }]}>{m.original_date || m.match_date}</Text>
+                        <Text style={[s.tdBold, { flex: 1.5 }]}>{m.team_a_name} vs {m.team_b_name}</Text>
+                        <Text style={[s.td, { flex: 1.8 }]}>{m.postponed_reason || '—'}</Text>
+                        <Text style={[s.td, { flex: 1 }]}>{m.rescheduled_date || 'Pending'}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </>
+              )}
+
+              <View style={s.sheetFooter}>
+                <Text style={{ fontSize: 11, color: '#64748b' }}>
+                  CFVD Official Digital Records • Virudhunagar District
+                </Text>
+                <View style={{ borderTopWidth: 1, borderTopColor: '#334155', paddingTop: 4, minWidth: 190, alignItems: 'center' }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a' }}>
+                    Authorized Signatory / District Secretary
+                  </Text>
+                </View>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -551,5 +786,89 @@ const s = StyleSheet.create({
   tdRowAlt: { backgroundColor: '#f8fafc' },
   td: { fontSize: 11.5, color: '#334155', paddingRight: 8 },
   tdBold: { fontSize: 11.5, fontWeight: '700', color: '#0f172a', paddingRight: 8 },
-  tdSub: { fontSize: 10.5, color: '#64748b', marginTop: 2 }
+  tdSub: { fontSize: 10.5, color: '#64748b', marginTop: 2 },
+  printModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16
+  },
+  printModalSheet: {
+    width: '100%',
+    maxWidth: 980,
+    height: '90%',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#cbd5e1'
+  },
+  printModalToolbar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#0e184e',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    flexWrap: 'wrap',
+    gap: 10
+  },
+  printModalToolbarTitle: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
+  printModalToolbarSub: { color: '#cbd5e1', fontSize: 11.5, marginTop: 2 },
+  printActionBtn: {
+    backgroundColor: '#f59e0b',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8
+  },
+  printActionBtnText: { color: '#0f172a', fontSize: 12.5, fontWeight: '800' },
+  printCloseBtn: {
+    backgroundColor: '#334155',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8
+  },
+  printCloseBtnText: { color: '#ffffff', fontSize: 12.5, fontWeight: '700' },
+  sheetHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 3,
+    borderBottomColor: '#0e184e',
+    paddingBottom: 14,
+    flexWrap: 'wrap',
+    gap: 12
+  },
+  sheetCrest: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#0e184e',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  sheetCrestText: { color: '#f59e0b', fontWeight: '900', fontSize: 14 },
+  sheetOrgTitle: { fontSize: 15.5, fontWeight: '900', color: '#0e184e' },
+  sheetOrgSub: { fontSize: 11.5, color: '#475569', marginTop: 2 },
+  sheetPeriodBadge: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 999
+  },
+  sheetPeriodBadgeText: { fontSize: 10.5, fontWeight: '800', color: '#92400e' },
+  sheetFooter: {
+    marginTop: 20,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#cbd5e1',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    flexWrap: 'wrap',
+    gap: 12
+  }
 });

@@ -4,10 +4,14 @@ import {
   Text,
   TouchableOpacity,
   TextInput,
-  StyleSheet
+  StyleSheet,
+  Image,
+  Platform
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { adminApi } from '../services/adminApi';
+import { resolveImageUrl } from '../../services/api';
 import { DEFAULT_CFVD_PAGES, CfvdPagesConfig } from '../../constants/cfvdPages';
 
 interface Props {
@@ -38,6 +42,86 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
       })
       .catch(() => {});
   }, []);
+
+  const renderPhotoUploadField = (
+    label: string,
+    value: string,
+    onChange: (val: string) => void
+  ) => {
+    const displayUri = value ? (value.startsWith('data:') ? value : (resolveImageUrl(value) || value)) : '';
+    return (
+      <View style={{ marginBottom: 6 }}>
+        <Text style={styles.label}>{label}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {Platform.OS === 'web' ? (
+            <label
+              style={{
+                backgroundColor: '#1e3a8a',
+                color: '#ffffff',
+                padding: '7px 12px',
+                borderRadius: 7,
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              📸 {value ? 'Change Photo' : 'Upload Photo'}
+              <input
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e: any) => {
+                  const file = e.target?.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') {
+                      onChange(reader.result);
+                    }
+                  };
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
+          ) : (
+            <TouchableOpacity
+              onPress={async () => {
+                const res = await ImagePicker.launchImageLibraryAsync({
+                  mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                  quality: 0.7,
+                  base64: true
+                });
+                if (!res.canceled && res.assets?.[0]) {
+                  const asset = res.assets[0];
+                  onChange(asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri);
+                }
+              }}
+              style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 7 }}
+            >
+              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>
+                📸 {value ? 'Change Photo' : 'Upload Photo'}
+              </Text>
+            </TouchableOpacity>
+          )}
+          {Boolean(displayUri) && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Image
+                source={{ uri: displayUri }}
+                style={{ width: 60, height: 44, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#e2e8f0' }}
+                resizeMode="cover"
+              />
+              <TouchableOpacity
+                onPress={() => onChange('')}
+                style={{ backgroundColor: '#fee2e2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#dc2626' }}>Remove</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -166,21 +250,13 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
 
                   <View style={[styles.flexRow, { alignItems: 'flex-end' }]}>
                     <View style={styles.flex1}>
-                      <Text style={styles.label}>Portrait Photo URL</Text>
-                      <TextInput
-                        value={m.photoUrl || ''}
-                        onChangeText={(val) =>
-                          setPages((prev) => {
-                            const next = [...prev.officeBearers.members];
-                            next[idx] = { ...next[idx], photoUrl: val };
-                            return { ...prev, officeBearers: { ...prev.officeBearers, members: next } };
-                          })
-                        }
-                        placeholder="https://... or /uploads/..."
-                        placeholderTextColor="#94a3b8"
-                        autoCapitalize="none"
-                        style={styles.input}
-                      />
+                      {renderPhotoUploadField('Portrait Photo', m.photoUrl || '', (val) =>
+                        setPages((prev) => {
+                          const next = [...prev.officeBearers.members];
+                          next[idx] = { ...next[idx], photoUrl: val };
+                          return { ...prev, officeBearers: { ...prev.officeBearers, members: next } };
+                        })
+                      )}
                     </View>
                     <TouchableOpacity
                       onPress={() =>
@@ -217,15 +293,9 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                 onChangeText={(val) => setPages((p) => ({ ...p, about: { ...p.about, subtitle: val } }))}
                 style={styles.input}
               />
-              <Text style={styles.label}>Banner Image URL (optional)</Text>
-              <TextInput
-                value={pages.about.imageUrl || ''}
-                onChangeText={(val) => setPages((p) => ({ ...p, about: { ...p.about, imageUrl: val } }))}
-                placeholder="https://... or /uploads/..."
-                placeholderTextColor="#94a3b8"
-                autoCapitalize="none"
-                style={styles.input}
-              />
+              {renderPhotoUploadField('Banner Photo (optional)', pages.about.imageUrl || '', (val) =>
+                setPages((p) => ({ ...p, about: { ...p.about, imageUrl: val } }))
+              )}
               <Text style={styles.label}>Overview Text</Text>
               <TextInput
                 value={pages.about.overviewText}
@@ -286,21 +356,13 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                       />
                     </View>
                   </View>
-                  <Text style={styles.label}>Card Image URL (optional)</Text>
-                  <TextInput
-                    value={c.imageUrl || ''}
-                    onChangeText={(val) =>
-                      setPages((p) => {
-                        const next = [...p.about.cards];
-                        next[idx] = { ...next[idx], imageUrl: val };
-                        return { ...p, about: { ...p.about, cards: next } };
-                      })
-                    }
-                    placeholder="https://..."
-                    placeholderTextColor="#94a3b8"
-                    autoCapitalize="none"
-                    style={styles.input}
-                  />
+                  {renderPhotoUploadField('Card Photo (optional)', c.imageUrl || '', (val) =>
+                    setPages((p) => {
+                      const next = [...p.about.cards];
+                      next[idx] = { ...next[idx], imageUrl: val };
+                      return { ...p, about: { ...p.about, cards: next } };
+                    })
+                  )}
                   <Text style={styles.label}>Body</Text>
                   <TextInput
                     value={c.body}
@@ -347,15 +409,9 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                 onChangeText={(val) => setPages((p) => ({ ...p, ourStory: { ...p.ourStory, subtitle: val } }))}
                 style={styles.input}
               />
-              <Text style={styles.label}>Banner Image URL (optional)</Text>
-              <TextInput
-                value={pages.ourStory.imageUrl || ''}
-                onChangeText={(val) => setPages((p) => ({ ...p, ourStory: { ...p.ourStory, imageUrl: val } }))}
-                placeholder="https://..."
-                placeholderTextColor="#94a3b8"
-                autoCapitalize="none"
-                style={styles.input}
-              />
+              {renderPhotoUploadField('Banner Photo (optional)', pages.ourStory.imageUrl || '', (val) =>
+                setPages((p) => ({ ...p, ourStory: { ...p.ourStory, imageUrl: val } }))
+              )}
               <Text style={styles.label}>Our Journey Text</Text>
               <TextInput
                 value={pages.ourStory.overviewText}
@@ -419,21 +475,13 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                       />
                     </View>
                   </View>
-                  <Text style={styles.label}>Milestone Image URL (optional)</Text>
-                  <TextInput
-                    value={m.imageUrl || ''}
-                    onChangeText={(val) =>
-                      setPages((p) => {
-                        const next = [...p.ourStory.milestones];
-                        next[idx] = { ...next[idx], imageUrl: val };
-                        return { ...p, ourStory: { ...p.ourStory, milestones: next } };
-                      })
-                    }
-                    placeholder="https://..."
-                    placeholderTextColor="#94a3b8"
-                    autoCapitalize="none"
-                    style={styles.input}
-                  />
+                  {renderPhotoUploadField('Milestone Photo (optional)', m.imageUrl || '', (val) =>
+                    setPages((p) => {
+                      const next = [...p.ourStory.milestones];
+                      next[idx] = { ...next[idx], imageUrl: val };
+                      return { ...p, ourStory: { ...p.ourStory, milestones: next } };
+                    })
+                  )}
                   <Text style={styles.label}>Description</Text>
                   <TextInput
                     value={m.description}
@@ -480,15 +528,9 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                 onChangeText={(val) => setPages((p) => ({ ...p, apexCouncil: { ...p.apexCouncil, subtitle: val } }))}
                 style={styles.input}
               />
-              <Text style={styles.label}>Banner Image URL (optional)</Text>
-              <TextInput
-                value={pages.apexCouncil.imageUrl || ''}
-                onChangeText={(val) => setPages((p) => ({ ...p, apexCouncil: { ...p.apexCouncil, imageUrl: val } }))}
-                placeholder="https://..."
-                placeholderTextColor="#94a3b8"
-                autoCapitalize="none"
-                style={styles.input}
-              />
+              {renderPhotoUploadField('Banner Photo (optional)', pages.apexCouncil.imageUrl || '', (val) =>
+                setPages((p) => ({ ...p, apexCouncil: { ...p.apexCouncil, imageUrl: val } }))
+              )}
               <Text style={styles.label}>Mandate Overview</Text>
               <TextInput
                 value={pages.apexCouncil.overviewText}
@@ -551,21 +593,13 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                   </View>
                   <View style={[styles.flexRow, { alignItems: 'flex-end' }]}>
                     <View style={styles.flex1}>
-                      <Text style={styles.label}>Photo URL</Text>
-                      <TextInput
-                        value={m.photoUrl || ''}
-                        onChangeText={(val) =>
-                          setPages((p) => {
-                            const next = [...p.apexCouncil.members];
-                            next[idx] = { ...next[idx], photoUrl: val };
-                            return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
-                          })
-                        }
-                        placeholder="https://..."
-                        placeholderTextColor="#94a3b8"
-                        autoCapitalize="none"
-                        style={styles.input}
-                      />
+                      {renderPhotoUploadField('Member Photo', m.photoUrl || '', (val) =>
+                        setPages((p) => {
+                          const next = [...p.apexCouncil.members];
+                          next[idx] = { ...next[idx], photoUrl: val };
+                          return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
+                        })
+                      )}
                     </View>
                     <TouchableOpacity
                       onPress={() =>

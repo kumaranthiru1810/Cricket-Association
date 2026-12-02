@@ -14,6 +14,7 @@ import {
   Modal,
   useWindowDimensions,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import {
   validateEmail,
   validatePassword,
@@ -293,8 +294,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   // OTP & Password State
   const [otpSent, setOtpSent] = useState<boolean>(false);
   const [otpCode, setOtpCode] = useState<string>('');
-  const [isEmailVerifiedState, setIsEmailVerified] = useState<boolean>(false);
-  const isEmailVerified = (adminMode && activeRole !== 'PLAYER') ? true : isEmailVerifiedState;
+  const [isEmailVerifiedState, setIsEmailVerified] = useState<boolean>(true);
+  const isEmailVerified = true;
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
@@ -571,6 +572,13 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   const [pBowlerHand, setPBowlerHand] = useState<'RH' | 'LH' | ''>('RH');
   const [pBowlerType, setPBowlerType] = useState<'MEDIUM' | 'OFF_SPIN' | 'LEG_SPINNER' | 'ORTHODOX' | 'CHINAMAN' | ''>('MEDIUM');
   const [pIsWicketKeeper, setPIsWicketKeeper] = useState<boolean>(false);
+  const [pIsCaptain, setPIsCaptain] = useState<boolean>(false);
+  const [pTeamId, setPTeamId] = useState<string>('');
+  const [pAadhaarCardImage, setPAadhaarCardImage] = useState<string>('');
+  const [pBonafideImage, setPBonafideImage] = useState<string>('');
+  const [pOfferLetterImage, setPOfferLetterImage] = useState<string>('');
+  const [approvedTeamsList, setApprovedTeamsList] = useState<Array<{ id: string; name: string; taluk?: string }>>([]);
+  const [teamDropdownOpen, setTeamDropdownOpen] = useState<boolean>(false);
   const [pDeclarationPlace, setPDeclarationPlace] = useState<string>('Virudhunagar');
   const [pDeclarationDate, setPDeclarationDate] = useState<string>(() => getTodayYyyyMmDd());
   const [pPhoto, setPPhoto] = useState<string>('');
@@ -580,6 +588,26 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   const [pPhotoConsent, setPPhotoConsent] = useState<boolean>(true);
   const [pGuardianConsent, setPGuardianConsent] = useState<boolean>(true);
   const [calendarTarget, setCalendarTarget] = useState<'DOB' | 'DECLARATION' | null>(null);
+
+  useEffect(() => {
+    ScorerApi.getTeams()
+      .then((res: any) => {
+        const raw = Array.isArray(res?.teams) ? res.teams : (Array.isArray(res?.data) ? res.data : []);
+        const approved = raw
+          .filter((t: any) => {
+            const st = String(t.status || '').toUpperCase();
+            return st === 'APPROVED' || st === 'ACTIVE';
+          })
+          .map((t: any) => ({
+            id: String(t.id || t.team_id || t._id || ''),
+            name: String(t.name || t.team_name || '').trim(),
+            taluk: t.taluk || t.city || 'Virudhunagar'
+          }))
+          .filter((t: any) => t.id && t.name);
+        setApprovedTeamsList(approved);
+      })
+      .catch(() => {});
+  }, []);
 
   // Helper to retrieve valid bowling action options for given arm & category
   const getBowlingActionOptions = (arm: string, category: string): string[] => {
@@ -1530,19 +1558,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       return;
     }
 
-    if (!isEmailVerified) {
-      warnAndScroll('Email Verification Required', 'Please choose Continue with Google or Verify with Email OTP in Section 6 before submitting.', 'emailVerification');
-      return;
-    }
-
     if (emailErr) {
       setFieldErrors((prev) => ({ ...prev, email: emailErr }));
       warnAndScroll('Validation Error', emailErr, 'email');
-      return;
-    }
-
-    if (!isEmailVerified) {
-      warnAndScroll('Email Verification Required', 'Please verify your email via Continue with Google or Email OTP before submitting registration.', 'emailVerification');
       return;
     }
 
@@ -1607,6 +1625,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         bowlingCategory: (isBowler || isAllRounder) ? pBowlingCategory : undefined,
         bowlingAction: (isBowler || isAllRounder) ? pBowlingAction : undefined,
         clubChoice: normalizeSpaces(pClub),
+        teamId: pTeamId || undefined,
         fatherName: normalizeSpaces(pFatherName),
         dateOfBirth: pDob.trim(),
         age: pAge.trim(),
@@ -1623,6 +1642,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         bowlerHand: pBowlerHand,
         bowlerType: pBowlerType,
         isWicketKeeper: pIsWicketKeeper,
+        isCaptain: pIsCaptain,
+        aadhaarCardImage: pAadhaarCardImage || undefined,
+        bonafideCertificateImage: pOccupationType === 'STUDYING' ? (pBonafideImage || undefined) : undefined,
+        offerLetterImage: pOccupationType === 'WORKING' ? (pOfferLetterImage || undefined) : undefined,
         declarationPlace: normalizeSpaces(pDeclarationPlace),
         declarationDate: getTodayYyyyMmDd(),
         declarationAgreed: pAgreed,
@@ -1646,11 +1669,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       setStatusType('success');
 
       await showSuccess(
-        'Registration Complete!',
+        'Registration Submitted!',
         adminMode
           ? `Player ${name} created successfully.`
-          : `Welcome ${name}! Your player account is ready — you can log in now (passport photo review will be completed by admin).`,
-        2200
+          : `Welcome ${name}! Your player registration has been submitted for Admin approval. Once approved, you will be added to ${pClub || 'your selected team'}.`,
+        2600
       );
       if (adminMode) {
         onAdminSuccess?.();
@@ -1835,11 +1858,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     const targetTaluk = teamTaluk === 'Other' ? teamCustomTaluk.trim() : teamTaluk;
 
     const teamNameErr = validateTeamNameValue(teamName, 'Team Name');
-    const coachNameErr = validateNameValue(coachName, 'Coach Name');
-    const coachEmailErr = validateEmailValue(coachEmail, 'Coach Official Email Address');
-    const coachPhoneRes = validatePhone(coachMobile, 'Coach Phone Number');
+    const coachNameErr = coachName.trim() ? validateNameValue(coachName, 'Coach Name') : null;
+    const coachEmailErr = coachEmail.trim() ? validateEmailValue(coachEmail, 'Coach Official Email Address') : null;
+    const coachPhoneRes = coachMobile.trim() ? validatePhone(coachMobile, 'Coach Phone Number') : { isValid: true, error: null };
     const coachMobileErr = coachPhoneRes.isValid ? null : coachPhoneRes.error;
-    const coachAadhaarRes = validateAadhaar(coachAadhaar);
+    const coachAadhaarRes = coachAadhaar.trim() ? validateAadhaar(coachAadhaar) : { isValid: true, error: null };
     const coachAadhaarErr = coachAadhaarRes.isValid ? null : coachAadhaarRes.error;
 
     let talukErr: string | null = null;
@@ -1861,7 +1884,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       return;
     }
 
-    // Check if team name or coach email is already registered before proceeding with OTP
+    // Check if team name or coach email is already registered before submitting
     try {
       const checkRes = await ScorerApi.checkTeamExists(teamName.trim(), coachEmail.trim());
       if (checkRes?.exists) {
@@ -1881,12 +1904,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
-    if (!isEmailVerified) {
-      warnAndScroll('Email Verification Required', 'Please verify Coach email with OTP before submitting registration.', 'emailVerification');
-      openOtpModal(true);
-      return;
-    }
-
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
       setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
@@ -1896,13 +1913,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     if (password !== confirmPassword) {
       setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
       warnAndScroll('Password Error', 'Passwords do not match. Please verify your confirm password.', 'confirmPassword');
-      return;
-    }
-    if (players.length === 0) {
-      setFieldErrors((prev) => ({ ...prev, squad: 'Please add at least one squad player to your team.' }));
-      setStatusMessage('Please add at least one squad player to your team.');
-      setStatusType('error');
-      warnAndScroll('Squad Required', 'Please add at least one squad player to your team.', 'squad');
       return;
     }
     if (!teamAgreed) {
@@ -1918,24 +1928,15 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     try {
       const teamPayload = {
         teamName: teamName.trim(),
-        coachName: coachName.trim(),
-        coachEmail: coachEmail.trim().toLowerCase(),
-        coachPhone: coachMobile.trim().replace(/\D/g, ''),
-        coachMobile: coachMobile.trim().replace(/\D/g, ''),
-        coachAadhaar: coachAadhaar.trim().replace(/\D/g, ''),
+        coachName: coachName.trim() || undefined,
+        coachEmail: coachEmail.trim().toLowerCase() || undefined,
+        coachPhone: coachMobile.trim().replace(/\D/g, '') || undefined,
+        coachMobile: coachMobile.trim().replace(/\D/g, '') || undefined,
+        coachAadhaar: coachAadhaar.trim().replace(/\D/g, '') || undefined,
         password,
         taluk: targetTaluk,
         city: 'Virudhunagar',
-        players: players.map((p, idx) => ({
-          player_id: p.player_id,
-          jerseyNumber: idx + 1,
-          name: p.name,
-          email: p.email,
-          role: p.role,
-          phone: (p.phone || p.mobile || '').replace(/\D/g, ''),
-          mobile: (p.phone || p.mobile || '').replace(/\D/g, '')
-        })),
-        otp: otpCode.trim(),
+        players: [],
         turnstileToken: turnstileTokenRef.current || undefined
       };
 
@@ -2033,12 +2034,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         await showError('Already Registered', existMsg);
         return;
       }
-    }
-
-    if (!isEmailVerified) {
-      warnAndScroll('Email Verification Required', 'Please verify your official email with OTP before submitting registration.', 'emailVerification');
-      openOtpModal(true);
-      return;
     }
 
     const passResult = validatePassword(password);
@@ -2157,12 +2152,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
-    if (!isEmailVerified) {
-      warnAndScroll('Email Verification Required', 'Please verify your official email with OTP before submitting registration.', 'emailVerification');
-      openOtpModal(true);
-      return;
-    }
-
     const passResult = validatePassword(password);
     if (!passResult.isValid) {
       setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
@@ -2234,24 +2223,137 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   };
 
 
-  // Render Verification and Password Box (in light theme)
+  // Shared document image upload helper (Bonafide Certificate / Offer Letter)
+  const renderDocumentUploadField = (
+    label: string,
+    buttonText: string,
+    value: string,
+    onChange: (uri: string) => void
+  ) => (
+    <View style={{ marginTop: 6, gap: 6 }}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        {Platform.OS === 'web' ? (
+          <label
+            style={{
+              backgroundColor: '#1e3a8a',
+              color: '#ffffff',
+              padding: '8px 14px',
+              borderRadius: 7,
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-block'
+            }}
+          >
+            {value ? `Change ${buttonText}` : `Upload ${buttonText}`}
+            <input
+              type="file"
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={(e: any) => {
+                const file = e.target?.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === 'string') {
+                    onChange(reader.result);
+                  }
+                };
+                reader.readAsDataURL(file);
+              }}
+            />
+          </label>
+        ) : (
+          <TouchableOpacity
+            onPress={async () => {
+              const res = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                quality: 0.7,
+                base64: true
+              });
+              if (!res.canceled && res.assets?.[0]) {
+                const asset = res.assets[0];
+                onChange(asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri);
+              }
+            }}
+            style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 7 }}
+          >
+            <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>
+              {value ? `Change ${buttonText}` : `Upload ${buttonText}`}
+            </Text>
+          </TouchableOpacity>
+        )}
+        {Boolean(value) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Image
+              source={{ uri: value }}
+              style={{ width: 64, height: 42, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' }}
+            />
+            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#166534' }}>✓ Uploaded</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  // Render Email (for Player) and Password Box (Direct submit without OTP)
   const renderVerificationAndPasswordBlock = () => {
     const isPlayerSelfReg = activeRole === 'PLAYER';
-    const missingDetails = isPlayerSelfReg ? getPlayerPreVerificationMissingDetails() : [];
-    const missingItems = missingDetails.map((m) => m.label);
-    const firstMissingKey = missingDetails[0]?.key;
+    const missingItems: string[] = [];
+    const firstMissingKey: string | undefined = undefined;
 
     return (
       <View ref={setFieldRef('emailVerification')} style={styles.verifBox}>
         <View style={styles.sectionHeaderBox}>
-          <Text style={styles.sectionHeaderText}>📧 EMAIL VERIFICATION &amp; PASSWORD SETUP</Text>
+          <Text style={styles.sectionHeaderText}>🔐 ACCOUNT CREDENTIALS &amp; PASSWORD SETUP</Text>
         </View>
 
-        {(!adminMode || isPlayerSelfReg) && (!isPlayerSelfReg || missingItems.length === 0) && (
+        {isPlayerSelfReg && (
+          <View ref={setFieldRef('email')} style={{ marginBottom: 10 }}>
+            <Text style={styles.label}>Player Email Address *</Text>
+            <TextInput
+              style={[styles.input, fieldErrors.email && styles.inputError]}
+              value={pEmail}
+              onChangeText={(val) => {
+                const sanitized = val.replace(/\s+/g, '').replace(/[^a-zA-Z0-9_.@+-]/g, '').toLowerCase();
+                setPEmail(sanitized);
+                const err = validateEmailOnType(sanitized, 'Player Email Address');
+                setFieldErrors((prev) => ({ ...prev, email: err }));
+              }}
+              onBlur={() => {
+                if (pEmail) {
+                  const err = validateEmailValue(pEmail, 'Player Email Address');
+                  setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
+                }
+              }}
+              placeholder="e.g. athilingam3336@gmail.com"
+              onKeyPress={preventSpaceKey}
+              keyboardType="email-address"
+              autoComplete="email"
+              placeholderTextColor="#94a3b8"
+              autoCapitalize="none"
+              accessibilityLabel="Player email address"
+            />
+            <EmailDomainSuggestions
+              value={pEmail}
+              onSelectDomain={(completed) => {
+                setPEmail(completed);
+                const err = validateEmailValue(completed, 'Player Email Address');
+                setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
+              }}
+            />
+            {fieldErrors.email ? (
+              <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.email}</Text>
+            ) : null}
+          </View>
+        )}
+
+        {!adminMode && (
           <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
         )}
 
-        {!isEmailVerified ? (
+        {false && (
           isPlayerSelfReg ? (
             <View>
               {playerVerificationMethod === 'NONE' ? (
@@ -2505,27 +2607,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
               )}
             </View>
           )
-        ) : (
-          <View style={[styles.verifiedCard, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
-            <Text style={[styles.verifiedCardText, { flex: 1 }]}>
-              ✓ {googleVerificationToken ? 'Google Verified' : 'Email Verified'}: {googleVerifiedEmail || getTargetEmail()}
-            </Text>
-            {isPlayerSelfReg && (
-              <TouchableOpacity
-                onPress={() => {
-                  setIsEmailVerified(false);
-                  setPlayerVerificationMethod('NONE');
-                  setOtpSent(false);
-                  setOtpCode('');
-                  setGoogleVerificationToken(null);
-                  setGoogleVerifiedEmail(null);
-                  setPEmail('');
-                }}
-              >
-                <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1d4ed8', marginLeft: 8 }}>Change</Text>
-              </TouchableOpacity>
-            )}
-          </View>
         )}
 
         {isEmailVerified && (
@@ -2858,6 +2939,51 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       {fieldErrors.name && (
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
+                      {/* Optional Captain & Wicket Keeper selection */}
+                      {(activeRole as string) === 'PLAYER' && (
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                          <TouchableOpacity
+                            onPress={() => setPIsCaptain(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsCaptain ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsCaptain ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsCaptain ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsCaptain ? '#0f2452' : '#475569' }}>
+                              Captain (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setPIsWicketKeeper(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsWicketKeeper ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsWicketKeeper ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsWicketKeeper ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsWicketKeeper ? '#0f2452' : '#475569' }}>
+                              Wicket Keeper (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
                     </View>
 
                     <View ref={setFieldRef('mobile')} style={{ flex: 1 }}>
@@ -3090,6 +3216,75 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       ) : (
                         <Text style={styles.helperText}>Indian 12-digit National Identification Number</Text>
                       )}
+
+                      {/* Upload Aadhaar Card Image */}
+                      <View style={{ marginTop: 10, gap: 6 }}>
+                        <Text style={styles.label}>Upload Aadhaar Card (JPG/PNG)</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          {Platform.OS === 'web' ? (
+                            <label
+                              style={{
+                                backgroundColor: '#1e3a8a',
+                                color: '#ffffff',
+                                padding: '8px 14px',
+                                borderRadius: 7,
+                                fontSize: 12,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-block'
+                              }}
+                            >
+                              🪪 {pAadhaarCardImage ? 'Change Aadhaar Card' : 'Upload Aadhaar Card'}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                style={{ display: 'none' }}
+                                onChange={(e: any) => {
+                                  const file = e.target?.files?.[0];
+                                  if (!file) return;
+                                  const reader = new FileReader();
+                                  reader.onload = () => {
+                                    if (typeof reader.result === 'string') {
+                                      setPAadhaarCardImage(reader.result);
+                                    }
+                                  };
+                                  reader.readAsDataURL(file);
+                                }}
+                              />
+                            </label>
+                          ) : (
+                            <TouchableOpacity
+                              onPress={async () => {
+                                const res = await ImagePicker.launchImageLibraryAsync({
+                                  mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                                  quality: 0.7,
+                                  base64: true
+                                });
+                                if (!res.canceled && res.assets?.[0]) {
+                                  const asset = res.assets[0];
+                                  setPAadhaarCardImage(
+                                    asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri
+                                  );
+                                }
+                              }}
+                              style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 7 }}
+                            >
+                              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>
+                                🪪 {pAadhaarCardImage ? 'Change Aadhaar Card' : 'Upload Aadhaar Card'}
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                          {Boolean(pAadhaarCardImage) && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <Image
+                                source={{ uri: pAadhaarCardImage }}
+                                style={{ width: 64, height: 42, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' }}
+                              />
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#166534' }}>✓ Uploaded</Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
                     </View>
 
                     </View>
@@ -3314,28 +3509,114 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 12, marginBottom: 10 }}>
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
                       <View ref={setFieldRef('club')} style={{ flex: 1 }}>
-                        <Text style={styles.label}>Name of Club / School / College / Academy *</Text>
-                        <TextInput
-                          style={[styles.input, fieldErrors.club && styles.inputError]}
-                          value={pClub}
-                          onChangeText={(val) => {
-                            const sanitized = sanitizeSpaceCollapsedInput(val).toUpperCase();
-                            setPClub(sanitized);
-                            const res = validateClubOrAcademyName(sanitized);
-                            setFieldErrors((prev) => ({ ...prev, club: res.isValid ? undefined : res.error }));
-                          }}
-                          onBlur={() => {
-                            const normalized = normalizeSpaces(pClub).toUpperCase();
-                            if (normalized !== pClub) setPClub(normalized);
-                            const res = validateClubOrAcademyName(normalized);
-                            setFieldErrors((prev) => ({ ...prev, club: res.isValid ? undefined : res.error }));
-                          }}
-                          onKeyPress={(e) => preventLeadingSpaceKey(e, pClub)}
-                          placeholder="E.G. VIRUDHUNAGAR CRICKET CLUB"
-                          placeholderTextColor="#94a3b8"
-                          autoCapitalize="characters"
-                        />
+                        <Text style={styles.label}>Select Team *</Text>
+                        <TouchableOpacity
+                          style={[
+                            styles.input,
+                            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+                            fieldErrors.club && styles.inputError
+                          ]}
+                          onPress={() => setTeamDropdownOpen(true)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={{ fontSize: 13.5, color: pClub ? '#0f172a' : '#94a3b8', fontWeight: pClub ? '700' : '400', flex: 1 }} numberOfLines={1}>
+                            {pClub || 'Select Registered & Approved Team'}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: '#64748b' }}>▼</Text>
+                        </TouchableOpacity>
                         {fieldErrors.club ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.club}</Text> : null}
+
+                        <Modal
+                          visible={teamDropdownOpen}
+                          transparent
+                          animationType="fade"
+                          onRequestClose={() => setTeamDropdownOpen(false)}
+                        >
+                          <TouchableOpacity
+                            style={{
+                              flex: 1,
+                              backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                              justifyContent: 'center',
+                              alignItems: 'center',
+                              padding: 20
+                            }}
+                            activeOpacity={1}
+                            onPress={() => setTeamDropdownOpen(false)}
+                          >
+                            <TouchableOpacity
+                              activeOpacity={1}
+                              onPress={() => {}}
+                              style={{
+                                width: '100%',
+                                maxWidth: 440,
+                                maxHeight: '75%',
+                                backgroundColor: '#ffffff',
+                                borderRadius: 12,
+                                borderWidth: 1,
+                                borderColor: '#cbd5e1',
+                                overflow: 'hidden'
+                              }}
+                            >
+                              <View style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                paddingHorizontal: 16,
+                                paddingVertical: 12,
+                                backgroundColor: '#0f2452'
+                              }}>
+                                <Text style={{ fontSize: 14, fontWeight: '800', color: '#ffffff' }}>
+                                  Select Approved Team
+                                </Text>
+                                <TouchableOpacity onPress={() => setTeamDropdownOpen(false)}>
+                                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#facc15' }}>✕</Text>
+                                </TouchableOpacity>
+                              </View>
+                              <ScrollView style={{ maxHeight: 360 }}>
+                                {approvedTeamsList.length === 0 ? (
+                                  <View style={{ padding: 20, alignItems: 'center' }}>
+                                    <Text style={{ fontSize: 13, color: '#64748b' }}>
+                                      No approved teams found yet.
+                                    </Text>
+                                  </View>
+                                ) : (
+                                  approvedTeamsList.map((tm) => {
+                                    const isSel = pTeamId === tm.id || pClub === tm.name;
+                                    return (
+                                      <TouchableOpacity
+                                        key={tm.id}
+                                        style={{
+                                          paddingHorizontal: 16,
+                                          paddingVertical: 12,
+                                          backgroundColor: isSel ? '#eff6ff' : '#ffffff',
+                                          borderBottomWidth: 1,
+                                          borderBottomColor: '#f1f5f9',
+                                          flexDirection: 'row',
+                                          alignItems: 'center',
+                                          justifyContent: 'space-between'
+                                        }}
+                                        onPress={() => {
+                                          setPTeamId(tm.id);
+                                          setPClub(tm.name);
+                                          setTeamDropdownOpen(false);
+                                          setFieldErrors((prev) => ({ ...prev, club: undefined }));
+                                        }}
+                                      >
+                                        <View style={{ flex: 1 }}>
+                                          <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>{tm.name}</Text>
+                                          {Boolean(tm.taluk) && (
+                                            <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>{tm.taluk}</Text>
+                                          )}
+                                        </View>
+                                        {isSel && <Text style={{ fontSize: 14, fontWeight: '900', color: '#1d4ed8' }}>✓</Text>}
+                                      </TouchableOpacity>
+                                    );
+                                  })
+                                )}
+                              </ScrollView>
+                            </TouchableOpacity>
+                          </TouchableOpacity>
+                        </Modal>
                       </View>
                       <View ref={setFieldRef('fatherName')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Father&apos;s Name *</Text>
@@ -3523,11 +3804,17 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                               {fieldErrors.classSection ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.classSection}</Text> : null}
                             </View>
                           )}
+                          {renderDocumentUploadField(
+                            'Upload Bonafide Certificate (JPG/PNG)',
+                            'Bonafide Certificate',
+                            pBonafideImage,
+                            setPBonafideImage
+                          )}
                         </View>
                       )}
 
                       {pOccupationType === 'WORKING' && (
-                        <View ref={setFieldRef('workingInstitution')}>
+                        <View ref={setFieldRef('workingInstitution')} style={{ gap: 6 }}>
                           <TextInput
                             style={[styles.input, fieldErrors.workingInstitution && styles.inputError]}
                             value={pWorkingInstitution}
@@ -3549,6 +3836,12 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             autoCapitalize="words"
                           />
                           {fieldErrors.workingInstitution ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.workingInstitution}</Text> : null}
+                          {renderDocumentUploadField(
+                            'Upload Offer Letter (JPG/PNG)',
+                            'Offer Letter',
+                            pOfferLetterImage,
+                            setPOfferLetterImage
+                          )}
                         </View>
                       )}
                     </View>
@@ -3746,11 +4039,16 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       )}
                     </View>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Head Coach / Manager Name *</Text>
+                      <Text style={styles.label}>Head Coach / Manager Name (Optional)</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
                         value={coachName}
                         onChangeText={(val) => {
+                          if (!val.trim()) {
+                            setCoachName(val);
+                            setFieldErrors((prev) => ({ ...prev, name: undefined }));
+                            return;
+                          }
                           const { value, error } = processNameInput(val, 'Coach Name');
                           setCoachName(value);
                           setFieldErrors((prev) => ({ ...prev, name: error }));
@@ -3758,7 +4056,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         onBlur={() => {
                           const normalized = normalizeSpaces(coachName).toUpperCase();
                           if (normalized !== coachName) setCoachName(normalized);
-                          const err = validateNameValue(normalized, 'Coach Name');
+                          const err = normalized ? validateNameValue(normalized, 'Coach Name') : null;
                           setFieldErrors((prev) => ({ ...prev, name: err || undefined }));
                         }}
                         onKeyPress={(e) => preventInvalidNameKey(e, coachName)}
@@ -3769,13 +4067,58 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       {fieldErrors.name && (
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
+                      {/* Optional Captain & Wicket Keeper selection */}
+                      {(activeRole as string) === 'PLAYER' && (
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                          <TouchableOpacity
+                            onPress={() => setPIsCaptain(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsCaptain ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsCaptain ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsCaptain ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsCaptain ? '#0f2452' : '#475569' }}>
+                              Captain (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setPIsWicketKeeper(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsWicketKeeper ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsWicketKeeper ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsWicketKeeper ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsWicketKeeper ? '#0f2452' : '#475569' }}>
+                              Wicket Keeper (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
                     </View>
                   </View>
 
                   {/* Row 2: Coach Email (left) & Coach Phone (right) */}
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Coach Official Email Address *</Text>
+                      <Text style={styles.label}>Coach Official Email Address (Optional)</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
                         value={coachEmail}
@@ -3823,7 +4166,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="phone" size={13} color="#0284c7" />
-                          <Text style={styles.label}>Coach Phone Number (10 Digits) *</Text>
+                          <Text style={styles.label}>Coach Phone Number (Optional)</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachMobile.replace(/\D/g, '').length === 10 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachMobile.replace(/\D/g, '').length === 10 ? '✓ 10/10 Digits' : `(${coachMobile.replace(/\D/g, '').length}/10)`}
@@ -3880,7 +4223,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="id-card" size={13} color="#b91c1c" />
-                          <Text style={styles.label}>Coach Aadhaar Number (12 Digits) *</Text>
+                          <Text style={styles.label}>Coach Aadhaar Number (Optional)</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachAadhaar.replace(/\D/g, '').length === 12 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachAadhaar.replace(/\D/g, '').length === 12 ? '✓ 12/12 Digits' : `(${coachAadhaar.replace(/\D/g, '').length}/12)`}
@@ -3967,6 +4310,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     </View>
                   )}
 
+                  {false && (
+                  <>
                   {/* 15 Squad Players Builder */}
                   <View ref={setFieldRef('squad')} style={styles.squadHeaderRow}>
                     <Text style={styles.squadSectionTitle}>
@@ -4327,6 +4672,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {fieldErrors.squad && (
                     <Text style={[styles.fieldErrorText, { marginBottom: 6 }]}>⚠️ {fieldErrors.squad}</Text>
                   )}
+                  </>
+                  )}
 
                   {/* Verification & Password Setup */}
                   {renderVerificationAndPasswordBlock()}
@@ -4345,7 +4692,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       {teamAgreed && <Text style={styles.checkmark}>✓</Text>}
                     </View>
                     <Text style={styles.checkboxLabel}>
-                      I confirm that all squad players have verified identity documents.
+                      I confirm that the team registration details provided are accurate.
                     </Text>
                   </TouchableOpacity>
                   {fieldErrors.agree && (
@@ -4354,15 +4701,15 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
 
                   <TouchableOpacity
-                    style={[styles.submitBtn, (players.length === 0 || isLoading) && styles.submitBtnDisabled]}
+                    style={[styles.submitBtn, isLoading && styles.submitBtnDisabled]}
                     onPress={handleTeamSubmit}
-                    disabled={players.length === 0 || isLoading}
+                    disabled={isLoading}
                   >
                     {isLoading ? (
                       <ActivityIndicator color="#000000" size="small" />
                     ) : (
                       <Text style={styles.submitBtnText}>
-                        {isEmailVerified ? 'Submit Team & Coach Registration' : 'Verify Email & Submit Registration'}
+                        Submit Team Registration
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -4408,6 +4755,51 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       />
                       {fieldErrors.name && (
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
+                      )}
+                      {/* Optional Captain & Wicket Keeper selection */}
+                      {(activeRole as string) === 'PLAYER' && (
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                          <TouchableOpacity
+                            onPress={() => setPIsCaptain(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsCaptain ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsCaptain ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsCaptain ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsCaptain ? '#0f2452' : '#475569' }}>
+                              Captain (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setPIsWicketKeeper(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsWicketKeeper ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsWicketKeeper ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsWicketKeeper ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsWicketKeeper ? '#0f2452' : '#475569' }}>
+                              Wicket Keeper (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
                       )}
                     </View>
                     <View ref={setFieldRef('mobile')} style={{ flex: 1 }}>
@@ -4625,6 +5017,51 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       />
                       {fieldErrors.name && (
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
+                      )}
+                      {/* Optional Captain & Wicket Keeper selection */}
+                      {(activeRole as string) === 'PLAYER' && (
+                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                          <TouchableOpacity
+                            onPress={() => setPIsCaptain(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsCaptain ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsCaptain ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsCaptain ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsCaptain ? '#0f2452' : '#475569' }}>
+                              Captain (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            onPress={() => setPIsWicketKeeper(prev => !prev)}
+                            activeOpacity={0.8}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 6,
+                              paddingHorizontal: 10,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: pIsWicketKeeper ? '#0f2452' : '#cbd5e1',
+                              backgroundColor: pIsWicketKeeper ? '#eff6ff' : '#ffffff'
+                            }}
+                          >
+                            <Text style={{ fontSize: 13 }}>{pIsWicketKeeper ? '☑' : '☐'}</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '700', color: pIsWicketKeeper ? '#0f2452' : '#475569' }}>
+                              Wicket Keeper (Optional)
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
                       )}
                     </View>
                     <View ref={setFieldRef('mobile')} style={{ flex: 1 }}>

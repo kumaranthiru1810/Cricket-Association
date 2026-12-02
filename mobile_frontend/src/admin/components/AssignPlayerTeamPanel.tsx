@@ -72,6 +72,8 @@ export const AssignPlayerTeamPanel: React.FC = () => {
   // Directory Filter State
   const [directorySearch, setDirectorySearch] = useState('');
   const [directoryFilter, setDirectoryFilter] = useState<'ALL' | 'ASSIGNED' | 'UNASSIGNED'>('ALL');
+  const [directoryTeamId, setDirectoryTeamId] = useState<string>('ALL');
+  const [showDirectoryTeamDropdown, setShowDirectoryTeamDropdown] = useState<boolean>(false);
 
   // Edit Modal State
   const [editingPlayer, setEditingPlayer] = useState<AssignablePlayer | null>(null);
@@ -150,6 +152,12 @@ export const AssignPlayerTeamPanel: React.FC = () => {
     return players.filter((p) => {
       if (directoryFilter === 'ASSIGNED' && !p.teamId) return false;
       if (directoryFilter === 'UNASSIGNED' && p.teamId) return false;
+      if (directoryTeamId !== 'ALL') {
+        const selectedTeamObj = teams.find((t) => t.id === directoryTeamId || t.teamId === directoryTeamId);
+        const matchesId = p.teamId === directoryTeamId || (selectedTeamObj && p.teamId === selectedTeamObj.teamId);
+        const matchesName = selectedTeamObj && String(p.teamName || '').toLowerCase().trim() === selectedTeamObj.name.toLowerCase().trim();
+        if (!matchesId && !matchesName) return false;
+      }
       if (!q) return true;
       const name = String(p.name || '').toLowerCase();
       const phone = String(p.phone || p.mobile || '').toLowerCase();
@@ -164,7 +172,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
         teamName.includes(q)
       );
     });
-  }, [players, directorySearch, directoryFilter]);
+  }, [players, teams, directorySearch, directoryFilter, directoryTeamId]);
 
   const editFilteredTeams = useMemo(() => {
     const q = editTeamSearch.trim().toLowerCase();
@@ -275,15 +283,15 @@ export const AssignPlayerTeamPanel: React.FC = () => {
         </View>
       </View>
 
-      {/* Assign / Shift Form Card */}
+      {/* Transfer Form Card */}
       <View style={styles.assignCard}>
         <View style={styles.cardHeader}>
           <View style={styles.cardHeaderLeft}>
             <MaterialCommunityIcons name="account-switch" size={22} color="#1e3a8a" />
             <View>
-              <Text style={styles.cardTitle}>Assign or Shift Player to Team</Text>
+              <Text style={styles.cardTitle}>Transfer Player to Team</Text>
               <Text style={styles.cardSubtitle}>
-                Search team by name and player by name or number. Existing team members are automatically shifted to the new team.
+                Search target team by name and player by name or number. Existing team members are transferred to the selected team.
               </Text>
             </View>
           </View>
@@ -461,18 +469,18 @@ export const AssignPlayerTeamPanel: React.FC = () => {
           </View>
         </View>
 
-        {/* Shift Preview & Assign Action */}
+        {/* Transfer Preview & Action */}
         <View style={styles.actionFooter}>
           <View style={{ flex: 1 }}>
             {selectedPlayer && selectedTeam ? (
               <Text style={styles.shiftPreviewText}>
                 {selectedPlayer.teamId
-                  ? `Shift "${selectedPlayer.name}" from "${selectedPlayer.teamName}" → "${selectedTeam.name}"`
-                  : `Assign "${selectedPlayer.name}" → "${selectedTeam.name}"`}
+                  ? `Transfer "${selectedPlayer.name}" from "${selectedPlayer.teamName}" → "${selectedTeam.name}"`
+                  : `Transfer "${selectedPlayer.name}" → "${selectedTeam.name}"`}
               </Text>
             ) : (
               <Text style={styles.shiftHintText}>
-                Select both a target team and a player above, then click Assign.
+                Select both a target team and a player above, then click Transfer.
               </Text>
             )}
           </View>
@@ -490,7 +498,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
               <>
                 <MaterialCommunityIcons name="check-decagram" size={18} color="#ffffff" />
                 <Text style={styles.assignBtnText}>
-                  {selectedPlayer?.teamId ? 'Shift & Assign' : 'Assign Player'}
+                  {selectedPlayer?.teamId ? 'Transfer Player' : 'Transfer to Team'}
                 </Text>
               </>
             )}
@@ -513,8 +521,8 @@ export const AssignPlayerTeamPanel: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.directoryToolbar}>
-          <View style={[styles.searchInputWrap, { flex: 1, minWidth: 220 }]}>
+        <View style={[styles.directoryToolbar, { zIndex: 40 }]}>
+          <View style={[styles.searchInputWrap, { flex: 1, minWidth: 200 }]}>
             <Ionicons name="search-outline" size={18} color="#64748b" />
             <TextInput
               style={styles.searchInput}
@@ -530,6 +538,58 @@ export const AssignPlayerTeamPanel: React.FC = () => {
             )}
           </View>
 
+          {/* Team Filter Dropdown */}
+          <View style={{ position: 'relative', minWidth: 190, zIndex: 50 }}>
+            <TouchableOpacity
+              style={[
+                styles.searchInputWrap,
+                { justifyContent: 'space-between', paddingVertical: 8, backgroundColor: '#f8fafc' }
+              ]}
+              onPress={() => setShowDirectoryTeamDropdown((prev) => !prev)}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Ionicons name="shield-outline" size={15} color="#1e3a8a" />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>
+                  {directoryTeamId === 'ALL'
+                    ? 'All Teams'
+                    : (teams.find((t) => t.id === directoryTeamId || t.teamId === directoryTeamId)?.name || 'Selected Team')}
+                </Text>
+              </View>
+              <Ionicons name={showDirectoryTeamDropdown ? 'chevron-up' : 'chevron-down'} size={15} color="#64748b" />
+            </TouchableOpacity>
+
+            {showDirectoryTeamDropdown && (
+              <View style={[styles.dropdownBox, { position: 'absolute', top: 44, left: 0, right: 0, zIndex: 100 }]}>
+                <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled>
+                  <TouchableOpacity
+                    style={[styles.dropdownItem, directoryTeamId === 'ALL' && { backgroundColor: '#eff6ff' }]}
+                    onPress={() => {
+                      setDirectoryTeamId('ALL');
+                      setShowDirectoryTeamDropdown(false);
+                    }}
+                  >
+                    <Text style={styles.dropdownItemTitle}>All Teams</Text>
+                  </TouchableOpacity>
+                  {teams.map((t) => {
+                    const isSelected = directoryTeamId === t.id || directoryTeamId === t.teamId;
+                    return (
+                      <TouchableOpacity
+                        key={t.id}
+                        style={[styles.dropdownItem, isSelected && { backgroundColor: '#eff6ff' }]}
+                        onPress={() => {
+                          setDirectoryTeamId(t.id);
+                          setShowDirectoryTeamDropdown(false);
+                        }}
+                      >
+                        <Text style={styles.dropdownItemTitle} numberOfLines={1}>{t.name}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
+          </View>
+
           <View style={styles.filterPills}>
             {(['ALL', 'ASSIGNED', 'UNASSIGNED'] as const).map((f) => (
               <TouchableOpacity
@@ -538,7 +598,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                 onPress={() => setDirectoryFilter(f)}
               >
                 <Text style={[styles.filterPillText, directoryFilter === f && styles.filterPillTextActive]}>
-                  {f === 'ALL' ? 'All' : f === 'ASSIGNED' ? 'Assigned' : 'Unassigned'}
+                  {f === 'ALL' ? 'All' : f === 'ASSIGNED' ? 'Transferred' : 'Unassigned'}
                 </Text>
               </TouchableOpacity>
             ))}
