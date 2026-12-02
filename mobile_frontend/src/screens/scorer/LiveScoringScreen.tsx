@@ -418,6 +418,7 @@ export default function LiveScoringScreen() {
   const [isFielderDropdownOpen, setIsFielderDropdownOpen] = useState<boolean>(false);
   const [fielderSearchQuery, setFielderSearchQuery] = useState<string>('');
   const [runsOnWicket, setRunsOnWicket] = useState<number>(0);
+  const [retiredReason, setRetiredReason] = useState<string>('');
   const [lastDismissal, setLastDismissal] = useState<any>(null);
 
   // Custom Runs & Extra Runs Input Modal State
@@ -694,6 +695,7 @@ export default function LiveScoringScreen() {
   const [extrasModalStep, setExtrasModalStep] = useState<'MAIN' | 'NO_BALL' | 'WIDE'>('MAIN');
   const [selectedNoBallType, setSelectedNoBallType] = useState<string>('NO_BALL');
   const [noBallRuns, setNoBallRuns] = useState<number>(0);
+  const [selectedWideType, setSelectedWideType] = useState<string>('WIDE');
   const [wideRuns, setWideRuns] = useState<number>(0);
   const [showDeadBallModal, setShowDeadBallModal] = useState<boolean>(false);
   const [deadBallReason, setDeadBallReason] = useState<string>('Umpire intervention / Play stopped');
@@ -2308,6 +2310,7 @@ export default function LiveScoringScreen() {
       return;
     }
     if (extraTypeKey === 'WIDE_MENU') {
+      setSelectedWideType('WIDE');
       setWideRuns(0);
       setExtrasModalStep('WIDE');
       return;
@@ -2334,9 +2337,30 @@ export default function LiveScoringScreen() {
     const r = Math.max(0, Number(wideRuns) || 0);
     setShowExtrasModal(false);
     setExtrasModalStep('MAIN');
-    await handleScore(r, 'wide', {
-      remarks: r > 0 ? `Wide + ${r} runs` : 'Wide ball'
-    });
+    if (selectedWideType === 'WIDE_NO_BALL') {
+      await handleScore(1 + r, 'noball', {
+        isByeOrLegBye: true,
+        noBallReason: 'WIDE_NO_BALL',
+        remarks: r > 0 ? `Wide + No Ball + ${r} runs` : 'Wide + No Ball'
+      });
+    } else if (selectedWideType === 'WIDE_OVERTHROW') {
+      await handleScore(r, 'wide', {
+        isOverthrow: true,
+        remarks: `Wide + ${r} Overthrow runs`
+      });
+    } else if (selectedWideType === 'WIDE_BOUNDARY') {
+      await handleScore(r, 'wide', {
+        remarks: `Wide + ${r} Boundary runs`
+      });
+    } else if (selectedWideType === 'WIDE_BYE') {
+      await handleScore(r, 'wide', {
+        remarks: `Wide + ${r} Running/Bye runs`
+      });
+    } else {
+      await handleScore(r, 'wide', {
+        remarks: r > 0 ? `Wide + ${r} runs` : 'Wide ball'
+      });
+    }
   };
 
   const handleConfirmNoBallExtra = async () => {
@@ -2469,6 +2493,7 @@ export default function LiveScoringScreen() {
     setBatterSearchQuery('');
     setCustomBatterName('');
     setSelectedNextBatterId(''); // Mandatory: do not pre-select, must be chosen by scorer
+    setRetiredReason('');
 
     setShowWicketModal(true);
   };
@@ -2482,7 +2507,14 @@ export default function LiveScoringScreen() {
 
     const outBatter = dismissedTarget === 'striker' ? striker : nonStriker;
     const isRetiredHurt = wicketType === 'RETIRED_HURT';
+    const isRetiredWicket = wicketType === 'RETIRED_HURT' || wicketType === 'RETIRED_OUT';
     const isTenthWicket = !isRetiredHurt && wickets + 1 >= 10;
+
+    if (isRetiredWicket && !retiredReason.trim()) {
+      const msg = `Please select or enter a reason for ${isRetiredHurt ? 'Retired Hurt' : 'Retired Out'}.`;
+      Platform.OS === 'web' ? window.alert(msg) : Alert.alert('Reason Required', msg);
+      return;
+    }
 
     let nextBatterId = selectedNextBatterId;
     let nextBatterName = customBatterName.trim();
@@ -2542,7 +2574,8 @@ export default function LiveScoringScreen() {
       replacementBatterName: isTenthWicket ? null : nextBatterName,
       fielderId: selectedFielderId || null,
       fielderName: resolvedFielderName || null,
-      fieldingPosition: selectedFieldPosition
+      fieldingPosition: selectedFieldPosition,
+      ...(isRetiredWicket && retiredReason.trim() ? { reason: retiredReason.trim() } : {})
     };
 
     try {
@@ -7823,9 +7856,47 @@ export default function LiveScoringScreen() {
                   </TouchableOpacity>
                 ))
               ) : extrasModalStep === 'WIDE' ? (
-                <View style={{ gap: 12 }}>
+                <View style={{ gap: 10 }}>
                   <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', textTransform: 'uppercase' }}>
-                    SELECT ADDITIONAL RUNS (WITH WIDE):
+                    1. SELECT WIDE TYPE:
+                  </Text>
+                  {[
+                    { key: 'WIDE', label: 'Wide (Standard)', desc: '1 Wide penalty + extra runs', defaultRuns: 0, icon: '↔️' },
+                    { key: 'WIDE_NO_BALL', label: 'Wide + No Ball', desc: '1 Wide + 1 NB + extra runs (Free Hit)', defaultRuns: 0, icon: '⚡' },
+                    { key: 'WIDE_BYE', label: 'Wide + Running / Bye', desc: '1 Wide + runs taken running (all extras)', defaultRuns: 1, icon: '🏃' },
+                    { key: 'WIDE_BOUNDARY', label: 'Wide + Boundary (4)', desc: '1 Wide + 4 boundary runs = 5 Wides', defaultRuns: 4, icon: '🏏' },
+                    { key: 'WIDE_OVERTHROW', label: 'Wide + Overthrow', desc: '1 Wide + overthrow runs conceded', defaultRuns: 1, icon: '🎯' }
+                  ].map((wdItem) => {
+                    const isSelected = selectedWideType === wdItem.key;
+                    return (
+                      <TouchableOpacity
+                        key={wdItem.key}
+                        style={[
+                          styles.extraModalItem,
+                          isSelected && { backgroundColor: '#eff6ff', borderColor: '#2563eb', borderWidth: 1.5 }
+                        ]}
+                        onPress={() => {
+                          setSelectedWideType(wdItem.key);
+                          setWideRuns(wdItem.defaultRuns);
+                        }}
+                        activeOpacity={0.75}
+                      >
+                        <View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: isSelected ? '#dbeafe' : '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}>
+                          <Text style={{ fontSize: 16 }}>{wdItem.icon}</Text>
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 10 }}>
+                          <Text style={[styles.extraModalItemTitle, isSelected && { color: '#1d4ed8' }]}>{wdItem.label}</Text>
+                          <Text style={styles.extraModalItemSub}>{wdItem.desc}</Text>
+                        </View>
+                        <Text style={{ fontSize: 14, fontWeight: '900', color: isSelected ? '#2563eb' : '#cbd5e1' }}>
+                          {isSelected ? '●' : '○'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginTop: 4 }}>
+                    2. SELECT ADDITIONAL RUNS (WITH WIDE):
                   </Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                     {[0, 1, 2, 3, 4, 6].map((r) => {
@@ -7853,7 +7924,9 @@ export default function LiveScoringScreen() {
 
                   <View style={{ padding: 12, borderRadius: 8, backgroundColor: '#fefce8', borderWidth: 1, borderColor: '#fde047' }}>
                     <Text style={{ fontSize: 13, fontWeight: '800', color: '#854d0e' }}>
-                      Total Team Runs: 1 (Wide) + {wideRuns} (Runs) = {1 + wideRuns} Runs
+                      {selectedWideType === 'WIDE_NO_BALL'
+                        ? `Total Team Runs: 1 (Wide) + 1 (NB) + ${wideRuns} (Runs) = ${2 + wideRuns} Runs • Free Hit`
+                        : `Total Team Runs: 1 (Wide) + ${wideRuns} (Runs) = ${1 + wideRuns} Runs`}
                     </Text>
                   </View>
 
@@ -7869,7 +7942,9 @@ export default function LiveScoringScreen() {
                     activeOpacity={0.85}
                   >
                     <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '900' }}>
-                      Record Wide (+{1 + wideRuns} Runs) ✓
+                      {selectedWideType === 'WIDE_NO_BALL'
+                        ? `Record Wide + No Ball (+${2 + wideRuns} Runs) ✓`
+                        : `Record Wide (+${1 + wideRuns} Runs) ✓`}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -11371,6 +11446,66 @@ export default function LiveScoringScreen() {
                     )}
                   </View>
 
+                  {/* 5B. REASON FOR RETIRED HURT / RETIRED OUT */}
+                  {(wicketType === 'RETIRED_HURT' || wicketType === 'RETIRED_OUT') && (
+                    <View style={{ marginBottom: 14 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <Text style={styles.selectLabel}>
+                          REASON FOR {wicketType === 'RETIRED_HURT' ? 'RETIRED HURT' : 'RETIRED OUT'}:
+                        </Text>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#dc2626', backgroundColor: '#fef2f2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                          * REQUIRED
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                        {(wicketType === 'RETIRED_HURT'
+                          ? ['Muscle Cramp / Strain', 'Ball Hit / Impact Injury', 'Hamstring / Ankle Injury', 'Illness / Heat Exhaustion', 'Concussion Protocol']
+                          : ['Tactical / Team Strategy', 'Batter Unable to Continue', 'Illness / Fatigue', 'Personal / Emergency']
+                        ).map((preset) => {
+                          const isSelected = retiredReason === preset;
+                          return (
+                            <TouchableOpacity
+                              key={preset}
+                              onPress={() => setRetiredReason(preset)}
+                              style={{
+                                paddingHorizontal: 10,
+                                paddingVertical: 6,
+                                borderRadius: 8,
+                                borderWidth: 1,
+                                borderColor: isSelected ? (wicketType === 'RETIRED_HURT' ? '#2563eb' : '#dc2626') : '#cbd5e1',
+                                backgroundColor: isSelected ? (wicketType === 'RETIRED_HURT' ? '#eff6ff' : '#fef2f2') : '#f8fafc',
+                              }}
+                            >
+                              <Text style={{
+                                fontSize: 11,
+                                fontWeight: '700',
+                                color: isSelected ? (wicketType === 'RETIRED_HURT' ? '#1d4ed8' : '#b91c1c') : '#334155',
+                              }}>
+                                {preset}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                      <TextInput
+                        style={{
+                          borderWidth: 1,
+                          borderColor: '#cbd5e1',
+                          borderRadius: 8,
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          fontSize: 13,
+                          color: '#0f172a',
+                          backgroundColor: '#ffffff',
+                        }}
+                        placeholder={`Type custom reason for ${wicketType === 'RETIRED_HURT' ? 'Retired Hurt' : 'Retired Out'}...`}
+                        placeholderTextColor="#94a3b8"
+                        value={retiredReason}
+                        onChangeText={setRetiredReason}
+                      />
+                    </View>
+                  )}
+
                   {/* 6. DISMISSAL PREVIEW BOX */}
                       <View style={styles.previewBox}>
                         <Text style={styles.previewBoxLabel}>SCORECARD DISMISSAL PREVIEW:</Text>
@@ -11384,8 +11519,8 @@ export default function LiveScoringScreen() {
                           {wicketType === 'RUN_OUT' && `run out (${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Fielder'})`}
                           {wicketType === 'STUMPED' && `st †${customFielderName.trim() || bowlingSquad.find(f => f.id === selectedFielderId)?.name || 'Keeper'} b ${bowler?.name || 'Bowler'}`}
                           {wicketType === 'HIT_WICKET' && `hit wicket b ${bowler?.name || 'Bowler'}`}
-                          {wicketType === 'RETIRED_HURT' && 'retired hurt (not out)'}
-                          {wicketType === 'RETIRED_OUT' && 'retired out'}
+                          {wicketType === 'RETIRED_HURT' && `retired hurt (not out)${retiredReason.trim() ? ` — ${retiredReason.trim()}` : ''}`}
+                          {wicketType === 'RETIRED_OUT' && `retired out${retiredReason.trim() ? ` — ${retiredReason.trim()}` : ''}`}
                           {wicketType === 'OBSTRUCTING_FIELD' && 'obstructing the field'}
                           {wicketType === 'HIT_BALL_TWICE' && 'hit the ball twice'}
                           {wicketType === 'TIMED_OUT' && 'timed out'}
@@ -11414,9 +11549,9 @@ export default function LiveScoringScreen() {
                           style={[
                             styles.modalConfirmBtn,
                             { backgroundColor: wicketType === 'RETIRED_HURT' ? '#2563eb' : '#dc2626' },
-                            (wickets + 1 < 10 && !selectedNextBatterId) && styles.btnDisabled
+                            ((wickets + 1 < 10 && !selectedNextBatterId) || ((wicketType === 'RETIRED_HURT' || wicketType === 'RETIRED_OUT') && !retiredReason.trim())) && styles.btnDisabled
                           ]}
-                          disabled={wickets + 1 < 10 && !selectedNextBatterId}
+                          disabled={(wickets + 1 < 10 && !selectedNextBatterId) || ((wicketType === 'RETIRED_HURT' || wicketType === 'RETIRED_OUT') && !retiredReason.trim())}
                           onPress={confirmNextBatter}
                         >
                           <Text style={styles.modalConfirmText}>
