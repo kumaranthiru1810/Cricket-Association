@@ -963,7 +963,7 @@ class PlayerService {
       playerName: profile.name,
       batting: {
         matches: totalMatches,
-        innings: Math.max(bInnings, 4),
+        innings: bInnings,
         runs: totalRuns,
         highestScore: highestScore,
         average: parseFloat(battingAvg),
