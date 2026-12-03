@@ -47,7 +47,7 @@ type TournamentType =
 
 const TOURNAMENT_FORMAT_META: Record<TournamentType, { label: string; easyExplain: string; unavailable?: boolean }> = {
   SINGLE_ROUND_ROBIN: {
-    label: 'Single Round Robin',
+    label: 'League',
     easyExplain: 'Every team plays every other team once. Each win earns points, and the top team on the points table wins.'
   },
   DOUBLE_ROUND_ROBIN: {
@@ -55,7 +55,7 @@ const TOURNAMENT_FORMAT_META: Record<TournamentType, { label: string; easyExplai
     easyExplain: 'Every team plays every other team twice (home & away). The team with the highest points after all matches wins.'
   },
   SINGLE_ELIMINATION: {
-    label: 'Single Elimination',
+    label: 'Knockout',
     easyExplain: 'Lose one match and the team is out. Winners move to the next round until the Grand Final.'
   },
   DOUBLE_ELIMINATION: {
@@ -162,7 +162,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   const { width: winWidth } = useWindowDimensions();
   const isMobile = winWidth < 640;
   const [wizardOpen, setWizardOpen] = useState<boolean>(false);
-  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [treePreviewMaximized, setTreePreviewMaximized] = useState(false);
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [editingTournamentId, setEditingTournamentId] = useState<string | null>(null);
@@ -236,6 +236,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   const [formRegStartDate, setFormRegStartDate] = useState<string>('');
   const [formRegEndDate, setFormRegEndDate] = useState<string>('');
   const [formVenue, setFormVenue] = useState<string>('Kamarajar District Stadium');
+  const [formVenues, setFormVenues] = useState<string[]>(['Kamarajar District Stadium']);
   const [formMaxTeams, setFormMaxTeams] = useState<string>('8');
   const [formMinTeams, setFormMinTeams] = useState<string>('2');
   const [formPointsWin, setFormPointsWin] = useState<string>('4');
@@ -278,6 +279,16 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   // Team Selection Fields
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [teamSearchQuery, setTeamSearchQuery] = useState<string>('');
+  const [wizardGroups, setWizardGroups] = useState<Array<{ id: string; name: string; teams: string[] }>>([
+    { id: 'GROUP_A', name: 'Group A', teams: [] }
+  ]);
+  const [activeGroupId, setActiveGroupId] = useState<string>('GROUP_A');
+  const [wizardSuperLeagueGroups, setWizardSuperLeagueGroups] = useState<Array<{ id: string; name: string; teams: string[] }>>([
+    { id: 'SL_GROUP_A', name: 'SL Group A', teams: [] }
+  ]);
+  const [activeSuperLeagueGroupId, setActiveSuperLeagueGroupId] = useState<string>('SL_GROUP_A');
+  const [wizardProgressionData, setWizardProgressionData] = useState<any | null>(null);
+  const [wizardProgressionLoading, setWizardProgressionLoading] = useState<boolean>(false);
 
   // Format Configuration Fields
   const [formRoundRobinType, setFormRoundRobinType] = useState<'SINGLE' | 'DOUBLE'>('SINGLE');
@@ -720,7 +731,9 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     setFormRegStartDate(today.toISOString().split('T')[0]);
     setFormRegEndDate(new Date(today.getTime() + 7 * 86400000).toISOString().split('T')[0]);
 
-    setFormVenue('Kamarajar District Stadium');
+    const defaultVenue = dbVenues[0]?.name || 'Kamarajar District Stadium';
+    setFormVenue(defaultVenue);
+    setFormVenues([defaultVenue]);
     setFormMaxTeams('8');
     setFormMinTeams('2');
     setFormPointsWin('4');
@@ -754,8 +767,14 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     setFormRunnerUpTrophyTitle('Runner-Up Trophy');
     setFormPotmEveryMatch(true);
 
-    // Select existing approved teams by default if available
-    setSelectedTeamIds(dbTeams.slice(0, 4).map(t => t.id));
+    // Start with empty Group A so admin can assign teams group-by-group
+    setSelectedTeamIds([]);
+    setWizardGroups([{ id: 'GROUP_A', name: 'Group A', teams: [] }]);
+    setActiveGroupId('GROUP_A');
+    setWizardSuperLeagueGroups([{ id: 'SL_GROUP_A', name: 'SL Group A', teams: [] }]);
+    setActiveSuperLeagueGroupId('SL_GROUP_A');
+    setWizardProgressionData(null);
+    setWizardProgressionLoading(false);
     setFormRoundRobinType('SINGLE');
     setFormQualifyingTeamsCount('4');
     setFormQualificationRules('Top 4 teams advance to semi-finals');
@@ -809,7 +828,13 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     setFormEndDate(tour.end_date || '');
     setFormRegStartDate(tour.registration_start_date || '');
     setFormRegEndDate(tour.registration_end_date || '');
-    setFormVenue(tour.venue || 'Kamarajar District Stadium');
+    const existingVenues: string[] = Array.isArray(tour.venues) && tour.venues.length > 0
+      ? tour.venues
+      : (Array.isArray(tour.format_config?.venues) && tour.format_config.venues.length > 0
+        ? tour.format_config.venues
+        : (tour.venue ? String(tour.venue).split(',').map((s: string) => s.trim()).filter(Boolean) : ['Kamarajar District Stadium']));
+    setFormVenues(existingVenues);
+    setFormVenue(existingVenues[0] || tour.venue || 'Kamarajar District Stadium');
 
     setFormMaxTeams(String(tour.max_teams && tour.max_teams >= 8 ? tour.max_teams : 8));
     setFormMinTeams(String(tour.min_teams || 2));
@@ -850,8 +875,56 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     setFormRunnerUpTrophyTitle(tour.awards_config?.runner_up_trophy_title || 'Runner-Up Trophy');
     setFormPotmEveryMatch(tour.awards_config?.potm_every_match !== false);
 
-    setSelectedTeamIds(tour.teams || []);
+    const incomingTeams: string[] = Array.isArray(tour.teams) ? tour.teams : [];
+    setSelectedTeamIds(incomingTeams);
     const fc = tour.format_config || {};
+    if (Array.isArray(tour.groups) && tour.groups.length > 0) {
+      const loadedGroups = tour.groups.map((g: any, idx: number) => {
+        const label = idx < 26 ? `Group ${String.fromCharCode(65 + idx)}` : `Group ${idx + 1}`;
+        return {
+          id: g.id || `GROUP_${idx < 26 ? String.fromCharCode(65 + idx) : idx + 1}`,
+          name: g.name || label,
+          teams: Array.isArray(g.teams) ? g.teams : []
+        };
+      });
+      setWizardGroups(loadedGroups);
+      setActiveGroupId(loadedGroups[0].id);
+    } else if (fc.manual_groups && typeof fc.manual_groups === 'object' && Object.keys(fc.manual_groups).length > 0) {
+      const entries = Object.entries(fc.manual_groups);
+      const loadedGroups = entries.map(([key, tList], idx) => ({
+        id: key,
+        name: key.replace(/^GROUP_/, 'Group '),
+        teams: Array.isArray(tList) ? (tList as string[]) : []
+      }));
+      setWizardGroups(loadedGroups);
+      setActiveGroupId(loadedGroups[0]?.id || 'GROUP_A');
+    } else {
+      setWizardGroups([{ id: 'GROUP_A', name: 'Group A', teams: incomingTeams }]);
+      setActiveGroupId('GROUP_A');
+    }
+    if (Array.isArray(tour.super_league_groups) && tour.super_league_groups.length > 0) {
+      const loadedSlGroups = tour.super_league_groups.map((g: any, idx: number) => {
+        const label = idx < 26 ? `SL Group ${String.fromCharCode(65 + idx)}` : `SL Group ${idx + 1}`;
+        return {
+          id: g.id || `SL_GROUP_${idx < 26 ? String.fromCharCode(65 + idx) : idx + 1}`,
+          name: g.name || label,
+          teams: Array.isArray(g.teams) ? g.teams : []
+        };
+      });
+      setWizardSuperLeagueGroups(loadedSlGroups);
+      setActiveSuperLeagueGroupId(loadedSlGroups[0].id);
+    } else {
+      setWizardSuperLeagueGroups([{ id: 'SL_GROUP_A', name: 'SL Group A', teams: [] }]);
+      setActiveSuperLeagueGroupId('SL_GROUP_A');
+    }
+    setWizardProgressionData(null);
+    setWizardProgressionLoading(true);
+    ScorerApi.getGroupPointsTable(tour.id)
+      .then((res: any) => {
+        if (res && res.success) setWizardProgressionData(res);
+      })
+      .catch(() => setWizardProgressionData(null))
+      .finally(() => setWizardProgressionLoading(false));
     setFormRoundRobinType(fc.round_robin_type || 'SINGLE');
     setFormQualifyingTeamsCount(String(fc.qualifying_teams_count || 4));
     setFormQualificationRules(fc.qualification_rules || 'Top 4 teams advance to semi-finals');
@@ -955,6 +1028,10 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         return;
       }
     }
+    if (formVenues.length === 0) {
+      await showWarning('Venue Required', 'Please select at least one District Venue / Stadium.');
+      return;
+    }
     const firstRuleErr = Object.values(step2RuleErrors).find(Boolean);
     if (firstRuleErr) {
       await showWarning('Invalid Rule Configuration', firstRuleErr);
@@ -971,7 +1048,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     const maxT = parseInt(formMaxTeams, 10);
     const oversNum = parseInt(formOvers, 10);
     const xiNum = parseInt(formPlayingXI, 10);
-    const maxFielders = !isNaN(xiNum) && xiNum >= 2 ? Math.max(0, xiNum - 2) : 9;
 
     if (isNaN(minT) || minT < 2) errs.minTeams = 'Min Teams must be at least 2.';
     if (isNaN(maxT) || (!isNaN(minT) && maxT < minT)) errs.maxTeams = `Max Teams cannot be less than Min Teams (${isNaN(minT) ? 2 : minT}).`;
@@ -983,87 +1059,91 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       errs.powerplayOvers = `Powerplay (${pp}) cannot exceed Overs / Match (${oversNum}).`;
     }
 
-    const outPP = parseInt(formMaxOutsidePP, 10);
-    if (!isNaN(outPP) && outPP > maxFielders) {
-      errs.maxOutsidePP = `Cannot exceed ${maxFielders} fielders (excl. Bowler & WK).`;
-    }
-
-    const outPost = parseInt(formMaxOutsidePostPP, 10);
-    if (!isNaN(outPost) && outPost > maxFielders) {
-      errs.maxOutsidePostPP = `Cannot exceed ${maxFielders} fielders (excl. Bowler & WK).`;
-    }
-
-    const onSide = parseInt(formMaxOnSide, 10);
-    if (!isNaN(onSide) && onSide > maxFielders) {
-      errs.maxOnSide = `Cannot exceed ${maxFielders} fielders (excl. Bowler & WK).`;
-    }
-
-    const behind = parseInt(formMaxBehindCrease, 10);
-    if (!isNaN(behind) && !isNaN(onSide) && behind > onSide) {
-      errs.maxBehindCrease = `Behind crease (${behind}) cannot exceed Max Leg-Side (${onSide}).`;
-    } else if (!isNaN(behind) && behind > maxFielders) {
-      errs.maxBehindCrease = `Cannot exceed ${maxFielders} fielders.`;
-    }
-
-    const maxBowlerOv = parseInt(formMaxOversPerBowler, 10);
-    if (isNaN(maxBowlerOv) || maxBowlerOv < 1) {
-      errs.maxOversPerBowler = 'Must be at least 1 over.';
-    } else if (!isNaN(oversNum) && oversNum >= 1 && maxBowlerOv > oversNum) {
-      errs.maxOversPerBowler = `Cannot exceed Overs / Match (${oversNum}).`;
-    }
-
-    if (formDelayPenaltyEnabled) {
-      const iv = parseInt(formDelayIntervalValue, 10);
-      if (isNaN(iv) || iv < 1) {
-        errs.delayIntervalValue = 'Interval must be at least 1.';
-      }
-      const red = parseInt(formDelayOversReduced, 10);
-      if (isNaN(red) || red < 1) {
-        errs.delayReduceVal = 'Reduction must be at least 1.';
-      } else if (!isNaN(oversNum) && oversNum >= 1) {
-        if (formDelayReduceUnit === 'OVERS' && red >= oversNum) {
-          errs.delayReduceVal = `Reduce Overs (${red}) must be less than Overs / Match (${oversNum}).`;
-        } else if (formDelayReduceUnit === 'BALLS' && red >= oversNum * 6) {
-          errs.delayReduceVal = `Reduce Balls (${red}) must be less than total match balls (${oversNum * 6}).`;
-        }
-      }
-    }
     return errs;
   }, [
     formMinTeams,
     formMaxTeams,
     formOvers,
     formPlayingXI,
-    formPowerplayOvers,
-    formMaxOutsidePP,
-    formMaxOutsidePostPP,
-    formMaxOnSide,
-    formMaxBehindCrease,
-    formMaxOversPerBowler,
-    formDelayPenaltyEnabled,
-    formDelayIntervalValue,
-    formDelayOversReduced,
-    formDelayReduceUnit
+    formPowerplayOvers
   ]);
 
-  const handleProceedToStep4 = async () => {
-    const minT = parseInt(formMinTeams, 10) || 2;
-    const maxT = parseInt(formMaxTeams, 10) || 8;
-    if (selectedTeamIds.length < minT) {
-      await showWarning(
-        'Team Selection Notice',
-        `Please select at least ${minT} participating team(s). Currently selected: ${selectedTeamIds.length}.`
-      );
-      return;
+  // ── Group Management Helpers (Step 3) ─────────────────────────────────
+  const syncSelectedFromGroups = (groups: Array<{ id: string; name: string; teams: string[] }>) => {
+    const union: string[] = [];
+    const seen = new Set<string>();
+    groups.forEach(g => {
+      g.teams.forEach(tid => {
+        if (!seen.has(tid)) {
+          seen.add(tid);
+          union.push(tid);
+        }
+      });
+    });
+    setSelectedTeamIds(union);
+  };
+
+  const handleAddWizardGroup = () => {
+    const existingIds = new Set(wizardGroups.map(g => g.id));
+    let idx = wizardGroups.length;
+    let nextId = idx < 26 ? `GROUP_${String.fromCharCode(65 + idx)}` : `GROUP_${idx + 1}`;
+    let nextName = idx < 26 ? `Group ${String.fromCharCode(65 + idx)}` : `Group ${idx + 1}`;
+    while (existingIds.has(nextId)) {
+      idx += 1;
+      nextId = idx < 26 ? `GROUP_${String.fromCharCode(65 + idx)}` : `GROUP_${idx + 1}`;
+      nextName = idx < 26 ? `Group ${String.fromCharCode(65 + idx)}` : `Group ${idx + 1}`;
     }
-    if (selectedTeamIds.length > maxT) {
-      await showWarning(
-        'Maximum Limit Exceeded',
-        `A tournament can have at most ${maxT} participating teams. Currently selected: ${selectedTeamIds.length}.`
-      );
-      return;
+    const nextGroups = [...wizardGroups, { id: nextId, name: nextName, teams: [] }];
+    setWizardGroups(nextGroups);
+    setActiveGroupId(nextId);
+  };
+
+  const handleRemoveWizardGroup = (groupId: string) => {
+    if (wizardGroups.length <= 1) return;
+    const nextGroups = wizardGroups.filter(g => g.id !== groupId);
+    setWizardGroups(nextGroups);
+    syncSelectedFromGroups(nextGroups);
+    if (activeGroupId === groupId) {
+      setActiveGroupId(nextGroups[0].id);
     }
-    setWizardStep(4);
+  };
+
+  const handleAddSuperLeagueGroup = () => {
+    const existingIds = new Set(wizardSuperLeagueGroups.map(g => g.id));
+    let idx = wizardSuperLeagueGroups.length;
+    let nextId = idx < 26 ? `SL_GROUP_${String.fromCharCode(65 + idx)}` : `SL_GROUP_${idx + 1}`;
+    let nextName = idx < 26 ? `SL Group ${String.fromCharCode(65 + idx)}` : `SL Group ${idx + 1}`;
+    while (existingIds.has(nextId)) {
+      idx += 1;
+      nextId = idx < 26 ? `SL_GROUP_${String.fromCharCode(65 + idx)}` : `SL_GROUP_${idx + 1}`;
+      nextName = idx < 26 ? `SL Group ${String.fromCharCode(65 + idx)}` : `SL Group ${idx + 1}`;
+    }
+    const nextGroups = [...wizardSuperLeagueGroups, { id: nextId, name: nextName, teams: [] }];
+    setWizardSuperLeagueGroups(nextGroups);
+    setActiveSuperLeagueGroupId(nextId);
+  };
+
+  const handleRemoveSuperLeagueGroup = (groupId: string) => {
+    if (wizardSuperLeagueGroups.length <= 1) return;
+    const nextGroups = wizardSuperLeagueGroups.filter(g => g.id !== groupId);
+    setWizardSuperLeagueGroups(nextGroups);
+    if (activeSuperLeagueGroupId === groupId) {
+      setActiveSuperLeagueGroupId(nextGroups[0].id);
+    }
+  };
+
+  const toggleSuperLeagueTeamSelection = (teamId: string) => {
+    const currentGroup = wizardSuperLeagueGroups.find(g => g.id === activeSuperLeagueGroupId) || wizardSuperLeagueGroups[0];
+    if (!currentGroup) return;
+    const isInActive = currentGroup.teams.includes(teamId);
+    const nextGroups = wizardSuperLeagueGroups.map(g => {
+      if (g.id !== currentGroup.id) return g;
+      return {
+        ...g,
+        teams: isInActive ? g.teams.filter(id => id !== teamId) : [...g.teams, teamId]
+      };
+    });
+    setWizardSuperLeagueGroups(nextGroups);
   };
 
   // Check if any player (by mobile number) in candidateTeamId already belongs to another selected team in this tournament
@@ -1090,11 +1170,19 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     return null;
   };
 
-  // ── Toggle Team Selection ─────────────────────────────────────────────
+  // ── Toggle Team Selection for Active Group ────────────────────────────
   const toggleTeamSelection = (teamId: string) => {
     const maxT = parseInt(formMaxTeams, 10) || 8;
-    if (selectedTeamIds.includes(teamId)) {
-      setSelectedTeamIds(selectedTeamIds.filter(id => id !== teamId));
+    const currentGroup = wizardGroups.find(g => g.id === activeGroupId) || wizardGroups[0];
+    if (!currentGroup) return;
+
+    const isInActiveGroup = currentGroup.teams.includes(teamId);
+    if (isInActiveGroup) {
+      const nextGroups = wizardGroups.map(g =>
+        g.id === currentGroup.id ? { ...g, teams: g.teams.filter(id => id !== teamId) } : g
+      );
+      setWizardGroups(nextGroups);
+      syncSelectedFromGroups(nextGroups);
     } else {
       if (selectedTeamIds.length >= maxT) {
         showWarning('Limit Reached', `Only ${maxT} teams can be selected for this tournament.`);
@@ -1108,24 +1196,45 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         );
         return;
       }
-      setSelectedTeamIds([...selectedTeamIds, teamId]);
+      const nextGroups = wizardGroups.map(g =>
+        g.id === currentGroup.id ? { ...g, teams: [...g.teams, teamId] } : g
+      );
+      setWizardGroups(nextGroups);
+      syncSelectedFromGroups(nextGroups);
     }
   };
 
   const selectAllTeams = () => {
     const maxT = parseInt(formMaxTeams, 10) || 8;
-    const accepted: string[] = [];
+    const currentGroup = wizardGroups.find(g => g.id === activeGroupId) || wizardGroups[0];
+    if (!currentGroup) return;
+
+    const otherSelected = new Set<string>();
+    wizardGroups.forEach(g => {
+      if (g.id !== currentGroup.id) g.teams.forEach(id => otherSelected.add(id));
+    });
+
+    const acceptedForGroup: string[] = [...currentGroup.teams];
+    const allAccepted: string[] = [...Array.from(otherSelected), ...currentGroup.teams];
     const skipped: string[] = [];
+
     for (const t of filteredTeams) {
-      if (accepted.length >= maxT) break;
-      const conflict = findDuplicatePlayerConflict(t.id, accepted);
+      if (otherSelected.has(t.id) || acceptedForGroup.includes(t.id)) continue;
+      if (allAccepted.length >= maxT) break;
+      const conflict = findDuplicatePlayerConflict(t.id, allAccepted);
       if (conflict) {
         skipped.push(`${t.name || t.team_name} (Player: ${conflict.playerName}, ${conflict.mobile})`);
       } else {
-        accepted.push(t.id);
+        acceptedForGroup.push(t.id);
+        allAccepted.push(t.id);
       }
     }
-    setSelectedTeamIds(accepted);
+
+    const nextGroups = wizardGroups.map(g =>
+      g.id === currentGroup.id ? { ...g, teams: acceptedForGroup } : g
+    );
+    setWizardGroups(nextGroups);
+    syncSelectedFromGroups(nextGroups);
     if (skipped.length > 0) {
       showWarning(
         'Some Teams Skipped (Duplicate Players)',
@@ -1135,7 +1244,13 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   };
 
   const deselectAllTeams = () => {
-    setSelectedTeamIds([]);
+    const currentGroup = wizardGroups.find(g => g.id === activeGroupId) || wizardGroups[0];
+    if (!currentGroup) return;
+    const nextGroups = wizardGroups.map(g =>
+      g.id === currentGroup.id ? { ...g, teams: [] } : g
+    );
+    setWizardGroups(nextGroups);
+    syncSelectedFromGroups(nextGroups);
   };
 
   // ── Submit Create / Update Tournament ─────────────────────────────────
@@ -1185,28 +1300,36 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       await showWarning('Invalid Season Year', `Season year cannot be before ${currentYr}.`);
       return;
     }
-    if (formTournamentType === 'LEAGUE_PLAYOFFS') {
-      const qCount = parseInt(formQualifyingTeamsCount, 10);
-      const maxEligible = selectedTeamIds.length > 0 ? selectedTeamIds.length : (parseInt(formMaxTeams, 10) || 4);
-      if (!formQualifyingTeamsCount.trim() || isNaN(qCount) || qCount < 2) {
-        setWizardStep(4);
-        await showWarning('Invalid Qualifying Teams', 'Number of Qualifying Teams must be at least 2.');
-        return;
-      }
-      if (qCount > maxEligible) {
-        setWizardStep(4);
-        await showWarning(
-          'Invalid Qualifying Teams',
-          `Number of Qualifying Teams (${qCount}) cannot exceed selected teams (${maxEligible}).`
-        );
-        return;
-      }
-      if (!formQualificationRules.trim() || formQualificationRules.trim().length < 3) {
-        setWizardStep(4);
-        await showWarning('Invalid Qualification Rules', 'Please enter a valid Qualification Criteria / Rule Description (at least 3 characters).');
-        return;
-      }
+    const minT = parseInt(formMinTeams, 10) || 2;
+    const maxT = parseInt(formMaxTeams, 10) || 8;
+    if (selectedTeamIds.length < minT) {
+      setWizardStep(3);
+      await showWarning(
+        'Team Selection Notice',
+        `Please select at least ${minT} participating team(s). Currently selected: ${selectedTeamIds.length}.`
+      );
+      return;
     }
+    if (selectedTeamIds.length > maxT) {
+      setWizardStep(3);
+      await showWarning(
+        'Maximum Limit Exceeded',
+        `A tournament can have at most ${maxT} participating teams. Currently selected: ${selectedTeamIds.length}.`
+      );
+      return;
+    }
+
+    const nonEmptyGroups = wizardGroups.filter(g => g.teams.length > 0);
+    const groupsPayload = nonEmptyGroups.map(g => ({
+      id: g.id,
+      name: g.name,
+      teams: g.teams,
+      locked: false
+    }));
+    const manualGroupsMap: Record<string, string[]> = {};
+    nonEmptyGroups.forEach(g => {
+      manualGroupsMap[g.id] = g.teams;
+    });
 
     setSubmitting(true);
     const payload = {
@@ -1221,7 +1344,8 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       match_format: formMatchFormat,
       overs_per_match: parseInt(formOvers, 10) || 20,
       season: formSeason,
-      venue: formVenue,
+      venue: formVenues.join(', ') || formVenue,
+      venues: formVenues,
       start_date: formStartDate,
       end_date: formEndDate,
       registration_start_date: formRegStartDate || null,
@@ -1267,7 +1391,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
           ],
         qualifying_teams_count: parseInt(formQualifyingTeamsCount, 10) || 4,
         qualification_rules: formQualificationRules,
-        group_count: Math.max(1, parseInt(formGroupCount, 10) || 5),
+        group_count: Math.max(1, groupsPayload.length || 1),
         allow_extra_group: formAllowExtraGroup,
         teams_per_group: Math.max(2, parseInt(formTeamsPerGroup, 10) || 8),
         qualifiers_per_group: Math.max(1, parseInt(formQualifiersPerGroup, 10) || 2),
@@ -1276,12 +1400,24 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         super_league_qualifiers_per_group: Math.max(1, parseInt(formSuperLeagueQualifiers, 10) || 1),
         include_semifinals: formIncludeSemis,
         include_final: formIncludeFinal,
-        group_distribution: formGroupDistribution,
-        manual_groups: formGroupDistribution === 'MANUAL' ? formManualGroups : null,
+        group_distribution: 'MANUAL',
+        manual_groups: Object.keys(manualGroupsMap).length > 0 ? manualGroupsMap : null,
+        group_names: groupsPayload.map(g => g.name),
+        venues: formVenues,
         best_runners_up_count: Math.max(0, parseInt(formBestRunnersUp, 10) || 0),
         tie_breaker_order: formTieBreakerOrder.split(',').map(s => s.trim()).filter(Boolean)
       },
       teams: selectedTeamIds,
+      groups: groupsPayload,
+      ...(isEditMode && formTournamentType === 'SINGLE_ROUND_ROBIN' && wizardProgressionData?.league_completed
+        ? {
+            super_league_groups: wizardSuperLeagueGroups
+              .filter(g => g.teams.length > 0)
+              .map(g => ({ id: g.id, name: g.name, teams: g.teams, locked: false }))
+          }
+        : {}),
+      group_allocation_mode: 'MANUAL',
+      groups_confirmed: groupsPayload.length > 0,
       winner_team_name: formWinnerTeamName.trim(),
       runner_up_team_name: formRunnerUpTeamName.trim(),
       awards_config: {
@@ -1316,9 +1452,9 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     }
   };
 
-  const loadGroupPointsForTournament = async (tId: string, tType?: string) => {
+  const loadGroupPointsForTournament = async (tId: string, tType?: string, hasGroups?: boolean) => {
     const norm = normalizeTournamentType(tType);
-    if (norm !== 'GROUP_KNOCKOUT') {
+    if (norm !== 'GROUP_KNOCKOUT' && !hasGroups) {
       setGroupPointsData(null);
       setGroupPointsError(null);
       return;
@@ -1352,7 +1488,9 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       const res = await ScorerApi.getTournamentById(tournamentId);
       const data = res.tournament || res.data;
       setSelectedTournament(data);
-      loadGroupPointsForTournament(tournamentId, data?.tournament_type);
+      const hasGrps = (Array.isArray(data?.groups) && data.groups.length > 0)
+        || (Array.isArray(data?.super_league_groups) && data.super_league_groups.length > 0);
+      loadGroupPointsForTournament(tournamentId, data?.tournament_type, hasGrps);
     } catch (err: any) {
       await showError('Error', `Failed to load tournament details: ${err.message}`);
       setDetailsModalOpen(false);
@@ -2725,9 +2863,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
               {[
                 { step: 1, label: '1. Basic Information' },
                 { step: 2, label: '2. Schedule & Rules' },
-                { step: 3, label: `3. Team Selection (${selectedTeamIds.length}/${formMaxTeams || 8})` },
-                { step: 4, label: '4. Format Configuration' },
-                { step: 5, label: '5. Tree Roadmap Preview' }
+                { step: 3, label: `3. Group & Team Selection (${selectedTeamIds.length}/${formMaxTeams || 8})` }
               ].map(item => {
                 const active = wizardStep === item.step;
                 const completed = wizardStep > item.step;
@@ -2743,8 +2879,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       if (item.step === 1) setWizardStep(1);
                       else if (item.step === 2 && formName.trim() && formShortName.trim()) setWizardStep(2);
                       else if (item.step === 3 && formName.trim() && formShortName.trim()) setWizardStep(3);
-                      else if (item.step === 4 && selectedTeamIds.length >= 2) setWizardStep(4);
-                      else if (item.step === 5 && selectedTeamIds.length >= 2) setWizardStep(5);
                     }}
                   >
                     <Text
@@ -2845,12 +2979,8 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                           }}
                           style={webSelectStyle}
                         >
-                          <option value="SINGLE_ROUND_ROBIN">Single Round Robin</option>
-                          <option value="DOUBLE_ROUND_ROBIN">Double Round Robin</option>
-                          <option value="SINGLE_ELIMINATION">Single Elimination</option>
-                          <option value="DOUBLE_ELIMINATION">Double Elimination</option>
-                          <option value="GROUP_KNOCKOUT">Group + Knockout</option>
-                          <option value="LEAGUE_PLAYOFFS">League + Playoffs</option>
+                          <option value="SINGLE_ROUND_ROBIN">League</option>
+                          <option value="SINGLE_ELIMINATION">Knockout</option>
                         </select>
                         <View style={styles.selectChevron}>
                           <Text style={styles.selectChevronText}>▾</Text>
@@ -2923,9 +3053,9 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                           style={webSelectStyle}
                         >
                           <option value="Senior Men">Senior Men</option>
-                          <option value="Under-19">Under-19 District</option>
-                          <option value="Under-16">Under-16 Talent Trophy</option>
-                          <option value="Under-14">Under-14 Cadets</option>
+                          <option value="Under-19">Under-19</option>
+                          <option value="Under-16">Under-16</option>
+                          <option value="Under-14">Under-14</option>
                           <option value="Senior Women">Senior Women</option>
                           <option value="Open District">Open District Championship</option>
                         </select>
@@ -3021,7 +3151,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 <View style={styles.formSection}>
                   <Text style={styles.sectionHeading}>Championship Schedule & Playing Rules</Text>
 
-                  {/* Championship Dates & Registration Window */}
+                  {/* Championship Dates */}
                   <View style={styles.formRow}>
                     <View style={styles.formColHalf}>
                       <Text style={styles.inputLabel}>Championship Start Date</Text>
@@ -3045,45 +3175,66 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                   </View>
 
                   <View style={styles.formRow}>
-                    <View style={styles.formColHalf}>
-                      <Text style={styles.inputLabel}>Registration Window Start</Text>
-                      <input
-                        type="date"
-                        value={formRegStartDate}
-                        onChange={(e: any) => setFormRegStartDate(e.target.value)}
-                        style={styles.nativeDateInput as any}
-                      />
-                    </View>
-
-                    <View style={styles.formColHalf}>
-                      <Text style={styles.inputLabel}>Registration Window Close</Text>
-                      <input
-                        type="date"
-                        value={formRegEndDate}
-                        onChange={(e: any) => setFormRegEndDate(e.target.value)}
-                        style={styles.nativeDateInput as any}
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.formRow}>
                     <View style={styles.formColFull}>
-                      <Text style={styles.inputLabel}>Primary District Venue / Stadium</Text>
-                      <View style={styles.selectWrap}>
-                        <select
-                          value={formVenue}
-                          onChange={(e: any) => setFormVenue(e.target.value)}
-                          style={webSelectStyle}
-                        >
-                          {dbVenues.map(v => (
-                            <option key={v.id || v.name} value={v.name}>
-                              {v.name} {v.location ? `(${v.location})` : ''}
-                            </option>
-                          ))}
-                        </select>
-                        <View style={styles.selectChevron}>
-                          <Text style={styles.selectChevronText}>▾</Text>
-                        </View>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                        <Text style={[styles.inputLabel, { marginBottom: 0 }]}>District Venues / Stadiums (Select 1 or more)</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: formVenues.length > 0 ? '#0369A1' : '#DC2626' }}>
+                          {formVenues.length} Selected
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {(() => {
+                          const venueOptions = [...dbVenues];
+                          formVenues.forEach(vName => {
+                            if (!venueOptions.some(v => v.name === vName)) {
+                              venueOptions.push({ id: vName, name: vName, location: '' });
+                            }
+                          });
+                          return venueOptions.map(v => {
+                            const isSelected = formVenues.includes(v.name);
+                            return (
+                              <TouchableOpacity
+                                key={v.id || v.name}
+                                activeOpacity={0.8}
+                                onPress={() => {
+                                  if (isSelected) {
+                                    const next = formVenues.filter(n => n !== v.name);
+                                    setFormVenues(next);
+                                    setFormVenue(next[0] || '');
+                                  } else {
+                                    const next = [...formVenues, v.name];
+                                    setFormVenues(next);
+                                    setFormVenue(next[0] || v.name);
+                                  }
+                                }}
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 9,
+                                  borderRadius: 8,
+                                  borderWidth: 1.5,
+                                  borderColor: isSelected ? '#0A2540' : '#CBD5E1',
+                                  backgroundColor: isSelected ? '#EFF6FF' : '#FFFFFF',
+                                  minWidth: isMobile ? '100%' : 210
+                                }}
+                              >
+                                <View style={[styles.checkboxCircle, isSelected && styles.checkboxCircleActive]}>
+                                  {isSelected ? <Text style={styles.checkIcon}>✓</Text> : null}
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={{ fontSize: 13, fontWeight: '700', color: isSelected ? '#0A2540' : '#334155' }}>
+                                    {v.name}
+                                  </Text>
+                                  {v.location ? (
+                                    <Text style={{ fontSize: 11, color: '#64748B' }}>{v.location}</Text>
+                                  ) : null}
+                                </View>
+                              </TouchableOpacity>
+                            );
+                          });
+                        })()}
                       </View>
                     </View>
                   </View>
@@ -3213,133 +3364,14 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                     </View>
                   </View>
 
-                  {/* Rules 5, 8, 14, 18 */}
+                  {/* Powerplay Overs */}
                   <View style={[styles.pointsConfigBox, { marginTop: 10, backgroundColor: '#F8FAFC', borderColor: '#CBD5E1' }]}>
-                    <Text style={styles.pointsConfigTitle}>📜 Fielding, Delay Penalty & Free Hit Rules</Text>
+                    <Text style={styles.pointsConfigTitle}>📜 Powerplay Overs</Text>
                     <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-                      <View style={{ flex: 1, minWidth: isMobile ? '46%' : 95 }}>
+                      <View style={{ flex: 1, minWidth: isMobile ? '100%' : 180 }}>
                         <Text style={styles.inputLabel}>Powerplay Overs</Text>
                         <TextInput style={[styles.textInput, step2RuleErrors.powerplayOvers && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} keyboardType="numeric" value={formPowerplayOvers} onChangeText={(v) => setFormPowerplayOvers(sanitizeUnsignedInt(v))} />
                         {step2RuleErrors.powerplayOvers ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.powerplayOvers}</Text> : null}
-                      </View>
-                      <View style={{ flex: 1, minWidth: isMobile ? '46%' : 95 }}>
-                        <Text style={styles.inputLabel}>Max Outside (PP)</Text>
-                        <TextInput style={[styles.textInput, step2RuleErrors.maxOutsidePP && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} keyboardType="numeric" value={formMaxOutsidePP} onChangeText={(v) => setFormMaxOutsidePP(sanitizeUnsignedInt(v))} />
-                        {step2RuleErrors.maxOutsidePP ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.maxOutsidePP}</Text> : null}
-                      </View>
-                      <View style={{ flex: 1, minWidth: isMobile ? '100%' : 95 }}>
-                        <Text style={styles.inputLabel}>Max Outside (Post-PP)</Text>
-                        <TextInput style={[styles.textInput, step2RuleErrors.maxOutsidePostPP && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} keyboardType="numeric" value={formMaxOutsidePostPP} onChangeText={(v) => setFormMaxOutsidePostPP(sanitizeUnsignedInt(v))} />
-                        {step2RuleErrors.maxOutsidePostPP ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.maxOutsidePostPP}</Text> : null}
-                      </View>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-                      <View style={{ flex: 1, minWidth: isMobile ? '46%' : 120 }}>
-                        <Text style={styles.inputLabel}>Max Leg-Side (excl WK/Bwl)</Text>
-                        <TextInput style={[styles.textInput, step2RuleErrors.maxOnSide && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} keyboardType="numeric" value={formMaxOnSide} onChangeText={(v) => setFormMaxOnSide(sanitizeUnsignedInt(v))} />
-                        {step2RuleErrors.maxOnSide ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.maxOnSide}</Text> : null}
-                      </View>
-                      <View style={{ flex: 1, minWidth: isMobile ? '46%' : 120 }}>
-                        <Text style={styles.inputLabel}>Max Behind Crease (On-Side)</Text>
-                        <TextInput style={[styles.textInput, step2RuleErrors.maxBehindCrease && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} keyboardType="numeric" value={formMaxBehindCrease} onChangeText={(v) => setFormMaxBehindCrease(sanitizeUnsignedInt(v))} />
-                        {step2RuleErrors.maxBehindCrease ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.maxBehindCrease}</Text> : null}
-                      </View>
-                    </View>
-
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 10, gap: 8 }}>
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', flex: 1 }}>Rule 5 • Post-Toss Delay Penalty</Text>
-                      <TouchableOpacity
-                        onPress={() => setFormDelayPenaltyEnabled(p => !p)}
-                        style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: formDelayPenaltyEnabled ? '#DCFCE7' : '#E2E8F0' }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: formDelayPenaltyEnabled ? '#166534' : '#475569' }}>
-                          {formDelayPenaltyEnabled ? 'ENABLED' : 'OFF'}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    {formDelayPenaltyEnabled && (
-                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
-                        <View style={{ flex: 1, minWidth: isMobile ? '46%' : 80 }}>
-                          <Text style={styles.inputLabel}>Every</Text>
-                          <TextInput style={[styles.textInput, step2RuleErrors.delayIntervalValue && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} keyboardType="numeric" value={formDelayIntervalValue} onChangeText={(v) => setFormDelayIntervalValue(sanitizeUnsignedInt(v))} />
-                          {step2RuleErrors.delayIntervalValue ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.delayIntervalValue}</Text> : null}
-                        </View>
-                        <View style={{ flex: 1, minWidth: isMobile ? '46%' : 110 }}>
-                          <Text style={styles.inputLabel}>Time Unit</Text>
-                          <select
-                            value={formDelayIntervalUnit}
-                            onChange={(e) => setFormDelayIntervalUnit(e.target.value as 'HOURS' | 'MINUTES' | 'SECONDS')}
-                            style={{ ...webSelectStyle, paddingRight: 24 }}
-                          >
-                            <option value="HOURS">Hours</option>
-                            <option value="MINUTES">Minutes</option>
-                            <option value="SECONDS">Seconds</option>
-                          </select>
-                        </View>
-                        <View style={{ flex: 1, minWidth: isMobile ? '46%' : 80 }}>
-                          <Text style={styles.inputLabel}>Reduce By</Text>
-                          <TextInput style={[styles.textInput, step2RuleErrors.delayReduceVal && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]} keyboardType="numeric" value={formDelayOversReduced} onChangeText={(v) => setFormDelayOversReduced(sanitizeUnsignedInt(v))} />
-                          {step2RuleErrors.delayReduceVal ? <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.delayReduceVal}</Text> : null}
-                        </View>
-                        <View style={{ flex: 1, minWidth: isMobile ? '46%' : 100 }}>
-                          <Text style={styles.inputLabel}>Penalty Unit</Text>
-                          <select
-                            value={formDelayReduceUnit}
-                            onChange={(e) => setFormDelayReduceUnit(e.target.value as 'OVERS' | 'BALLS')}
-                            style={{ ...webSelectStyle, paddingRight: 24 }}
-                          >
-                            <option value="OVERS">Overs</option>
-                            <option value="BALLS">Balls</option>
-                          </select>
-                        </View>
-                      </View>
-                    )}
-
-                    <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10, marginTop: 10, alignItems: isMobile ? 'stretch' : 'center' }}>
-                      <View style={{ flex: 1, minWidth: isMobile ? '100%' : 140 }}>
-                        <Text style={styles.inputLabel}>Max Overs / Bowler</Text>
-                        <TextInput
-                          style={[styles.textInput, step2RuleErrors.maxOversPerBowler && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}
-                          keyboardType="numeric"
-                          value={formMaxOversPerBowler}
-                          onChangeText={(v) => setFormMaxOversPerBowler(sanitizeUnsignedInt(v))}
-                          placeholder="e.g. 4"
-                        />
-                        {step2RuleErrors.maxOversPerBowler ? (
-                          <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {step2RuleErrors.maxOversPerBowler}</Text>
-                        ) : null}
-                      </View>
-                      <View style={{ flex: 1, minWidth: isMobile ? '100%' : 190 }}>
-                        <Text style={styles.inputLabel}>Chain Over (Consecutive Overs)</Text>
-                        <TouchableOpacity
-                          style={[styles.toggleBtn, formAllowChainOver && styles.toggleBtnActive, { width: '100%' }]}
-                          onPress={() => setFormAllowChainOver(v => !v)}
-                        >
-                          <Text style={[styles.toggleBtnText, formAllowChainOver && styles.toggleBtnTextActive]}>
-                            {formAllowChainOver ? '✓ Chain Over ALLOWED (Same Bowler)' : '✕ No Chain Over (Standard)'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-
-                    <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10, marginTop: 10, alignItems: isMobile ? 'stretch' : 'center' }}>
-                      <TouchableOpacity
-                        style={[styles.toggleBtn, formFreeHitAllNoBalls && styles.toggleBtnActive, { width: isMobile ? '100%' : undefined }]}
-                        onPress={() => setFormFreeHitAllNoBalls(v => !v)}
-                      >
-                        <Text style={[styles.toggleBtnText, formFreeHitAllNoBalls && styles.toggleBtnTextActive]}>
-                          {formFreeHitAllNoBalls ? '✓ Rule 18: Free Hit on ALL No-Balls' : '✕ Overstep No-Ball Only'}
-                        </Text>
-                      </TouchableOpacity>
-                      <View style={{ flex: 1, minWidth: isMobile ? '100%' : 170 }}>
-                        <select
-                          value={formTieHandling}
-                          onChange={(e) => setFormTieHandling(e.target.value as 'SHARE_POINTS' | 'SUPER_OVER')}
-                          style={{ ...webSelectStyle, paddingRight: 24 }}
-                        >
-                          <option value="SHARE_POINTS">Rule 14: Tie → Share Points</option>
-                          <option value="SUPER_OVER">Rule 14: Tie → Super Over</option>
-                        </select>
                       </View>
                     </View>
                   </View>
@@ -3402,705 +3434,358 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 </View>
               )}
 
-              {/* ── STEP 3: TEAM SELECTION FROM DATABASE ──────────────────── */}
-              {wizardStep === 3 && (
-                <View style={styles.formSection}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                    <View>
-                      <Text style={styles.sectionHeading}>Participating Team Selection</Text>
-                      <Text style={styles.sectionSub}>
-                        Select eligible, approved clubs from the database. (Minimum: {formMinTeams}, Maximum: {formMaxTeams})
-                      </Text>
-                    </View>
-
-                    {/* Team Counter Badge */}
-                    <View style={styles.selectedCountBadge}>
-                      <Text style={styles.selectedCountText}>
-                        Selected: <Text style={{ fontWeight: '800', color: '#020612' }}>{selectedTeamIds.length}</Text> / {formMaxTeams}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Team Search & Quick Select Toolbar */}
-                  <View style={styles.teamSearchRow}>
-                    <TextInput
-                      style={styles.teamSearchInput}
-                      placeholder="Search club name, coach, or taluk..."
-                      placeholderTextColor="#94a3b8"
-                      value={teamSearchQuery}
-                      onChangeText={setTeamSearchQuery}
-                    />
-                    <TouchableOpacity style={styles.btnSmallAction} onPress={loadTeamsFromDb}>
-                      <Text style={styles.btnSmallActionText}>🔄 Refresh</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.btnSmallAction} onPress={selectAllTeams}>
-                      <Text style={styles.btnSmallActionText}>Select All</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.btnSmallAction} onPress={deselectAllTeams}>
-                      <Text style={styles.btnSmallActionText}>Clear</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {/* Teams Selection List */}
-                  {filteredTeams.length === 0 ? (
-                    <View style={styles.noTeamsBox}>
-                      <Text style={{ fontSize: 24, marginBottom: 6 }}>🛡️</Text>
-                      <Text style={{ fontWeight: '700', color: '#334155' }}>No approved teams found</Text>
-                      <Text style={{ color: '#64748b', fontSize: 12, marginTop: 2 }}>
-                        Ensure registered clubs are approved under the Team Registrations tab.
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={styles.teamCardsContainer}>
-                      {filteredTeams.map(t => {
-                        const isSelected = selectedTeamIds.includes(t.id);
-                        return (
-                          <TouchableOpacity
-                            key={t.id}
-                            style={[styles.teamSelectCard, isSelected && styles.teamSelectCardActive]}
-                            onPress={() => toggleTeamSelection(t.id)}
-                            activeOpacity={0.8}
-                          >
-                            <View style={[styles.checkboxCircle, isSelected && styles.checkboxCircleActive]}>
-                              {isSelected ? <Text style={styles.checkIcon}>✓</Text> : null}
-                            </View>
-
-                            <View style={styles.teamCardAvatar}>
-                              <Text style={styles.teamCardAvatarText}>
-                                {(t.name || t.team_name || 'TM').slice(0, 2).toUpperCase()}
-                              </Text>
-                            </View>
-
-                            <View style={{ flex: 1, marginLeft: 10 }}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 4 }}>
-                                <Text style={[styles.teamCardName, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
-                                  {t.name || t.team_name}
-                                </Text>
-                                <View style={{
-                                  paddingHorizontal: 7,
-                                  paddingVertical: 2,
-                                  borderRadius: 10,
-                                  backgroundColor: t.status === 'Approved' ? '#ecfdf5' : '#fffbeb',
-                                  borderWidth: 1,
-                                  borderColor: t.status === 'Approved' ? '#a7f3d0' : '#fde68a'
-                                }}>
-                                  <Text style={{
-                                    fontSize: 10,
-                                    fontWeight: '700',
-                                    color: t.status === 'Approved' ? '#047857' : '#b45309'
-                                  }}>
-                                    {t.status || 'Club'}
-                                  </Text>
-                                </View>
-                              </View>
-                              <Text style={styles.teamCardCoach}>
-                                Coach: {t.coach_name || 'Official'} • {t.taluk || 'Virudhunagar'}
-                              </Text>
-                            </View>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-              )}
-
-              {/* ── STEP 4: TOURNAMENT FORMAT CONFIGURATION ───────────────── */}
-              {wizardStep === 4 && (
-                <View style={styles.formSection}>
-                  {/* Summary Card with Dynamic Easy-English Explanation */}
-                  <View style={styles.formatSummaryCard}>
-                    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-                      <Text style={{ fontSize: 28, marginTop: 2 }}>⚙️</Text>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.formatSummaryTitle}>
-                          {TOURNAMENT_FORMAT_META[formTournamentType].label}
-                        </Text>
-                        <Text style={styles.formatSummarySub}>
-                          {selectedTeamIds.length} Teams Selected • Estimated Matches: {estimatedMatchesCount}
-                        </Text>
-                        <Text style={{ color: '#e2e8f0', fontSize: 12.5, lineHeight: 18, marginTop: 6, fontWeight: '500' }}>
-                          {TOURNAMENT_FORMAT_META[formTournamentType].easyExplain}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-
-                  {/* Interactive Format Selector */}
-                  <View style={styles.formatConfigBox}>
-                    <Text style={styles.configBoxTitle}>Format</Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
-                      {(Object.keys(TOURNAMENT_FORMAT_META) as TournamentType[]).map((fmtKey) => {
-                        const meta = TOURNAMENT_FORMAT_META[fmtKey];
-                        const isActive = formTournamentType === fmtKey;
-                        const isDisabled = Boolean(meta.unavailable);
-                        return (
-                          <TouchableOpacity
-                            key={fmtKey}
-                            disabled={isDisabled}
-                            style={[
-                              styles.formatOptionBtn,
-                              { minWidth: 165, flex: 1, opacity: isDisabled ? 0.55 : 1 },
-                              isActive && styles.formatOptionBtnActive
-                            ]}
-                            onPress={() => {
-                              if (isDisabled) return;
-                              setFormTournamentType(fmtKey);
-                              if (fmtKey === 'DOUBLE_ROUND_ROBIN') setFormRoundRobinType('DOUBLE');
-                              else if (fmtKey === 'SINGLE_ROUND_ROBIN') setFormRoundRobinType('SINGLE');
-                            }}
-                          >
-                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-                              <Text style={[styles.formatOptionTitle, isActive && styles.formatOptionTitleActive]}>
-                                {meta.label}
-                              </Text>
-                              {isDisabled ? (
-                                <View style={{ backgroundColor: '#FEF3C7', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, borderWidth: 1, borderColor: '#F59E0B' }}>
-                                  <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#92400E' }}>UNAVAILABLE</Text>
-                                </View>
-                              ) : null}
-                            </View>
-                            <Text style={styles.formatOptionSub}>
-                              {meta.easyExplain}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
-                  </View>
-
-                  {/* Dynamic Controls by Selected Format */}
-                  {(formTournamentType === 'SINGLE_ELIMINATION' || formTournamentType === 'DOUBLE_ELIMINATION') && (
-                    <View style={styles.formatConfigBox}>
-                      <Text style={styles.configBoxTitle}>
-                        {formTournamentType === 'DOUBLE_ELIMINATION'
-                          ? 'Double Elimination Brackets'
-                          : 'Single Elimination Bracket'}
-                      </Text>
-                      <View style={styles.knockoutStagesList}>
-                        {formTournamentType === 'DOUBLE_ELIMINATION' ? (
-                          <>
-                            <View style={styles.stagePill}>
-                              <Text style={styles.stagePillText}>Winners Bracket</Text>
-                            </View>
-                            <View style={styles.stagePill}>
-                              <Text style={styles.stagePillText}>Losers Bracket (2nd Chance)</Text>
-                            </View>
-                            <View style={[styles.stagePill, { backgroundColor: '#fef3c7', borderColor: '#fde047' }]}>
-                              <Text style={[styles.stagePillText, { color: '#854d0e', fontWeight: '800' }]}>🏆 Grand Final</Text>
-                            </View>
-                          </>
-                        ) : (
-                          <>
-                            {selectedTeamIds.length > 8 && (
-                              <View style={styles.stagePill}>
-                                <Text style={styles.stagePillText}>Round of 16 (8 Matches)</Text>
-                              </View>
-                            )}
-                            {selectedTeamIds.length > 4 && (
-                              <View style={styles.stagePill}>
-                                <Text style={styles.stagePillText}>Quarter Finals ({Math.floor(selectedTeamIds.length / 2)} Matches)</Text>
-                              </View>
-                            )}
-                            <View style={styles.stagePill}>
-                              <Text style={styles.stagePillText}>Semi Finals (2 Matches)</Text>
-                            </View>
-                            <View style={[styles.stagePill, { backgroundColor: '#fef3c7', borderColor: '#fde047' }]}>
-                              <Text style={[styles.stagePillText, { color: '#854d0e', fontWeight: '800' }]}>🏆 Grand Final (1 Match)</Text>
-                            </View>
-                          </>
-                        )}
-                      </View>
-                    </View>
-                  )}
-
-                  {formTournamentType === 'GROUP_KNOCKOUT' && (
-                    <View style={styles.formatConfigBox}>
-                      <Text style={styles.configBoxTitle}>Multi-Stage Format (Groups → Super League → Knockouts)</Text>
-                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                        <View style={{ flex: 1, minWidth: 95 }}>
-                          <Text style={styles.inputLabel}>Stage 1 Groups</Text>
-                          <TextInput style={styles.textInput} keyboardType="numeric" value={formGroupCount} onChangeText={(v) => setFormGroupCount(sanitizeUnsignedInt(v))} />
-                        </View>
-                        <View style={{ flex: 1, minWidth: 95 }}>
-                          <Text style={styles.inputLabel}>Teams / Group</Text>
-                          <TextInput style={styles.textInput} keyboardType="numeric" value={formTeamsPerGroup} onChangeText={(v) => setFormTeamsPerGroup(sanitizeUnsignedInt(v))} />
-                        </View>
-                        <View style={{ flex: 1, minWidth: 105 }}>
-                          <Text style={styles.inputLabel}>Top Qualifiers / Grp</Text>
-                          <TextInput style={styles.textInput} keyboardType="numeric" value={formQualifiersPerGroup} onChangeText={(v) => setFormQualifiersPerGroup(sanitizeUnsignedInt(v))} />
-                        </View>
-                      </View>
-                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                        <TouchableOpacity
-                          style={[styles.toggleBtn, formAllowExtraGroup && styles.toggleBtnActive]}
-                          onPress={() => setFormAllowExtraGroup(v => !v)}
-                        >
-                          <Text style={[styles.toggleBtnText, formAllowExtraGroup && styles.toggleBtnTextActive]}>
-                            {formAllowExtraGroup ? '✓ Auto-add Extra Group (e.g. 6th)' : '✕ Fixed Group Count'}
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.toggleBtn, formSuperLeagueEnabled && styles.toggleBtnActive]}
-                          onPress={() => setFormSuperLeagueEnabled(v => !v)}
-                        >
-                          <Text style={[styles.toggleBtnText, formSuperLeagueEnabled && styles.toggleBtnTextActive]}>
-                            {formSuperLeagueEnabled ? '✓ Stage 2: Super League' : '✕ Skip Super League'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                      {formSuperLeagueEnabled && (
-                        <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                          <View style={{ flex: 1, minWidth: 120 }}>
-                            <Text style={styles.inputLabel}>Super League Groups</Text>
-                            <TextInput style={styles.textInput} keyboardType="numeric" value={formSuperLeagueGroups} onChangeText={(v) => setFormSuperLeagueGroups(sanitizeUnsignedInt(v))} />
-                          </View>
-                          <View style={{ flex: 1, minWidth: 120 }}>
-                            <Text style={styles.inputLabel}>Top Qualifiers / SL Grp</Text>
-                            <TextInput style={styles.textInput} keyboardType="numeric" value={formSuperLeagueQualifiers} onChangeText={(v) => setFormSuperLeagueQualifiers(sanitizeUnsignedInt(v))} />
-                          </View>
-                        </View>
-                      )}
-                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                        <TouchableOpacity
-                          style={[styles.toggleBtn, formIncludeSemis && styles.toggleBtnActive]}
-                          onPress={() => setFormIncludeSemis(v => !v)}
-                        >
-                          <Text style={[styles.toggleBtnText, formIncludeSemis && styles.toggleBtnTextActive]}>
-                            {formIncludeSemis ? '✓ Semi-Finals' : '✕ No Semi-Finals'}
-                          </Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.toggleBtn, formIncludeFinal && styles.toggleBtnActive]}
-                          onPress={() => setFormIncludeFinal(v => !v)}
-                        >
-                          <Text style={[styles.toggleBtnText, formIncludeFinal && styles.toggleBtnTextActive]}>
-                            {formIncludeFinal ? '✓ Grand Final' : '✕ No Final'}
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-                      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-                        <View style={{ flex: 1, minWidth: 130 }}>
-                          <Text style={styles.inputLabel}>Group Distribution</Text>
-                          <select
-                            value={formGroupDistribution}
-                            onChange={(e) => setFormGroupDistribution(e.target.value as any)}
-                            style={{ ...webSelectStyle, paddingRight: 24 }}
-                          >
-                            <option value="BALANCED">Balanced (Round-Robin)</option>
-                            <option value="SEEDED">Seeded (Snake Draft)</option>
-                            <option value="RANDOM">Random Draw</option>
-                            <option value="MANUAL">Manual Allocation</option>
-                          </select>
-                        </View>
-                        <View style={{ flex: 1, minWidth: 130 }}>
-                          <Text style={styles.inputLabel}>Best Runners-Up (Wildcard)</Text>
-                          <TextInput
-                            style={styles.textInput}
-                            keyboardType="numeric"
-                            value={formBestRunnersUp}
-                            onChangeText={(v) => setFormBestRunnersUp(sanitizeUnsignedInt(v))}
-                            placeholder="0"
-                          />
-                        </View>
-                      </View>
-                      <Text style={{ fontSize: 11.5, color: '#1E40AF', fontWeight: '700', marginTop: 10 }}>
-                        Flow: {formGroupCount} Groups × {formTeamsPerGroup} Teams → Top {formQualifiersPerGroup}/Group{Number(formBestRunnersUp) > 0 ? ` + ${formBestRunnersUp} Best Runners-Up` : ''} → {formSuperLeagueEnabled ? `${formSuperLeagueGroups} Super League Groups → Top ${formSuperLeagueQualifiers}/Group → ` : ''}{formIncludeSemis ? 'Semi-Finals → ' : ''}{formIncludeFinal ? 'Final' : ''}
-                      </Text>
-                    </View>
-                  )}
-
-                  {formTournamentType === 'LEAGUE_PLAYOFFS' && (() => {
-                    const qNum = parseInt(formQualifyingTeamsCount, 10);
-                    const maxEligible = selectedTeamIds.length > 0 ? selectedTeamIds.length : (parseInt(formMaxTeams, 10) || 4);
-                    const qCountErr = !formQualifyingTeamsCount.trim() || isNaN(qNum) || qNum < 2
-                      ? 'Qualifying teams must be at least 2.'
-                      : qNum > maxEligible
-                        ? `Cannot exceed selected teams (${maxEligible}).`
-                        : null;
-                    const qRulesErr = !formQualificationRules.trim() || formQualificationRules.trim().length < 3
-                      ? 'Qualification criteria description is required (min 3 characters).'
-                      : null;
-
-                    return (
-                      <View style={styles.formatConfigBox}>
-                        <Text style={styles.configBoxTitle}>League + Playoffs Configuration</Text>
-                        <View style={{ marginTop: 10, gap: 12 }}>
-                          <View>
-                            <Text style={styles.inputLabel}>Number of Qualifying Teams to Knockouts *</Text>
-                            <TextInput
-                              style={[styles.textInput, qCountErr && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}
-                              keyboardType="numeric"
-                              value={formQualifyingTeamsCount}
-                              onChangeText={(v) => setFormQualifyingTeamsCount(sanitizeUnsignedInt(v))}
-                            />
-                            {qCountErr ? (
-                              <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {qCountErr}</Text>
-                            ) : null}
-                          </View>
-                          <View>
-                            <Text style={styles.inputLabel}>Qualification Criteria / Rule Description *</Text>
-                            <TextInput
-                              style={[styles.textInput, qRulesErr && { borderColor: '#DC2626', backgroundColor: '#FEF2F2' }]}
-                              value={formQualificationRules}
-                              onChangeText={setFormQualificationRules}
-                              placeholder="e.g. Top 4 teams advance to playoffs"
-                              placeholderTextColor="#94a3b8"
-                            />
-                            {qRulesErr ? (
-                              <Text style={{ color: '#DC2626', fontSize: 10.5, fontWeight: '700', marginTop: 3 }}>⚠️ {qRulesErr}</Text>
-                            ) : null}
-                          </View>
-                        </View>
-                      </View>
-                    );
-                  })()}
-
-                  {/* Live Fixture Preview Summary (Yellow-Themed Review Box) */}
-                  {(() => {
-                    const n = selectedTeamIds.length;
-                    if (n < 2) return null;
-                    let rounds = 0;
-                    let byes = 0;
-                    let groupInfo = '';
-                    let groupMatches = 0;
-                    let koMatches = 0;
-                    let totalMatches = 0;
-                    let qualifiers = 0;
-
-                    if (formTournamentType === 'SINGLE_ROUND_ROBIN' || formTournamentType === 'DOUBLE_ROUND_ROBIN') {
-                      const isDouble = formTournamentType === 'DOUBLE_ROUND_ROBIN';
-                      const rPerLeg = n % 2 === 0 ? n - 1 : n;
-                      rounds = isDouble ? rPerLeg * 2 : rPerLeg;
-                      byes = n % 2 === 1 ? rounds : 0;
-                      totalMatches = isDouble ? n * (n - 1) : Math.floor((n * (n - 1)) / 2);
-                    } else if (formTournamentType === 'SINGLE_ELIMINATION' || formTournamentType === 'DOUBLE_ELIMINATION') {
-                      let bSize = 1;
-                      while (bSize < n) bSize *= 2;
-                      byes = bSize - n;
-                      rounds = Math.log2(bSize);
-                      koMatches = formTournamentType === 'DOUBLE_ELIMINATION' ? (n * 2 - 2) : (n - 1);
-                      totalMatches = koMatches;
-                    } else if (formTournamentType === 'GROUP_KNOCKOUT') {
-                      const baseG = Math.max(1, parseInt(formGroupCount, 10) || 2);
-                      const maxPerG = Math.max(2, parseInt(formTeamsPerGroup, 10) || 8);
-                      const effG = Math.max(1, Math.min((formAllowExtraGroup && n > baseG * maxPerG) ? baseG + 1 : baseG, Math.floor(n / 2) || 1));
-                      const baseSize = Math.floor(n / effG);
-                      const rem = n % effG;
-                      groupMatches = rem * Math.floor(((baseSize + 1) * baseSize) / 2) + (effG - rem) * Math.floor((baseSize * (baseSize - 1)) / 2);
-                      const qPerG = Math.max(1, parseInt(formQualifiersPerGroup, 10) || 1);
-                      const bestRU = Math.max(0, parseInt(formBestRunnersUp, 10) || 0);
-                      qualifiers = Math.min(n, effG * qPerG + bestRU);
-                      koMatches = qualifiers >= 2 ? qualifiers - 1 : 0;
-                      totalMatches = groupMatches + koMatches;
-                      groupInfo = `${effG} Groups (${rem > 0 ? `${baseSize}–${baseSize + 1}` : baseSize} teams/grp)`;
-                    } else if (formTournamentType === 'LEAGUE_PLAYOFFS') {
-                      const rPerLeg = n % 2 === 0 ? n - 1 : n;
-                      rounds = rPerLeg;
-                      byes = n % 2 === 1 ? rounds : 0;
-                      groupMatches = Math.floor((n * (n - 1)) / 2);
-                      const parsedQ = parseInt(formQualifyingTeamsCount, 10);
-                      qualifiers = !isNaN(parsedQ) && parsedQ >= 2 ? Math.min(n, parsedQ) : (n >= 4 ? 4 : Math.min(2, n));
-                      koMatches = qualifiers === 4 ? 4 : (qualifiers >= 2 ? qualifiers - 1 : 0);
-                      totalMatches = groupMatches + koMatches;
-                    }
-
-                    return (
-                      <View style={{
-                        marginTop: 12,
-                        padding: 14,
-                        borderRadius: 12,
-                        backgroundColor: '#FFFBEB',
-                        borderWidth: 1.5,
-                        borderColor: '#F59E0B'
-                      }}>
-                        <Text style={{ fontSize: 13, fontWeight: '900', color: '#92400E', marginBottom: 8 }}>
-                          📋 Fixture Preview Before Creation
-                        </Text>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                          <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>• Selected Teams: {n}</Text>
-                          {groupInfo ? <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>• Groups: {groupInfo}</Text> : null}
-                          {rounds > 0 ? <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>• Rounds: {rounds}</Text> : null}
-                          {byes > 0 ? <Text style={{ fontSize: 12, color: '#B45309', fontWeight: '800' }}>• Byes: {byes}</Text> : null}
-                          {groupMatches > 0 ? <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>• Stage 1 Matches: {groupMatches}</Text> : null}
-                          {qualifiers > 0 ? <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>• Qualifiers: {qualifiers}</Text> : null}
-                          {koMatches > 0 ? <Text style={{ fontSize: 12, color: '#334155', fontWeight: '700' }}>• Knockout/Playoff Matches: {koMatches}</Text> : null}
-                          <Text style={{ fontSize: 12.5, color: '#92400E', fontWeight: '900' }}>• Total Expected Fixtures: {totalMatches}</Text>
-                        </View>
-                        <Text style={{ fontSize: 11, color: '#64748B', marginTop: 6 }}>
-                          Tie-Breaker Order: {formTieBreakerOrder.split(',').join(' → ')}
-                        </Text>
-
-                        {/* Group Allocation Preview for GROUP_KNOCKOUT */}
-                        {formTournamentType === 'GROUP_KNOCKOUT' && n >= 2 && (() => {
-                          const baseG = Math.max(1, parseInt(formGroupCount, 10) || 2);
-                          const maxPerG = Math.max(2, parseInt(formTeamsPerGroup, 10) || 8);
-                          const effG = Math.max(1, Math.min((formAllowExtraGroup && n > baseG * maxPerG) ? baseG + 1 : baseG, Math.floor(n / 2) || 1));
-                          const groupKeys = Array.from({ length: effG }, (_, i) => `GROUP_${String.fromCharCode(65 + i)}`);
-                          const grpBuckets: string[][] = Array.from({ length: effG }, () => []);
-                          const ordered = [...selectedTeamIds];
-                          let unassignedIds: string[] = [];
-
-                          if (formGroupDistribution === 'MANUAL') {
-                            const hasManual = Object.keys(formManualGroups).length > 0;
-                            if (!hasManual) {
-                              ordered.forEach((tId, idx) => { grpBuckets[idx % effG].push(tId); });
-                            } else {
-                              const placed = new Set<string>();
-                              groupKeys.forEach((gk, gIdx) => {
-                                const savedList = Array.isArray(formManualGroups[gk]) ? formManualGroups[gk] : [];
-                                savedList.forEach(tId => {
-                                  if (ordered.includes(tId) && !placed.has(tId)) {
-                                    grpBuckets[gIdx].push(tId);
-                                    placed.add(tId);
-                                  }
-                                });
-                              });
-                              unassignedIds = ordered.filter(tId => !placed.has(tId));
-                            }
-                          } else if (formGroupDistribution === 'SEEDED') {
-                            ordered.forEach((tId, idx) => {
-                              const cyc = Math.floor(idx / effG);
-                              const pos = idx % effG;
-                              const gIdx = cyc % 2 === 0 ? pos : (effG - 1 - pos);
-                              grpBuckets[gIdx].push(tId);
-                            });
-                          } else {
-                            ordered.forEach((tId, idx) => { grpBuckets[idx % effG].push(tId); });
-                          }
-
-                          const assignTeamToGroup = (teamId: string, targetKey: string | null) => {
-                            const next: Record<string, string[]> = {};
-                            groupKeys.forEach((gk, gIdx) => {
-                              next[gk] = grpBuckets[gIdx].filter(id => id !== teamId);
-                            });
-                            if (targetKey && next[targetKey]) {
-                              next[targetKey].push(teamId);
-                            }
-                            setFormManualGroups(next);
-                          };
-
-                          const minSize = Math.min(...grpBuckets.map(b => b.length));
-                          const qPerG = Math.max(1, parseInt(formQualifiersPerGroup, 10) || 1);
-                          const bestRU = Math.max(0, parseInt(formBestRunnersUp, 10) || 0);
-                          const totalQuals = effG * qPerG + bestRU;
-                          const validationIssues: string[] = [];
-                          if (unassignedIds.length > 0) validationIssues.push(`${unassignedIds.length} unassigned team(s)`);
-                          if (minSize < 2) validationIssues.push('Each group needs ≥ 2 teams');
-                          if (qPerG > minSize && minSize > 0) validationIssues.push(`Top ${qPerG}/group exceeds smallest group (${minSize})`);
-                          if (totalQuals < 2) validationIssues.push('At least 2 total qualifiers needed for knockout');
-                          if (totalQuals > n) validationIssues.push(`Total qualifiers (${totalQuals}) exceeds ${n} teams`);
-
-                          const teamMapById: Record<string, string> = {};
-                          [...dbTeams, ...approvedTeamsList].forEach((t: any) => { if (t?.id) teamMapById[t.id] = t.name; });
-                          return (
-                            <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#FDE68A' }}>
-                              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#92400E' }}>
-                                  Group Allocation Preview ({formGroupDistribution}):
-                                </Text>
-                                <View style={{
-                                  paddingHorizontal: 8,
-                                  paddingVertical: 3,
-                                  borderRadius: 999,
-                                  backgroundColor: validationIssues.length === 0 ? '#DCFCE7' : '#FEE2E2'
-                                }}>
-                                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: validationIssues.length === 0 ? '#166534' : '#991B1B' }}>
-                                    {validationIssues.length === 0
-                                      ? `✓ Valid (${effG} Groups · ${totalQuals} Qualifiers)`
-                                      : `⚠️ ${validationIssues.join(' · ')}`}
-                                  </Text>
-                                </View>
-                              </View>
-                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                                {grpBuckets.map((bucket, gIdx) => {
-                                  const mCount = Math.floor((bucket.length * (bucket.length - 1)) / 2);
-                                  return (
-                                    <View key={gIdx} style={{ flex: 1, minWidth: 150, backgroundColor: '#FFFFFF', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: bucket.length < 2 ? '#FCA5A5' : '#FDE68A' }}>
-                                      <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A' }}>
-                                        Group {String.fromCharCode(65 + gIdx)} ({bucket.length} Teams · {mCount} Matches)
-                                      </Text>
-                                      <Text style={{ fontSize: 10.5, color: '#475569', marginTop: 3 }} numberOfLines={3}>
-                                        {bucket.length > 0 ? bucket.map(id => teamMapById[id] || id).join(', ') : 'No teams assigned'}
-                                      </Text>
-                                    </View>
-                                  );
-                                })}
-                              </View>
-                              {formGroupDistribution === 'MANUAL' && (
-                                <View style={{ marginTop: 10, backgroundColor: '#FFFFFF', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#FDE68A', gap: 6 }}>
-                                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#92400E' }}>
-                                    Manual Team-to-Group Assignment (Move, Add, or Unassign):
-                                  </Text>
-                                  {unassignedIds.length > 0 && (
-                                    <View style={{ backgroundColor: '#FEF2F2', borderRadius: 6, padding: 8, borderWidth: 1, borderColor: '#FECACA', gap: 4 }}>
-                                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#991B1B' }}>
-                                        Unassigned Teams ({unassignedIds.length}):
-                                      </Text>
-                                      {unassignedIds.map(uId => (
-                                        <View key={uId} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#7F1D1D' }}>{teamMapById[uId] || uId}</Text>
-                                          <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
-                                            {groupKeys.map((gk, gIdx) => (
-                                              <TouchableOpacity
-                                                key={gk}
-                                                onPress={() => assignTeamToGroup(uId, gk)}
-                                                style={{ paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B' }}
-                                              >
-                                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400E' }}>+ Grp {String.fromCharCode(65 + gIdx)}</Text>
-                                              </TouchableOpacity>
-                                            ))}
-                                          </View>
-                                        </View>
-                                      ))}
-                                    </View>
-                                  )}
-                                  {ordered.filter(id => !unassignedIds.includes(id)).map(tId => {
-                                    const currentIdx = grpBuckets.findIndex(b => b.includes(tId));
-                                    return (
-                                      <View key={tId} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#FEF3C7' }}>
-                                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#0F172A', flex: 1, minWidth: 120 }}>
-                                          {teamMapById[tId] || tId}
-                                        </Text>
-                                        <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
-                                          {groupKeys.map((gk, gIdx) => {
-                                            const active = currentIdx === gIdx;
-                                            return (
-                                              <TouchableOpacity
-                                                key={gk}
-                                                onPress={() => assignTeamToGroup(tId, gk)}
-                                                style={{
-                                                  paddingHorizontal: 8,
-                                                  paddingVertical: 4,
-                                                  borderRadius: 6,
-                                                  backgroundColor: active ? '#F59E0B' : '#FFFBEB',
-                                                  borderWidth: 1,
-                                                  borderColor: active ? '#D97706' : '#FDE68A'
-                                                }}
-                                              >
-                                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: active ? '#FFFFFF' : '#92400E' }}>
-                                                  Grp {String.fromCharCode(65 + gIdx)}
-                                                </Text>
-                                              </TouchableOpacity>
-                                            );
-                                          })}
-                                          <TouchableOpacity
-                                            onPress={() => assignTeamToGroup(tId, null)}
-                                            style={{ paddingHorizontal: 7, paddingVertical: 4, borderRadius: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }}
-                                          >
-                                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#991B1B' }}>✕</Text>
-                                          </TouchableOpacity>
-                                        </View>
-                                      </View>
-                                    );
-                                  })}
-                                </View>
-                              )}
-                            </View>
-                          );
-                        })()}
-                      </View>
-                    );
-                  })()}
-                </View>
-              )}
-              {/* STEP 5: INTERACTIVE TREE ROADMAP PREVIEW (MAXIMIZE / MINIMIZE) */}
-              {wizardStep === 5 && (() => {
-                const n = selectedTeamIds.length;
-                const isRR = formTournamentType === 'SINGLE_ROUND_ROBIN' || formTournamentType === 'DOUBLE_ROUND_ROBIN';
-                const isGK = formTournamentType === 'GROUP_KNOCKOUT';
-                const gCount = isGK ? Math.max(1, Math.min(6, parseInt(formGroupCount, 10) || 2)) : (isRR ? 1 : Math.min(4, Math.max(1, Math.floor(n / 4))));
-                const buckets: string[][] = Array.from({ length: gCount }, () => []);
-                selectedTeamIds.forEach((tid, idx) => {
-                  buckets[idx % gCount].push(tid);
-                });
-                const qPerG = isRR ? Math.min(4, n) : Math.max(1, parseInt(formQualifiersPerGroup, 10) || 2);
-
-                const previewData: RoadmapResponse = {
-                  success: true,
-                  tournaments: [],
-                  tournament: {
-                    id: 'PREVIEW',
-                    name: formName || 'New Tournament',
-                    short_name: formShortName || 'NEW',
-                    season: formSeason || '2026',
-                    status: 'PREVIEW',
-                    tournament_type: formTournamentType,
-                    venue: formVenue || 'CFVD Ground'
-                  },
-                  groupStage: buckets.map((b, bIdx) => ({
-                    key: `GROUP_${String.fromCharCode(65 + bIdx)}`,
-                    name: isRR ? `Round Robin League (${formTournamentType === 'DOUBLE_ROUND_ROBIN' ? 'Double Leg' : 'Single Leg'})` : `Group ${String.fromCharCode(65 + bIdx)}`,
-                    teams: b.map((tid, tIdx) => ({
-                      team_id: tid,
-                      team_name: (dbTeams.find((tm: any) => tm.id === tid)?.name) || tid,
-                      logo_url: dbTeams.find((tm: any) => tm.id === tid)?.logo_url || '',
-                      played: 0,
-                      won: 0,
-                      lost: 0,
-                      points: 0,
-                      nrr: 0,
-                      qualified: tIdx < qPerG
-                    })),
-                    matches: []
-                  })),
-                  superLeague: ['A', 'B', 'C', 'D'].map((ltr, sIdx) => ({
-                    key: `SUPER_GROUP_${ltr}`,
-                    name: isRR ? `League Rank ${sIdx + 1} Slot` : `Super Group ${ltr}`,
-                    sourceGroups: [`GROUP_${ltr}`],
-                    standings: [],
-                    matches: [],
-                    winner: null
-                  })),
-                  semiFinals: [1, 2].map((num) => ({
-                    id: null,
-                    label: `SEMI-FINAL ${num}`,
-                    status: 'UPCOMING',
-                    venue: formVenue || 'CFVD Stadium',
-                    result_summary: isRR ? 'Top 4 League Qualifiers' : 'Awaiting Super League Winners',
-                    teamA: { id: null, name: num === 1 ? 'Qualifier 1 / Group A Winner' : 'Qualifier 3 / Group C Winner' },
-                    teamB: { id: null, name: num === 1 ? 'Qualifier 2 / Group B Winner' : 'Qualifier 4 / Group D Winner' }
-                  })),
-                  grandFinal: {
-                    id: null,
-                    label: 'GRAND FINAL',
-                    status: 'UPCOMING',
-                    venue: formVenue || 'Kamarajar District Stadium',
-                    result_summary: 'Championship Decider',
-                    teamA: { id: null, name: 'Semi-Final 1 Winner' },
-                    teamB: { id: null, name: 'Semi-Final 2 Winner' }
-                  },
-                  trophy: {
-                    unlocked: false,
-                    title: `CFVD DISTRICT CHAMPION ${formSeason || '2026'}`,
-                    champion: null,
-                    runnerUp: null,
-                    finalResult: 'Trophy unlocks upon Grand Final completion'
+              {/* ── STEP 3: GROUP & TEAM SELECTION FROM DATABASE ────────── */}
+              {wizardStep === 3 && (() => {
+                const activeGroup = wizardGroups.find(g => g.id === activeGroupId) || wizardGroups[0];
+                const teamsInOtherGroups = new Set<string>();
+                wizardGroups.forEach(g => {
+                  if (g.id !== activeGroup.id) {
+                    g.teams.forEach(tid => teamsInOtherGroups.add(tid));
                   }
-                };
+                });
+                const visibleTeamsForGroup = filteredTeams.filter(t => !teamsInOtherGroups.has(t.id));
 
                 return (
-                  <View style={{ gap: 12 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, backgroundColor: '#FFFBEB', padding: 12, borderRadius: 12, borderWidth: 1.5, borderColor: '#F59E0B' }}>
+                  <View style={styles.formSection}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
                       <View style={{ flex: 1, minWidth: 200 }}>
-                        <Text style={{ fontSize: 14, fontWeight: '900', color: '#B91C1C' }}>
-                          🌳 Step 5: Live Tournament Progression Tree ({formTournamentType.replace(/_/g, ' ')})
-                        </Text>
-                        <Text style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                          Visual preview of how your {n} selected teams progress from {isRR ? 'Round Robin League' : 'Group Stage'} to the Trophy.
+                        <Text style={styles.sectionHeading}>Group &amp; Participating Team Selection</Text>
+                        <Text style={styles.sectionSub}>
+                          Select teams for each group. Teams assigned to one group are hidden from other groups. (Min: {formMinTeams}, Max: {formMaxTeams})
                         </Text>
                       </View>
-                      <TouchableOpacity
-                        onPress={() => setTreePreviewMaximized(prev => !prev)}
-                        style={{ backgroundColor: treePreviewMaximized ? '#DC2626' : '#F59E0B', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
-                      >
-                        <Text style={{ color: treePreviewMaximized ? '#FEF9C3' : '#0F172A', fontWeight: '900', fontSize: 12 }}>
-                          {treePreviewMaximized ? '🗕 Minimize View' : '⛶ Maximize View'}
+
+                      {/* Total Team Counter Badge */}
+                      <View style={styles.selectedCountBadge}>
+                        <Text style={styles.selectedCountText}>
+                          Total Selected: <Text style={{ fontWeight: '800', color: '#020612' }}>{selectedTeamIds.length}</Text> / {formMaxTeams}
                         </Text>
+                      </View>
+                    </View>
+
+                    {/* Group Tabs + Add Group Button */}
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+                      {wizardGroups.map(grp => {
+                        const isActive = grp.id === activeGroup.id;
+                        return (
+                          <View
+                            key={grp.id}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              borderRadius: 8,
+                              borderWidth: 1.5,
+                              borderColor: isActive ? '#0A2540' : '#CBD5E1',
+                              backgroundColor: isActive ? '#0A2540' : '#F8FAFC',
+                              overflow: 'hidden'
+                            }}
+                          >
+                            <TouchableOpacity
+                              onPress={() => setActiveGroupId(grp.id)}
+                              style={{ paddingHorizontal: 12, paddingVertical: 8 }}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: isActive ? '#FFFFFF' : '#0F172A' }}>
+                                {grp.name} ({grp.teams.length})
+                              </Text>
+                            </TouchableOpacity>
+                            {wizardGroups.length > 1 && (
+                              <TouchableOpacity
+                                onPress={() => handleRemoveWizardGroup(grp.id)}
+                                style={{
+                                  paddingHorizontal: 8,
+                                  paddingVertical: 8,
+                                  borderLeftWidth: 1,
+                                  borderLeftColor: isActive ? 'rgba(255,255,255,0.2)' : '#E2E8F0'
+                                }}
+                              >
+                                <Text style={{ fontSize: 11, fontWeight: '900', color: isActive ? '#FCA5A5' : '#DC2626' }}>✕</Text>
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        );
+                      })}
+
+                      <TouchableOpacity
+                        onPress={handleAddWizardGroup}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                          borderRadius: 8,
+                          backgroundColor: '#FEF3C7',
+                          borderWidth: 1.5,
+                          borderColor: '#F59E0B'
+                        }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#92400E' }}>+ Add Group</Text>
                       </TouchableOpacity>
                     </View>
 
-                    <ChampionshipTreeRoadmap previewData={previewData} compact={!treePreviewMaximized} />
+                    {/* Active Group Info Banner */}
+                    <View style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      backgroundColor: '#EFF6FF',
+                      borderWidth: 1,
+                      borderColor: '#BFDBFE',
+                      borderRadius: 8,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      marginBottom: 10,
+                      flexWrap: 'wrap',
+                      gap: 6
+                    }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1E3A8A' }}>
+                        Assigning Teams to {activeGroup.name} • {activeGroup.teams.length} team(s) in this group
+                      </Text>
+                      <Text style={{ fontSize: 11.5, color: '#3B82F6', fontWeight: '600' }}>
+                        Available to select: {visibleTeamsForGroup.length}
+                      </Text>
+                    </View>
+
+                    {/* Team Search & Quick Select Toolbar */}
+                    <View style={styles.teamSearchRow}>
+                      <TextInput
+                        style={styles.teamSearchInput}
+                        placeholder="Search club name, coach, or taluk..."
+                        placeholderTextColor="#94a3b8"
+                        value={teamSearchQuery}
+                        onChangeText={setTeamSearchQuery}
+                      />
+                      <TouchableOpacity style={styles.btnSmallAction} onPress={loadTeamsFromDb}>
+                        <Text style={styles.btnSmallActionText}>🔄 Refresh</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.btnSmallAction} onPress={selectAllTeams}>
+                        <Text style={styles.btnSmallActionText}>Select All</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.btnSmallAction} onPress={deselectAllTeams}>
+                        <Text style={styles.btnSmallActionText}>Clear {activeGroup.name}</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {/* Teams Selection List (Filtered to exclude teams in other groups) */}
+                    {visibleTeamsForGroup.length === 0 ? (
+                      <View style={styles.noTeamsBox}>
+                        <Text style={{ fontSize: 24, marginBottom: 6 }}>🛡️</Text>
+                        <Text style={{ fontWeight: '700', color: '#334155' }}>
+                          {filteredTeams.length === 0 ? 'No approved teams found' : 'All available teams are assigned to other groups'}
+                        </Text>
+                        <Text style={{ color: '#64748b', fontSize: 12, marginTop: 2 }}>
+                          {filteredTeams.length === 0
+                            ? 'Ensure registered clubs are approved under the Team Registrations tab.'
+                            : 'Unselect a team from another group to make it available here.'}
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.teamCardsContainer}>
+                        {visibleTeamsForGroup.map(t => {
+                          const isSelected = activeGroup.teams.includes(t.id);
+                          return (
+                            <TouchableOpacity
+                              key={t.id}
+                              style={[styles.teamSelectCard, isSelected && styles.teamSelectCardActive]}
+                              onPress={() => toggleTeamSelection(t.id)}
+                              activeOpacity={0.8}
+                            >
+                              <View style={[styles.checkboxCircle, isSelected && styles.checkboxCircleActive]}>
+                                {isSelected ? <Text style={styles.checkIcon}>✓</Text> : null}
+                              </View>
+
+                              <View style={styles.teamCardAvatar}>
+                                <Text style={styles.teamCardAvatarText}>
+                                  {(t.name || t.team_name || 'TM').slice(0, 2).toUpperCase()}
+                                </Text>
+                              </View>
+
+                              <View style={{ flex: 1, marginLeft: 10 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 4 }}>
+                                  <Text style={[styles.teamCardName, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                                    {t.name || t.team_name}
+                                  </Text>
+                                  <View style={{
+                                    paddingHorizontal: 7,
+                                    paddingVertical: 2,
+                                    borderRadius: 10,
+                                    backgroundColor: t.status === 'Approved' ? '#ecfdf5' : '#fffbeb',
+                                    borderWidth: 1,
+                                    borderColor: t.status === 'Approved' ? '#a7f3d0' : '#fde68a'
+                                  }}>
+                                    <Text style={{
+                                      fontSize: 10,
+                                      fontWeight: '700',
+                                      color: t.status === 'Approved' ? '#047857' : '#b45309'
+                                    }}>
+                                      {t.status || 'Club'}
+                                    </Text>
+                                  </View>
+                                </View>
+                                <Text style={styles.teamCardCoach}>
+                                  Coach: {t.coach_name || 'Official'} • {t.taluk || 'Virudhunagar'}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {/* ── SUPER LEAGUE GROUP SPLITTING (ONLY FOR LEAGUE TYPE AFTER ALL LEAGUE MATCHES COMPLETE) ── */}
+                    {isEditMode && editingTournamentId && formTournamentType === 'SINGLE_ROUND_ROBIN' && wizardProgressionData?.league_completed === true && (() => {
+                      const slTopTwo: any[] = Array.isArray(wizardProgressionData.league_top_two) ? wizardProgressionData.league_top_two : [];
+                      const activeSlGroup = wizardSuperLeagueGroups.find(g => g.id === activeSuperLeagueGroupId) || wizardSuperLeagueGroups[0];
+                      const slTeamsInOtherGroups = new Set<string>();
+                      wizardSuperLeagueGroups.forEach(g => {
+                        if (g.id !== activeSlGroup.id) {
+                          g.teams.forEach(tid => slTeamsInOtherGroups.add(tid));
+                        }
+                      });
+                      const visibleSlTeams = slTopTwo.filter(t => !slTeamsInOtherGroups.has(t.team_id));
+                      const totalSlAssigned = wizardSuperLeagueGroups.reduce((acc, g) => acc + g.teams.length, 0);
+
+                      return (
+                        <View style={{ marginTop: 22, paddingTop: 18, borderTopWidth: 2, borderTopColor: '#FDE68A' }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+                            <View style={{ flex: 1, minWidth: 200 }}>
+                              <Text style={[styles.sectionHeading, { color: '#92400E' }]}>⭐ Super League Group &amp; Team Selection</Text>
+                              <Text style={styles.sectionSub}>
+                                All league group matches are completed! Select from the top 2 qualified teams of each league group to form Super League groups.
+                              </Text>
+                            </View>
+                            <View style={[styles.selectedCountBadge, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' }]}>
+                              <Text style={[styles.selectedCountText, { color: '#92400E' }]}>
+                                Super League Assigned: <Text style={{ fontWeight: '800' }}>{totalSlAssigned}</Text> / {slTopTwo.length}
+                              </Text>
+                            </View>
+                          </View>
+
+                          {/* Super League Group Tabs + Add Group Button */}
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+                            {wizardSuperLeagueGroups.map(grp => {
+                              const isActive = grp.id === activeSlGroup.id;
+                              return (
+                                <View
+                                  key={grp.id}
+                                  style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    borderRadius: 8,
+                                    borderWidth: 1.5,
+                                    borderColor: isActive ? '#92400E' : '#FCD34D',
+                                    backgroundColor: isActive ? '#92400E' : '#FFFBEB',
+                                    overflow: 'hidden'
+                                  }}
+                                >
+                                  <TouchableOpacity
+                                    onPress={() => setActiveSuperLeagueGroupId(grp.id)}
+                                    style={{ paddingHorizontal: 12, paddingVertical: 8 }}
+                                  >
+                                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: isActive ? '#FFFFFF' : '#78350F' }}>
+                                      {grp.name} ({grp.teams.length})
+                                    </Text>
+                                  </TouchableOpacity>
+                                  {wizardSuperLeagueGroups.length > 1 && (
+                                    <TouchableOpacity
+                                      onPress={() => handleRemoveSuperLeagueGroup(grp.id)}
+                                      style={{
+                                        paddingHorizontal: 8,
+                                        paddingVertical: 8,
+                                        borderLeftWidth: 1,
+                                        borderLeftColor: isActive ? 'rgba(255,255,255,0.2)' : '#FDE68A'
+                                      }}
+                                    >
+                                      <Text style={{ fontSize: 11, fontWeight: '900', color: isActive ? '#FCA5A5' : '#DC2626' }}>✕</Text>
+                                    </TouchableOpacity>
+                                  )}
+                                </View>
+                              );
+                            })}
+
+                            <TouchableOpacity
+                              onPress={handleAddSuperLeagueGroup}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 8,
+                                borderRadius: 8,
+                                backgroundColor: '#FEF3C7',
+                                borderWidth: 1.5,
+                                borderColor: '#F59E0B'
+                              }}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#92400E' }}>+ Add Group</Text>
+                            </TouchableOpacity>
+                          </View>
+
+                          {/* Active Super League Group Info Banner */}
+                          <View style={{
+                            flexDirection: 'row',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            backgroundColor: '#FFFBEB',
+                            borderWidth: 1,
+                            borderColor: '#FDE68A',
+                            borderRadius: 8,
+                            paddingHorizontal: 12,
+                            paddingVertical: 8,
+                            marginBottom: 10,
+                            flexWrap: 'wrap',
+                            gap: 6
+                          }}>
+                            <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#92400E' }}>
+                              Assigning Top-2 Qualifiers to {activeSlGroup.name} • {activeSlGroup.teams.length} team(s)
+                            </Text>
+                            <Text style={{ fontSize: 11.5, color: '#B45309', fontWeight: '600' }}>
+                              Available qualifiers: {visibleSlTeams.length}
+                            </Text>
+                          </View>
+
+                          {visibleSlTeams.length === 0 ? (
+                            <View style={styles.noTeamsBox}>
+                              <Text style={{ fontWeight: '700', color: '#334155' }}>
+                                {slTopTwo.length === 0 ? 'No qualified teams found from league standings' : 'All top-2 qualified teams are assigned to other Super League groups'}
+                              </Text>
+                            </View>
+                          ) : (
+                            <View style={styles.teamCardsContainer}>
+                              {visibleSlTeams.map(qt => {
+                                const isSelected = activeSlGroup.teams.includes(qt.team_id);
+                                return (
+                                  <TouchableOpacity
+                                    key={`sl-${qt.team_id}`}
+                                    style={[styles.teamSelectCard, isSelected && styles.teamSelectCardActive]}
+                                    onPress={() => toggleSuperLeagueTeamSelection(qt.team_id)}
+                                    activeOpacity={0.8}
+                                  >
+                                    <View style={[styles.checkboxCircle, isSelected && styles.checkboxCircleActive]}>
+                                      {isSelected ? <Text style={styles.checkIcon}>✓</Text> : null}
+                                    </View>
+                                    <View style={styles.teamCardAvatar}>
+                                      <Text style={styles.teamCardAvatarText}>
+                                        {(qt.team_name || 'TM').slice(0, 2).toUpperCase()}
+                                      </Text>
+                                    </View>
+                                    <View style={{ flex: 1, marginLeft: 10 }}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingRight: 4 }}>
+                                        <Text style={[styles.teamCardName, { flex: 1, marginRight: 8 }]} numberOfLines={1}>
+                                          {qt.team_name}
+                                        </Text>
+                                        <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10, backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC' }}>
+                                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#166534' }}>
+                                            {qt.group_name} #{qt.position}
+                                          </Text>
+                                        </View>
+                                      </View>
+                                      <Text style={styles.teamCardCoach}>
+                                        Pts: {qt.points} • NRR: {qt.nrr_formatted || qt.nrr || '0.000'}
+                                      </Text>
+                                    </View>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })()}
                   </View>
                 );
               })()}
@@ -4126,17 +3811,15 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 <Text style={styles.btnCancelText}>Cancel</Text>
               </TouchableOpacity>
 
-              {wizardStep < 5 ? (
+              {wizardStep < 3 ? (
                 <TouchableOpacity
                   style={styles.btnPrimary}
                   onPress={() => {
                     if (wizardStep === 1) handleProceedToStep2();
                     else if (wizardStep === 2) handleProceedToStep3();
-                    else if (wizardStep === 3) handleProceedToStep4();
-                    else if (wizardStep === 4) setWizardStep(5);
                   }}
                 >
-                  <Text style={styles.btnPrimaryText}>{wizardStep === 4 ? 'Preview Tree (Step 5) →' : 'Continue →'}</Text>
+                  <Text style={styles.btnPrimaryText}>Continue →</Text>
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
@@ -4371,31 +4054,113 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                   )}
 
                   {/* TAB 2: TEAMS */}
-                  {detailsTab === 'teams' && (
-                    <View>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                        <Text style={styles.cardSectionTitle}>Participating Clubs & Squads</Text>
-                        <Text style={styles.sectionSub}>Total: {(selectedTournament.participating_teams || []).length} Teams</Text>
-                      </View>
+                  {detailsTab === 'teams' && (() => {
+                    const participatingTeams: any[] = selectedTournament.participating_teams || [];
+                    const teamById: Record<string, any> = {};
+                    [...dbTeams, ...participatingTeams].forEach((tm: any) => {
+                      if (tm?.id) teamById[tm.id] = tm;
+                    });
 
-                      <View style={styles.teamsGridDetails}>
-                        {(selectedTournament.participating_teams || []).map((tm: any, idx: number) => (
-                          <View key={tm.id || idx} style={styles.teamDetailsCard}>
-                            <View style={styles.teamCardAvatar}>
-                              <Text style={styles.teamCardAvatarText}>
-                                {(tm.name || 'TM').slice(0, 2).toUpperCase()}
-                              </Text>
-                            </View>
-                            <View style={{ flex: 1, marginLeft: 12 }}>
-                              <Text style={styles.teamCardName}>{tm.name}</Text>
-                              <Text style={styles.teamCardCoach}>Coach: {tm.coach_name || 'Official'} ({tm.coach_email || '—'})</Text>
-                              <Text style={styles.teamCardTaluk}>Taluk: {tm.city || tm.taluk || 'Virudhunagar'}</Text>
-                            </View>
-                          </View>
-                        ))}
+                    const rawGroups: Array<{ id: string; name: string; teams: string[] }> =
+                      Array.isArray(selectedTournament.groups) && selectedTournament.groups.length > 0
+                        ? selectedTournament.groups
+                        : (selectedTournament.format_config?.manual_groups &&
+                           typeof selectedTournament.format_config.manual_groups === 'object' &&
+                           Object.keys(selectedTournament.format_config.manual_groups).length > 0)
+                          ? Object.entries(selectedTournament.format_config.manual_groups).map(([k, v]) => ({
+                              id: k,
+                              name: k.replace(/^GROUP_/, 'Group '),
+                              teams: Array.isArray(v) ? (v as string[]) : []
+                            }))
+                          : [];
+
+                    const assignedIds = new Set<string>();
+                    rawGroups.forEach(g => (g.teams || []).forEach(tid => assignedIds.add(tid)));
+                    const unassignedTeams = participatingTeams.filter(tm => !assignedIds.has(tm.id));
+
+                    const renderTeamCard = (tm: any, idx: number) => (
+                      <View key={tm.id || idx} style={styles.teamDetailsCard}>
+                        <View style={styles.teamCardAvatar}>
+                          <Text style={styles.teamCardAvatarText}>
+                            {(tm.name || 'TM').slice(0, 2).toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1, marginLeft: 12 }}>
+                          <Text style={styles.teamCardName}>{tm.name}</Text>
+                          <Text style={styles.teamCardCoach}>Coach: {tm.coach_name || 'Official'} ({tm.coach_email || '—'})</Text>
+                          <Text style={styles.teamCardTaluk}>Taluk: {tm.city || tm.taluk || 'Virudhunagar'}</Text>
+                        </View>
                       </View>
-                    </View>
-                  )}
+                    );
+
+                    return (
+                      <View style={{ gap: 16 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={styles.cardSectionTitle}>Participating Clubs &amp; Squads</Text>
+                          <Text style={styles.sectionSub}>
+                            Total: {participatingTeams.length} Teams{rawGroups.length > 0 ? ` • ${rawGroups.length} Group(s)` : ''}
+                          </Text>
+                        </View>
+
+                        {rawGroups.length > 0 ? (
+                          <View style={{ gap: 16 }}>
+                            {rawGroups.map((grp, gIdx) => {
+                              const grpTeams = (grp.teams || [])
+                                .map(tid => teamById[tid])
+                                .filter(Boolean);
+                              return (
+                                <View
+                                  key={grp.id || gIdx}
+                                  style={{
+                                    backgroundColor: '#F8FAFC',
+                                    borderRadius: 12,
+                                    padding: 12,
+                                    borderWidth: 1,
+                                    borderColor: '#E2E8F0',
+                                    gap: 10
+                                  }}
+                                >
+                                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#0A2540' }}>
+                                      🛡️ {grp.name || `Group ${String.fromCharCode(65 + gIdx)}`}
+                                    </Text>
+                                    <View style={{ backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, borderWidth: 1, borderColor: '#BFDBFE' }}>
+                                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#1E40AF' }}>
+                                        {grpTeams.length} Team{grpTeams.length === 1 ? '' : 's'}
+                                      </Text>
+                                    </View>
+                                  </View>
+
+                                  {grpTeams.length === 0 ? (
+                                    <Text style={{ fontSize: 12, color: '#64748B', fontStyle: 'italic' }}>No teams assigned to this group.</Text>
+                                  ) : (
+                                    <View style={styles.teamsGridDetails}>
+                                      {grpTeams.map((tm, idx) => renderTeamCard(tm, idx))}
+                                    </View>
+                                  )}
+                                </View>
+                              );
+                            })}
+
+                            {unassignedTeams.length > 0 && (
+                              <View style={{ backgroundColor: '#FFFBEB', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#FDE68A', gap: 10 }}>
+                                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#92400E' }}>
+                                  Unassigned Teams ({unassignedTeams.length})
+                                </Text>
+                                <View style={styles.teamsGridDetails}>
+                                  {unassignedTeams.map((tm, idx) => renderTeamCard(tm, idx))}
+                                </View>
+                              </View>
+                            )}
+                          </View>
+                        ) : (
+                          <View style={styles.teamsGridDetails}>
+                            {participatingTeams.map((tm: any, idx: number) => renderTeamCard(tm, idx))}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })()}
 
                   {/* TAB 2B: GROUPS (GROUP_KNOCKOUT) */}
                   {detailsTab === 'groups' && (
@@ -4447,7 +4212,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                                     onPress={() => {
                                       setDetailsModalOpen(false);
                                       handleOpenEditWizard(selectedTournament);
-                                      setWizardStep(4);
+                                      setWizardStep(3);
                                     }}
                                   >
                                     <Text style={[styles.btnSmallRefreshText, { color: '#FFFFFF' }]}>✏️ Edit Group Assignments</Text>
@@ -4669,8 +4434,71 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
                       {groupPointsLoading ? (
                         <ActivityIndicator size="large" color="#f59e0b" />
-                      ) : (normalizeTournamentType(selectedTournament.tournament_type) === 'GROUP_KNOCKOUT' && groupPointsData?.groups && Object.keys(groupPointsData.groups).length > 0) ? (
+                      ) : (groupPointsData?.groups && Object.keys(groupPointsData.groups).length > 0) ? (
                         <View style={{ gap: 16 }}>
+                          {/* Super League Points Tables (shown first if Super League groups exist) */}
+                          {groupPointsData?.super_league_groups && Object.keys(groupPointsData.super_league_groups).length > 0 && (
+                            <View style={{ gap: 12 }}>
+                              <View style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#F59E0B' }}>
+                                <Text style={{ fontSize: 13.5, fontWeight: '900', color: '#92400E' }}>
+                                  ⭐ Super League — Group-wise Points Tables
+                                </Text>
+                              </View>
+                              {Object.entries(groupPointsData.super_league_groups).map(([slKey, slRows]: [string, any]) => {
+                                const slTitle = groupPointsData.super_league_group_names?.[slKey] || slKey.replace(/_/g, ' ');
+                                return (
+                                  <View key={`sl-${slKey}`} style={[styles.tableCard, { borderColor: '#F59E0B', borderWidth: 1.5 }]}>
+                                    <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#FFFBEB', borderBottomWidth: 1, borderBottomColor: '#FDE68A' }}>
+                                      <Text style={{ fontSize: 14, fontWeight: '900', color: '#92400E' }}>
+                                        ⭐ {slTitle} Standings (Top 1 qualifies for Semi-Final)
+                                      </Text>
+                                    </View>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+                                      <View style={{ minWidth: 620, width: '100%' }}>
+                                        <View style={styles.tableHeaderRow}>
+                                          <Text style={[styles.thCell, { width: 44, textAlign: 'center' }]}>POS</Text>
+                                          <Text style={[styles.thCell, { flex: 2, minWidth: 140 }]}>TEAM</Text>
+                                          <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>P</Text>
+                                          <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>W</Text>
+                                          <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>L</Text>
+                                          <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>T</Text>
+                                          <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>NR</Text>
+                                          <Text style={[styles.thCell, { width: 48, textAlign: 'center', color: '#020612', fontWeight: '800' }]}>PTS</Text>
+                                          <Text style={[styles.thCell, { width: 72, textAlign: 'center' }]}>NRR</Text>
+                                        </View>
+                                        {(slRows || []).map((row: any, idx: number) => {
+                                          const isTopOne = idx === 0 && (row.played > 0 || row.points > 0);
+                                          return (
+                                            <View key={row.team_id || idx} style={[styles.tableDataRow, isTopOne && styles.tableRowTopZone, idx % 2 === 1 && styles.tableRowAlt]}>
+                                              <View style={[styles.posBadge, isTopOne && styles.posBadgeTop]}>
+                                                <Text style={[styles.posBadgeText, isTopOne && styles.posBadgeTextTop]}>{row.position}</Text>
+                                              </View>
+                                              <View style={{ flex: 2, minWidth: 140, paddingLeft: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                                <Text style={styles.tableTeamName} numberOfLines={1}>{row.team_name}</Text>
+                                                {isTopOne && (
+                                                  <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                                                    <Text style={{ fontSize: 9.5, fontWeight: '900', color: '#166534' }}>SF</Text>
+                                                  </View>
+                                                )}
+                                              </View>
+                                              <Text style={[styles.tdCell, { width: 38, textAlign: 'center' }]}>{row.played}</Text>
+                                              <Text style={[styles.tdCell, { width: 38, textAlign: 'center', color: '#16a34a', fontWeight: '700' }]}>{row.won}</Text>
+                                              <Text style={[styles.tdCell, { width: 38, textAlign: 'center', color: '#dc2626' }]}>{row.lost}</Text>
+                                              <Text style={[styles.tdCell, { width: 38, textAlign: 'center' }]}>{row.tied}</Text>
+                                              <Text style={[styles.tdCell, { width: 38, textAlign: 'center' }]}>{row.no_result}</Text>
+                                              <Text style={[styles.tdCell, { width: 48, textAlign: 'center', fontWeight: '800', color: '#020612' }]}>{row.points}</Text>
+                                              <Text style={[styles.tdCell, { width: 72, textAlign: 'center', fontWeight: '600' }]}>{row.nrr_formatted || row.nrr}</Text>
+                                            </View>
+                                          );
+                                        })}
+                                      </View>
+                                    </ScrollView>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                          )}
+
                           {/* Unresolved Tie Banner */}
                           {(groupPointsData.unresolved_ties || []).length > 0 && (
                             <View style={{ padding: 14, borderRadius: 12, backgroundColor: '#FEF2F2', borderWidth: 1.5, borderColor: '#EF4444' }}>
@@ -4722,11 +4550,12 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                           {/* Separate Points Table Per Group */}
                           {Object.entries(groupPointsData.groups).map(([grpKey, grpRows]: [string, any]) => {
                             const qualifiedIds = new Set((groupPointsData.qualifiers || []).map((q: any) => q.team_id));
+                            const grpTitle = groupPointsData.group_names?.[grpKey] || grpKey.replace(/_/g, ' ');
                             return (
                               <View key={grpKey} style={styles.tableCard}>
                                 <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#FFFBEB', borderBottomWidth: 1, borderBottomColor: '#FDE68A' }}>
                                   <Text style={{ fontSize: 14, fontWeight: '900', color: '#92400E' }}>
-                                    {grpKey.replace(/_/g, ' ')} Standings
+                                    {grpTitle} Standings
                                   </Text>
                                 </View>
                                 <ScrollView horizontal showsHorizontalScrollIndicator={true}>
@@ -4779,80 +4608,160 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                           <Text style={styles.emptyStateTitle}>Points Table Empty</Text>
                           <Text style={styles.emptyStateSub}>Standings will update automatically as tournament matches are completed and scored.</Text>
                         </View>
-                      ) : (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }}>
-                          <View style={[styles.tableCard, { minWidth: 620 }]}>
-                            {/* Table Header */}
-                            <View style={styles.tableHeaderRow}>
-                              <Text style={[styles.thCell, { width: 44, textAlign: 'center' }]}>POS</Text>
-                              <Text style={[styles.thCell, { width: 150, minWidth: 150 }]}>TEAM</Text>
-                              <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>P</Text>
-                              <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>W</Text>
-                              <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>L</Text>
-                              <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>T</Text>
-                              <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>NR</Text>
-                              <Text style={[styles.thCell, { width: 50, textAlign: 'center', color: '#F59E0B', fontWeight: '800' }]}>PTS</Text>
-                              <Text style={[styles.thCell, { width: 75, textAlign: 'center' }]}>NRR</Text>
-                              <Text style={[styles.thCell, { width: 95, textAlign: 'center' }]}>LAST 5</Text>
-                            </View>
+                      ) : (() => {
+                        const rawGroups: Array<{ id: string; name: string; teams: string[] }> =
+                          Array.isArray(selectedTournament.groups) && selectedTournament.groups.length > 0
+                            ? selectedTournament.groups
+                            : (selectedTournament.format_config?.manual_groups &&
+                               typeof selectedTournament.format_config.manual_groups === 'object' &&
+                               Object.keys(selectedTournament.format_config.manual_groups).length > 0)
+                              ? Object.entries(selectedTournament.format_config.manual_groups).map(([k, v]) => ({
+                                  id: k,
+                                  name: k.replace(/^GROUP_/, 'Group '),
+                                  teams: Array.isArray(v) ? (v as string[]) : []
+                                }))
+                              : [];
 
-                            {/* Table Rows */}
-                            {selectedTournament.points_table.map((row: any, idx: number) => {
-                              const isTopZone = row.position <= 2;
-                              return (
-                                <View
-                                  key={row.team_id || idx}
-                                  style={[
-                                    styles.tableDataRow,
-                                    isTopZone && styles.tableRowTopZone,
-                                    idx % 2 === 1 && styles.tableRowAlt
-                                  ]}
-                                >
-                                  <View style={[styles.posBadge, isTopZone && styles.posBadgeTop]}>
-                                    <Text style={[styles.posBadgeText, isTopZone && styles.posBadgeTextTop]}>
-                                      {row.position}
-                                    </Text>
-                                  </View>
-
-                                  <View style={{ width: 150, minWidth: 150, paddingLeft: 8 }}>
-                                    <Text style={styles.tableTeamName} numberOfLines={2}>{row.team_name}</Text>
-                                  </View>
-
-                                  <Text style={[styles.tdCell, { width: 40, textAlign: 'center' }]}>{row.played}</Text>
-                                  <Text style={[styles.tdCell, { width: 40, textAlign: 'center', color: '#16a34a', fontWeight: '700' }]}>{row.won}</Text>
-                                  <Text style={[styles.tdCell, { width: 40, textAlign: 'center', color: '#dc2626' }]}>{row.lost}</Text>
-                                  <Text style={[styles.tdCell, { width: 40, textAlign: 'center' }]}>{row.tied}</Text>
-                                  <Text style={[styles.tdCell, { width: 40, textAlign: 'center' }]}>{row.no_result}</Text>
-                                  <Text style={[styles.tdCell, { width: 50, textAlign: 'center', fontWeight: '800', color: '#020612', fontSize: 14 }]}>
-                                    {row.points}
+                        const renderPointsRows = (rows: any[]) =>
+                          rows.map((row: any, idx: number) => {
+                            const pos = idx + 1;
+                            const isTopZone = pos <= 2;
+                            return (
+                              <View
+                                key={row.team_id || idx}
+                                style={[
+                                  styles.tableDataRow,
+                                  isTopZone && styles.tableRowTopZone,
+                                  idx % 2 === 1 && styles.tableRowAlt
+                                ]}
+                              >
+                                <View style={[styles.posBadge, isTopZone && styles.posBadgeTop]}>
+                                  <Text style={[styles.posBadgeText, isTopZone && styles.posBadgeTextTop]}>
+                                    {pos}
                                   </Text>
-                                  <Text style={[styles.tdCell, { width: 75, textAlign: 'center', fontWeight: '600' }]}>
-                                    {row.nrr_formatted || row.nrr}
-                                  </Text>
-
-                                  {/* Form Guide (W, L, T, NR) */}
-                                  <View style={{ width: 95, flexDirection: 'row', justifyContent: 'center', gap: 3 }}>
-                                    {(row.recent_form || []).map((f: string, fIdx: number) => (
-                                      <View
-                                        key={fIdx}
-                                        style={[
-                                          styles.formPill,
-                                          f === 'W' && styles.formPillWin,
-                                          f === 'L' && styles.formPillLoss,
-                                          f === 'T' && styles.formPillTie,
-                                          f === 'NR' && styles.formPillNR
-                                        ]}
-                                      >
-                                        <Text style={styles.formPillText}>{f}</Text>
-                                      </View>
-                                    ))}
-                                  </View>
                                 </View>
-                              );
-                            })}
+
+                                <View style={{ width: 150, minWidth: 150, paddingLeft: 8 }}>
+                                  <Text style={styles.tableTeamName} numberOfLines={2}>{row.team_name}</Text>
+                                </View>
+
+                                <Text style={[styles.tdCell, { width: 40, textAlign: 'center' }]}>{row.played}</Text>
+                                <Text style={[styles.tdCell, { width: 40, textAlign: 'center', color: '#16a34a', fontWeight: '700' }]}>{row.won}</Text>
+                                <Text style={[styles.tdCell, { width: 40, textAlign: 'center', color: '#dc2626' }]}>{row.lost}</Text>
+                                <Text style={[styles.tdCell, { width: 40, textAlign: 'center' }]}>{row.tied}</Text>
+                                <Text style={[styles.tdCell, { width: 40, textAlign: 'center' }]}>{row.no_result}</Text>
+                                <Text style={[styles.tdCell, { width: 50, textAlign: 'center', fontWeight: '800', color: '#020612', fontSize: 14 }]}>
+                                  {row.points}
+                                </Text>
+                                <Text style={[styles.tdCell, { width: 75, textAlign: 'center', fontWeight: '600' }]}>
+                                  {row.nrr_formatted || row.nrr}
+                                </Text>
+
+                                {/* Form Guide (W, L, T, NR) */}
+                                <View style={{ width: 95, flexDirection: 'row', justifyContent: 'center', gap: 3 }}>
+                                  {(row.recent_form || []).map((f: string, fIdx: number) => (
+                                    <View
+                                      key={fIdx}
+                                      style={[
+                                        styles.formPill,
+                                        f === 'W' && styles.formPillWin,
+                                        f === 'L' && styles.formPillLoss,
+                                        f === 'T' && styles.formPillTie,
+                                        f === 'NR' && styles.formPillNR
+                                      ]}
+                                    >
+                                      <Text style={styles.formPillText}>{f}</Text>
+                                    </View>
+                                  ))}
+                                </View>
+                              </View>
+                            );
+                          });
+
+                        const renderTableHeader = () => (
+                          <View style={styles.tableHeaderRow}>
+                            <Text style={[styles.thCell, { width: 44, textAlign: 'center' }]}>POS</Text>
+                            <Text style={[styles.thCell, { width: 150, minWidth: 150 }]}>TEAM</Text>
+                            <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>P</Text>
+                            <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>W</Text>
+                            <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>L</Text>
+                            <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>T</Text>
+                            <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>NR</Text>
+                            <Text style={[styles.thCell, { width: 50, textAlign: 'center', color: '#F59E0B', fontWeight: '800' }]}>PTS</Text>
+                            <Text style={[styles.thCell, { width: 75, textAlign: 'center' }]}>NRR</Text>
+                            <Text style={[styles.thCell, { width: 95, textAlign: 'center' }]}>LAST 5</Text>
                           </View>
-                        </ScrollView>
-                      )}
+                        );
+
+                        if (rawGroups.length > 0) {
+                          const rowByTeamId: Record<string, any> = {};
+                          (selectedTournament.points_table || []).forEach((r: any) => {
+                            if (r?.team_id) rowByTeamId[r.team_id] = r;
+                          });
+                          const assignedIds = new Set<string>();
+                          rawGroups.forEach(g => (g.teams || []).forEach(tid => assignedIds.add(tid)));
+                          const unassignedRows = (selectedTournament.points_table || []).filter((r: any) => !assignedIds.has(r.team_id));
+
+                          return (
+                            <View style={{ gap: 16 }}>
+                              {rawGroups.map((grp, gIdx) => {
+                                const grpRows = (grp.teams || [])
+                                  .map(tid => rowByTeamId[tid])
+                                  .filter(Boolean)
+                                  .sort((a: any, b: any) => (a.position ?? 999) - (b.position ?? 999));
+
+                                return (
+                                  <View key={grp.id || gIdx} style={styles.tableCard}>
+                                    <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#FFFBEB', borderBottomWidth: 1, borderBottomColor: '#FDE68A', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                      <Text style={{ fontSize: 14, fontWeight: '900', color: '#92400E' }}>
+                                        🛡️ {grp.name || `Group ${String.fromCharCode(65 + gIdx)}`} Standings
+                                      </Text>
+                                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#B45309' }}>
+                                        {grpRows.length} Team{grpRows.length === 1 ? '' : 's'}
+                                      </Text>
+                                    </View>
+                                    {grpRows.length === 0 ? (
+                                      <Text style={{ padding: 14, fontSize: 12, color: '#64748B', fontStyle: 'italic' }}>
+                                        No standings available for this group yet.
+                                      </Text>
+                                    ) : (
+                                      <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }}>
+                                        <View style={{ minWidth: 620 }}>
+                                          {renderTableHeader()}
+                                          {renderPointsRows(grpRows)}
+                                        </View>
+                                      </ScrollView>
+                                    )}
+                                  </View>
+                                );
+                              })}
+
+                              {unassignedRows.length > 0 && (
+                                <View style={styles.tableCard}>
+                                  <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: '#F8FAFC', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' }}>
+                                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#334155' }}>Other Teams</Text>
+                                  </View>
+                                  <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }}>
+                                    <View style={{ minWidth: 620 }}>
+                                      {renderTableHeader()}
+                                      {renderPointsRows(unassignedRows)}
+                                    </View>
+                                  </ScrollView>
+                                </View>
+                              )}
+                            </View>
+                          );
+                        }
+
+                        return (
+                          <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }}>
+                            <View style={[styles.tableCard, { minWidth: 620 }]}>
+                              {renderTableHeader()}
+                              {renderPointsRows(selectedTournament.points_table)}
+                            </View>
+                          </ScrollView>
+                        );
+                      })()}
                     </View>
                   )}
 

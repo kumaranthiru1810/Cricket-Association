@@ -128,6 +128,10 @@ class ScoringEngine {
     return undoEditService.editDelivery(matchId, deliveryId, updateData, scorerId);
   }
 
+  async deleteDelivery(matchId, deliveryId) {
+    return undoEditService.deleteDelivery(matchId, deliveryId);
+  }
+
   // Wickets & Batter
   async recordOtherWicket(matchId, payload) {
     return wicketService.recordOtherWicket(matchId, payload);

@@ -20,7 +20,7 @@ class InningsService {
       throw { status: 400, message: `Match is not LIVE (current status: ${match.status}). Cannot change bowler.` };
     }
 
-    const innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false }).sort({ innings_number: -1 });
+    const innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: 1 });
     if (!innings) throw { status: 400, message: 'No active innings found for this match.' };
 
     if (!nextBowlerId) {
@@ -118,7 +118,7 @@ class InningsService {
     const match = await db.models.Match.findOne({ id: matchId });
     if (!match) throw { status: 404, message: 'Match not found' };
 
-    const currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false }).sort({ innings_number: -1 });
+    const currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: 1 });
     if (!currentInnings) throw { status: 400, message: 'No active innings to end.' };
 
     currentInnings.is_completed = true;
@@ -523,7 +523,7 @@ class InningsService {
     }
     await match.save();
 
-    const currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false }).sort({ innings_number: -1 });
+    const currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: 1 });
     if (currentInnings) {
       if (totalOvers) currentInnings.revised_overs = totalOvers;
       if (revisedTarget && currentInnings.innings_number === 2) {
@@ -744,7 +744,7 @@ class InningsService {
     const match = await db.models.Match.findOne({ id: matchId });
     if (!match) throw { status: 404, message: 'Match not found.' };
 
-    const currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false }).sort({ innings_number: -1 });
+    const currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: 1 });
     if (!currentInnings) throw { status: 400, message: 'No active innings to declare.' };
 
     currentInnings.is_declared = true;

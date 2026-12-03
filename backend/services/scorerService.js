@@ -752,9 +752,25 @@ class ScorerService {
     if (match.status === 'COMPLETED') {
       currentInnings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 }).lean();
     } else {
-      currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $ne: "COMPLETED" } }).sort({ innings_number: -1 }).lean();
+      const targetInnNum = match.current_innings_number || 1;
+      currentInnings = await db.models.Innings.findOne({
+        match_id: matchId,
+        innings_number: targetInnNum,
+        is_completed: { $ne: true },
+        status: { $nin: ['COMPLETED', 'SCHEDULED'] }
+      }).lean();
       if (!currentInnings) {
-        currentInnings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 }).lean();
+        currentInnings = await db.models.Innings.findOne({
+          match_id: matchId,
+          is_completed: { $ne: true },
+          status: { $nin: ['COMPLETED', 'SCHEDULED'] }
+        }).sort({ innings_number: 1 }).lean();
+      }
+      if (!currentInnings) {
+        currentInnings = await db.models.Innings.findOne({
+          match_id: matchId,
+          status: { $ne: 'SCHEDULED' }
+        }).sort({ innings_number: -1 }).lean();
       }
     }
 
@@ -1100,7 +1116,7 @@ class ScorerService {
         fielderName: lastDelivery.fielder_name,
         commentary: lastDelivery.commentary
       } : null,
-      recentDeliveries: (deliveries || []).slice(0, 24).map(d => ({
+      recentDeliveries: (deliveries || []).map(d => ({
         id: d.id || d._id?.toString(),
         ball: `${d.over_number}.${d.ball_number}`,
         overNumber: d.over_number,
@@ -1271,7 +1287,7 @@ class ScorerService {
       // Deliveries for fall of wickets, extras, bowler NB/WD, partnerships, and wagon wheel
       const delRows = await db.models.Delivery.find({
         $or: [{ match_id: matchId, innings_number: inn.innings_number }, { innings_id: inn.id }]
-      }).sort({ over_number: 1, ball_number: 1 }).lean();
+      }).sort({ over_number: 1, ball_number: 1, timestamp: 1, _id: 1 }).lean();
 
       const bowlerNbMap = {};
       const bowlerWdMap = {};
@@ -1457,22 +1473,42 @@ class ScorerService {
 
       const formattedDeliveries = (delRows || []).map(d => ({
         id: d.id,
-        strikerId: d.striker_id,
-        bowlerId: d.bowler_id,
-        runsBatter: d.runs_batter,
-        runsExtras: d.runs_extras,
-        totalRuns: d.total_runs,
-        extraType: d.extra_type,
-        wicket: d.wicket,
-        fieldingPosition: d.fielding_position,
+        inningsNumber: d.innings_number ?? inn.innings_number,
+        strikerId: d.striker_id || null,
+        strikerName: d.striker_id ? (playerMap[d.striker_id]?.name || null) : null,
+        nonStrikerId: d.non_striker_id || null,
+        nonStrikerName: d.non_striker_id ? (playerMap[d.non_striker_id]?.name || null) : null,
+        bowlerId: d.bowler_id || null,
+        bowlerName: d.bowler_id ? (playerMap[d.bowler_id]?.name || null) : null,
+        runsBatter: Number(d.runs_batter ?? 0),
+        runsExtras: Number(d.runs_extras ?? d.extras ?? 0),
+        totalRuns: Number(d.total_runs ?? 0),
+        extraType: d.extra_type || 'NONE',
+        isLegalDelivery: d.is_legal_delivery !== undefined
+          ? Boolean(d.is_legal_delivery)
+          : !['WIDE', 'NO_BALL'].includes(String(d.extra_type || '').toUpperCase()),
+        isFreeHit: Boolean(d.is_free_hit),
+        isOverthrow: Boolean(d.is_overthrow),
+        wicket: Boolean(d.wicket || d.is_wicket),
+        wicketType: d.wicket_type || d.dismissal_type || null,
+        dismissalText: d.dismissal_text || null,
+        dismissedPlayerId: d.dismissed_player_id || null,
+        dismissedPlayerName: d.dismissed_player_id ? (playerMap[d.dismissed_player_id]?.name || null) : null,
+        fielderId: d.fielder_id || null,
+        fielderName: d.fielder_name || (d.fielder_id ? (playerMap[d.fielder_id]?.name || null) : null),
+        shotType: d.shot_type || null,
+        fieldingPosition: d.fielding_position || null,
         shotAngle: d.shot_angle,
         shotDistance: d.shot_distance,
         shotZone: d.shot_zone,
         shotX: d.shot_x,
         shotY: d.shot_y,
+        boundaryType: d.boundary_type || null,
+        reason: d.reason || null,
         overNumber: d.over_number,
         ballNumber: d.ball_number,
-        commentary: d.commentary
+        commentary: d.commentary || '',
+        timestamp: d.timestamp || d.createdAt || null
       }));
 
       const maxOvers = match.overs_per_side || 20;

@@ -1434,6 +1434,13 @@ export const ScorerApi = {
     return request(`/scorer/matches/${matchId}/setup`);
   },
 
+  updateMatchVenue: async (matchId: string, venue: string) => {
+    return request(`/scorer/matches/${matchId}/venue`, {
+      method: 'PUT',
+      body: JSON.stringify({ venue })
+    });
+  },
+
   saveDelayTimer: async (matchId: string, payload: any) => {
     return request(`/scorer/matches/${matchId}/delay-timer`, {
       method: 'POST',
@@ -1592,6 +1599,12 @@ export const ScorerApi = {
     return request(`/scorer/matches/${matchId}/deliveries/${deliveryId}`, {
       method: 'PATCH',
       body: JSON.stringify(delivery)
+    });
+  },
+
+  deleteDelivery: async (matchId: string, deliveryId: string) => {
+    return request(`/scorer/matches/${matchId}/deliveries/${deliveryId}`, {
+      method: 'DELETE'
     });
   },
 

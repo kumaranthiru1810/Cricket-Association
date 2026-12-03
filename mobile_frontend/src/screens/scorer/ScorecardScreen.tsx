@@ -10,6 +10,7 @@ import PitchMap from '../../components/analytics/PitchMap';
 import ErrorBoundary from '../../components/common/ErrorBoundary';
 import CricketLoader from '../../components/common/CricketLoader';
 import CricketRulesModal, { CricketRuleType } from '../../components/scorer/CricketRulesModal';
+import BallDetailModal from '../../components/scorer/BallDetailModal';
 import MatchHighlightsBanner, { HighlightItem } from '../../components/common/MatchHighlightsBanner';
 import UmpireSignalOverlay, { UmpireSignalEvent, UmpireSignalsGalleryModal, UmpireSignalType } from '../../components/common/UmpireSignalOverlay';
 import FieldingEventOverlay, { FieldingEventData, FieldingEventType } from '../../components/common/FieldingEventOverlay';
@@ -58,6 +59,8 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
   const [ballMapBatterId, setBallMapBatterId] = useState<string>('ALL');
   const [bowlerDropdownOpen, setBowlerDropdownOpen] = useState<boolean>(false);
   const [batterDropdownOpen, setBatterDropdownOpen] = useState<boolean>(false);
+  const [selectedBallKey, setSelectedBallKey] = useState<string | null>(null);
+  const [selectedBallFallback, setSelectedBallFallback] = useState<any>(null);
   const [liveUpdatedAt, setLiveUpdatedAt] = useState<number>(Date.now());
   const [selectedWagonBatterId, setSelectedWagonBatterId] = useState<string>('');
   const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
@@ -846,7 +849,7 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
             const sectionTabs = [
               { key: 'SCORECARD', label: '📋 Scorecard' },
               { key: 'SQUADS', label: '👥 Squads (Playing XI)' },
-              { key: 'BALL_MAP', label: '🗺️ Ball Map & Overs' },
+              { key: 'BALL_MAP', label: '🎙️ Live Commentary' },
               { key: 'HIGHLIGHTS', label: '✨ Highlights & 3D' }
             ] as const;
             const currentTabObj = sectionTabs.find((t) => t.key === activeSectionTab) || sectionTabs[0];
@@ -1802,22 +1805,27 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
               return true;
             });
 
-            // Group by overNumber
+            // Group by overNumber (newest over first for live commentary)
             const oversMap: Record<number, any[]> = {};
             filteredDeliveries.forEach((d: any) => {
               const ov = Number(d.overNumber ?? 0);
               if (!oversMap[ov]) oversMap[ov] = [];
               oversMap[ov].push(d);
             });
-            const overNumbers = Object.keys(oversMap).map(Number).sort((a, b) => a - b);
+            const overNumbers = Object.keys(oversMap).map(Number).sort((a, b) => b - a);
 
             return (
               <View style={{ gap: 12 }}>
                 {/* Filters Card (Dropdowns for Bowlers & Batters) */}
                 <View style={{ backgroundColor: '#ffffff', borderRadius: 12, padding: 14, borderWidth: 1.5, borderColor: '#fde68a', gap: 10, zIndex: 40 }}>
-                  <Text style={{ fontSize: 14, fontWeight: '900', color: '#0f172a' }}>
-                    🗺️ Ball-by-Ball Over Map &amp; Filters
-                  </Text>
+                  <View>
+                    <Text style={{ fontSize: 14, fontWeight: '900', color: '#0f172a' }}>
+                      🎙️ Ball-by-Ball Live Commentary
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                      Live ball-by-ball commentary • Tap any delivery to inspect full analytics
+                    </Text>
+                  </View>
 
                   <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10 }}>
                     {/* Bowler Dropdown */}
@@ -1964,69 +1972,155 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                   </View>
                 </View>
 
-                {/* Over-by-Over Ball Map Rows */}
-                <View style={{ backgroundColor: '#ffffff', borderRadius: 12, padding: 12, borderWidth: 1.5, borderColor: '#fde68a', gap: 8 }}>
+                {/* Ball-by-Ball Live Commentary Feed */}
+                <View style={{ backgroundColor: '#ffffff', borderRadius: 12, padding: 12, borderWidth: 1.5, borderColor: '#fde68a', gap: 12 }}>
                   {overNumbers.length === 0 ? (
                     <Text style={{ padding: 18, textAlign: 'center', fontSize: 13, color: '#64748b' }}>
-                      No deliveries match the selected filter.
+                      No commentary available for the selected filter yet.
                     </Text>
                   ) : (
                     overNumbers.map((ovNum) => {
-                      const ballsInOv = oversMap[ovNum];
+                      const ballsInOv = [...oversMap[ovNum]].reverse();
                       const ovRuns = ballsInOv.reduce((sum: number, d: any) => sum + Number(d.totalRuns || 0), 0);
+                      const ovWickets = ballsInOv.filter((d: any) => Boolean(d.wicket)).length;
+                      const displayOv = Math.min(Number(match?.overs || 20), Math.max(1, ovNum));
+                      const ovBowler = ballsInOv.find((d: any) => d.bowlerName)?.bowlerName || '';
+
                       return (
                         <View
-                          key={`ov-map-${ovNum}`}
+                          key={`ov-comm-${ovNum}`}
                           style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            paddingVertical: 8,
-                            paddingHorizontal: 8,
-                            borderRadius: 8,
-                            backgroundColor: ovNum % 2 === 0 ? '#f8fafc' : '#ffffff',
+                            borderRadius: 10,
                             borderWidth: 1,
                             borderColor: '#e2e8f0',
-                            gap: 8
+                            overflow: 'hidden',
+                            backgroundColor: '#ffffff'
                           }}
                         >
-                          <View style={{ width: 46, alignItems: 'center', borderRightWidth: 1, borderRightColor: '#cbd5e1', paddingRight: 6 }}>
-                            <Text style={{ fontSize: 11, fontWeight: '900', color: '#0f172a' }}>
-                              Ov {Math.min(Number(match?.overs || 20), Math.max(1, ovNum))}
+                          {/* Over Summary Header */}
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              paddingHorizontal: 12,
+                              paddingVertical: 8,
+                              backgroundColor: '#0f172a'
+                            }}
+                          >
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <Text style={{ fontSize: 12, fontWeight: '900', color: '#facc15' }}>
+                                OVER {displayOv}
+                              </Text>
+                              {ovBowler ? (
+                                <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#cbd5e1' }}>
+                                  • {ovBowler}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#ffffff' }}>
+                              {ovRuns} {ovRuns === 1 ? 'run' : 'runs'}{ovWickets > 0 ? ` • ${ovWickets} wkt` : ''}
                             </Text>
-                            <Text style={{ fontSize: 10, fontWeight: '700', color: '#b45309' }}>{ovRuns}r</Text>
                           </View>
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                            {ballsInOv.map((d: any, bIdx: number) => {
-                              const isW = Boolean(d.wicket);
-                              const ex = String(d.extraType || '').toUpperCase();
-                              const isEx = Boolean(ex && ex !== 'NONE');
-                              const rBat = Number(d.runsBatter || 0);
-                              const tot = Number(d.totalRuns || 0);
-                              const label = isW
-                                ? 'W'
-                                : isEx
-                                  ? `${ex.startsWith('W') ? 'Wd' : ex.startsWith('N') ? 'Nb' : ex.startsWith('L') ? 'Lb' : 'B'}${tot > 1 ? tot : ''}`
-                                  : rBat === 0 ? '•' : String(rBat);
-                              const bg = isW ? '#dc2626' : rBat === 6 ? '#1d4ed8' : rBat === 4 ? '#059669' : isEx ? '#f59e0b' : rBat > 0 ? '#e0f2fe' : '#e2e8f0';
-                              const fg = (isW || rBat === 6 || rBat === 4 || isEx) ? '#ffffff' : '#0f172a';
-                              return (
-                                <View
-                                  key={d.id || bIdx}
-                                  style={{
-                                    minWidth: 30,
-                                    height: 30,
-                                    paddingHorizontal: 6,
-                                    borderRadius: 6,
-                                    backgroundColor: bg,
-                                    alignItems: 'center',
-                                    justifyContent: 'center'
-                                  }}
-                                >
-                                  <Text style={{ fontSize: 11.5, fontWeight: '900', color: fg }}>{label}</Text>
+
+                          {/* Ball-by-Ball Commentary Rows */}
+                          {ballsInOv.map((d: any, bIdx: number) => {
+                            const isW = Boolean(d.wicket);
+                            const ex = String(d.extraType || '').toUpperCase();
+                            const isEx = Boolean(ex && ex !== 'NONE');
+                            const rBat = Number(d.runsBatter || 0);
+                            const tot = Number(d.totalRuns || 0);
+                            const label = isW
+                              ? 'W'
+                              : isEx
+                                ? `${ex.startsWith('W') ? 'Wd' : ex.startsWith('N') ? 'Nb' : ex.startsWith('L') ? 'Lb' : ex.startsWith('P') ? 'P' : 'B'}${tot > 0 ? tot : ''}`
+                                : rBat === 0 ? '•' : String(rBat);
+                            const bg = isW ? '#dc2626' : rBat === 6 ? '#1d4ed8' : rBat === 4 ? '#059669' : isEx ? '#f59e0b' : rBat > 0 ? '#e0f2fe' : '#e2e8f0';
+                            const fg = (isW || rBat === 6 || rBat === 4 || isEx) ? '#ffffff' : '#0f172a';
+                            const ballKey = String(d.id || `${ovNum}-${bIdx}`);
+                            const isSelected = selectedBallKey === ballKey;
+
+                            const ballOverNum = Math.max(0, Number(d.overNumber ?? 1) - 1);
+                            const ballLabel = `${ballOverNum}.${d.ballNumber ?? 0}`;
+                            const headline = (d.bowlerName && d.strikerName)
+                              ? `${d.bowlerName} to ${d.strikerName}`
+                              : (d.strikerName || d.bowlerName || 'Delivery');
+                            const fallbackCommentary = isW
+                              ? `OUT! ${d.dismissalText || d.wicketType || 'Wicket fallen'}`
+                              : isEx
+                                ? `${ex.replace(/_/g, ' ')} (+${tot} ${tot === 1 ? 'run' : 'runs'})`
+                                : rBat === 0
+                                  ? 'No run.'
+                                  : rBat === 4
+                                    ? `FOUR! ${d.shotZone ? `Cracked through ${d.shotZone}.` : 'Races away to the boundary.'}`
+                                    : rBat === 6
+                                      ? `SIX! ${d.shotZone ? `Launched over ${d.shotZone}!` : 'Massive hit over the ropes!'}`
+                                      : `${rBat} ${rBat === 1 ? 'run' : 'runs'}${d.shotZone ? ` towards ${d.shotZone}` : ''}.`;
+                            const commText = (d.commentary && String(d.commentary).trim()) || fallbackCommentary;
+
+                            return (
+                              <TouchableOpacity
+                                key={ballKey}
+                                activeOpacity={0.75}
+                                onPress={() => {
+                                  setSelectedBallKey(ballKey);
+                                  setSelectedBallFallback(d);
+                                }}
+                                style={{
+                                  flexDirection: 'row',
+                                  alignItems: 'flex-start',
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 10,
+                                  gap: 10,
+                                  backgroundColor: isSelected ? '#eff6ff' : (bIdx % 2 === 0 ? '#ffffff' : '#f8fafc'),
+                                  borderTopWidth: bIdx > 0 ? 1 : 0,
+                                  borderTopColor: '#f1f5f9'
+                                }}
+                              >
+                                {/* Ball Number + Badge */}
+                                <View style={{ alignItems: 'center', width: 42, gap: 4 }}>
+                                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>
+                                    {ballLabel}
+                                  </Text>
+                                  <View
+                                    style={{
+                                      minWidth: 30,
+                                      height: 26,
+                                      paddingHorizontal: 6,
+                                      borderRadius: 6,
+                                      backgroundColor: bg,
+                                      alignItems: 'center',
+                                      justifyContent: 'center'
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 11, fontWeight: '900', color: fg }}>{label}</Text>
+                                  </View>
                                 </View>
-                              );
-                            })}
-                          </ScrollView>
+
+                                {/* Commentary Body */}
+                                <View style={{ flex: 1 }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+                                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0f172a' }}>
+                                      {headline}
+                                    </Text>
+                                    {d.shotZone ? (
+                                      <View style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 }}>
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569' }}>{d.shotZone}</Text>
+                                      </View>
+                                    ) : null}
+                                  </View>
+                                  <Text style={{ fontSize: 12.5, color: isW ? '#b91c1c' : '#334155', fontWeight: isW || rBat >= 4 ? '700' : '500', marginTop: 3, lineHeight: 18 }}>
+                                    {commText}
+                                  </Text>
+                                  {d.reason ? (
+                                    <Text style={{ fontSize: 11, color: '#b45309', fontWeight: '700', marginTop: 2 }}>
+                                      Note: {d.reason}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                              </TouchableOpacity>
+                            );
+                          })}
                         </View>
                       );
                     })
@@ -2206,6 +2300,47 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
 
         <SharedFooter />
       </ScrollView>
+
+      {/* Interactive Ball-by-Ball Detail Modal */}
+      {(() => {
+        const allDel: any[] = currentInnings?.deliveries || [];
+        const activeBallList = allDel.filter((d: any) => {
+          if (ballMapBowlerId !== 'ALL' && d.bowlerId !== ballMapBowlerId) return false;
+          if (ballMapBatterId !== 'ALL' && d.strikerId !== ballMapBatterId) return false;
+          return true;
+        });
+        const selIdx = selectedBallKey
+          ? activeBallList.findIndex((d: any, idx: number) => String(d.id || `${Number(d.overNumber ?? 0)}-${idx}`) === selectedBallKey)
+          : -1;
+        const activeDelivery = selIdx >= 0 ? activeBallList[selIdx] : selectedBallFallback;
+        const prevDel = selIdx > 0 ? activeBallList[selIdx - 1] : null;
+        const nextDel = selIdx >= 0 && selIdx < activeBallList.length - 1 ? activeBallList[selIdx + 1] : null;
+
+        return (
+          <BallDetailModal
+            visible={Boolean(selectedBallKey && activeDelivery)}
+            delivery={activeDelivery}
+            inningsNumber={currentInnings?.inningsNumber || activeInningsTab + 1}
+            maxOvers={Number(match?.overs || 20)}
+            battersList={currentInnings?.batters || []}
+            bowlersList={currentInnings?.bowlers || []}
+            onClose={() => {
+              setSelectedBallKey(null);
+              setSelectedBallFallback(null);
+            }}
+            onPrev={prevDel ? () => {
+              const k = String(prevDel.id || `${Number(prevDel.overNumber ?? 0)}-${selIdx - 1}`);
+              setSelectedBallKey(k);
+              setSelectedBallFallback(prevDel);
+            } : null}
+            onNext={nextDel ? () => {
+              const k = String(nextDel.id || `${Number(nextDel.overNumber ?? 0)}-${selIdx + 1}`);
+              setSelectedBallKey(k);
+              setSelectedBallFallback(nextDel);
+            } : null}
+          />
+        );
+      })()}
 
       {/* Smart Cricket Rules & Umpire Assistant Modal */}
       <CricketRulesModal

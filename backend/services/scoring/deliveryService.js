@@ -140,8 +140,8 @@ class DeliveryService {
       db.models.Innings.findOne({
         match_id: matchId,
         is_completed: { $ne: true },
-        status: { $ne: 'COMPLETED' }
-      }).sort({ innings_number: -1 })
+        status: { $nin: ['COMPLETED', 'SCHEDULED'] }
+      }).sort({ innings_number: 1 })
     ]);
 
     if (!match) throw { status: 404, message: `Match '${matchId}' not found.` };
@@ -949,9 +949,9 @@ class DeliveryService {
 
   async swapStrike(matchId) {
     await db.initDb();
-    let innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $ne: "COMPLETED" } }).sort({ innings_number: -1 });
+    let innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $nin: ['COMPLETED', 'SCHEDULED'] } }).sort({ innings_number: 1 });
     if (!innings) {
-      innings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 });
+      innings = await db.models.Innings.findOne({ match_id: matchId, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: -1 });
     }
     if (!innings) throw { status: 404, message: 'Active innings not found.' };
 
@@ -976,9 +976,9 @@ class DeliveryService {
 
   async changeBowler(matchId, { newBowlerId, newBowlerName, reason, situation, suspendCurrentBowler } = {}) {
     await db.initDb();
-    let innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $ne: "COMPLETED" } }).sort({ innings_number: -1 });
+    let innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $nin: ['COMPLETED', 'SCHEDULED'] } }).sort({ innings_number: 1 });
     if (!innings) {
-      innings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 });
+      innings = await db.models.Innings.findOne({ match_id: matchId, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: -1 });
     }
     if (!innings) throw { status: 404, message: 'Active innings not found.' };
 
