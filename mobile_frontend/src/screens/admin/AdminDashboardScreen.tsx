@@ -7998,11 +7998,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {Boolean(scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || scheduleForm.match_time) && (
                       <View style={styles.scorerInfoCard}>
                         <View style={styles.scorerInfoHeaderRow}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 180 }}>
                             <Ionicons name="clipboard-outline" size={16} color="#0f172a" />
-                            <Text style={styles.scorerInfoTitle}>Scorer Information & Match Timings</Text>
+                            <Text style={[styles.scorerInfoTitle, { flexShrink: 1 }]}>Scorer Information & Match Timings</Text>
                           </View>
-                          <View style={[styles.scorerInfoBadge, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                          <View style={[styles.scorerInfoBadge, { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }]}>
                             <Ionicons name={scheduleForm.timing_mode === 'MANUAL' ? 'create-outline' : 'flash'} size={12} color="#1e293b" />
                             <Text style={styles.scorerInfoBadgeText}>
                               {scheduleForm.timing_mode === 'MANUAL' ? 'Custom Timings' : 'Auto Calculated'}
@@ -8043,10 +8043,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             <View style={styles.timingsCardSection}>
                               {/* Header & Mode Switcher */}
                               <View style={styles.timingModeHeaderRow}>
-                                <View style={{ flex: 1 }}>
+                                <View style={{ flex: 1, minWidth: 200 }}>
                                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                     <Ionicons name="time-outline" size={15} color="#0f172a" />
-                                    <Text style={styles.timingSectionTitle}>Match Timings & Schedule Directives</Text>
+                                    <Text style={[styles.timingSectionTitle, { flexShrink: 1 }]}>Match Timings & Schedule Directives</Text>
                                   </View>
                                   <Text style={styles.timingSectionSubtitle}>
                                     Configure toss window, first ball delivery deadline, and scorer reporting
@@ -8100,7 +8100,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 <View style={styles.timingsGrid}>
                                   {/* Auto Mode Info Banner */}
                                   <View style={styles.timingAutoBanner}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 180 }}>
                                       <Ionicons name="flash" size={13} color="#0369a1" />
                                       <Text style={[styles.timingAutoBannerText, { flex: 1 }]}>
                                         <Text style={{ fontWeight: '700' }}>Auto Mode Active:</Text> Timings calculated from Match Start Time ({scheduleForm.match_time || '12:45 PM'}).
@@ -13267,17 +13267,19 @@ const styles: any = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minWidth: '100%',
-    paddingHorizontal: 14,
-    paddingVertical: 10
+    flexGrow: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 4
   },
   stepItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 4,
-    paddingHorizontal: 4,
-    borderRadius: 8
+    paddingHorizontal: 2,
+    borderRadius: 8,
+    flexShrink: 1
   },
   stepItemActive: {},
   stepItemDone: {},
@@ -14929,6 +14931,8 @@ const styles: any = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
@@ -15043,15 +15047,17 @@ const styles: any = StyleSheet.create({
   },
   timingModeToggleGroup: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     backgroundColor: '#e2e8f0',
     borderRadius: 8,
-    padding: 2,
-    gap: 2
+    padding: 3,
+    gap: 3
   },
   timingModeBtn: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6
+    paddingVertical: 6,
+    borderRadius: 6,
+    justifyContent: 'center'
   },
   timingModeBtnActive: {
     backgroundColor: '#0f172a'
