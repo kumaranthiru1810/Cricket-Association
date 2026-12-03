@@ -11100,6 +11100,21 @@ export default function LiveScoringScreen() {
                       style={[styles.modalConfirmBtn, { backgroundColor: '#dc2626' }]}
                       onPress={() => setWicketStep(2)}
                     >
+                      <Text style={styles.modalConfirmText}>Next: Details ➔</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ) : (
+                /* STEP 2: FIELDER (IF OUT-BY) & INCOMING BATTER (MANDATORY) */
+                <View>
+                  <View style={styles.wicketModalHeader}>
+                    <View style={styles.modalTopHeaderRow}>
+                      <View style={styles.wicketBadgeTag}>
+                        <Text style={styles.wicketBadgeTagText}>WICKET FALLEN • STEP 2 OF 2</Text>
+                      </View>
+                      <TouchableOpacity
+                        style={styles.redCloseBtn}
+                        onPress={() => setShowWicketModal(false)}
                         activeOpacity={0.7}
                         accessibilityLabel="Close Wicket Modal"
                       >
