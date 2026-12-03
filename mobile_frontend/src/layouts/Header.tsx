@@ -150,12 +150,6 @@ export const Header: React.FC<HeaderProps> = ({
     router.push(route as any);
   };
 
-  const handleNavClick = (navId: string, action: () => void) => {
-    setInternalActiveNav(navId);
-    if (propOnSelectNav) propOnSelectNav(navId);
-    action();
-  };
-
   // Screen Width for responsive layout if not provided via props
   const [windowWidth, setWindowWidth] = useState(Dimensions.get('window').width);
   const isMobile = propIsMobile !== undefined ? propIsMobile : windowWidth < 900;
@@ -176,7 +170,6 @@ export const Header: React.FC<HeaderProps> = ({
   const isNavOpen = propMobileNavOpen !== undefined ? propMobileNavOpen : internalNavOpen;
   const setIsNavOpen = propSetMobileNavOpen || setInternalNavOpen;
 
-  const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
   const headerRef = useRef<any>(null);
 
@@ -487,6 +480,7 @@ export const Header: React.FC<HeaderProps> = ({
           </TouchableOpacity>
 
           {user ? (
+            <>
             <View style={styles.userPillGroup}>
               <TouchableOpacity onPress={handleNavigateToUserPortal} style={styles.portalBtn} activeOpacity={0.85}>
                 <Text style={styles.portalBtnText} numberOfLines={1}>
@@ -501,6 +495,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Ionicons name="log-out-outline" size={16} color={PORTAL_COLORS.red} />
               </TouchableOpacity>
+            </View>
             <View style={styles.accountMenuWrapper}>
               <TouchableOpacity
                 style={styles.accountIconBtn}
@@ -551,6 +546,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </View>
               )}
             </View>
+            </>
           ) : (
             !isSmallMobile && (
               <TouchableOpacity onPress={() => navigate('Login')} style={styles.loginBtn} activeOpacity={0.85}>
@@ -755,7 +751,6 @@ const styles = StyleSheet.create({
   navActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
     gap: 10,
     flexShrink: 0,
     position: 'relative',
