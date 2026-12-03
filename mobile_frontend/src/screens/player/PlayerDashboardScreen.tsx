@@ -2344,13 +2344,27 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
           {!isDesktop && (
             <View
               style={{
+                position: 'absolute',
+                left: 14,
+                right: 14,
+                bottom: Platform.OS === 'ios' ? 20 : 12,
+                zIndex: 50,
                 flexDirection: 'row',
                 backgroundColor: '#FFFFFF',
-                borderTopWidth: 1,
-                borderTopColor: '#E9E4D2',
-                paddingBottom: Platform.OS === 'ios' ? 16 : 6,
-                paddingTop: 6,
+                borderRadius: 24,
+                borderWidth: 1,
+                borderColor: '#E9E4D2',
+                paddingVertical: 6,
                 paddingHorizontal: 8,
+                ...(Platform.OS === 'web'
+                  ? ({ boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)' } as any)
+                  : {
+                      shadowColor: '#0f172a',
+                      shadowOffset: { width: 0, height: 6 },
+                      shadowOpacity: 0.16,
+                      shadowRadius: 12,
+                      elevation: 10,
+                    }),
               }}
             >
               {(
@@ -2375,6 +2389,8 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: 2,
+                      borderRadius: 16,
+                      backgroundColor: isActive ? 'rgba(212, 175, 55, 0.16)' : 'transparent',
                     }}
                   >
                     <Ionicons
