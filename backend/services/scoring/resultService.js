@@ -59,18 +59,34 @@ function computeMatchResult(match = {}, innings1 = null, innings2 = null, teams 
   const inn2Wickets = Number(innings2?.wickets || 0);
   const maxWickets2 = getMaxWicketsForInnings(innings2 || { batting_team_id: team2Id }, match);
 
+  // Handle Abandoned / No Result matches
+  if (match?.status === 'ABANDONED' || match?.winner_id === 'NO_RESULT') {
+    return {
+      winner_id: 'NO_RESULT',
+      result_summary: match?.result_summary || 'Match Abandoned / No Result',
+      margin_type: 'NO_RESULT',
+      margin: 0,
+      super_over_needed: false
+    };
+  }
+
+  const isDlsApproved = Boolean(match?.dls?.is_active && match?.dls?.approval_status === 'APPROVED');
+  const dlsSuffix = isDlsApproved ? ' (DLS method)' : '';
+
   // Use explicit DLS/revised target when set; otherwise standard target is inn1Runs + 1
   const explicitTarget = Number(innings2?.target || match?.revised_target || match?.target_runs || 0);
   const effectiveTarget = explicitTarget > 0 ? explicitTarget : (inn1Runs + 1);
-  const parScore = effectiveTarget - 1;
+  const parScore = (isDlsApproved && match?.dls?.live_par?.par_score !== undefined && !innings2?.is_completed)
+    ? Number(match.dls.live_par.par_score)
+    : (effectiveTarget - 1);
 
   // Chasing team achieved target
   if (innings2 && inn2Runs >= effectiveTarget) {
     const wicketsMargin = Math.max(0, maxWickets2 - inn2Wickets);
     return {
       winner_id: team2Id || 'NO_RESULT',
-      result_summary: `${team2Name} won by ${wicketsMargin} wicket${wicketsMargin === 1 ? '' : 's'}`,
-      margin_type: 'WICKETS',
+      result_summary: `${team2Name} won by ${wicketsMargin} wicket${wicketsMargin === 1 ? '' : 's'}${dlsSuffix}`,
+      margin_type: isDlsApproved ? 'DLS_WICKETS' : 'WICKETS',
       margin: wicketsMargin,
       super_over_needed: false
     };
@@ -81,8 +97,8 @@ function computeMatchResult(match = {}, innings1 = null, innings2 = null, teams 
   if (runsDiff > 0) {
     return {
       winner_id: team1Id || 'NO_RESULT',
-      result_summary: `${team1Name} won by ${runsDiff} run${runsDiff === 1 ? '' : 's'}`,
-      margin_type: 'RUNS',
+      result_summary: `${team1Name} won by ${runsDiff} run${runsDiff === 1 ? '' : 's'}${dlsSuffix}`,
+      margin_type: isDlsApproved ? 'DLS_RUNS' : 'RUNS',
       margin: runsDiff,
       super_over_needed: false
     };
@@ -91,10 +107,10 @@ function computeMatchResult(match = {}, innings1 = null, innings2 = null, teams 
   if (runsDiff === 0) {
     return {
       winner_id: 'TIE',
-      result_summary: 'Match Tied',
-      margin_type: 'TIE',
+      result_summary: `Match Tied${dlsSuffix}`,
+      margin_type: isDlsApproved ? 'DLS_TIE' : 'TIE',
       margin: 0,
-      super_over_needed: true
+      super_over_needed: !isDlsApproved
     };
   }
 
@@ -102,8 +118,8 @@ function computeMatchResult(match = {}, innings1 = null, innings2 = null, teams 
   const wicketsMargin = Math.max(0, maxWickets2 - inn2Wickets);
   return {
     winner_id: team2Id || 'NO_RESULT',
-    result_summary: `${team2Name} won by ${wicketsMargin} wicket${wicketsMargin === 1 ? '' : 's'}`,
-    margin_type: 'WICKETS',
+    result_summary: `${team2Name} won by ${wicketsMargin} wicket${wicketsMargin === 1 ? '' : 's'}${dlsSuffix}`,
+    margin_type: isDlsApproved ? 'DLS_WICKETS' : 'WICKETS',
     margin: wicketsMargin,
     super_over_needed: false
   };

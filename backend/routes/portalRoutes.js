@@ -1800,4 +1800,18 @@ router.get('/cfvd-pages', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/portal/matches/:matchId/dls
+ * Public read-only live DLS status (exposes ONLY approved calculations, never unapproved pending ones)
+ */
+router.get('/matches/:matchId/dls', async (req, res) => {
+  try {
+    const dlsWorkflowService = require('../services/scoring/dlsWorkflowService');
+    const result = await dlsWorkflowService.getDlsState(req.params.matchId, { publicOnly: true });
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.message || 'Failed to load match DLS status' });
+  }
+});
+
 module.exports = router;

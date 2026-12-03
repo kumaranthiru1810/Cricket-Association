@@ -414,6 +414,70 @@ router.post('/matches/:matchId/revised-overs', verifyMatchPermission, validateBo
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Dynamic DLS Workflow Endpoints (Interruption, Preview, Approve, Reject, Abandon)
+// ─────────────────────────────────────────────────────────────────────────────
+const dlsWorkflowService = require('../services/scoring/dlsWorkflowService');
+
+router.get('/matches/:matchId/dls', verifyMatchPermission, async (req, res) => {
+  try {
+    const result = await dlsWorkflowService.getDlsState(req.params.matchId);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/matches/:matchId/dls/interrupt', verifyMatchPermission, async (req, res) => {
+  try {
+    const actor = req.scorerUser || req.adminUser || req.user || {};
+    const result = await dlsWorkflowService.recordInterruptionAndCalculate(req.params.matchId, req.body, actor);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/matches/:matchId/dls/recalculate', verifyMatchPermission, async (req, res) => {
+  try {
+    const actor = req.scorerUser || req.adminUser || req.user || {};
+    const result = await dlsWorkflowService.recalculateDLS(req.params.matchId, req.body, actor);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/matches/:matchId/dls/approve', verifyMatchPermission, async (req, res) => {
+  try {
+    const actor = req.scorerUser || req.adminUser || req.user || {};
+    const result = await dlsWorkflowService.approveDLS(req.params.matchId, req.body, actor);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/matches/:matchId/dls/reject', verifyMatchPermission, async (req, res) => {
+  try {
+    const actor = req.scorerUser || req.adminUser || req.user || {};
+    const result = await dlsWorkflowService.rejectDLS(req.params.matchId, req.body, actor);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+router.post('/matches/:matchId/dls/abandon', verifyMatchPermission, async (req, res) => {
+  try {
+    const actor = req.scorerUser || req.adminUser || req.user || {};
+    const result = await dlsWorkflowService.concludeDlsMatch(req.params.matchId, req.body, actor);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
 // Postpone Match (Official Scorer Action Inside Match Console)
 router.post('/matches/:matchId/postpone', verifyMatchPermission, async (req, res) => {
   try {
