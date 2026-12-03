@@ -145,6 +145,28 @@ export default function AdminReportsPanel() {
         `).join('')
       : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:14px;">No matches recorded in this period.</td></tr>`;
 
+    const postponedHtml = postponedList.length > 0
+      ? `
+    <h2>Postponed Matches (${postponedList.length})</h2>
+    <table>
+      <thead>
+        <tr><th style="width:36px;text-align:center">S.No</th><th>Date &amp; Time</th><th>Tournament</th><th>Match</th><th>Postponement Reason</th><th>Rescheduled To</th></tr>
+      </thead>
+      <tbody>
+        ${postponedList.map((m: any, i: number) => `
+          <tr>
+            <td style="text-align:center;font-weight:700;color:#64748b">${i + 1}</td>
+            <td><strong>${escapeHtml(m.original_date || m.match_date)}</strong><br/><small style="color:#64748b">${escapeHtml(m.match_time)}</small></td>
+            <td>${escapeHtml(m.tournament_name)}</td>
+            <td><strong>${escapeHtml(m.team_a_name)}</strong> vs <strong>${escapeHtml(m.team_b_name)}</strong></td>
+            <td style="color:#b45309">${escapeHtml(m.postponed_reason || 'Weather / Administrative')}${m.postponed_score_display ? `<br/><small style="color:#475569">${escapeHtml(m.postponed_score_display)}</small>` : ''}</td>
+            <td><strong style="color:${m.rescheduled_date ? '#15803d' : '#64748b'}">${escapeHtml(m.rescheduled_date || 'Pending')}</strong></td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>`
+      : '';
+
     const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -230,6 +252,7 @@ export default function AdminReportsPanel() {
       </thead>
       <tbody>${matchesHtml}</tbody>
     </table>
+    ${postponedHtml}
     <div class="footer">
       <div>CFVD Official Digital Records • Virudhunagar District</div>
       <div class="sign-box">
@@ -486,9 +509,14 @@ export default function AdminReportsPanel() {
                       </View>
                       <Text style={[s.td, { width: 170 }]} numberOfLines={2}>{m.tournament_name}</Text>
                       <Text style={[s.tdBold, { width: 200 }]} numberOfLines={2}>{m.team_a_name} vs {m.team_b_name}</Text>
-                      <Text style={[s.td, { width: 200, color: '#b45309' }]} numberOfLines={2}>
-                        {m.postponed_reason || 'Weather / Administrative'}
-                      </Text>
+                      <View style={{ width: 200 }}>
+                        <Text style={[s.td, { color: '#b45309' }]} numberOfLines={2}>
+                          {m.postponed_reason || 'Weather / Administrative'}
+                        </Text>
+                        {m.postponed_score_display ? (
+                          <Text style={s.tdSub} numberOfLines={2}>{m.postponed_score_display}</Text>
+                        ) : null}
+                      </View>
                       <Text style={[s.tdBold, { width: 120, color: m.rescheduled_date ? '#15803d' : '#64748b' }]}>
                         {m.rescheduled_date || 'Pending'}
                       </Text>

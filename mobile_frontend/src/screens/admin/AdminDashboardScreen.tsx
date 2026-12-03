@@ -569,8 +569,61 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     timing_mode: 'AUTO' as 'AUTO' | 'MANUAL',
     toss_time_window: '',
     first_ball_time: '',
-    scorer_reporting_time: ''
+    scorer_reporting_time: '',
+    stage: 'LEAGUE' as 'LEAGUE' | 'SUPER_LEAGUE' | 'SEMI_FINAL' | 'FINAL',
+    group_id: '',
+    group_name: ''
   });
+  const [stageDropdownOpen, setStageDropdownOpen] = useState<boolean>(false);
+  const [groupDropdownOpen, setGroupDropdownOpen] = useState<boolean>(false);
+  const [scheduleTournamentProgression, setScheduleTournamentProgression] = useState<any | null>(null);
+  const [scheduleTournamentDetails, setScheduleTournamentDetails] = useState<any | null>(null);
+
+  const selectedScheduleTournament = useMemo(() => {
+    const normName = (scheduleForm.tournament_name || '').trim().toLowerCase();
+    const base =
+      tournamentsList.find(
+        (t: any) =>
+          (scheduleForm.tournament_id && (t.id === scheduleForm.tournament_id || t._id === scheduleForm.tournament_id)) ||
+          (normName && (t.name || '').trim().toLowerCase() === normName)
+      ) || null;
+    if (scheduleTournamentDetails) {
+      return base ? { ...base, ...scheduleTournamentDetails } : scheduleTournamentDetails;
+    }
+    return base;
+  }, [tournamentsList, scheduleForm.tournament_id, scheduleForm.tournament_name, scheduleTournamentDetails]);
+
+  useEffect(() => {
+    const normName = (scheduleForm.tournament_name || '').trim().toLowerCase();
+    const targetTid =
+      scheduleForm.tournament_id ||
+      tournamentsList.find((t: any) => (t.name || '').trim().toLowerCase() === normName)?.id ||
+      tournamentsList.find((t: any) => (t.name || '').trim().toLowerCase() === normName)?._id;
+    if (!scheduleModalOpen || !targetTid) {
+      setScheduleTournamentProgression(null);
+      setScheduleTournamentDetails(null);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      ScorerApi.getGroupPointsTable(targetTid).catch(() => null),
+      ScorerApi.getTournamentById(targetTid).catch(() => null)
+    ]).then(([gpRes, tourRes]) => {
+      if (cancelled) return;
+      if (gpRes && gpRes.success) {
+        setScheduleTournamentProgression(gpRes);
+      } else {
+        setScheduleTournamentProgression(null);
+      }
+      const tData = tourRes?.tournament || tourRes?.data || null;
+      if (tData) {
+        setScheduleTournamentDetails(tData);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scheduleModalOpen, scheduleForm.tournament_id, scheduleForm.tournament_name, tournamentsList]);
   const currentDateTimeVal = useMemo(() => {
     return validateScheduleDateTime(scheduleForm.match_date, scheduleForm.match_time);
   }, [scheduleForm.match_date, scheduleForm.match_time]);
@@ -1077,6 +1130,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         if (nameKey) names.add(nameKey);
         list.push({
           id,
+          altIds: [id, c.id, c._id, c.team_id, c.teamId].filter(Boolean).map(String),
           name: teamName || id,
           taluk: c.taluk || 'Virudhunagar',
           coachName: c.coach?.name || c.coach_name || 'Head Coach',
@@ -1094,17 +1148,148 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         if (nameKey) names.add(nameKey);
         list.push({
           id,
+          altIds: [id, t.id, t.teamId, t._id, t.mongoId].filter(Boolean).map(String),
           name: teamName || id,
           taluk: t.taluk || 'District League',
           coachName: t.coach?.name || 'Head Coach',
           coachEmail: t.coach?.email || `${(t.teamName || id).toLowerCase().replace(/\s+/g, '')}@cfvd.org`
         });
+      } else if (id && nameKey && names.has(nameKey)) {
+        const existing = list.find(item => item.name.toLowerCase() === nameKey);
+        if (existing) {
+          const extra = [id, t.id, t.teamId, t._id, t.mongoId].filter(Boolean).map(String);
+          existing.altIds = Array.from(new Set([...(existing.altIds || []), ...extra]));
+        }
       }
     });
 
     // No fake teams pushed - uses only actual registered teams
     return list;
   }, [allClubsList, teams]);
+
+  const availableStageGroups = useMemo(() => {
+    if (scheduleForm.stage === 'LEAGUE') {
+      if (Array.isArray(selectedScheduleTournament?.groups) && selectedScheduleTournament.groups.length > 0) {
+        return selectedScheduleTournament.groups;
+      }
+      if (Array.isArray(selectedScheduleTournament?.format_config?.groups_snapshot) && selectedScheduleTournament.format_config.groups_snapshot.length > 0) {
+        return selectedScheduleTournament.format_config.groups_snapshot.map((g: any) => ({
+          id: g.id || g.key,
+          name: g.name || g.key || g.id,
+          teams: Array.isArray(g.teams) ? g.teams : []
+        }));
+      }
+      const manual = selectedScheduleTournament?.format_config?.manual_groups;
+      if (manual && typeof manual === 'object' && Object.keys(manual).length > 0) {
+        return Object.entries(manual).map(([k, v]) => ({
+          id: k,
+          name: k.replace(/^GROUP_/, 'Group '),
+          teams: Array.isArray(v) ? v : []
+        }));
+      }
+      if (scheduleTournamentProgression?.groups && typeof scheduleTournamentProgression.groups === 'object' && Object.keys(scheduleTournamentProgression.groups).length > 0) {
+        return Object.entries(scheduleTournamentProgression.groups).map(([k, rows]: [string, any]) => ({
+          id: k,
+          name: scheduleTournamentProgression.group_names?.[k] || k.replace(/_/g, ' '),
+          teams: Array.isArray(rows) ? rows.map((r: any) => r.team_id) : []
+        }));
+      }
+      return [];
+    }
+    if (scheduleForm.stage === 'SUPER_LEAGUE') {
+      if (Array.isArray(selectedScheduleTournament?.super_league_groups) && selectedScheduleTournament.super_league_groups.length > 0) {
+        return selectedScheduleTournament.super_league_groups;
+      }
+      if (scheduleTournamentProgression?.super_league_groups && typeof scheduleTournamentProgression.super_league_groups === 'object' && Object.keys(scheduleTournamentProgression.super_league_groups).length > 0) {
+        return Object.entries(scheduleTournamentProgression.super_league_groups).map(([k, rows]: [string, any]) => ({
+          id: k,
+          name: scheduleTournamentProgression.super_league_group_names?.[k] || k.replace(/_/g, ' '),
+          teams: Array.isArray(rows) ? rows.map((r: any) => r.team_id) : []
+        }));
+      }
+      return [];
+    }
+    return [];
+  }, [scheduleForm.stage, selectedScheduleTournament, scheduleTournamentProgression]);
+
+  const stageFilteredTeams = useMemo(() => {
+    if (scheduleForm.stage === 'LEAGUE' || scheduleForm.stage === 'SUPER_LEAGUE') {
+      if (scheduleForm.group_id) {
+        const grp = availableStageGroups.find((g: any) => g.id === scheduleForm.group_id || g.name === scheduleForm.group_name);
+        if (grp && Array.isArray(grp.teams)) {
+          const teamSet = new Set(grp.teams.map(String));
+          const partTeams: any[] = Array.isArray(selectedScheduleTournament?.participating_teams)
+            ? selectedScheduleTournament.participating_teams
+            : [];
+          const progRows: any[] = scheduleForm.stage === 'LEAGUE'
+            ? (scheduleTournamentProgression?.groups?.[grp.id] || [])
+            : (scheduleTournamentProgression?.super_league_groups?.[grp.id] || []);
+
+          const matched: any[] = [];
+          const coveredIds = new Set<string>();
+
+          availableTeams.forEach(tm => {
+            const tmIds = [tm.id, ...(tm.altIds || [])].map(String);
+            const matchedId = tmIds.find(aid => teamSet.has(aid));
+            if (matchedId) {
+              matched.push({ ...tm, id: matchedId });
+              tmIds.forEach(aid => coveredIds.add(aid));
+            }
+          });
+
+          grp.teams.forEach((tidRaw: any) => {
+            const tid = String(tidRaw);
+            if (!coveredIds.has(tid)) {
+              const pTeam = partTeams.find(pt => String(pt.id) === tid || String(pt.team_id) === tid);
+              const rTeam = progRows.find(pr => String(pr.team_id) === tid);
+              const resolvedName = pTeam?.name || rTeam?.team_name || tid;
+              matched.push({
+                id: tid,
+                name: resolvedName,
+                taluk: pTeam?.city || grp.name || 'District League',
+                coachName: pTeam?.coach_name || 'Head Coach'
+              });
+              coveredIds.add(tid);
+            }
+          });
+
+          return matched;
+        }
+      }
+      if (availableStageGroups.length > 0) {
+        return [];
+      }
+      return availableTeams;
+    }
+    if (scheduleForm.stage === 'SEMI_FINAL') {
+      const topOne: any[] = Array.isArray(scheduleTournamentProgression?.super_league_top_one)
+        ? scheduleTournamentProgression.super_league_top_one
+        : [];
+      const topIds = new Set(topOne.map((t: any) => t.team_id));
+      const matched = availableTeams.filter(tm => topIds.has(tm.id));
+      // Include any qualified team even if not in availableTeams cache
+      topOne.forEach((qt: any) => {
+        if (!matched.some(m => m.id === qt.team_id)) {
+          matched.push({ id: qt.team_id, name: qt.team_name || qt.team_id, taluk: qt.group_name || 'Super League', coachName: 'Qualified #1' });
+        }
+      });
+      return matched;
+    }
+    if (scheduleForm.stage === 'FINAL') {
+      const winners: any[] = Array.isArray(scheduleTournamentProgression?.semi_final_winners)
+        ? scheduleTournamentProgression.semi_final_winners
+        : [];
+      const winIds = new Set(winners.map((w: any) => w.team_id));
+      const matched = availableTeams.filter(tm => winIds.has(tm.id));
+      winners.forEach((w: any) => {
+        if (!matched.some(m => m.id === w.team_id)) {
+          matched.push({ id: w.team_id, name: w.team_name || w.team_id, taluk: 'Semi Final Winner', coachName: 'Finalist' });
+        }
+      });
+      return matched;
+    }
+    return availableTeams;
+  }, [scheduleForm.stage, scheduleForm.group_id, scheduleForm.group_name, availableStageGroups, availableTeams, scheduleTournamentProgression]);
 
   // Comprehensive stadiums / venues with detailed metadata fetched from database & district registry
   const availableVenues = useMemo(() => {
@@ -1175,6 +1360,51 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
     return list;
   }, [venuesList, scheduleForm?.venue]);
+
+  const tournamentFilteredVenues = useMemo(() => {
+    const rawList: string[] = Array.isArray(selectedScheduleTournament?.venues) && selectedScheduleTournament.venues.length > 0
+      ? selectedScheduleTournament.venues
+      : (Array.isArray(selectedScheduleTournament?.format_config?.venues) && selectedScheduleTournament.format_config.venues.length > 0
+        ? selectedScheduleTournament.format_config.venues
+        : (selectedScheduleTournament?.venue
+          ? String(selectedScheduleTournament.venue).split(',').map((s: string) => s.trim()).filter(Boolean)
+          : []));
+
+    const uniqueNames = Array.from(new Set(rawList.map(v => String(v || '').trim()).filter(Boolean)));
+    if (uniqueNames.length === 0) {
+      return availableVenues;
+    }
+
+    return uniqueNames.map((vName, idx) => {
+      const matched = availableVenues.find(av => (av?.name || '').trim().toLowerCase() === vName.toLowerCase());
+      if (matched) return matched;
+      return {
+        id: `TOUR-VEN-${idx}`,
+        name: vName,
+        location: 'Tournament Venue',
+        capacity: 5000,
+        floodlights: false,
+        description: 'Configured tournament stadium'
+      };
+    });
+  }, [selectedScheduleTournament, availableVenues]);
+
+  useEffect(() => {
+    if (!scheduleModalOpen || editingMatch) return;
+    if (tournamentFilteredVenues.length === 0) return;
+    const currentNorm = (scheduleForm.venue || '').trim().toLowerCase();
+    const isValid = tournamentFilteredVenues.some(v => (v?.name || '').trim().toLowerCase() === currentNorm);
+    if (!isValid) {
+      const firstVenue = tournamentFilteredVenues[0];
+      if (firstVenue?.name) {
+        setScheduleForm(prev => ({
+          ...prev,
+          venue: firstVenue.name,
+          venue_maps_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(firstVenue.name + ' ' + (firstVenue.location || ''))}`
+        }));
+      }
+    }
+  }, [scheduleModalOpen, editingMatch, tournamentFilteredVenues, scheduleForm.venue]);
 
   // Comprehensive registered and dynamic umpires for selection (strictly approved/active UMPIRE role only)
   const availableUmpires = useMemo(() => {
@@ -1389,6 +1619,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     setEligibleClubsDropdownOpen(false);
     setFormatDropdownOpen(false);
     setScorerDropdownOpen(false);
+    setStageDropdownOpen(false);
+    setGroupDropdownOpen(false);
     setClockModalVisible(false);
     setTournamentSearchQuery('');
     setTeamSearchQueryA('');
@@ -1425,7 +1657,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         timing_mode: ((matchToEdit.toss_time_window || matchToEdit.first_ball_time) ? 'MANUAL' : 'AUTO') as 'AUTO' | 'MANUAL',
         toss_time_window: matchToEdit.toss_time_window || '',
         first_ball_time: matchToEdit.first_ball_time || '',
-        scorer_reporting_time: matchToEdit.scorer_reporting_time || ''
+        scorer_reporting_time: matchToEdit.scorer_reporting_time || '',
+        stage: ((matchToEdit.stage || 'LEAGUE').toUpperCase()) as 'LEAGUE' | 'SUPER_LEAGUE' | 'SEMI_FINAL' | 'FINAL',
+        group_id: matchToEdit.group_id || '',
+        group_name: matchToEdit.group_name || ''
       };
       setScheduleForm(formData);
       initialScheduleFormRef.current = { ...formData };
@@ -1468,7 +1703,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         timing_mode: 'AUTO' as 'AUTO' | 'MANUAL',
         toss_time_window: '',
         first_ball_time: '',
-        scorer_reporting_time: ''
+        scorer_reporting_time: '',
+        stage: 'LEAGUE' as 'LEAGUE' | 'SUPER_LEAGUE' | 'SEMI_FINAL' | 'FINAL',
+        group_id: '',
+        group_name: ''
       };
       setScheduleForm(formData);
       initialScheduleFormRef.current = { ...formData };
@@ -1531,6 +1769,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   // Step 2 -> Step 3 validation (Requirement 3.B)
   const handleProceedToStep3 = async () => {
     setScheduleFormError(null);
+    if ((scheduleForm.stage === 'LEAGUE' && availableStageGroups.length > 0) || scheduleForm.stage === 'SUPER_LEAGUE') {
+      if (!scheduleForm.group_id) {
+        setScheduleFormError(`Please select a ${scheduleForm.stage === 'SUPER_LEAGUE' ? 'Super League ' : ''}Group before selecting teams.`);
+        await showWarning(
+          'Group Required',
+          `Please select a ${scheduleForm.stage === 'SUPER_LEAGUE' ? 'Super League ' : ''}Group first.`
+        );
+        return;
+      }
+    }
     const effectiveA = (scheduleForm.team_a_name || scheduleForm.team_a_id || '').trim();
     const effectiveB = (scheduleForm.team_b_name || scheduleForm.team_b_id || '').trim();
     if (!effectiveA || !effectiveB) {
@@ -1769,6 +2017,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         match_time: match_time.trim(),
         match_type,
         overs_per_side: Number(overs),
+        stage: scheduleForm.stage || 'LEAGUE',
+        group_id: scheduleForm.group_id || null,
+        group_name: scheduleForm.group_name || null,
+        group_key: scheduleForm.group_id || null,
         assigned_scorer_id: scheduleForm.assigned_scorer_id || scheduleForm.assigned_scorer_name || 'SCR-101',
         assigned_scorer_name: scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || '',
         scorer_name: scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || '',
@@ -5442,11 +5694,65 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                     <Text style={styles.matchIdBadgeText}>{m.id}</Text>
                                   </View>
                                 </View>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2, flexWrap: 'wrap' }}>
                                   <Ionicons name="trophy-outline" size={12} color="#64748b" />
-                                  <Text style={[styles.itemSub, { flex: 1 }]} numberOfLines={2}>
+                                  <Text style={[styles.itemSub, { flexShrink: 1 }]} numberOfLines={2}>
                                     {m.tournament_name || m.tournament_display_name || 'District Championship'} • {m.match_type || 'T20'} ({m.overs_per_side || 20} Overs)
                                   </Text>
+                                  {(() => {
+                                    const st = String(m.stage || 'LEAGUE').toUpperCase();
+                                    const stageLabel =
+                                      st === 'SUPER_LEAGUE'
+                                        ? 'Super League Match'
+                                        : st === 'SEMI_FINAL'
+                                          ? 'Semi Final Match'
+                                          : st === 'FINAL'
+                                            ? 'Final Match'
+                                            : 'League Match';
+                                    let grpLabel = m.group_name || (m.group_id ? String(m.group_id).replace(/_/g, ' ') : '');
+                                    if (!grpLabel && (st === 'LEAGUE' || st === 'SUPER_LEAGUE')) {
+                                      const tObj = tournamentsList.find((t: any) =>
+                                        (m.tournament_id && (t.id === m.tournament_id || t._id === m.tournament_id)) ||
+                                        (m.tournament_name && t.name && t.name.trim().toLowerCase() === m.tournament_name.trim().toLowerCase())
+                                      );
+                                      const pool = st === 'SUPER_LEAGUE' ? (tObj?.super_league_groups || []) : (tObj?.groups || []);
+                                      const getTeamAllIds = (tid: any, tname: any) => {
+                                        const ids = new Set<string>();
+                                        if (tid) ids.add(String(tid));
+                                        const normN = String(tname || '').trim().toLowerCase();
+                                        const found = availableTeams.find(at =>
+                                          (tid && (at.id === String(tid) || (at.altIds || []).includes(String(tid)))) ||
+                                          (normN && at.name.trim().toLowerCase() === normN)
+                                        );
+                                        if (found) {
+                                          ids.add(String(found.id));
+                                          (found.altIds || []).forEach((aid: string) => ids.add(String(aid)));
+                                        }
+                                        return ids;
+                                      };
+                                      const idsA = getTeamAllIds(m.team_a_id, m.team_a_name);
+                                      const idsB = getTeamAllIds(m.team_b_id, m.team_b_name);
+                                      const matchedGrp = pool.find((g: any) => {
+                                        const ts = (g.teams || []).map(String);
+                                        const hasA = ts.some((id: string) => idsA.has(id));
+                                        const hasB = ts.some((id: string) => idsB.has(id));
+                                        return hasA && hasB;
+                                      });
+                                      if (matchedGrp?.name) grpLabel = matchedGrp.name;
+                                    }
+                                    return (
+                                      <>
+                                        <View style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
+                                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#1D4ED8' }}>{stageLabel}</Text>
+                                        </View>
+                                        {grpLabel ? (
+                                          <View style={{ backgroundColor: '#FEF3C7', borderColor: '#FDE68A', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
+                                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400E' }}>{grpLabel}</Text>
+                                          </View>
+                                        ) : null}
+                                      </>
+                                    );
+                                  })()}
                                 </View>
                               </View>
                             </View>
@@ -5621,103 +5927,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             <View style={[styles.resultNoticeBox, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
                               <Ionicons name="information-circle-outline" size={14} color="#0369a1" />
                               <Text style={styles.resultNoticeText}>{m.result_summary}</Text>
-                            </View>
-                          )}
-
-                          {/* Squad Allocation & Schedule Confirmation Banner */}
-                          {isScheduled && (
-                            <View style={{
-                              marginTop: 10,
-                              padding: 10,
-                              borderRadius: 8,
-                              backgroundColor: m.schedule_confirmation_status === 'CONFIRMED' ? '#ecfdf5' : ((m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? '#eff6ff' : '#f8fafc'),
-                              borderWidth: 1,
-                              borderColor: m.schedule_confirmation_status === 'CONFIRMED' ? '#a7f3d0' : ((m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? '#bfdbfe' : '#e2e8f0')
-                            }}>
-                              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Squad Allocations:</Text>
-                                  <View style={{
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 3,
-                                    borderRadius: 4,
-                                    backgroundColor: m.team_a_allocation_status === 'SUBMITTED' ? '#dcfce7' : '#fee2e2',
-                                    borderWidth: 1,
-                                    borderColor: m.team_a_allocation_status === 'SUBMITTED' ? '#86efac' : '#fca5a5',
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}>
-                                    <Ionicons
-                                      name={m.team_a_allocation_status === 'SUBMITTED' ? 'checkmark' : 'hourglass-outline'}
-                                      size={11}
-                                      color={m.team_a_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b'}
-                                    />
-                                    <Text style={{ fontSize: 11, fontWeight: '700', color: m.team_a_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b' }}>
-                                      {m.team_a_name || 'Team 1'}: {m.team_a_allocation_status === 'SUBMITTED' ? 'Playing XI Locked' : 'Pending'}
-                                    </Text>
-                                  </View>
-                                  <View style={{
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 3,
-                                    borderRadius: 4,
-                                    backgroundColor: m.team_b_allocation_status === 'SUBMITTED' ? '#dcfce7' : '#fee2e2',
-                                    borderWidth: 1,
-                                    borderColor: m.team_b_allocation_status === 'SUBMITTED' ? '#86efac' : '#fca5a5',
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}>
-                                    <Ionicons
-                                      name={m.team_b_allocation_status === 'SUBMITTED' ? 'checkmark' : 'hourglass-outline'}
-                                      size={11}
-                                      color={m.team_b_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b'}
-                                    />
-                                    <Text style={{ fontSize: 11, fontWeight: '700', color: m.team_b_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b' }}>
-                                      {m.team_b_name || 'Team 2'}: {m.team_b_allocation_status === 'SUBMITTED' ? 'Playing XI Locked' : 'Pending'}
-                                    </Text>
-                                  </View>
-                                </View>
-
-                                {m.schedule_confirmation_status === 'CONFIRMED' ? (
-                                  <View style={{ backgroundColor: '#10b981', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                    <Ionicons name="checkmark" size={12} color="#ffffff" />
-                                    <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>Confirmed & Live to Scorer</Text>
-                                  </View>
-                                ) : (
-                                  <TouchableOpacity
-                                    style={{
-                                      backgroundColor: (m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? '#16a34a' : '#94a3b8',
-                                      paddingHorizontal: 14,
-                                      paddingVertical: 6,
-                                      borderRadius: 6,
-                                      flexDirection: 'row',
-                                      alignItems: 'center',
-                                      gap: 6
-                                    }}
-                                    onPress={() => handleConfirmMatchSchedule(m)}
-                                    activeOpacity={0.8}
-                                    disabled={isConfirmingScheduleId === m.id}
-                                  >
-                                    {isConfirmingScheduleId === m.id ? (
-                                      <ActivityIndicator size="small" color="#ffffff" />
-                                    ) : (
-                                      <>
-                                        <Ionicons
-                                          name={(m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? 'checkmark' : 'hourglass-outline'}
-                                          size={13}
-                                          color="#ffffff"
-                                        />
-                                        <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '800' }}>
-                                          {(m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED')
-                                            ? 'Confirm Match Schedule'
-                                            : 'Confirm (Pending Squads)'}
-                                        </Text>
-                                      </>
-                                    )}
-                                  </TouchableOpacity>
-                                )}
-                              </View>
                             </View>
                           )}
 
@@ -7058,6 +7267,204 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   </View>
 
+                  {/* Match Stage & Group Selection Row */}
+                  {(() => {
+                    const hasLeagueGroups =
+                      (Array.isArray(selectedScheduleTournament?.groups) && selectedScheduleTournament.groups.length > 0) ||
+                      (scheduleTournamentProgression?.groups && Object.keys(scheduleTournamentProgression.groups).length > 0);
+                    const hasSlGroups =
+                      (Array.isArray(selectedScheduleTournament?.super_league_groups) && selectedScheduleTournament.super_league_groups.length > 0) ||
+                      (scheduleTournamentProgression?.super_league_groups && Object.keys(scheduleTournamentProgression.super_league_groups).length > 0);
+                    const leagueDone = Boolean(scheduleTournamentProgression?.league_completed);
+                    const slDone = Boolean(scheduleTournamentProgression?.super_league_completed);
+                    const sfDone = Boolean(scheduleTournamentProgression?.semi_final_completed);
+
+                    const stageOptions = [
+                      { key: 'LEAGUE' as const, label: 'League Match', unlocked: true, reason: '' },
+                      {
+                        key: 'SUPER_LEAGUE' as const,
+                        label: 'Super League Match',
+                        unlocked: leagueDone && hasSlGroups,
+                        reason: !hasLeagueGroups
+                          ? 'Create League groups in Tournament first'
+                          : !leagueDone
+                            ? 'Complete all League matches first'
+                            : 'Split Super League groups in Tournament Edit Step 3'
+                      },
+                      {
+                        key: 'SEMI_FINAL' as const,
+                        label: 'Semi Final Match',
+                        unlocked: slDone,
+                        reason: !leagueDone
+                          ? 'Complete League & Super League matches first'
+                          : 'Complete all Super League matches first'
+                      },
+                      {
+                        key: 'FINAL' as const,
+                        label: 'Final Match',
+                        unlocked: sfDone,
+                        reason: !slDone
+                          ? 'Complete Super League & Semi Final matches first'
+                          : 'Complete all Semi Final matches first'
+                      }
+                    ];
+                    const currentStageMeta = stageOptions.find(s => s.key === scheduleForm.stage) || stageOptions[0];
+                    const needsGroup = scheduleForm.stage === 'LEAGUE' || scheduleForm.stage === 'SUPER_LEAGUE';
+
+                    return (
+                      <View style={[styles.twoColFormGrid, { marginBottom: 14 }]}>
+                        {/* Field 1: Match (Stage) */}
+                        <View style={styles.colFormCard}>
+                          <View style={styles.fieldLabelRow}>
+                            <Text style={styles.formFieldLabel}>Match *</Text>
+                          </View>
+                          <TouchableOpacity
+                            style={[styles.formTextInputCompact, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                            onPress={() => {
+                              setStageDropdownOpen(!stageDropdownOpen);
+                              setGroupDropdownOpen(false);
+                              setTeamADropdownOpen(false);
+                              setTeamBDropdownOpen(false);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>
+                              {currentStageMeta.label}
+                            </Text>
+                            <Text style={{ fontSize: 13, color: '#64748b' }}>{stageDropdownOpen ? '▲' : '▼'}</Text>
+                          </TouchableOpacity>
+
+                          {stageDropdownOpen && (
+                            <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                              <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                                {stageOptions.map(opt => {
+                                  const isCurrent = scheduleForm.stage === opt.key;
+                                  const canSelect = opt.unlocked || (editingMatch && (editingMatch.stage || '').toUpperCase() === opt.key);
+                                  return (
+                                    <TouchableOpacity
+                                      key={opt.key}
+                                      style={[
+                                        styles.dropdownTableRowCompact,
+                                        !canSelect && { opacity: 0.5, backgroundColor: '#f8fafc' }
+                                      ]}
+                                      onPress={() => {
+                                        if (!canSelect) {
+                                          showWarning('Stage Locked', opt.reason);
+                                          return;
+                                        }
+                                        setScheduleForm(prev => ({
+                                          ...prev,
+                                          stage: opt.key,
+                                          group_id: '',
+                                          group_name: '',
+                                          team_a_id: '',
+                                          team_a_name: '',
+                                          team_b_id: '',
+                                          team_b_name: ''
+                                        }));
+                                        setStageDropdownOpen(false);
+                                        setScheduleFormError(null);
+                                      }}
+                                      activeOpacity={canSelect ? 0.8 : 1}
+                                    >
+                                      <View style={{ flex: 1 }}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                          <Text style={{ fontSize: 13, fontWeight: isCurrent ? '800' : '700', color: canSelect ? '#0f172a' : '#64748b' }}>
+                                            {canSelect ? '🏏' : '🔒'} {opt.label}
+                                          </Text>
+                                          {isCurrent && <Text style={{ fontSize: 11, fontWeight: '800', color: '#059669' }}>Selected</Text>}
+                                        </View>
+                                        {!canSelect && opt.reason ? (
+                                          <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>{opt.reason}</Text>
+                                        ) : null}
+                                      </View>
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </ScrollView>
+                            </View>
+                          )}
+                        </View>
+
+                        {/* Field 2: Group */}
+                        <View style={styles.colFormCard}>
+                          <View style={styles.fieldLabelRow}>
+                            <Text style={styles.formFieldLabel}>
+                              Group {needsGroup && availableStageGroups.length > 0 ? '*' : ''}
+                            </Text>
+                          </View>
+                          {needsGroup ? (
+                            <>
+                              <TouchableOpacity
+                                style={[styles.formTextInputCompact, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                                onPress={() => {
+                                  setGroupDropdownOpen(!groupDropdownOpen);
+                                  setStageDropdownOpen(false);
+                                  setTeamADropdownOpen(false);
+                                  setTeamBDropdownOpen(false);
+                                }}
+                                activeOpacity={0.8}
+                              >
+                                <Text style={{ fontSize: 13.5, fontWeight: '700', color: scheduleForm.group_name ? '#0f172a' : '#94a3b8' }}>
+                                  {scheduleForm.group_name || (availableStageGroups.length > 0 ? 'Select Group...' : 'No groups in tournament')}
+                                </Text>
+                                <Text style={{ fontSize: 13, color: '#64748b' }}>{groupDropdownOpen ? '▲' : '▼'}</Text>
+                              </TouchableOpacity>
+
+                              {groupDropdownOpen && (
+                                <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                                  <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                                    {availableStageGroups.length === 0 ? (
+                                      <View style={styles.dropdownTableRowCompact}>
+                                        <Text style={{ fontSize: 12, color: '#64748b' }}>No groups configured for this stage.</Text>
+                                      </View>
+                                    ) : (
+                                      availableStageGroups.map((grp: any) => (
+                                        <TouchableOpacity
+                                          key={`grp-${grp.id}`}
+                                          style={styles.dropdownTableRowCompact}
+                                          onPress={() => {
+                                            setScheduleForm(prev => ({
+                                              ...prev,
+                                              group_id: grp.id,
+                                              group_name: grp.name,
+                                              team_a_id: '',
+                                              team_a_name: '',
+                                              team_b_id: '',
+                                              team_b_name: ''
+                                            }));
+                                            setGroupDropdownOpen(false);
+                                            setScheduleFormError(null);
+                                          }}
+                                          activeOpacity={0.8}
+                                        >
+                                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>
+                                            📁 {grp.name}
+                                          </Text>
+                                          <Text style={{ fontSize: 11, color: '#64748b' }}>
+                                            {(grp.teams || []).length} team(s)
+                                          </Text>
+                                        </TouchableOpacity>
+                                      ))
+                                    )}
+                                  </ScrollView>
+                                </View>
+                              )}
+                            </>
+                          ) : (
+                            <View style={[styles.formTextInputCompact, { justifyContent: 'center', backgroundColor: '#f8fafc' }]}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#475569' }}>
+                                {scheduleForm.stage === 'SEMI_FINAL'
+                                  ? `Top 1 per Super League Group (${stageFilteredTeams.length} team${stageFilteredTeams.length === 1 ? '' : 's'})`
+                                  : `Semi Final Winners (${stageFilteredTeams.length} team${stageFilteredTeams.length === 1 ? '' : 's'})`}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })()}
+
                   {/* Competing Teams Grid (Dynamic Custom Name + Registered Selectors) */}
                   <View style={styles.twoColFormGrid}>
                     {/* Team 1 (Home Club) */}
@@ -7104,7 +7511,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {teamADropdownOpen && (
                         <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
                           <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
-                            {availableTeams
+                            {stageFilteredTeams
                               .filter(tm => {
                                 if (scheduleForm.team_b_name && (tm.name.toLowerCase().trim() === scheduleForm.team_b_name.toLowerCase().trim() || (scheduleForm.team_b_id && tm.id === scheduleForm.team_b_id))) {
                                   return false;
@@ -7180,7 +7587,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {teamBDropdownOpen && (
                         <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
                           <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
-                            {availableTeams
+                            {stageFilteredTeams
                               .filter(tm => {
                                 if (scheduleForm.team_a_name && (tm.name.toLowerCase().trim() === scheduleForm.team_a_name.toLowerCase().trim() || (scheduleForm.team_a_id && tm.id === scheduleForm.team_a_id))) {
                                   return false;
@@ -7214,8 +7621,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Duplicate Team Selection Alert */}
-                  {scheduleForm.team_a_name && scheduleForm.team_b_name &&
-                   scheduleForm.team_a_name.trim().toLowerCase() === scheduleForm.team_b_name.trim().toLowerCase() && (
+                  {Boolean(
+                    scheduleForm.team_a_name &&
+                    scheduleForm.team_b_name &&
+                    scheduleForm.team_a_name.trim().toLowerCase() === scheduleForm.team_b_name.trim().toLowerCase()
+                  ) && (
                     <View style={{ backgroundColor: '#fee2e2', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#fca5a5', marginTop: 10 }}>
                       <Text style={{ fontSize: 12, color: '#991b1b', fontWeight: '700' }}>
                         ⚠️ Team 1 and Team 2 cannot be the same club. Please select two different competing clubs.
@@ -7238,11 +7648,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {Platform.OS === 'web' ? (
                       <select
                         aria-label="Select Ground"
-                        value={availableVenues.some(v => v?.name === scheduleForm.venue) ? scheduleForm.venue : (scheduleForm.venue ? '__custom__' : '')}
+                        value={tournamentFilteredVenues.some(v => v?.name === scheduleForm.venue) ? scheduleForm.venue : (scheduleForm.venue ? '__custom__' : '')}
                         onChange={(e) => {
                           const val = e.target.value;
                           if (val === '__custom__') return;
-                          const found = availableVenues.find(v => v?.name === val);
+                          const found = tournamentFilteredVenues.find(v => v?.name === val);
                           const groundName = found ? found.name : val;
                           const mapsLoc = found && found.location ? `${found.name} ${found.location}` : groundName;
                           setScheduleForm(prev => ({
@@ -7267,7 +7677,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         }}
                       >
                         <option value="" disabled>Select Ground</option>
-                        {availableVenues.filter(Boolean).map((v, idx) => {
+                        {tournamentFilteredVenues.filter(Boolean).map((v, idx) => {
                           const venueName = typeof v === 'string' ? v : (v?.name || '');
                           const venueKey = String(v?.id || v?._id || venueName || `venue-${idx}`);
                           return (
@@ -7276,7 +7686,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             </option>
                           );
                         })}
-                        {scheduleForm.venue && !availableVenues.some(v => v?.name === scheduleForm.venue) && (
+                        {scheduleForm.venue && !tournamentFilteredVenues.some(v => v?.name === scheduleForm.venue) && (
                           <option key="__custom__" value="__custom__">
                             Custom: {scheduleForm.venue}
                           </option>
@@ -7298,7 +7708,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {venueDropdownOpen && (
                       <View style={[styles.dropdownTablePanelCompact, { marginBottom: 8 }]}>
                         <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
-                          {availableVenues.filter(Boolean).map((v, idx) => {
+                          {tournamentFilteredVenues.filter(Boolean).map((v, idx) => {
                             const venueName = typeof v === 'string' ? v : (v?.name || '');
                             const venueKey = String(v?.id || v?._id || venueName || `venue-m-${idx}`);
                             return (

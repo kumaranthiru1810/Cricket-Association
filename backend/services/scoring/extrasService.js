@@ -15,9 +15,17 @@ class ExtrasService {
     const match = await db.models.Match.findOne({ id: matchId });
     if (!match) throw { status: 404, message: 'Match not found.' };
 
-    let currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false }).sort({ innings_number: -1 });
+    let currentInnings = await db.models.Innings.findOne({
+      match_id: matchId,
+      innings_number: match.current_innings_number || 1,
+      is_completed: false,
+      status: { $ne: 'SCHEDULED' }
+    });
     if (!currentInnings) {
-      currentInnings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 });
+      currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: 1 });
+    }
+    if (!currentInnings) {
+      currentInnings = await db.models.Innings.findOne({ match_id: matchId, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: -1 });
     }
     if (!currentInnings) throw { status: 400, message: 'No innings found for penalty.' };
 
@@ -28,11 +36,12 @@ class ExtrasService {
     const targetTeamName = penaltyData.targetTeamName || penaltyData.teamName || (isBowlingPenalty ? (match.team_b_name || 'Bowling Team') : (match.team_a_name || 'Batting Team'));
     const targetTeamId = penaltyData.targetTeamId || null;
 
-    // Under MCC Laws:
-    // - Bowling Penalty (fielding/bowling infraction) -> +points awarded to Batting team (currentInnings)
+    // Under MCC Laws & Scorer Rule:
     // - Batting Penalty (batting infraction) -> +points awarded to Bowling/Opponent team (other innings)
+    // - Bowling Penalty in 1st innings -> saved onto 2nd innings so it is shown when 2nd innings starts
+    // - Bowling Penalty in 2nd innings -> +points awarded to Batting team (currentInnings)
     let creditedInnings = currentInnings;
-    if (!isBowlingPenalty) {
+    if (!isBowlingPenalty || currentInnings.innings_number === 1) {
       const otherInningsNum = currentInnings.innings_number === 1 ? 2 : 1;
       let otherInnings = await db.models.Innings.findOne({ match_id: matchId, innings_number: otherInningsNum });
       if (!otherInnings) {
@@ -57,25 +66,30 @@ class ExtrasService {
 
     creditedInnings.total_runs += points;
     if (!creditedInnings.extras) {
-      creditedInnings.extras = { wides: 0, no_balls: 0, byes: 0, leg_byes: 0, total: 0 };
+      creditedInnings.extras = { wides: 0, no_balls: 0, byes: 0, leg_byes: 0, penalty: 0, total: 0 };
     }
+    creditedInnings.extras.penalty = (creditedInnings.extras.penalty || 0) + points;
     creditedInnings.extras.total = (creditedInnings.extras.total || 0) + points;
     await creditedInnings.save();
 
-    // Sync Match score_a / score_b (and target_runs if 1st innings score changed during 2nd innings)
-    const creditedScoreStr = `${creditedInnings.total_runs}/${creditedInnings.wickets} (${creditedInnings.overs}.${creditedInnings.balls} Ov)`;
+    // Sync Match score_a / score_b only if the credited innings has already started (not SCHEDULED)
     const matchPatch = {};
-    if (creditedInnings.batting_team_id === match.team_a_id) {
-      matchPatch.score_a = creditedScoreStr;
-    } else {
-      matchPatch.score_b = creditedScoreStr;
+    if (creditedInnings.status !== 'SCHEDULED') {
+      const creditedScoreStr = `${creditedInnings.total_runs}/${creditedInnings.wickets} (${creditedInnings.overs}.${creditedInnings.balls} Ov)`;
+      if (creditedInnings.batting_team_id === match.team_a_id) {
+        matchPatch.score_a = creditedScoreStr;
+      } else {
+        matchPatch.score_b = creditedScoreStr;
+      }
     }
     if (creditedInnings.innings_number === 1 && currentInnings.innings_number === 2) {
       matchPatch.target_runs = creditedInnings.total_runs + 1;
       currentInnings.target = matchPatch.target_runs;
       await currentInnings.save();
     }
-    await db.models.Match.updateOne({ id: matchId }, { $set: matchPatch });
+    if (Object.keys(matchPatch).length > 0) {
+      await db.models.Match.updateOne({ id: matchId }, { $set: matchPatch });
+    }
 
     const deliveryId = `DEL-${matchId}-${Date.now()}`;
     await db.models.Delivery.create({

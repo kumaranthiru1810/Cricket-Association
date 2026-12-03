@@ -2159,10 +2159,18 @@ router.get('/reports', async (req, res) => {
         : `${now.getFullYear()}`);
     const dateParam = String(req.query.date || defaultDate).trim();
 
+    const formatIstYMD = (dt) => {
+      try {
+        return dt.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+      } catch (_e) {
+        return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+      }
+    };
+
     const normalizeDateYMD = (val) => {
       if (!val) return '';
       if (val instanceof Date && !isNaN(val.getTime())) {
-        return `${val.getFullYear()}-${pad2(val.getMonth() + 1)}-${pad2(val.getDate())}`;
+        return formatIstYMD(val);
       }
       const raw = String(val).trim();
       let m = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -2171,7 +2179,7 @@ router.get('/reports', async (req, res) => {
       if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
       const parsed = new Date(raw);
       if (!isNaN(parsed.getTime())) {
-        return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`;
+        return formatIstYMD(parsed);
       }
       return '';
     };
@@ -2208,8 +2216,16 @@ router.get('/reports', async (req, res) => {
     });
 
     const filteredMatches = (allMatches || []).filter(m => {
-      const d = m.match_date || m.date || m.created_at;
-      return matchesPrefix(d);
+      const candidates = [m.match_date, m.date, m.created_at];
+      const isPostponed = String(m.status || '').toUpperCase() === 'POSTPONED' || Boolean(m.postponement?.is_postponed);
+      if (isPostponed) {
+        candidates.push(
+          m.postponement?.original_date,
+          m.postponement?.postponed_at,
+          m.postponement?.rescheduled_date
+        );
+      }
+      return candidates.some(c => matchesPrefix(c));
     });
 
     const matchTourIds = new Set(filteredMatches.map(m => m.tournament_id).filter(Boolean));
@@ -2297,6 +2313,9 @@ router.get('/reports', async (req, res) => {
         match_time: m.match_time || '—',
         tournament_id: m.tournament_id || null,
         tournament_name: m.tournament_name || tr.name || 'District Match',
+        stage: m.stage || 'LEAGUE',
+        group_id: m.group_id || null,
+        group_name: m.group_name || null,
         venue: m.venue || '—',
         status: st,
         team_a_name: teamAName,
@@ -2310,6 +2329,8 @@ router.get('/reports', async (req, res) => {
         points_summary: pointsSummary,
         is_postponed: st === 'POSTPONED' || Boolean(m.postponement?.is_postponed),
         postponed_reason: m.postponement?.reason || '',
+        postponed_stage: m.postponement?.postponed_stage || '',
+        postponed_score_display: m.postponement?.postponed_score_display || '',
         original_date: m.postponement?.original_date || '',
         rescheduled_date: m.postponement?.rescheduled_date || ''
       };

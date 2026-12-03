@@ -15,9 +15,9 @@ class WicketService {
     const match = await db.models.Match.findOne({ id: matchId });
     if (!match) throw { status: 404, message: 'Match not found.' };
 
-    let currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false }).sort({ innings_number: -1 });
+    let currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: false, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: 1 });
     if (!currentInnings) {
-      currentInnings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 });
+      currentInnings = await db.models.Innings.findOne({ match_id: matchId, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: -1 });
     }
     if (!currentInnings) throw { status: 400, message: 'No innings found for wicket.' };
 
@@ -85,9 +85,9 @@ class WicketService {
    */
   async changeBatter(matchId, { target = 'striker', newBatterId, newBatterName }) {
     await db.initDb();
-    let innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $ne: "COMPLETED" } }).sort({ innings_number: -1 });
+    let innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $nin: ['COMPLETED', 'SCHEDULED'] } }).sort({ innings_number: 1 });
     if (!innings) {
-      innings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 });
+      innings = await db.models.Innings.findOne({ match_id: matchId, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: -1 });
     }
     if (!innings) throw { status: 404, message: 'Active innings not found.' };
 

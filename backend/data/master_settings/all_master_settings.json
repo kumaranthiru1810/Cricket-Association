@@ -403,5 +403,18 @@
     "description": "Pavilion Turf Ground, Aruppukottai",
     "is_active": true,
     "sort_order": 4
+  },
+  {
+    "id": "MSET-1796275955211-104",
+    "category": "taluk_jurisdiction",
+    "name": "Krishnankoli",
+    "code": "KNK",
+    "description": "KNK",
+    "is_active": true,
+    "sort_order": 211,
+    "_id": "6b10fef395294f5d6b38e075",
+    "created_at": "2026-12-03T05:32:35.211Z",
+    "updated_at": "2026-12-03T05:32:35.211Z",
+    "__v": 0
   }
 ]

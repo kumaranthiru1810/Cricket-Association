@@ -196,7 +196,7 @@ const SAMPLE_15_SQUAD: Array<{ name: string; email: string; role: string }> = [
 
 export const REGISTRATION_ROLES: { key: RegistrationRole; label: string; icon: string; desc: string }[] = [
   { key: 'PLAYER', label: 'Player', icon: '🏏', desc: 'Individual player enrollment & district ID' },
-  { key: 'TEAM', label: 'Team & Coach', icon: '🛡️', desc: 'Club & institution team squad registration' },
+  { key: 'TEAM', label: 'Team', icon: '🛡️', desc: 'Club & institution team squad registration' },
   { key: 'SCORER', label: 'Scorer', icon: '📋', desc: 'Certified match scorer accreditation' },
   { key: 'UMPIRE', label: 'Umpire', icon: '⚖️', desc: 'Official umpire panel accreditation' }
 ];
@@ -1275,8 +1275,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
-    const nameErr = validateNameValue(name, activeRole === 'TEAM' ? 'Coach Name' : 'Full Name');
-    const emailErr = validateEmailValue(email, activeRole === 'TEAM' ? 'Coach Official Email Address' : 'Email Address');
+    const nameErr = validateNameValue(name, activeRole === 'TEAM' ? 'Official Name' : 'Full Name');
+    const emailErr = validateEmailValue(email, activeRole === 'TEAM' ? 'Official Email Address' : 'Email Address');
 
     const errs: Record<string, string> = {};
     if (nameErr) errs.name = nameErr;
@@ -1386,8 +1386,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       }
     }
 
-    const nameErr = validateNameValue(name, activeRole === 'TEAM' ? 'Coach Name' : 'Full Name');
-    const emailErr = validateEmailValue(email, activeRole === 'TEAM' ? 'Coach Official Email Address' : 'Email Address');
+    const nameErr = validateNameValue(name, activeRole === 'TEAM' ? 'Official Name' : 'Full Name');
+    const emailErr = validateEmailValue(email, activeRole === 'TEAM' ? 'Official Email Address' : 'Email Address');
 
     const errs: Record<string, string> = {};
     if (nameErr) errs.name = nameErr;
@@ -1858,9 +1858,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     const targetTaluk = teamTaluk === 'Other' ? teamCustomTaluk.trim() : teamTaluk;
 
     const teamNameErr = validateTeamNameValue(teamName, 'Team Name');
-    const coachNameErr = coachName.trim() ? validateNameValue(coachName, 'Coach Name') : null;
-    const coachEmailErr = coachEmail.trim() ? validateEmailValue(coachEmail, 'Coach Official Email Address') : null;
-    const coachPhoneRes = coachMobile.trim() ? validatePhone(coachMobile, 'Coach Phone Number') : { isValid: true, error: null };
+    const coachNameErr = coachName.trim() ? validateNameValue(coachName, 'Official Name') : null;
+    const coachEmailErr = coachEmail.trim() ? validateEmailValue(coachEmail, 'Official Email Address') : null;
+    const coachPhoneRes = coachMobile.trim() ? validatePhone(coachMobile, 'Official Phone Number') : { isValid: true, error: null };
     const coachMobileErr = coachPhoneRes.isValid ? null : coachPhoneRes.error;
     const coachAadhaarRes = coachAadhaar.trim() ? validateAadhaar(coachAadhaar) : { isValid: true, error: null };
     const coachAadhaarErr = coachAadhaarRes.isValid ? null : coachAadhaarRes.error;
@@ -4004,7 +4004,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                 <>
                   <View style={styles.sectionHeaderBox}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.sectionHeaderText}>🛡️ TEAM CLUB & COACH PROFILE</Text>
+                      <Text style={styles.sectionHeaderText}>🛡️ TEAM CLUB</Text>
                       <TouchableOpacity onPress={handleDemoFill}>
                         <Text style={styles.demoFillLink}>{isDemoFilled ? '✕ Clear Demo' : '⚡ Demo Fill'}</Text>
                       </TouchableOpacity>
@@ -4039,7 +4039,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       )}
                     </View>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Head Coach / Manager Name (Optional)</Text>
+                      <Text style={styles.label}>Official Name (Optional)</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
                         value={coachName}
@@ -4049,14 +4049,14 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             setFieldErrors((prev) => ({ ...prev, name: undefined }));
                             return;
                           }
-                          const { value, error } = processNameInput(val, 'Coach Name');
+                          const { value, error } = processNameInput(val, 'Official Name');
                           setCoachName(value);
                           setFieldErrors((prev) => ({ ...prev, name: error }));
                         }}
                         onBlur={() => {
                           const normalized = normalizeSpaces(coachName).toUpperCase();
                           if (normalized !== coachName) setCoachName(normalized);
-                          const err = normalized ? validateNameValue(normalized, 'Coach Name') : null;
+                          const err = normalized ? validateNameValue(normalized, 'Official Name') : null;
                           setFieldErrors((prev) => ({ ...prev, name: err || undefined }));
                         }}
                         onKeyPress={(e) => preventInvalidNameKey(e, coachName)}
@@ -4118,7 +4118,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Row 2: Coach Email (left) & Coach Phone (right) */}
                   <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Coach Official Email Address (Optional)</Text>
+                      <Text style={styles.label}>Official Email Address (Optional)</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
                         value={coachEmail}
@@ -4129,12 +4129,12 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             setIsEmailVerified(false);
                             setOtpSent(false);
                           }
-                          const err = validateEmailOnType(sanitized, 'Coach Official Email Address');
+                          const err = validateEmailOnType(sanitized, 'Official Email Address');
                           setFieldErrors((prev) => ({ ...prev, email: err }));
                         }}
                         onBlur={() => {
                           if (coachEmail) {
-                            const err = validateEmailValue(coachEmail, 'Coach Official Email Address');
+                            const err = validateEmailValue(coachEmail, 'Official Email Address');
                             setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
                           }
                         }}
@@ -4152,7 +4152,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             setIsEmailVerified(false);
                             setOtpSent(false);
                           }
-                          const err = validateEmailValue(completed, 'Coach Official Email Address');
+                          const err = validateEmailValue(completed, 'Official Email Address');
                           setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
                         }}
                       />
@@ -4166,7 +4166,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="phone" size={13} color="#0284c7" />
-                          <Text style={styles.label}>Coach Phone Number (Optional)</Text>
+                          <Text style={styles.label}>Official Phone Number (Optional)</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachMobile.replace(/\D/g, '').length === 10 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachMobile.replace(/\D/g, '').length === 10 ? '✓ 10/10 Digits' : `(${coachMobile.replace(/\D/g, '').length}/10)`}
@@ -4183,7 +4183,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             const cleaned = formatPhone(val);
                             setCoachMobile(cleaned);
                             if (cleaned.length === 10) {
-                              const res = validatePhone(cleaned, 'Coach Phone Number');
+                              const res = validatePhone(cleaned, 'Official Phone Number');
                               setFieldErrors((prev) => ({ ...prev, coachMobile: res.isValid ? undefined : res.error }));
                             } else {
                               setFieldErrors((prev) => ({ ...prev, coachMobile: undefined }));
@@ -4191,7 +4191,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           }}
                           onBlur={() => {
                             if (coachMobile.trim()) {
-                              const res = validatePhone(coachMobile, 'Coach Phone Number');
+                              const res = validatePhone(coachMobile, 'Official Phone Number');
                               setFieldErrors((prev) => ({ ...prev, coachMobile: res.isValid ? undefined : res.error }));
                             }
                           }}
@@ -4223,7 +4223,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="id-card" size={13} color="#b91c1c" />
-                          <Text style={styles.label}>Coach Aadhaar Number (Optional)</Text>
+                          <Text style={styles.label}>Official Aadhaar Number (Optional)</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachAadhaar.replace(/\D/g, '').length === 12 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachAadhaar.replace(/\D/g, '').length === 12 ? '✓ 12/12 Digits' : `(${coachAadhaar.replace(/\D/g, '').length}/12)`}

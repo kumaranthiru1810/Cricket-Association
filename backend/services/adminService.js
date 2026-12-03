@@ -682,7 +682,10 @@ async function scheduleMatch(fixtureData, adminEmail) {
   const umpire2_id = fixtureData.umpire2_id || fixtureData.umpire2Id;
   const umpire1_name = fixtureData.umpire1_name || fixtureData.umpire1Name;
   const umpire2_name = fixtureData.umpire2_name || fixtureData.umpire2Name;
-  const stage = fixtureData.stage;
+  const stage = (fixtureData.stage || 'LEAGUE').toUpperCase();
+  const group_id = fixtureData.group_id || fixtureData.groupId || null;
+  const group_name = fixtureData.group_name || fixtureData.groupName || null;
+  const group_key = fixtureData.group_key || fixtureData.groupKey || group_id || null;
 
   if (!team_a_id || !team_b_id) {
     throw new Error('Both Team A and Team B are required to schedule a match.');
@@ -763,6 +766,49 @@ async function scheduleMatch(fixtureData, adminEmail) {
     if (tour && !finalTourName) finalTourName = tour.name;
   }
 
+  // Enforce stage progression & group membership when scheduling for a group-based League tournament
+  if (tour && Array.isArray(tour.groups) && tour.groups.length > 0) {
+    const tournamentService = require('./tournamentService');
+    const prog = await tournamentService.getGroupPointsTables(tour.id);
+    if (stage === 'SUPER_LEAGUE') {
+      if (!prog.league_completed) {
+        throw new Error('Cannot schedule Super League match before all League group matches are completed.');
+      }
+      const slGroups = Array.isArray(tour.super_league_groups) ? tour.super_league_groups : [];
+      if (slGroups.length === 0) {
+        throw new Error('Please create Super League groups in Tournament Edit (Step 3) before scheduling Super League matches.');
+      }
+      if (group_id) {
+        const targetGrp = slGroups.find(g => g.id === group_id || g.name === group_name);
+        if (!targetGrp) {
+          throw new Error(`Selected Super League group '${group_name || group_id}' not found in tournament.`);
+        }
+        const grpTeamSet = new Set(targetGrp.teams || []);
+        if (!grpTeamSet.has(team_a_id) || !grpTeamSet.has(team_b_id)) {
+          throw new Error(`Both teams must belong to Super League group '${targetGrp.name}'.`);
+        }
+      }
+    } else if (stage === 'SEMI_FINAL') {
+      const slGroups = Array.isArray(tour.super_league_groups) ? tour.super_league_groups : [];
+      if (slGroups.length > 0 && !prog.super_league_completed) {
+        throw new Error('Cannot schedule Semi Final match before all Super League matches are completed.');
+      }
+    } else if (stage === 'FINAL') {
+      const slGroups = Array.isArray(tour.super_league_groups) ? tour.super_league_groups : [];
+      if (slGroups.length > 0 && !prog.semi_final_completed) {
+        throw new Error('Cannot schedule Final match before all Semi Final matches are completed.');
+      }
+    } else if (stage === 'LEAGUE' && group_id) {
+      const targetGrp = tour.groups.find(g => g.id === group_id || g.name === group_name);
+      if (targetGrp) {
+        const grpTeamSet = new Set(targetGrp.teams || []);
+        if (!grpTeamSet.has(team_a_id) || !grpTeamSet.has(team_b_id)) {
+          throw new Error(`Both teams must belong to League group '${targetGrp.name}'.`);
+        }
+      }
+    }
+  }
+
   // Resolve dynamic team names if not provided
   let resolvedTeamAName = (team_a_name && String(team_a_name).trim()) || null;
   let resolvedTeamBName = (team_b_name && String(team_b_name).trim()) || null;
@@ -816,6 +862,9 @@ async function scheduleMatch(fixtureData, adminEmail) {
     match_type: match_type || 'T20',
     overs_per_side: Number(overs_per_side || overs || tour?.overs_per_match || 20),
     stage: stage || 'LEAGUE',
+    group_id: group_id || null,
+    group_name: group_name || null,
+    group_key: group_key || null,
     status: 'SCHEDULED',
     assigned_scorer_id: assigned_scorer_id || 'SCR-101',
     assigned_scorer_name: resolvedScorerName,
@@ -929,7 +978,10 @@ async function updateMatch(matchId, fixtureData, adminEmail) {
     if (fixtureData.assigned_scorer_name) match.assigned_scorer_name = fixtureData.assigned_scorer_name;
     if (fixtureData.scorer_name) match.scorer_name = fixtureData.scorer_name;
   }
-  if (fixtureData.stage) match.stage = fixtureData.stage;
+  if (fixtureData.stage) match.stage = String(fixtureData.stage).toUpperCase();
+  if (fixtureData.group_id !== undefined) match.group_id = fixtureData.group_id || null;
+  if (fixtureData.group_name !== undefined) match.group_name = fixtureData.group_name || null;
+  if (fixtureData.group_key !== undefined) match.group_key = fixtureData.group_key || null;
   if (fixtureData.umpire1_id !== undefined) {
     match.umpire1_id = fixtureData.umpire1_id;
     if (fixtureData.umpire1_name) match.umpire1_name = fixtureData.umpire1_name;
@@ -1759,7 +1811,22 @@ async function getMatches() {
     }
 
     const scorer = officialMap[m.assigned_scorer_id] || { name: m.assigned_scorer_id || 'Unassigned' };
-    const tour = tournamentMap[m.tournament_id];
+    const tour = tournamentMap[m.tournament_id] || (tournaments || []).find(t => t.name && m.tournament_name && t.name.toLowerCase() === m.tournament_name.toLowerCase());
+    let resolvedGroupName = m.group_name || null;
+    if (!resolvedGroupName && tour) {
+      const stageUpper = String(m.stage || 'LEAGUE').toUpperCase();
+      const pool = stageUpper === 'SUPER_LEAGUE' ? (tour.super_league_groups || []) : (tour.groups || []);
+      if (m.group_id || m.group_key) {
+        const gMatch = pool.find(g => g.id === m.group_id || g.id === m.group_key || g.key === m.group_key);
+        resolvedGroupName = gMatch?.name || String(m.group_id || m.group_key).replace(/_/g, ' ');
+      } else if (stageUpper === 'LEAGUE' || stageUpper === 'SUPER_LEAGUE') {
+        const gMatch = pool.find(g => {
+          const ts = new Set((g.teams || []).map(String));
+          return ts.has(String(m.team_a_id)) && ts.has(String(m.team_b_id));
+        });
+        if (gMatch) resolvedGroupName = gMatch.name;
+      }
+    }
     const u1 = m.umpire1_name || officialMap[m.umpire1_id]?.name || officialMap[m.umpire1_id]?.full_name || '';
     const u2 = m.umpire2_name || officialMap[m.umpire2_id]?.name || officialMap[m.umpire2_id]?.full_name || '';
 
@@ -1809,7 +1876,8 @@ async function getMatches() {
       team_a_squad_details: squadA,
       team_b_squad_details: squadB,
       venue_maps_url: m.venue_maps_url || (m.venue ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.venue)}` : ''),
-      tournament_display_name: m.tournament_name || tour?.name || 'District Championship'
+      tournament_display_name: m.tournament_name || tour?.name || 'District Championship',
+      group_name: resolvedGroupName
     };
   });
 }

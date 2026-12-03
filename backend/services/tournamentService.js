@@ -397,6 +397,7 @@ class TournamentService {
       overs_per_match: Number(payload.overs_per_match || payload.overs || 20),
       season: payload.season || '2026',
       venue: (payload.venue || 'Kamarajar District Stadium').trim(),
+      venues: Array.isArray(payload.venues) ? payload.venues : (payload.venue ? [payload.venue.trim()] : []),
       start_date: payload.start_date || null,
       end_date: payload.end_date || null,
       registration_start_date: payload.registration_start_date || null,
@@ -450,12 +451,16 @@ class TournamentService {
         include_final: payload.format_config?.include_final !== false,
         group_distribution: payload.format_config?.group_distribution || 'BALANCED',
         manual_groups: payload.format_config?.manual_groups || null,
+        venues: Array.isArray(payload.format_config?.venues) ? payload.format_config.venues : (Array.isArray(payload.venues) ? payload.venues : []),
         best_runners_up_count: Number(payload.format_config?.best_runners_up_count ?? payload.format_config?.best_third_place_count ?? 0),
         tie_breaker_order: Array.isArray(payload.format_config?.tie_breaker_order) && payload.format_config.tie_breaker_order.length > 0
           ? payload.format_config.tie_breaker_order
           : ['POINTS', 'WINS', 'NRR', 'HEAD_TO_HEAD']
       },
       teams,
+      groups: Array.isArray(payload.groups) ? payload.groups : [],
+      group_allocation_mode: payload.group_allocation_mode || (payload.format_config?.group_distribution === 'MANUAL' ? 'MANUAL' : 'BALANCED'),
+      groups_confirmed: Boolean(payload.groups_confirmed),
       winner_team_id: payload.winner_team_id || null,
       winner_team_name: String(payload.winner_team_name || '').trim(),
       runner_up_team_id: payload.runner_up_team_id || null,
@@ -532,6 +537,7 @@ class TournamentService {
       ...(payload.overs_per_match && { overs_per_match: Number(payload.overs_per_match) }),
       ...(payload.season && { season: payload.season }),
       ...(payload.venue && { venue: payload.venue.trim() }),
+      ...(Array.isArray(payload.venues) && { venues: payload.venues }),
       ...(payload.start_date && { start_date: payload.start_date }),
       ...(payload.end_date && { end_date: payload.end_date }),
       ...(payload.registration_start_date !== undefined && { registration_start_date: payload.registration_start_date }),
@@ -554,6 +560,10 @@ class TournamentService {
       ...(payload.playing_rules && { playing_rules: payload.playing_rules }),
       ...(payload.format_config && { format_config: payload.format_config }),
       ...(Array.isArray(payload.teams) && { teams: payload.teams }),
+      ...(Array.isArray(payload.groups) && { groups: payload.groups }),
+      ...(Array.isArray(payload.super_league_groups) && { super_league_groups: payload.super_league_groups }),
+      ...(payload.group_allocation_mode && { group_allocation_mode: payload.group_allocation_mode }),
+      ...(payload.groups_confirmed !== undefined && { groups_confirmed: Boolean(payload.groups_confirmed) }),
       ...(payload.winner_team_id !== undefined && { winner_team_id: payload.winner_team_id }),
       ...(payload.winner_team_name !== undefined && { winner_team_name: String(payload.winner_team_name).trim() }),
       ...(payload.runner_up_team_id !== undefined && { runner_up_team_id: payload.runner_up_team_id }),
@@ -2217,7 +2227,7 @@ class TournamentService {
   }
 
   /**
-   * Compute group-wise points tables + qualifier preview + unresolved tie warnings
+   * Compute group-wise points tables + Super League points tables + stage progression & qualifiers
    */
   async getGroupPointsTables(tournamentId) {
     await db.initDb();
@@ -2240,34 +2250,195 @@ class TournamentService {
       inningsByMatch[inn.match_id].push(inn);
     });
 
-    const teamDocs = await db.models.Team.find({ $or: [{ id: { $in: tournament.teams || [] } }, { team_id: { $in: tournament.teams || [] } }] }).lean();
-    const regDocs = await db.models.TeamRegistration.find({ id: { $in: tournament.teams || [] } }).lean();
+    const allTeamIds = new Set(tournament.teams || []);
+    (tournament.groups || []).forEach(g => (g.teams || []).forEach(tid => allTeamIds.add(tid)));
+    (tournament.super_league_groups || []).forEach(g => (g.teams || []).forEach(tid => allTeamIds.add(tid)));
+    allMatches.forEach(m => {
+      if (m.team_a_id) allTeamIds.add(m.team_a_id);
+      if (m.team_b_id) allTeamIds.add(m.team_b_id);
+    });
+    const teamIdArr = Array.from(allTeamIds);
+
+    const teamDocs = await db.models.Team.find({ $or: [{ id: { $in: teamIdArr } }, { team_id: { $in: teamIdArr } }] }).lean();
+    const regDocs = await db.models.TeamRegistration.find({ id: { $in: teamIdArr } }).lean();
     const nameMap = {};
-    teamDocs.forEach(t => { if (t.id) nameMap[t.id] = t.name || t.team_name; });
+    teamDocs.forEach(t => {
+      const label = t.name || t.team_name;
+      if (t.id && label) nameMap[t.id] = label;
+      if (t.team_id && label) nameMap[t.team_id] = label;
+    });
     regDocs.forEach(r => { if (r.id && !nameMap[r.id]) nameMap[r.id] = r.team_name; });
 
-    let groupsSnapshot = tournament.format_config?.groups_snapshot || [];
-    if (groupsSnapshot.length === 0) {
+    // Resolve League Groups
+    let rawGroups = [];
+    if (Array.isArray(tournament.groups) && tournament.groups.length > 0) {
+      rawGroups = tournament.groups.map(g => ({
+        key: g.key || g.id,
+        id: g.id || g.key,
+        name: g.name || g.id || g.key,
+        teams: g.teams || []
+      }));
+    } else if (Array.isArray(tournament.format_config?.groups_snapshot) && tournament.format_config.groups_snapshot.length > 0) {
+      rawGroups = tournament.format_config.groups_snapshot.map(g => ({
+        key: g.key || g.id,
+        id: g.id || g.key,
+        name: g.name || g.key || g.id,
+        teams: g.teams || []
+      }));
+    } else if (tournament.format_config?.manual_groups && typeof tournament.format_config.manual_groups === 'object' && Object.keys(tournament.format_config.manual_groups).length > 0) {
+      rawGroups = Object.entries(tournament.format_config.manual_groups).map(([k, v]) => ({
+        key: k,
+        id: k,
+        name: k.replace(/^GROUP_/, 'Group '),
+        teams: Array.isArray(v) ? v : []
+      }));
+    } else if ((tournament.teams || []).length > 0) {
       const alloc = tournamentEngine.allocateGroups(tournament.teams || [], tournament.format_config || {});
-      groupsSnapshot = alloc.groups;
+      rawGroups = (alloc.groups || []).map(g => ({
+        key: g.key || g.id,
+        id: g.id || g.key,
+        name: g.name || g.key || g.id,
+        teams: g.teams || []
+      }));
     }
 
+    const NON_LEAGUE_STAGES = new Set(['SUPER_LEAGUE', 'SEMI_FINAL', 'FINAL', 'QUALIFIER_1', 'ELIMINATOR', 'QUALIFIER_2', 'PLAYOFF_Q1', 'PLAYOFF_ELIM', 'PLAYOFF_Q2']);
+    const isLeagueStageMatch = (m) => {
+      const st = String(m.stage || 'LEAGUE').toUpperCase();
+      return !NON_LEAGUE_STAGES.has(st);
+    };
+    const matchBelongsToGroup = (m, grp) => {
+      const gKey = grp.key || grp.id;
+      const gId = grp.id || grp.key;
+      if (m.group_id && (m.group_id === gId || m.group_id === gKey)) return true;
+      if (m.group_key && (m.group_key === gKey || m.group_key === gId)) return true;
+      if (m.stage && (m.stage === gKey || m.stage === gId)) return true;
+      if (m.group_name && grp.name && m.group_name === grp.name) return true;
+      if (!m.group_id && !m.group_key) {
+        const teamSet = new Set(grp.teams || []);
+        return teamSet.has(m.team_a_id) && teamSet.has(m.team_b_id);
+      }
+      return false;
+    };
+
+    const TERMINAL_STATUSES = new Set(['COMPLETED', 'ABANDONED', 'CANCELLED']);
+    const allLeagueMatches = allMatches.filter(isLeagueStageMatch);
+    const completedLeagueMatches = allLeagueMatches.filter(m => m.status === 'COMPLETED');
+
     const groupsTable = {};
-    groupsSnapshot.forEach(grp => {
+    const groupNames = {};
+    const leagueTopTwo = [];
+    let allLeagueGroupsHaveMatches = rawGroups.length > 0;
+
+    rawGroups.forEach(grp => {
       const grpTeams = (grp.teams || []).map(id => ({ id, name: nameMap[id] || id }));
-      const grpMatches = completedMatches.filter(m => m.group_key === grp.key || m.stage === grp.key);
-      groupsTable[grp.key] = tournamentEngine.computeStandings(grpTeams, grpMatches, inningsByMatch, tournament, {
+      const grpAllMatches = allLeagueMatches.filter(m => matchBelongsToGroup(m, grp));
+      if (grpTeams.length >= 2 && grpAllMatches.length === 0) {
+        allLeagueGroupsHaveMatches = false;
+      }
+      const grpCompletedMatches = completedLeagueMatches.filter(m => matchBelongsToGroup(m, grp));
+      const standings = tournamentEngine.computeStandings(grpTeams, grpCompletedMatches, inningsByMatch, tournament, {
         manualTieResolution: tournament.format_config?.manual_groups_tie_resolution || {}
+      });
+      groupsTable[grp.key] = standings;
+      groupNames[grp.key] = grp.name;
+
+      standings.slice(0, 2).forEach(row => {
+        leagueTopTwo.push({
+          ...row,
+          group_id: grp.id,
+          group_name: grp.name
+        });
       });
     });
 
+    const hasIncompleteLeagueMatch = allLeagueMatches.some(m => !TERMINAL_STATUSES.has(String(m.status || '').toUpperCase()));
+    const leagueCompleted = rawGroups.length > 0
+      && allLeagueGroupsHaveMatches
+      && !hasIncompleteLeagueMatch
+      && completedLeagueMatches.length > 0;
+
     const qualRes = tournamentEngine.computeGroupQualifiers(groupsTable, tournament.format_config || {});
+
+    // Super League Groups & Points Tables
+    const slRawGroups = Array.isArray(tournament.super_league_groups) ? tournament.super_league_groups : [];
+    const allSuperLeagueMatches = allMatches.filter(m => String(m.stage || '').toUpperCase() === 'SUPER_LEAGUE');
+    const completedSuperLeagueMatches = allSuperLeagueMatches.filter(m => m.status === 'COMPLETED');
+    const superLeagueGroupsTable = {};
+    const superLeagueGroupNames = {};
+    const superLeagueTopOne = [];
+    let allSlGroupsHaveMatches = slRawGroups.length > 0;
+
+    slRawGroups.forEach(slGrp => {
+      const slKey = slGrp.id || slGrp.name;
+      const grpObj = { key: slKey, id: slGrp.id || slKey, name: slGrp.name || slKey, teams: slGrp.teams || [] };
+      const slTeams = (grpObj.teams || []).map(id => ({ id, name: nameMap[id] || id }));
+      const slAllMatches = allSuperLeagueMatches.filter(m => matchBelongsToGroup(m, grpObj));
+      if (slTeams.length >= 2 && slAllMatches.length === 0) {
+        allSlGroupsHaveMatches = false;
+      }
+      const slCompleted = completedSuperLeagueMatches.filter(m => matchBelongsToGroup(m, grpObj));
+      const slStandings = tournamentEngine.computeStandings(slTeams, slCompleted, inningsByMatch, tournament, {
+        manualTieResolution: tournament.format_config?.manual_groups_tie_resolution || {}
+      });
+      superLeagueGroupsTable[slKey] = slStandings;
+      superLeagueGroupNames[slKey] = grpObj.name;
+
+      slStandings.slice(0, 1).forEach(row => {
+        superLeagueTopOne.push({
+          ...row,
+          group_id: grpObj.id,
+          group_name: grpObj.name
+        });
+      });
+    });
+
+    const hasIncompleteSlMatch = allSuperLeagueMatches.some(m => !TERMINAL_STATUSES.has(String(m.status || '').toUpperCase()));
+    const superLeagueCompleted = slRawGroups.length > 0
+      && allSlGroupsHaveMatches
+      && !hasIncompleteSlMatch
+      && completedSuperLeagueMatches.length > 0;
+
+    // Semi Final & Final Progression
+    const semiFinalMatches = allMatches.filter(m => String(m.stage || '').toUpperCase() === 'SEMI_FINAL');
+    const completedSemiFinals = semiFinalMatches.filter(m => m.status === 'COMPLETED');
+    const hasIncompleteSemiFinal = semiFinalMatches.some(m => !TERMINAL_STATUSES.has(String(m.status || '').toUpperCase()));
+    const semiFinalCompleted = semiFinalMatches.length > 0 && !hasIncompleteSemiFinal && completedSemiFinals.some(m => Boolean(m.winner_id));
+
+    const sfWinnerMap = new Map();
+    completedSemiFinals.forEach(m => {
+      if (m.winner_id && !sfWinnerMap.has(m.winner_id)) {
+        const fallbackName = m.winner_id === m.team_a_id ? m.team_a_name : (m.winner_id === m.team_b_id ? m.team_b_name : '');
+        sfWinnerMap.set(m.winner_id, {
+          team_id: m.winner_id,
+          team_name: nameMap[m.winner_id] || fallbackName || m.winner_id,
+          match_id: m.id
+        });
+      }
+    });
+    const semiFinalWinners = Array.from(sfWinnerMap.values());
+
+    const finalMatches = allMatches.filter(m => String(m.stage || '').toUpperCase() === 'FINAL');
+    const finalCompleted = finalMatches.length > 0
+      && !finalMatches.some(m => !TERMINAL_STATUSES.has(String(m.status || '').toUpperCase()))
+      && finalMatches.some(m => m.status === 'COMPLETED');
+
     return {
       success: true,
       tournament_id: tournament.id,
       groups: groupsTable,
+      group_names: groupNames,
       qualifiers: qualRes.qualifiers,
-      unresolved_ties: qualRes.unresolvedTies
+      unresolved_ties: qualRes.unresolvedTies,
+      league_completed: leagueCompleted,
+      league_top_two: leagueTopTwo,
+      super_league_groups: superLeagueGroupsTable,
+      super_league_group_names: superLeagueGroupNames,
+      super_league_completed: superLeagueCompleted,
+      super_league_top_one: superLeagueTopOne,
+      semi_final_completed: semiFinalCompleted,
+      semi_final_winners: semiFinalWinners,
+      final_completed: finalCompleted
     };
   }
 

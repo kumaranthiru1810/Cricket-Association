@@ -263,7 +263,109 @@ class UndoEditService {
     await delivery.save();
 
     // Recalculate whole innings totals from Deliveries
+    const { totalRuns, wickets, overs, balls } = await this._recalculateInningsFromDeliveries(matchId, delivery.innings_id);
+
+    try {
+      broadcastScoreUpdate(matchId, {
+        action: 'DELIVERY_EDITED',
+        deliveryId: delivery.id,
+        currentScore: `${totalRuns}/${wickets}`,
+        currentOvers: `${overs}.${balls}`
+      });
+    } catch (_) {}
+
+    return {
+      success: true,
+      message: `Delivery ${delivery.over_number}.${delivery.ball_number} corrected successfully.`,
+      deliveryId,
+      delivery,
+      currentScore: `${totalRuns}/${wickets}`,
+      currentOvers: `${overs}.${balls}`,
+      data: {
+        action: 'EDIT_DELIVERY',
+        deliveryId,
+        runsBatter: newRunsBatter,
+        runsExtras: newRunsExtras,
+        totalRuns: newTotalRuns,
+        wicket: newWicket
+      }
+    };
+  }
+
+  /**
+   * Cancel / Delete any specific delivery in Edit Mode and recalculate innings totals
+   */
+  async deleteDelivery(matchId, deliveryId) {
+    await db.initDb();
+    const mongoose = require('mongoose');
+    const isObjectId = mongoose.Types.ObjectId.isValid(deliveryId);
+    const query = isObjectId ? { $or: [{ id: deliveryId }, { _id: deliveryId }] } : { id: deliveryId };
+    let delivery = await db.models.Delivery.findOne(query);
+    if (!delivery && matchId) {
+      delivery = await db.models.Delivery.findOne({
+        match_id: matchId,
+        $or: [{ id: deliveryId }, { id: String(deliveryId) }]
+      });
+    }
+    if (!delivery) throw { status: 404, message: `Delivery '${deliveryId}' not found.` };
+
     const inningsId = delivery.innings_id;
+    const deletedLabel = `${delivery.over_number}.${delivery.ball_number}`;
+
+    const match = await db.models.Match.findOne({ id: matchId });
+    if (match && match.status === 'COMPLETED' && match.stats_processed) {
+      const tournamentService = require('../tournamentService');
+      await tournamentService.revertMatchCompletion(matchId, 'DELETE_DELIVERY');
+    }
+
+    await db.models.Delivery.deleteOne({ _id: delivery._id });
+
+    // Recompute legal ball numbering sequentially across the innings
+    const remaining = await db.models.Delivery.find({ innings_id: inningsId }).sort({ over_number: 1, ball_number: 1, created_at: 1 });
+    let legalSeq = 0;
+    for (const d of remaining) {
+      if (d.is_legal_delivery) {
+        legalSeq += 1;
+        const expectedOver = Math.floor((legalSeq - 1) / 6) + 1;
+        const expectedBall = ((legalSeq - 1) % 6) + 1;
+        if (d.over_number !== expectedOver || d.ball_number !== expectedBall) {
+          d.over_number = expectedOver;
+          d.ball_number = expectedBall;
+          await d.save();
+        }
+      }
+    }
+
+    const { totalRuns, wickets, overs, balls } = await this._recalculateInningsFromDeliveries(matchId, inningsId);
+
+    // Ensure is_over_complete reflects current balls count
+    await db.models.Innings.updateOne(
+      { id: inningsId },
+      { $set: { is_over_complete: balls === 0 && (overs > 0) } }
+    );
+
+    try {
+      broadcastScoreUpdate(matchId, {
+        action: 'DELIVERY_DELETED',
+        deletedDeliveryId: delivery.id,
+        currentScore: `${totalRuns}/${wickets}`,
+        currentOvers: `${overs}.${balls}`
+      });
+    } catch (_) {}
+
+    return {
+      success: true,
+      message: `Ball ${deletedLabel} cancelled and innings recalculated.`,
+      deletedDeliveryId: delivery.id,
+      currentScore: `${totalRuns}/${wickets}`,
+      currentOvers: `${overs}.${balls}`
+    };
+  }
+
+  /**
+   * Shared helper to recalculate Innings, InningsBatter, and InningsBowler from Delivery records
+   */
+  async _recalculateInningsFromDeliveries(matchId, inningsId) {
     const allDeliveries = await db.models.Delivery.find({ innings_id: inningsId }).sort({ over_number: 1, ball_number: 1, created_at: 1 });
 
     let totalRuns = 0;
@@ -346,7 +448,16 @@ class UndoEditService {
     const overs = Math.floor(legalBalls / 6);
     const balls = legalBalls % 6;
 
-    // Update Innings
+    // Reset all batters & bowlers in this innings first so deleted deliveries don't leave stale stats
+    await db.models.InningsBatter.updateMany(
+      { innings_id: inningsId },
+      { $set: { runs: 0, balls: 0, fours: 0, sixes: 0, strike_rate: 0.00, is_out: false, dismissal_type: null, dismissal_text: 'not out' } }
+    );
+    await db.models.InningsBowler.updateMany(
+      { innings_id: inningsId },
+      { $set: { overs: 0, balls: 0, runs_conceded: 0, wickets: 0, economy: 0.00 } }
+    );
+
     await db.models.Innings.updateOne(
       { id: inningsId },
       {
@@ -367,7 +478,6 @@ class UndoEditService {
       }
     );
 
-    // Update Batter figures
     for (const [pId, stats] of Object.entries(batterStats)) {
       const sr = stats.balls > 0 ? parseFloat(((stats.runs / stats.balls) * 100).toFixed(2)) : 0.00;
       await db.models.InningsBatter.updateOne(
@@ -387,7 +497,6 @@ class UndoEditService {
       );
     }
 
-    // Update Bowler figures
     for (const [bId, stats] of Object.entries(bowlerStats)) {
       const bOvers = Math.floor(stats.balls / 6);
       const bBalls = stats.balls % 6;
@@ -413,31 +522,7 @@ class UndoEditService {
       }
     } catch (_e) {}
 
-    try {
-      broadcastScoreUpdate(matchId, {
-        action: 'DELIVERY_EDITED',
-        deliveryId: delivery.id,
-        currentScore: `${totalRuns}/${wickets}`,
-        currentOvers: `${overs}.${balls}`
-      });
-    } catch (_) {}
-
-    return {
-      success: true,
-      message: `Delivery ${delivery.over_number}.${delivery.ball_number} corrected successfully.`,
-      deliveryId,
-      delivery,
-      currentScore: `${totalRuns}/${wickets}`,
-      currentOvers: `${overs}.${balls}`,
-      data: {
-        action: 'EDIT_DELIVERY',
-        deliveryId,
-        runsBatter: newRunsBatter,
-        runsExtras: newRunsExtras,
-        totalRuns: newTotalRuns,
-        wicket: newWicket
-      }
-    };
+    return { totalRuns, wickets, overs, balls };
   }
 }
 
