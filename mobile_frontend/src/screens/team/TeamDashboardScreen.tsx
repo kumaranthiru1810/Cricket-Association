@@ -2173,6 +2173,55 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
               showsVerticalScrollIndicator={true}
             >
               <View style={styles.contentConstrained}>
+                {/* Mobile Back Navigation Bar (when inside any sub-section) */}
+                {!isDesktop && activeTab !== 'overview' && (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginBottom: 10,
+                      paddingHorizontal: 2
+                    }}
+                  >
+                    <TouchableOpacity
+                      onPress={() => setActiveTab('overview')}
+                      activeOpacity={0.75}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        backgroundColor: '#0f172a',
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: 'rgba(212, 175, 55, 0.4)'
+                      }}
+                    >
+                      <Text style={{ color: '#f59e0b', fontSize: 13, fontWeight: '900' }}>← Back</Text>
+                      <Text style={{ color: '#e2e8f0', fontSize: 11, fontWeight: '700' }}>Overview</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setIsMobileSidebarOpen(true)}
+                      activeOpacity={0.75}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        backgroundColor: '#ffffff',
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: '#cbd5e1'
+                      }}
+                    >
+                      <Text style={{ color: '#0f172a', fontSize: 12, fontWeight: '800' }}>☰ Menu</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
                 {/* Global Page Header Banner */}
                 <View style={[styles.pageHeaderBanner, !isDesktop && { paddingHorizontal: 14, paddingVertical: 10, gap: 8 }]}>
                   <View style={{ flex: 1, minWidth: !isDesktop ? 160 : 200 }}>

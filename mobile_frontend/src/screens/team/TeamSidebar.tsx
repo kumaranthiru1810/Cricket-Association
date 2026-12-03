@@ -286,7 +286,10 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
 
       {/* 3. Navigation Items Scrollable List */}
       <ScrollView
-        style={styles.sidebarNavScroll}
+        style={[
+          styles.sidebarNavScroll,
+          Platform.OS === 'web' && ({ overflowY: 'auto', WebkitOverflowScrolling: 'touch' } as any)
+        ]}
         contentContainerStyle={styles.sidebarNavList}
         showsVerticalScrollIndicator={true}
       >
@@ -425,9 +428,7 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
               <CloseIcon size={18} color="#e2e8f0" />
             </TouchableOpacity>
           </View>
-          <View style={{ flex: 1, minHeight: 0, width: '100%' }}>
-            {sidebarContent}
-          </View>
+          {sidebarContent}
         </View>
       </View>
     );
@@ -464,10 +465,12 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: '100%',
     flex: 1,
-    height: '100%',
+    minHeight: 0,
+    height: 'auto' as any,
     borderRightWidth: 0,
     elevation: 0,
-    shadowOpacity: 0
+    shadowOpacity: 0,
+    ...(Platform.OS === 'web' ? ({ width: '100%', maxWidth: '100%', height: 'auto', flex: 1, minHeight: 0, overflowY: 'visible' } as any) : {})
   },
   sidebarCollapsed: {
     width: 76,
@@ -726,13 +729,14 @@ const styles = StyleSheet.create({
 
   // Mobile Drawer Specific Styles
   mobileDrawerOverlay: {
-    position: 'absolute',
+    position: (Platform.OS === 'web' ? 'fixed' : 'absolute') as any,
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    zIndex: 999,
-    flexDirection: 'row'
+    zIndex: 9999,
+    flexDirection: 'row',
+    ...(Platform.OS === 'web' ? ({ height: '100vh', width: '100vw' } as any) : {})
   },
   mobileDrawerBackdrop: {
     position: 'absolute',
