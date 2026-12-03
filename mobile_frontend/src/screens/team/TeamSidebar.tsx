@@ -22,7 +22,8 @@ import {
   TouchableOpacity,
   ScrollView,
   useWindowDimensions,
-  Platform
+  Platform,
+  Modal
 } from 'react-native';
 import {
   DashboardIcon,
@@ -242,11 +243,11 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
   });
 
   const sidebarContent = (
-    <View style={[
-      styles.sidebarContainer,
-      !isDesktop && styles.sidebarContainerMobile,
-      isCollapsed && styles.sidebarCollapsed
-    ]}>
+    <View style={
+      !isDesktop
+        ? styles.sidebarContainerMobile
+        : [styles.sidebarContainer, isCollapsed && styles.sidebarCollapsed]
+    }>
       {/* 1. Team Profile Header Card */}
       <View style={[styles.sidebarTeamCard, isCollapsed && styles.sidebarTeamCardCollapsed]}>
         <View style={styles.teamAvatarCircle}>
@@ -403,34 +404,41 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
     </View>
   );
 
-  // Mobile Drawer Overlay
+  // Mobile Drawer Overlay (uses Modal so it renders cleanly above header & layoutRoot overflow)
   if (!isDesktop) {
     if (!isMobileOpen) return null;
 
     return (
-      <View style={styles.mobileDrawerOverlay}>
-        <TouchableOpacity
-          style={styles.mobileDrawerBackdrop}
-          activeOpacity={1}
-          onPress={onCloseMobile}
-        />
-        <View style={styles.mobileDrawerContainer}>
-          <View style={styles.mobileDrawerHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <ShieldIcon size={20} color="#f59e0b" />
-              <Text style={styles.mobileDrawerHeaderTitle}>Coach Portal Menu</Text>
+      <Modal
+        visible={isMobileOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={onCloseMobile}
+      >
+        <View style={styles.mobileDrawerOverlay}>
+          <TouchableOpacity
+            style={styles.mobileDrawerBackdrop}
+            activeOpacity={1}
+            onPress={onCloseMobile}
+          />
+          <View style={styles.mobileDrawerContainer}>
+            <View style={styles.mobileDrawerHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <ShieldIcon size={20} color="#f59e0b" />
+                <Text style={styles.mobileDrawerHeaderTitle}>Coach Portal Menu</Text>
+              </View>
+              <TouchableOpacity
+                onPress={onCloseMobile}
+                style={styles.mobileDrawerCloseBtn}
+                accessibilityLabel="Close Menu"
+              >
+                <CloseIcon size={18} color="#e2e8f0" />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              onPress={onCloseMobile}
-              style={styles.mobileDrawerCloseBtn}
-              accessibilityLabel="Close Menu"
-            >
-              <CloseIcon size={18} color="#e2e8f0" />
-            </TouchableOpacity>
+            {sidebarContent}
           </View>
-          {sidebarContent}
         </View>
-      </View>
+      </Modal>
     );
   }
 
@@ -466,11 +474,9 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     flex: 1,
     minHeight: 0,
-    height: 'auto' as any,
-    borderRightWidth: 0,
-    elevation: 0,
-    shadowOpacity: 0,
-    ...(Platform.OS === 'web' ? ({ width: '100%', maxWidth: '100%', height: 'auto', flex: 1, minHeight: 0, overflowY: 'visible' } as any) : {})
+    backgroundColor: '#ffffff',
+    flexDirection: 'column',
+    justifyContent: 'space-between'
   },
   sidebarCollapsed: {
     width: 76,
@@ -729,14 +735,10 @@ const styles = StyleSheet.create({
 
   // Mobile Drawer Specific Styles
   mobileDrawerOverlay: {
-    position: (Platform.OS === 'web' ? 'fixed' : 'absolute') as any,
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    zIndex: 9999,
-    flexDirection: 'row',
-    ...(Platform.OS === 'web' ? ({ height: '100vh', width: '100vw' } as any) : {})
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    flexDirection: 'row'
   },
   mobileDrawerBackdrop: {
     position: 'absolute',

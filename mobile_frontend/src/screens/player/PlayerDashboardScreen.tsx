@@ -1442,7 +1442,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
             <View>
               <View style={styles.whiteItemCard}>
                 <View style={styles.itemCardHeaderRow}>
-                  <View>
+                  <View style={{ flex: 1, minWidth: 180, flexShrink: 1, maxWidth: '100%' }}>
                     <Text style={styles.cardHeaderTitle}>Official Player Dossier</Text>
                     <Text style={styles.cardHeaderSubtitle}>Registered credentials certified under Cricket Association of Virudhunagar District</Text>
                   </View>
@@ -1696,7 +1696,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
             <View>
               <View style={styles.whiteItemCard}>
                 <View style={styles.itemCardHeaderRow}>
-                  <View>
+                  <View style={{ flex: 1, minWidth: 180, flexShrink: 1, maxWidth: '100%' }}>
                     <Text style={styles.cardHeaderTitle}>{teamInfo?.name || playerTeam || 'No Squad Assigned'}</Text>
                     <Text style={styles.cardHeaderSubtitle}>
                       {teamInfo?.coachName ? `Coach: ${teamInfo.coachName}${teamInfo?.coachEmail ? ` (${teamInfo.coachEmail})` : ''}` : (teamInfo?.name ? 'Official Registered Team' : 'No squad assigned yet')}
@@ -1864,7 +1864,7 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
                       ]}
                     >
                       <View style={styles.itemCardHeaderRow}>
-                        <View>
+                        <View style={{ flex: 1, minWidth: 160, flexShrink: 1, maxWidth: '100%' }}>
                           <Text style={styles.matchCardTournament}>{m.tournament || 'Tournament Fixture'}</Text>
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}><Ionicons name="location-outline" size={11} color="#94a3b8" /><Text style={styles.matchCardLocation}>{m.venue || 'Venue TBA'}</Text><Ionicons name="calendar-outline" size={11} color="#94a3b8" /><Text style={styles.matchCardLocation}>{m.date || 'TBA'}{m.time ? ` • ${m.time}` : ''}</Text></View>
                         </View>
@@ -2406,46 +2406,79 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
         animationType="fade"
         onRequestClose={() => setShowHowRatingsWork(false)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCardContainer, { maxWidth: 480 }]}>
-            <View style={[styles.modalHeaderRow, { backgroundColor: '#FBFAF5', borderBottomColor: '#E9E4D2' }]}>
-              <View>
-                <Text style={[styles.modalMainTitle, { color: '#171717', fontSize: 15 }]}>
+        <View style={[styles.modalBackdrop, { paddingHorizontal: 16 }]}>
+          <View style={[styles.modalCardContainer, { width: '100%', maxWidth: 480, overflow: 'hidden' }]}>
+            <View style={[styles.modalHeaderRow, { backgroundColor: '#FBFAF5', borderBottomColor: '#E9E4D2', paddingHorizontal: 16, paddingVertical: 14 }]}>
+              <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+                <Text style={[styles.modalMainTitle, { color: '#171717', fontSize: 16 }]}>
                   How Career Ratings Are Built
                 </Text>
-                <Text style={{ fontSize: 11.5, color: '#5B5B5B', marginTop: 2 }}>
-                  Cricket Association of Virudhunagar District — Match Rating System
+                <Text style={{ fontSize: 12, color: '#5B5B5B', marginTop: 2 }}>
+                  Simple guide to your 0–10 match & career score
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setShowHowRatingsWork(false)} accessibilityLabel="Close rating info">
+              <TouchableOpacity
+                onPress={() => setShowHowRatingsWork(false)}
+                accessibilityLabel="Close rating info"
+                style={{ padding: 4 }}
+              >
                 <CloseIcon size={18} color="#171717" />
               </TouchableOpacity>
             </View>
-            <View style={{ padding: 16, gap: 10 }}>
-              <Text style={{ fontSize: 13, color: '#171717', lineHeight: 19 }}>
-                Every completed match is scored from 0 to 10 across Batting, Bowling, Fielding, and Impact against format benchmarks.
-              </Text>
-              <Text style={{ fontSize: 13, color: '#5B5B5B', lineHeight: 19 }}>
-                Career rating uses recency-weighted match ratings with early-career shrinkage toward the district prior (k = 5) so small samples are not overstated.
-              </Text>
-              <Text style={{ fontSize: 13, color: '#5B5B5B', lineHeight: 19 }}>
-                Confidence levels: 1–4 matches Provisional, 5–9 Developing, 10+ Established.
-              </Text>
+            <ScrollView style={{ maxHeight: '75%' as any }} contentContainerStyle={{ padding: 16, gap: 12 }}>
+              <View style={{ backgroundColor: '#FBFAF5', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#E9E4D2' }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#171717', marginBottom: 4 }}>
+                  1. Match Score (0 to 10)
+                </Text>
+                <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 18 }}>
+                  After every completed match, you get a score out of 10 based on your Batting, Bowling, Fielding, and Match Impact.
+                </Text>
+              </View>
+
+              <View style={{ backgroundColor: '#FBFAF5', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#E9E4D2' }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#171717', marginBottom: 4 }}>
+                  2. Recent Form Counts More
+                </Text>
+                <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 18 }}>
+                  Your Career Rating averages your match scores, with your latest matches having a bit more weight than older ones.
+                </Text>
+              </View>
+
+              <View style={{ backgroundColor: '#FBFAF5', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#E9E4D2' }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#171717', marginBottom: 4 }}>
+                  3. Fair Start for New Players
+                </Text>
+                <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 18 }}>
+                  In your first few matches, your rating stays balanced near the district average so one good or bad game does not push it too high or too low.
+                </Text>
+              </View>
+
+              <View style={{ backgroundColor: '#FFFBEB', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#FDE68A' }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#92400E', marginBottom: 4 }}>
+                  4. Match Confidence Levels
+                </Text>
+                <Text style={{ fontSize: 12.5, color: '#78350F', lineHeight: 19 }}>
+                  • 1–4 matches: Provisional (early estimate){'\n'}
+                  • 5–9 matches: Developing (getting clearer){'\n'}
+                  • 10+ matches: Established (true career rating)
+                </Text>
+              </View>
+
               <TouchableOpacity
                 onPress={() => setShowHowRatingsWork(false)}
                 style={{
                   alignSelf: 'flex-end',
                   backgroundColor: OVERVIEW_COLORS.accent,
-                  paddingHorizontal: 16,
+                  paddingHorizontal: 20,
                   paddingVertical: 10,
                   borderRadius: 8,
-                  minHeight: 44,
+                  minHeight: 42,
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ fontSize: 13, fontWeight: '700', color: '#171717' }}>Got it</Text>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: '#171717' }}>Got it</Text>
               </TouchableOpacity>
-            </View>
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -4579,12 +4612,14 @@ const styles = StyleSheet.create({
   cardHeaderTitle: {
     color: '#0f172a',
     fontSize: 17,
-    fontWeight: '800'
+    fontWeight: '800',
+    flexShrink: 1
   },
   cardHeaderSubtitle: {
     color: '#64748b',
     fontSize: 12,
-    marginTop: 2
+    marginTop: 2,
+    flexShrink: 1
   },
   profileDetailsGrid: {
     marginTop: 14,
