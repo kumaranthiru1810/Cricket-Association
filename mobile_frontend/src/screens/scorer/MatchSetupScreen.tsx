@@ -1045,12 +1045,6 @@ export default function MatchSetupScreen() {
                     <Text style={styles.detailLabel}>MATCH STATUS</Text>
                     <Text style={[styles.detailVal, { color: '#eab308' }]}>{setupData?.status || 'SCHEDULED'}</Text>
                   </View>
-                  <View style={styles.detailItem}>
-                    <Text style={styles.detailLabel}>TOURNAMENT FORMAT</Text>
-                    <Text style={styles.detailVal} numberOfLines={1}>
-                      {setupData?.tournamentRules?.tournament_format_label || 'Single Round Robin'}
-                    </Text>
-                  </View>
                   {setupData?.tournamentRules?.match_stage ? (
                     <View style={styles.detailItem}>
                       <Text style={styles.detailLabel}>STAGE</Text>
