@@ -565,13 +565,18 @@ export const UmpireSignalsGalleryModal: React.FC<UmpireSignalsGalleryModalProps>
         <View style={styles.galleryContainer}>
           {/* Header */}
           <View style={styles.galleryHeader}>
-            <View>
+            <View style={{ flex: 1, marginRight: 10 }}>
               <Text style={styles.galleryTitle}>🏁 ICC & TNCA UMPIRE SIGNALS GUIDE</Text>
               <Text style={styles.gallerySub}>
                 Official hand gestures, cricket laws & broadcast visual signals
               </Text>
             </View>
-            <TouchableOpacity style={styles.galleryCloseBtn} onPress={onClose}>
+            <TouchableOpacity
+              style={styles.galleryCloseBtn}
+              onPress={onClose}
+              activeOpacity={0.8}
+              accessibilityLabel="Close Umpire Signals Guide"
+            >
               <Text style={styles.galleryCloseBtnText}>✕</Text>
             </TouchableOpacity>
           </View>
@@ -885,19 +890,26 @@ const styles = StyleSheet.create({
     marginTop: 2
   },
   galleryCloseBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#fef3c7',
-    borderWidth: 1,
-    borderColor: '#fde68a',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#dc2626',
+    borderWidth: 2,
+    borderColor: '#fecaca',
     justifyContent: 'center',
-    alignItems: 'center'
+    alignItems: 'center',
+    flexShrink: 0,
+    shadowColor: '#dc2626',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 4
   },
   galleryCloseBtnText: {
-    color: '#92400e',
-    fontSize: 16,
-    fontWeight: 'bold'
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '900',
+    lineHeight: 22
   },
   galleryScrollView: {
     flexGrow: 1,

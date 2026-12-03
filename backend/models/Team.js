@@ -67,8 +67,8 @@ const TeamSchema = new mongoose.Schema({
 const TeamRegistrationSchema = new mongoose.Schema({
   id: { type: String, required: true, unique: true },
   team_name: { type: String, required: true },
-  coach_name: { type: String, required: true },
-  coach_email: { type: String, required: true, lowercase: true, trim: true, index: true },
+  coach_name: { type: String, default: '' },
+  coach_email: { type: String, default: '', lowercase: true, trim: true, index: true },
   coach_phone: { type: String, default: null },
   coach_aadhaar: { type: String, default: null },
   password_hash: { type: String, default: null },

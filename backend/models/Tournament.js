@@ -42,6 +42,7 @@ const TournamentSchema = new mongoose.Schema({
   team_a_name: { type: String, default: '' },
   team_b_name: { type: String, default: '' },
   venue: { type: String, default: 'Kamarajar District Stadium' },
+  venues: [{ type: String }],
   venue_maps_url: { type: String, default: '' },
   start_date: { type: String },
   end_date: { type: String },
@@ -116,6 +117,12 @@ const TournamentSchema = new mongoose.Schema({
   progression_lock_until: { type: Date, default: null },
   teams: [{ type: String, ref: 'Team' }],
   groups: [{
+    id: { type: String, required: true },
+    name: { type: String, required: true },
+    teams: [{ type: String }],
+    locked: { type: Boolean, default: false }
+  }],
+  super_league_groups: [{
     id: { type: String, required: true },
     name: { type: String, required: true },
     teams: [{ type: String }],

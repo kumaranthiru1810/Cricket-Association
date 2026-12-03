@@ -50,28 +50,96 @@ router.get('/live', async (req, res) => {
     const matchIds = liveMatches.map(m => m.id);
     const teamIds = Array.from(new Set(liveMatches.flatMap(m => [m.team_a_id, m.team_b_id]).filter(Boolean)));
 
+    const { InningsBatter, InningsBowler, Player } = db.models;
     const [inningsDocs, teamDocs] = await Promise.all([
-      Innings.find({ match_id: { $in: matchIds }, is_completed: { $ne: true } })
-        .select('match_id innings_number batting_team_id total_runs wickets overs balls target')
+      Innings.find({ match_id: { $in: matchIds } })
+        .sort({ innings_number: 1 })
+        .select('id match_id innings_number batting_team_id total_runs wickets overs balls target is_completed status current_striker_id current_non_striker_id current_bowler_id')
         .lean(),
       Team.find({ id: { $in: teamIds } }).select('id name short_name').lean()
     ]);
 
-    const innByMatch = {};
+    const innsByMatch = {};
     for (const inn of inningsDocs) {
-      innByMatch[inn.match_id] = inn;
+      if (!innsByMatch[inn.match_id]) innsByMatch[inn.match_id] = [];
+      innsByMatch[inn.match_id].push(inn);
     }
     const teamNameById = {};
     for (const t of teamDocs) {
       teamNameById[t.id] = t.name;
     }
 
+    const activeInningsIds = [];
+    const activeInnByMatch = {};
+    for (const m of liveMatches) {
+      const mInns = innsByMatch[m.id] || [];
+      const activeInn = mInns.find(i => !i.is_completed && i.status !== 'COMPLETED') || mInns[mInns.length - 1];
+      if (activeInn) {
+        activeInnByMatch[m.id] = activeInn;
+        activeInningsIds.push(activeInn.id);
+      }
+    }
+
+    const [allBatters, allBowlers] = activeInningsIds.length > 0
+      ? await Promise.all([
+          InningsBatter.find({ innings_id: { $in: activeInningsIds }, is_out: false }).sort({ batting_position: 1 }).lean().catch(() => []),
+          InningsBowler.find({ innings_id: { $in: activeInningsIds } }).lean().catch(() => [])
+        ])
+      : [[], []];
+
+    const scorerService = require('../services/scorerService');
+    const pNameMapObj = await scorerService.getPlayerMap();
+    const pNameMap = {};
+    Object.entries(pNameMapObj || {}).forEach(([k, v]) => {
+      if (v && v.name) pNameMap[k] = v.name;
+    });
+
     const matches = liveMatches.map(m => {
-      const inn = innByMatch[m.id];
+      const mInns = innsByMatch[m.id] || [];
+      let scoreA = m.score_a || null;
+      let scoreB = m.score_b || null;
+      mInns.forEach((mi, idx) => {
+        const sStr = `${mi.total_runs || 0}/${mi.wickets || 0} (${mi.overs || 0}.${mi.balls || 0} Ov)`;
+        if (String(mi.batting_team_id) === String(m.team_a_id)) scoreA = sStr;
+        else if (String(mi.batting_team_id) === String(m.team_b_id)) scoreB = sStr;
+        else if (idx === 0 && !scoreA) scoreA = sStr;
+        else scoreB = sStr;
+      });
+
+      const inn = activeInnByMatch[m.id];
       const oversStr = inn ? `${inn.overs || 0}.${inn.balls || 0}` : '0.0';
       const scoreStr = inn
         ? `${inn.total_runs || 0}/${inn.wickets || 0} (${oversStr} Ov)`
-        : (m.score_a || m.score_b || '0/0 (0.0 Ov)');
+        : (scoreA || scoreB || '0/0 (0.0 Ov)');
+
+      let currentBatters = [];
+      let currentBowler = null;
+      if (inn) {
+        const creaseIds = new Set([inn.current_striker_id, inn.current_non_striker_id].filter(Boolean).map(String));
+        const innBatters = allBatters.filter(b => b.innings_id === inn.id);
+        const picked = innBatters.filter(b => creaseIds.has(String(b.player_id)));
+        const finalBatters = picked.length > 0 ? picked : innBatters.slice(0, 2);
+        currentBatters = finalBatters.map(b => ({
+          id: b.player_id,
+          name: b.player_name || pNameMap[b.player_id] || 'Batter',
+          runs: Number(b.runs || 0),
+          balls: Number(b.balls || 0),
+          isStriker: Boolean(inn.current_striker_id && String(b.player_id) === String(inn.current_striker_id))
+        }));
+        const bw = allBowlers.find(x => x.innings_id === inn.id && String(x.player_id) === String(inn.current_bowler_id))
+          || allBowlers.find(x => x.innings_id === inn.id);
+        if (bw) {
+          currentBowler = {
+            id: bw.player_id,
+            name: bw.player_name || pNameMap[bw.player_id] || 'Bowler',
+            overs: `${bw.overs || 0}.${bw.balls || 0}`,
+            maidens: Number(bw.maidens || 0),
+            runs: Number(bw.runs_conceded || bw.runs || 0),
+            wickets: Number(bw.wickets || 0)
+          };
+        }
+      }
+
       return {
         matchId: m.id,
         teams: {
@@ -79,8 +147,11 @@ router.get('/live', async (req, res) => {
           teamB: m.team_b_name || teamNameById[m.team_b_id] || 'Team B'
         },
         score: scoreStr,
-        scoreA: m.score_a || null,
-        scoreB: m.score_b || null,
+        scoreA,
+        scoreB,
+        currentBatters,
+        currentBowler,
+        currentInningsNumber: inn?.innings_number || mInns.length || 1,
         wickets: inn ? (inn.wickets || 0) : 0,
         overs: oversStr,
         status: m.status,

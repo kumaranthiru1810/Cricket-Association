@@ -115,16 +115,6 @@ export default function ScorerDashboardScreen() {
       ? loadedMatches
       : loadedMatches.filter(isMatchAssignedToMe);
 
-    // Filter out any scheduled matches that are not yet confirmed by Admin
-    assignedMatches = assignedMatches.filter((m: any) => {
-      const s = (m.status || '').toUpperCase();
-      if (s === 'SCHEDULED' || s === 'UPCOMING') {
-        const conf = m.schedule_confirmation_status || m.scheduleConfirmationStatus;
-        return conf === 'CONFIRMED';
-      }
-      return true;
-    });
-
     setMatches(assignedMatches);
     setIsLoading(false);
 

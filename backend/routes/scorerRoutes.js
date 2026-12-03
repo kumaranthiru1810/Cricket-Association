@@ -323,6 +323,14 @@ const handleEditDelivery = async (req, res) => {
 router.patch('/matches/:matchId/deliveries/:deliveryId', verifyMatchPermission, validateBody(deliverySchema), handleEditDelivery);
 router.put('/matches/:matchId/deliveries/:deliveryId', verifyMatchPermission, validateBody(deliverySchema), handleEditDelivery);
 router.post('/matches/:matchId/deliveries/:deliveryId/edit', verifyMatchPermission, validateBody(deliverySchema), handleEditDelivery);
+router.delete('/matches/:matchId/deliveries/:deliveryId', verifyMatchPermission, async (req, res) => {
+  try {
+    const result = await scoringEngine.deleteDelivery(req.params.matchId, req.params.deliveryId);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
 
 // Swap Strike
 router.post('/matches/:matchId/swap-strike', verifyMatchPermission, async (req, res) => {
@@ -583,6 +591,16 @@ router.get('/officials', async (req, res) => {
     const adminService = require('../services/adminService');
     const officials = await adminService.getOfficials();
     return sendListResponse(res, officials, { officials });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+});
+
+// Change Ground / Venue from Scorer Match Setup
+router.put('/matches/:matchId/venue', verifyMatchPermission, async (req, res) => {
+  try {
+    const result = await matchService.updateMatchVenue(req.params.matchId, req.body || {}, req.user || null);
+    res.json(result);
   } catch (err) {
     res.status(err.status || 500).json({ success: false, error: err.message });
   }

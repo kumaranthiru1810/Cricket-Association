@@ -279,6 +279,7 @@ class PlayerAuth {
       bowlingCategory,
       bowlingAction,
       clubChoice,
+      teamId,
       fatherName,
       dateOfBirth,
       age,
@@ -295,6 +296,10 @@ class PlayerAuth {
       bowlerHand,
       bowlerType,
       isWicketKeeper,
+      isCaptain,
+      aadhaarCardImage,
+      bonafideCertificateImage,
+      offerLetterImage,
       declarationPlace,
       declarationDate,
       declarationAgreed,
@@ -496,6 +501,20 @@ class PlayerAuth {
       photoMetadata = verified.metadata;
     }
 
+    // Resolve selected team from DB if teamId or clubChoice was provided
+    let resolvedTeamId = teamId ? String(teamId).trim() : null;
+    let resolvedTeamName = cleanClubChoice || null;
+    if (resolvedTeamId || resolvedTeamName) {
+      const teamQuery = resolvedTeamId
+        ? { $or: [{ id: resolvedTeamId }, { team_id: resolvedTeamId }] }
+        : { name: new RegExp('^' + String(resolvedTeamName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') };
+      const matchedTeam = await db.models.Team.findOne(teamQuery).lean();
+      if (matchedTeam) {
+        resolvedTeamId = matchedTeam.id || matchedTeam.team_id || resolvedTeamId;
+        resolvedTeamName = matchedTeam.name || matchedTeam.team_name || resolvedTeamName;
+      }
+    }
+
     const playerDetailsPayload = {
         role: role || 'Batsman',
         playing_role: role || 'Batsman',
@@ -505,12 +524,17 @@ class PlayerAuth {
         mobile: cleanPhone,
         aadhaar: cleanAadhaar,
         aadhaar_number: cleanAadhaar,
+        aadhaar_card_image: aadhaarCardImage || null,
+        bonafide_certificate_image: bonafideCertificateImage || null,
+        offer_letter_image: offerLetterImage || null,
         batting_style: battingStyle || 'Right-Handed Batsman',
         bowling_style: bowlingStyle || 'Right-arm Fast',
         bowling_arm: bowlingArm || '',
         bowling_category: bowlingCategory || '',
         bowling_action: bowlingAction || '',
-        club_choice: cleanClubChoice,
+        club_choice: resolvedTeamName || cleanClubChoice,
+        team_id: resolvedTeamId,
+        team_name: resolvedTeamName || cleanClubChoice,
         photo: storedPhoto,
         image_path: storedPhoto,
         photo_phash: photoPhash,
@@ -534,6 +558,7 @@ class PlayerAuth {
         bowler_hand: bowlerHand ? String(bowlerHand).trim() : '',
         bowler_type: bowlerType ? String(bowlerType).trim() : '',
         is_wicket_keeper: Boolean(isWicketKeeper),
+        is_captain: Boolean(isCaptain),
         declaration_place: cleanDeclarationPlace,
         declaration_date: cleanDeclarationDate,
         declaration_agreed: Boolean(declarationAgreed)
@@ -591,8 +616,8 @@ class PlayerAuth {
         aadhaar_number: cleanAadhaar,
         password_hash: passwordHash,
         role: 'PLAYER',
-        status: 'ACTIVE',
-        approval_status: 'APPROVED',
+        status: 'PENDING',
+        approval_status: 'PENDING',
         email_verified: true,
         ...(googleProof ? {
           google_sub: googleProof.sub,
@@ -624,8 +649,8 @@ class PlayerAuth {
 
     return {
       success: true,
-      status: 'ACTIVE',
-      message: 'Player registration completed successfully! You can now log in with your credentials.',
+      status: 'PENDING',
+      message: 'Player registration submitted! Awaiting admin approval to join your selected team.',
       player: {
         id: playerId,
         associationPlayerId: user?.associationPlayerId || associationPlayerId,
@@ -634,8 +659,10 @@ class PlayerAuth {
         role: role || 'Batter',
         category: category || 'Senior Men',
         taluk: taluk || 'Virudhunagar',
-        status: 'ACTIVE',
-        auth_provider: googleProof ? 'GOOGLE' : 'EMAIL_OTP'
+        teamId: resolvedTeamId,
+        teamName: resolvedTeamName,
+        status: 'PENDING',
+        auth_provider: googleProof ? 'GOOGLE' : 'DIRECT'
       }
     };
   }

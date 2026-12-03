@@ -32,27 +32,37 @@ class MatchService {
     const match = await db.models.Match.findOne({ id: matchId }).lean();
     if (!match) throw { status: 404, message: `Match '${matchId}' not found in MongoDB database.` };
 
-    if (match.status === 'SCHEDULED' && match.schedule_confirmation_status !== 'CONFIRMED' && user?.role !== 'ADMIN') {
-      throw { status: 403, message: 'Match schedule is pending confirmation by Admin after team allocations.' };
-    }
-
     const teamMap = await scorerService.getTeamMap();
     const teamA = teamMap[match.team_a_id] || { id: match.team_a_id, name: match.team_a_id };
     const teamB = teamMap[match.team_b_id] || { id: match.team_b_id, name: match.team_b_id };
 
-    const [teamAPlayers, teamBPlayers, teamASubstitutePlayers, teamBSubstitutePlayers, rule15, tournamentDoc] = await Promise.all([
-      scorerService.getSquadForTeam(match.team_a_id, match),
-      scorerService.getSquadForTeam(match.team_b_id, match),
+    const [rawTeamAPlayers, rawTeamBPlayers, teamASubstitutePlayers, teamBSubstitutePlayers, rule15, tournamentDoc, dbVenues] = await Promise.all([
+      scorerService.getSquadForTeam(match.team_a_id, { team_a_id: match.team_a_id, team_b_id: match.team_b_id, team_a_name: match.team_a_name, team_b_name: match.team_b_name }),
+      scorerService.getSquadForTeam(match.team_b_id, { team_a_id: match.team_a_id, team_b_id: match.team_b_id, team_a_name: match.team_a_name, team_b_name: match.team_b_name }),
       scorerService.getSubstitutesForTeam(match.team_a_id, match),
       scorerService.getSubstitutesForTeam(match.team_b_id, match),
       this.getRule15Config(),
       db.models.Tournament.findOne({
         $or: [
           ...(match.tournament_id ? [{ id: match.tournament_id }] : []),
-          ...(match.tournament_name ? [{ name: match.tournament_name }] : [])
+          ...(match.tournament_name
+            ? [{ name: { $regex: new RegExp(`^${String(match.tournament_name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } }]
+            : [])
         ]
-      }).lean()
+      }).lean(),
+      db.models.Venue ? db.models.Venue.find().lean().catch(() => []) : Promise.resolve([])
     ]);
+
+    const xiSetA = new Set((match.team_a_playing_xi || []).map(String));
+    const xiSetB = new Set((match.team_b_playing_xi || []).map(String));
+    const teamAPlayers = (rawTeamAPlayers || []).map(p => ({
+      ...p,
+      is_playing_xi: xiSetA.has(String(p.id)) || (p._id && xiSetA.has(String(p._id)))
+    }));
+    const teamBPlayers = (rawTeamBPlayers || []).map(p => ({
+      ...p,
+      is_playing_xi: xiSetB.has(String(p.id)) || (p._id && xiSetB.has(String(p._id)))
+    }));
 
     const buildTournamentRules = (tDoc, mDoc) => {
       const FORMAT_LABELS = {
@@ -105,10 +115,27 @@ class MatchService {
       ? { ...buildTournamentRules(tournamentDoc, match), ...match.rules_snapshot }
       : buildTournamentRules(tournamentDoc, match);
 
+    const tourVenueList = Array.isArray(tournamentDoc?.venues) && tournamentDoc.venues.length > 0
+      ? tournamentDoc.venues
+      : (Array.isArray(tournamentDoc?.format_config?.venues) && tournamentDoc.format_config.venues.length > 0
+        ? tournamentDoc.format_config.venues
+        : (tournamentDoc?.venue ? String(tournamentDoc.venue).split(',').map(s => s.trim()).filter(Boolean) : []));
+    const dbVenueNames = (dbVenues || []).map(v => v.name || v.venue_name).filter(Boolean);
+    const availableVenues = Array.from(new Set([
+      ...tourVenueList,
+      ...(match.venue ? [match.venue] : []),
+      ...dbVenueNames
+    ].map(v => String(v || '').trim()).filter(Boolean)));
+
     return {
       matchId: match.id,
       tournament: match.tournament_name || 'VPL 2026',
+      stage: match.stage || 'LEAGUE',
+      group_id: match.group_id || null,
+      group_name: match.group_name || null,
       venue: match.venue || 'Kamarajar Stadium, Virudhunagar',
+      available_venues: availableVenues,
+      tournament_venues: tourVenueList,
       overs: Number(tournamentDoc?.overs_per_match || match.overs_per_side || 20),
       rule15,
       tournamentRules,
@@ -150,6 +177,65 @@ class MatchService {
         teamBCompleted: Boolean(match.delay_team_b_completed),
         teamBStoppedElapsed: match.delay_team_b_stopped_elapsed ?? null
       }
+    };
+  }
+
+  async updateMatchVenue(matchId, payload = {}, actorUser = null) {
+    await db.initDb();
+    const cleanVenue = String(payload.venue || '').trim();
+    if (!cleanVenue) {
+      throw { status: 400, message: 'Venue / Ground name is required.' };
+    }
+    const match = await db.models.Match.findOne({ id: matchId });
+    if (!match) {
+      throw { status: 404, message: `Match '${matchId}' not found.` };
+    }
+    if (match.status === 'COMPLETED' || match.status === 'CANCELLED') {
+      throw { status: 400, message: `Cannot change ground for a ${match.status.toLowerCase()} match.` };
+    }
+    const previousVenue = match.venue || 'Not Set';
+    match.venue = cleanVenue;
+    match.venue_maps_url = payload.venue_maps_url
+      ? String(payload.venue_maps_url).trim()
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanVenue + (cleanVenue.toLowerCase().includes('virudhunagar') ? '' : ', Virudhunagar'))}`;
+    match.updated_at = new Date();
+    await match.save();
+
+    // Notify Super Admin about the ground change
+    try {
+      if (db.models.SuperAdminNotification && previousVenue.trim().toLowerCase() !== cleanVenue.toLowerCase()) {
+        const socketService = require('./socketService');
+        const actorName = actorUser?.name || match.assigned_scorer_name || match.scorer_name || 'Scorer';
+        const matchLabel = `${match.team_a_name || match.team_a_id} vs ${match.team_b_name || match.team_b_id}`;
+        const notifDoc = await db.models.SuperAdminNotification.create({
+          id: `SANOTIF-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
+          action: 'EDIT',
+          method: 'PUT',
+          resource: 'Match Ground',
+          title: 'Match Ground Changed by Scorer',
+          message: `${actorName} changed ground for ${matchLabel} (${match.id}) from "${previousVenue}" to "${cleanVenue}".`,
+          endpoint: `/api/scorer/matches/${match.id}/venue`,
+          admin_id: actorUser?.id || match.assigned_scorer_id || null,
+          admin_name: actorName,
+          admin_email: actorUser?.email || '',
+          admin_phone: actorUser?.mobile || actorUser?.phone || '',
+          target_id: match.id,
+          target_name: matchLabel,
+          details: { previous_venue: previousVenue, new_venue: cleanVenue, tournament_name: match.tournament_name },
+          status: 'UNREAD',
+          created_at: new Date()
+        });
+        socketService.broadcastSuperAdminNotification(notifDoc.toObject());
+      }
+    } catch (notifErr) {
+      console.warn('[MatchService] Failed to notify SuperAdmin on ground change:', notifErr?.message || notifErr);
+    }
+
+    return {
+      success: true,
+      matchId: match.id,
+      venue: match.venue,
+      venue_maps_url: match.venue_maps_url
     };
   }
 
@@ -198,10 +284,6 @@ class MatchService {
 
     const match = await db.models.Match.findOne({ id: matchId });
     if (!match) throw { status: 404, message: `Match '${matchId}' not found.` };
-
-    if (match.schedule_confirmation_status !== 'CONFIRMED' && user?.role !== 'ADMIN') {
-      throw { status: 403, message: 'Cannot start match: Schedule confirmation is pending Admin approval.' };
-    }
 
     const winnerTeamId = tossWinner || match.team_a_id;
     const decision = tossDecision || 'BAT';

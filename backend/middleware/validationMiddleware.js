@@ -47,8 +47,8 @@ function validateBody(schema) {
 
 // 1. Delivery Recording & Editing Schema
 const deliverySchema = z.object({
-  runsBatter: z.coerce.number().min(0).max(7).optional().default(0),
-  runsExtras: z.coerce.number().min(0).max(7).optional().default(0),
+  runsBatter: z.coerce.number().min(0).max(20).optional().default(0),
+  runsExtras: z.coerce.number().min(0).max(20).optional().default(0),
   runs: z.coerce.number().min(0).max(7).optional(),
   extraType: z.enum(['NONE', 'WIDE', 'NO_BALL', 'BYE', 'LEG_BYE', 'PENALTY']).optional().default('NONE'),
   wicket: z.boolean().optional().default(false),
@@ -248,13 +248,19 @@ const playerRegistrationSchema = z.object({
 
 const teamRegistrationSchema = z.object({
   teamName: z.string().min(1, 'Team name is required.').max(100),
-  coachName: z.string().min(1, 'Coach name is required.').max(100),
-  coachEmail: z.string().email('Valid coach email address is required.').max(100),
-  coachPhone: z.string().max(25).optional(),
-  coachMobile: z.string().max(25).optional(),
-  phone: z.string().max(25).optional(),
-  mobile: z.string().max(25).optional(),
-  coachAadhaar: z.string().max(20).optional(),
+  coachName: z.preprocess(
+    (val) => (val === null || val === undefined || (typeof val === 'string' && val.trim() === '') ? undefined : String(val).trim()),
+    z.string().max(100).optional()
+  ),
+  coachEmail: z.preprocess(
+    (val) => (val === null || val === undefined || (typeof val === 'string' && val.trim() === '') ? undefined : String(val).trim()),
+    z.string().email('Valid coach email address is required.').max(100).optional()
+  ),
+  coachPhone: z.string().max(25).optional().nullable(),
+  coachMobile: z.string().max(25).optional().nullable(),
+  phone: z.string().max(25).optional().nullable(),
+  mobile: z.string().max(25).optional().nullable(),
+  coachAadhaar: z.string().max(20).optional().nullable(),
   password: z.string().min(4, 'Password must be at least 4 characters.').max(100).optional(),
   city: z.string().max(100).optional(),
   taluk: z.string().max(100).optional(),

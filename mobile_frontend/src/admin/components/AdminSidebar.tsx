@@ -165,12 +165,12 @@ export const AdminSidebar: React.FC<Props> = ({
       : []),
     {
       key: 'users',
-      label: 'Players',
+      label: 'Player Registration',
       icon: c => <UsersIcon size={18} color={c} />
     },
     {
       key: 'players',
-      label: 'Players',
+      label: 'Player Registration',
       icon: c => <PlayersIcon size={18} color={c} />
     },
     {
@@ -180,7 +180,7 @@ export const AdminSidebar: React.FC<Props> = ({
     },
     {
       key: 'assign',
-      label: 'Assign',
+      label: 'Transfer',
       icon: c => <UsersIcon size={18} color={c} />
     },
     {

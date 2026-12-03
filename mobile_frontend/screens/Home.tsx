@@ -746,6 +746,9 @@ export default function HomeScreen() {
             scoreB: payload.scoreB !== undefined ? payload.scoreB : (payload.battingTeamId === m.teamBId ? payload.score : m.scoreB),
             lastDelivery: latestDelivery,
             lastEvent: latestDelivery,
+            currentBatters: payload.currentBatters !== undefined ? payload.currentBatters : m.currentBatters,
+            currentBowler: payload.currentBowler !== undefined ? payload.currentBowler : m.currentBowler,
+            currentInningsNumber: payload.currentInningsNumber !== undefined ? payload.currentInningsNumber : m.currentInningsNumber,
             currentInnings: payload.currentInnings || m.currentInnings,
             status: payload.status || m.status,
             rawStatus: payload.status || m.rawStatus,
@@ -789,8 +792,11 @@ export default function HomeScreen() {
             if (!lm) return m;
             return {
               ...m,
-              scoreA: lm.scoreA !== undefined ? lm.scoreA : m.scoreA,
-              scoreB: lm.scoreB !== undefined ? lm.scoreB : m.scoreB,
+              scoreA: lm.scoreA !== undefined && lm.scoreA !== null ? lm.scoreA : m.scoreA,
+              scoreB: lm.scoreB !== undefined && lm.scoreB !== null ? lm.scoreB : m.scoreB,
+              currentBatters: lm.currentBatters !== undefined ? lm.currentBatters : m.currentBatters,
+              currentBowler: lm.currentBowler !== undefined ? lm.currentBowler : m.currentBowler,
+              currentInningsNumber: lm.currentInningsNumber !== undefined ? lm.currentInningsNumber : m.currentInningsNumber,
               status: lm.status || m.status
             };
           }));
@@ -1471,13 +1477,13 @@ export default function HomeScreen() {
                 const isPostponed = s === 'postponed' || raw === 'POSTPONED' || !!m.isPostponed || !!m.postponement?.is_postponed;
                 const isCompleted = !isPostponed && (s === 'completed' || raw === 'COMPLETED');
                 const isCancelled = !isPostponed && (s === 'cancelled' || raw === 'CANCELLED' || raw === 'ABANDONED');
-                const isFinished = !isPostponed && !isCompleted && !isCancelled && (
+                const isLive = !isPostponed && !isCompleted && !isCancelled && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
+                const isFinished = !isPostponed && !isCompleted && !isCancelled && !isLive && (
                   s === 'finished' ||
                   raw === 'FINISHED' ||
-                  ((s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || s === 'live' || s === 'innings_break' || raw === 'LIVE' || raw === 'INNINGS_BREAK') && isMatchDatePassed(m))
+                  ((s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED') && isMatchDatePassed(m))
                 );
-                const isLive = !isPostponed && !isFinished && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
-                const isUpcoming = !isPostponed && !isFinished && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED');
+                const isUpcoming = !isPostponed && !isFinished && !isLive && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED');
                 return { isPostponed, isLive, isCompleted, isCancelled, isFinished, isUpcoming };
               };
 
@@ -1865,6 +1871,41 @@ export default function HomeScreen() {
                           </View>
                         </View>
 
+                        {/* Live Crease: Current Batsmen & Bowler */}
+                        {isLive && (Array.isArray(m.currentBatters) && m.currentBatters.length > 0 || m.currentBowler) && (
+                          <View
+                            style={{
+                              backgroundColor: '#f8fafc',
+                              borderWidth: 1,
+                              borderColor: '#e2e8f0',
+                              borderRadius: 8,
+                              paddingHorizontal: 10,
+                              paddingVertical: 7,
+                              marginTop: 6,
+                              marginBottom: 4,
+                              gap: 4
+                            }}
+                          >
+                            {Array.isArray(m.currentBatters) && m.currentBatters.length > 0 && (
+                              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                                {m.currentBatters.map((bt: any, bIdx: number) => (
+                                  <Text
+                                    key={bt.id || bIdx}
+                                    style={{ fontSize: 11.5, fontWeight: bt.isStriker ? '800' : '600', color: '#0f172a' }}
+                                  >
+                                    🏏 {bt.name}{bt.isStriker ? '*' : ''} {bt.runs}({bt.balls})
+                                  </Text>
+                                ))}
+                              </View>
+                            )}
+                            {Boolean(m.currentBowler) && (
+                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#0369a1' }}>
+                                ⚾ {m.currentBowler.name}: {m.currentBowler.overs}-{m.currentBowler.maidens ?? 0}-{m.currentBowler.runs ?? 0}-{m.currentBowler.wickets ?? 0}
+                              </Text>
+                            )}
+                          </View>
+                        )}
+
                         {/* VPL Broadcast Live Ball Action Overlay */}
                         {isLive && (() => {
                           const lastDel = m.lastDelivery || m.lastEvent;
@@ -1906,7 +1947,7 @@ export default function HomeScreen() {
                               POSTPONED{m.postponement?.reason ? ` • ${m.postponement.reason}` : (m.postponementReason ? ` • ${m.postponementReason}` : (m.result ? ` • ${m.result}` : ' • Fixture Rescheduling in Progress'))}
                             </Text>
                           </View>
-                        ) : m.result ? (
+                        ) : m.result && !(isLive && /^postponed:/i.test(String(m.result).trim())) ? (
                           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Ionicons name="trophy" size={12} color="#f5c43d" style={{ marginRight: 5 }} />
                             <Text style={[styles.matchStatusNoteGold, isSmallMobile && { fontSize: 11 }]}>{m.result}</Text>
@@ -1929,7 +1970,7 @@ export default function HomeScreen() {
                           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                             <Ionicons name="time-outline" size={12} color="#f5c43d" style={{ marginRight: 4 }} />
                             <Text style={[styles.matchStatusNoteGold, isSmallMobile && { fontSize: 11 }]}>
-                              Live Inning in Progress ({m.overs || 20} Overs)
+                              {m.currentInningsNumber === 2 ? '2nd Innings in Progress' : 'Live Inning in Progress'} ({m.overs || 20} Overs)
                             </Text>
                           </View>
                         ) : isUpcoming ? (
@@ -3568,7 +3609,7 @@ export default function HomeScreen() {
                 <Ionicons name="business-outline" size={15} color="#0e184e" style={{ marginRight: 6 }} />
                 <Text style={styles.sectionTagBadgeText}>GOVERNING CRICKET BODY</Text>
               </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>The Heritage of Cricket in Virudhunagar</Text>
+              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>The Heritage of Cricket in Virudhunagar District</Text>
             </View>
 
             <View style={[styles.aboutGrid, isMobile && { flexDirection: 'column' }]}>

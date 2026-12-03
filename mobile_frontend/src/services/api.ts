@@ -910,8 +910,8 @@ export const ScorerApi = {
   // Team Registration with 15 Squad Players (PDF Module 3)
   registerTeam: async (payload: {
     teamName: string;
-    coachName: string;
-    coachEmail: string;
+    coachName?: string;
+    coachEmail?: string;
     coachPhone?: string;
     coachMobile?: string;
     phone?: string;
@@ -921,7 +921,7 @@ export const ScorerApi = {
     password?: string;
     taluk?: string;
     city?: string;
-    players: Array<{ name: string; email: string; role?: string; jerseyNumber?: number; phone?: string; aadhaar?: string }>;
+    players?: Array<{ name: string; email: string; role?: string; jerseyNumber?: number; phone?: string; aadhaar?: string }>;
     otp?: string;
   }) => {
     const res = await request('/auth/register-team', {
@@ -1434,6 +1434,13 @@ export const ScorerApi = {
     return request(`/scorer/matches/${matchId}/setup`);
   },
 
+  updateMatchVenue: async (matchId: string, venue: string) => {
+    return request(`/scorer/matches/${matchId}/venue`, {
+      method: 'PUT',
+      body: JSON.stringify({ venue })
+    });
+  },
+
   saveDelayTimer: async (matchId: string, payload: any) => {
     return request(`/scorer/matches/${matchId}/delay-timer`, {
       method: 'POST',
@@ -1592,6 +1599,12 @@ export const ScorerApi = {
     return request(`/scorer/matches/${matchId}/deliveries/${deliveryId}`, {
       method: 'PATCH',
       body: JSON.stringify(delivery)
+    });
+  },
+
+  deleteDelivery: async (matchId: string, deliveryId: string) => {
+    return request(`/scorer/matches/${matchId}/deliveries/${deliveryId}`, {
+      method: 'DELETE'
     });
   },
 

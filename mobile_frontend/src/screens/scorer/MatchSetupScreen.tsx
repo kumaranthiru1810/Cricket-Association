@@ -58,6 +58,10 @@ export default function MatchSetupScreen() {
   const [teamBCompleted, setTeamBCompleted] = useState<boolean>(false);
   const [teamBStoppedElapsed, setTeamBStoppedElapsed] = useState<number | null>(null);
   const [setupStep, setSetupStep] = useState<1 | 2>(1);
+  const [editingVenue, setEditingVenue] = useState<boolean>(false);
+  const [venueDraft, setVenueDraft] = useState<string>('');
+  const [savingVenue, setSavingVenue] = useState<boolean>(false);
+  const [fallbackTourVenues, setFallbackTourVenues] = useState<string[]>([]);
 
   const persistDelayState = (next: {
     running?: boolean;
@@ -120,6 +124,26 @@ export default function MatchSetupScreen() {
       const res = await ScorerApi.getMatchSetup(matchId);
       if (res && res.data) {
         setSetupData(res.data);
+        const backendTourVenues: string[] = Array.isArray(res.data.tournament_venues) ? res.data.tournament_venues : [];
+        if (backendTourVenues.length === 0 && res.data.tournament) {
+          ScorerApi.getTournaments()
+            .then((tRes: any) => {
+              const tList = Array.isArray(tRes) ? tRes : (Array.isArray(tRes?.tournaments) ? tRes.tournaments : (Array.isArray(tRes?.data) ? tRes.data : []));
+              const tName = String(res.data.tournament || '').trim().toLowerCase();
+              const matchedTour = tList.find((t: any) => String(t.name || '').trim().toLowerCase() === tName);
+              if (matchedTour) {
+                const rawV = Array.isArray(matchedTour.venues) && matchedTour.venues.length > 0
+                  ? matchedTour.venues
+                  : (Array.isArray(matchedTour.format_config?.venues) && matchedTour.format_config.venues.length > 0
+                    ? matchedTour.format_config.venues
+                    : (matchedTour.venue ? String(matchedTour.venue).split(',').map((s: string) => s.trim()).filter(Boolean) : []));
+                setFallbackTourVenues(Array.from(new Set(rawV.map((v: any) => String(v || '').trim()).filter(Boolean))));
+              }
+            })
+            .catch(() => {});
+        } else {
+          setFallbackTourVenues([]);
+        }
         setTossWinner(res.data.tossWinner || res.data.teamA?.id || '');
         if (res.data.tossDecision) {
           setTossDecision(res.data.tossDecision);
@@ -163,21 +187,21 @@ export default function MatchSetupScreen() {
           }
         }
 
-        // Initialize Attendance for Team A (Default: pre-selected 11 or pre-allocated Playing XI)
+        // Initialize Attendance for Team A (Only pre-check if Admin allocated Playing XI; otherwise Scorer selects)
         const attA: Record<string, boolean> = {};
         const teamAPlayersList = res.data.teamAPlayers || [];
         const hasAllocatedA = teamAPlayersList.some((p: any) => p.is_playing_xi);
-        teamAPlayersList.forEach((p: any, idx: number) => {
-          attA[p.id] = hasAllocatedA ? Boolean(p.is_playing_xi) : idx < 11;
+        teamAPlayersList.forEach((p: any) => {
+          attA[p.id] = hasAllocatedA ? Boolean(p.is_playing_xi) : false;
         });
         setAttendanceA(attA);
 
-        // Initialize Attendance for Team B (Default: pre-selected 11 or pre-allocated Playing XI)
+        // Initialize Attendance for Team B (Only pre-check if Admin allocated Playing XI; otherwise Scorer selects)
         const attB: Record<string, boolean> = {};
         const teamBPlayersList = res.data.teamBPlayers || [];
         const hasAllocatedB = teamBPlayersList.some((p: any) => p.is_playing_xi);
-        teamBPlayersList.forEach((p: any, idx: number) => {
-          attB[p.id] = hasAllocatedB ? Boolean(p.is_playing_xi) : idx < 11;
+        teamBPlayersList.forEach((p: any) => {
+          attB[p.id] = hasAllocatedB ? Boolean(p.is_playing_xi) : false;
         });
         setAttendanceB(attB);
 
@@ -901,8 +925,117 @@ export default function MatchSetupScreen() {
                     <Text style={styles.detailVal} numberOfLines={1}>{setupData?.tournament || 'District Championship'}</Text>
                   </View>
                   <View style={styles.detailItem}>
-                    <Text style={styles.detailLabel}>VENUE</Text>
-                    <Text style={styles.detailVal} numberOfLines={1}>{setupData?.venue || 'Kamarajar Stadium, Virudhunagar'}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <Text style={styles.detailLabel}>VENUE / GROUND</Text>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setVenueDraft(setupData?.venue || '');
+                          setEditingVenue(prev => !prev);
+                        }}
+                        style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 5, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' }}
+                      >
+                        <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#1D4ED8' }}>
+                          {editingVenue ? 'Cancel' : 'Change Ground'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    {!editingVenue ? (
+                      <Text style={styles.detailVal} numberOfLines={1}>{setupData?.venue || 'Kamarajar Stadium, Virudhunagar'}</Text>
+                    ) : (
+                      <View style={{ marginTop: 6, gap: 6 }}>
+                        {(() => {
+                          const rawList: string[] =
+                            Array.isArray(setupData?.tournament_venues) && setupData.tournament_venues.length > 0
+                              ? setupData.tournament_venues
+                              : (fallbackTourVenues.length > 0
+                                ? fallbackTourVenues
+                                : (Array.isArray(setupData?.available_venues) ? setupData.available_venues : []));
+                          const tourVenues = Array.from(new Set([
+                            ...rawList,
+                            ...(venueDraft ? [venueDraft] : [])
+                          ].map(v => String(v || '').trim()).filter(Boolean)));
+
+                          return (
+                            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                              {Platform.OS === 'web' && tourVenues.length > 0 ? (
+                                <select
+                                  aria-label="Select Ground"
+                                  value={venueDraft}
+                                  onChange={(e: any) => setVenueDraft(e.target.value)}
+                                  style={{
+                                    flex: 1,
+                                    padding: '7px 10px',
+                                    fontSize: '12px',
+                                    fontWeight: '700',
+                                    borderRadius: '6px',
+                                    border: '1.5px solid #cbd5e1',
+                                    backgroundColor: '#ffffff',
+                                    color: '#0f172a',
+                                    outline: 'none',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  <option value="" disabled>Select Ground...</option>
+                                  {tourVenues.map((vName: string) => (
+                                    <option key={vName} value={vName}>{vName}</option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                  {tourVenues.map((vName: string) => {
+                                    const isSel = venueDraft.trim().toLowerCase() === vName.trim().toLowerCase();
+                                    return (
+                                      <TouchableOpacity
+                                        key={vName}
+                                        onPress={() => setVenueDraft(vName)}
+                                        style={{
+                                          paddingHorizontal: 8,
+                                          paddingVertical: 5,
+                                          borderRadius: 6,
+                                          borderWidth: 1,
+                                          borderColor: isSel ? '#0f766e' : '#cbd5e1',
+                                          backgroundColor: isSel ? '#ccfbf1' : '#f8fafc'
+                                        }}
+                                      >
+                                        <Text style={{ fontSize: 11.5, fontWeight: isSel ? '800' : '600', color: isSel ? '#0f766e' : '#334155' }}>
+                                          {vName}
+                                        </Text>
+                                      </TouchableOpacity>
+                                    );
+                                  })}
+                                </View>
+                              )}
+                              <TouchableOpacity
+                                disabled={savingVenue || !venueDraft.trim()}
+                                onPress={async () => {
+                                  if (!venueDraft.trim()) return;
+                                  setSavingVenue(true);
+                                  try {
+                                    const res = await ScorerApi.updateMatchVenue(matchId, venueDraft.trim());
+                                    setSetupData((prev: any) => ({ ...prev, venue: res?.venue || venueDraft.trim() }));
+                                    setEditingVenue(false);
+                                  } catch (err: any) {
+                                    showError('Error', err?.message || 'Failed to update ground.');
+                                  } finally {
+                                    setSavingVenue(false);
+                                  }
+                                }}
+                                style={{
+                                  paddingHorizontal: 12,
+                                  paddingVertical: 8,
+                                  borderRadius: 6,
+                                  backgroundColor: savingVenue || !venueDraft.trim() ? '#94a3b8' : '#0f766e'
+                                }}
+                              >
+                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#ffffff' }}>
+                                  {savingVenue ? 'Saving...' : 'Save'}
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                          );
+                        })()}
+                      </View>
+                    )}
                   </View>
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>OVERS PER SIDE</Text>
@@ -911,12 +1044,6 @@ export default function MatchSetupScreen() {
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>MATCH STATUS</Text>
                     <Text style={[styles.detailVal, { color: '#eab308' }]}>{setupData?.status || 'SCHEDULED'}</Text>
-                  </View>
-                  <View style={styles.detailItem}>
-                    <Text style={styles.detailLabel}>TOURNAMENT FORMAT</Text>
-                    <Text style={styles.detailVal} numberOfLines={1}>
-                      {setupData?.tournamentRules?.tournament_format_label || 'Single Round Robin'}
-                    </Text>
                   </View>
                   {setupData?.tournamentRules?.match_stage ? (
                     <View style={styles.detailItem}>
@@ -2112,8 +2239,7 @@ function getStyles(isDesktop: boolean) {
       color: '#15803d'
     },
     playerNameAbsent: {
-      color: '#64748b',
-      textDecorationLine: 'line-through'
+      color: '#64748b'
     },
     playerNameSub: {
       color: '#475569'

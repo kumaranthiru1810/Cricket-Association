@@ -78,50 +78,50 @@ function generateCommentary(strikerName, bowlerName, runsBatter, runsExtras, ext
 
   if (wicket) {
     switch (wicketType) {
-      case 'BOWLED': return `OUT! Clean bowled! ${bowlerName} rattles the timber! ${victim} has to walk.`;
-      case 'CAUGHT': return `OUT! Caught! ${victim} slices it in the air${posText} and taken cleanly by ${fielderName || 'the fielder'}! Breakthrough for ${bowlerName}!`;
-      case 'CAUGHT_BEHIND': return `OUT! Edged and taken! Wicketkeeper ${fielderName || 'behind the stumps'} takes a clean catch! ${victim} departs off ${bowlerName}!`;
-      case 'CAUGHT_AND_BOWLED': return `OUT! Caught & Bowled! Sensational reflex return catch by ${bowlerName}! ${victim} is out!`;
-      case 'LBW': return `OUT! Plumb in front! Huge appeal and the umpire raises the finger. LBW given! ${victim} departs.`;
-      case 'RUN_OUT': return `OUT! RUN OUT! Direct hit${posText}${fielderText}! ${victim} is caught well short of the crease!`;
-      case 'STUMPED': return `OUT! Stumped! ${victim} dances down the track, beaten in the flight by ${bowlerName}, keeper whips off the bails!`;
-      case 'HIT_WICKET': return `OUT! Hit wicket! ${victim} accidentally dislodges the bails while playing the stroke!`;
+      case 'BOWLED': return `${bowlerName} to ${strikerName}: OUT! Clean bowled! ${bowlerName} rattles the timber! ${victim} has to walk.`;
+      case 'CAUGHT': return `${bowlerName} to ${strikerName}: OUT! Caught! ${victim} slices it in the air${posText} and taken cleanly by ${fielderName || 'the fielder'}!`;
+      case 'CAUGHT_BEHIND': return `${bowlerName} to ${strikerName}: OUT! Edged and taken! Wicketkeeper ${fielderName || 'behind the stumps'} takes a clean catch! ${victim} departs.`;
+      case 'CAUGHT_AND_BOWLED': return `${bowlerName} to ${strikerName}: OUT! Caught & Bowled! Sensational reflex return catch by ${bowlerName}! ${victim} is out!`;
+      case 'LBW': return `${bowlerName} to ${strikerName}: OUT! Plumb in front! Huge appeal and the umpire raises the finger. LBW given! ${victim} departs.`;
+      case 'RUN_OUT': return `${bowlerName} to ${strikerName}: OUT! RUN OUT! Direct hit${posText}${fielderText}! ${victim} is caught well short of the crease!`;
+      case 'STUMPED': return `${bowlerName} to ${strikerName}: OUT! Stumped! ${victim} dances down the track, beaten in the flight by ${bowlerName}, keeper${fielderText} whips off the bails!`;
+      case 'HIT_WICKET': return `${bowlerName} to ${strikerName}: OUT! Hit wicket! ${victim} accidentally dislodges the bails while playing the stroke!`;
       case 'RETIRED_OUT': return `${victim} has retired out and returns to the pavilion.`;
-      default: return `OUT! ${victim} dismissed (${wicketType || 'Wicket'}).`;
+      default: return `${bowlerName} to ${strikerName}: OUT! ${victim} dismissed (${wicketType || 'Wicket'}).`;
     }
   }
 
   if (extraType === 'WIDE') {
-    const extraRuns = runsExtras > 1 ? ` plus ${runsExtras - 1} extra runs` : '';
-    return `Wide ball signaled by the umpire. 1 extra run${extraRuns}.`;
+    const extraRuns = runsExtras > 1 ? ` plus ${runsExtras - 1} additional run${runsExtras - 1 > 1 ? 's' : ''}` : '';
+    return `${bowlerName} to ${strikerName}: Wide ball signaled by the umpire. 1 extra run${extraRuns}.`;
   }
   if (extraType === 'NO_BALL') {
-    const batText = runsBatter > 0 ? ` and ${strikerName} scores ${runsBatter} runs` : '';
-    return `No ball! Bowler oversteps. 1 extra${batText}. Free hit coming up.`;
+    const batText = runsBatter > 0 ? ` and ${strikerName} scores ${runsBatter} run${runsBatter > 1 ? 's' : ''}` : '';
+    return `${bowlerName} to ${strikerName}: No ball! 1 extra${batText}. Free hit coming up.`;
   }
   if (extraType === 'BYE') {
-    return `${runsExtras} bye${runsExtras > 1 ? 's' : ''} signaled as the ball beats batter and wicketkeeper.`;
+    return `${bowlerName} to ${strikerName}: ${runsExtras} bye${runsExtras > 1 ? 's' : ''} signaled as the ball beats batter and wicketkeeper.`;
   }
   if (extraType === 'LEG_BYE') {
-    return `${runsExtras} leg bye${runsExtras > 1 ? 's' : ''} taken after deflecting off the pads${posText}.`;
+    return `${bowlerName} to ${strikerName}: ${runsExtras} leg bye${runsExtras > 1 ? 's' : ''} taken after deflecting off the pads${posText}.`;
   }
 
   if (runsBatter === 6) {
-    return `SIX! Magnificent stroke by ${strikerName}! Clean connection over the boundary${posText}!`;
+    return `${bowlerName} to ${strikerName}: SIX! Magnificent stroke by ${strikerName}! Clean connection over the boundary${posText}!`;
   }
   if (runsBatter === 4) {
-    return `FOUR! Beautifully timed drive by ${strikerName}! Pierces the infield${posText} and races away to the fence!`;
+    return `${bowlerName} to ${strikerName}: FOUR! Beautifully timed drive by ${strikerName}! Pierces the infield${posText} and races away to the fence!`;
   }
   if (runsBatter === 3) {
-    return `3 runs. Excellent placement${posText} and great running between the wickets.`;
+    return `${bowlerName} to ${strikerName}: 3 runs. Excellent placement${posText} by ${strikerName} and great running between the wickets.`;
   }
   if (runsBatter === 2) {
-    return `2 runs. Worked into the gap${posText}, easy double taken.`;
+    return `${bowlerName} to ${strikerName}: 2 runs. ${strikerName} works it into the gap${posText}, easy double taken.`;
   }
   if (runsBatter === 1) {
-    return `1 run. ${strikerName} rotates the strike with a push${posText}.`;
+    return `${bowlerName} to ${strikerName}: 1 run. ${strikerName} rotates the strike with a push${posText}.`;
   }
-  return `Dot ball. Good bowling by ${bowlerName}, solid defense${posText}.`;
+  return `${bowlerName} to ${strikerName}: Dot ball. Good bowling by ${bowlerName}, solid defense by ${strikerName}${posText}.`;
 }
 
 function toDecimalOvers(oversVal, ballsVal = 0, isAllOut = false, maxOvers = 20) {

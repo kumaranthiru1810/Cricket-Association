@@ -447,6 +447,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [scorers, setScorers] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [umpires, setUmpires] = useState<any[]>([]);
+  const [totalPlayersCount, setTotalPlayersCount] = useState<number>(0);
   const [newsList, setNewsList] = useState<any[]>([]);
 
   // Filters
@@ -568,8 +569,61 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     timing_mode: 'AUTO' as 'AUTO' | 'MANUAL',
     toss_time_window: '',
     first_ball_time: '',
-    scorer_reporting_time: ''
+    scorer_reporting_time: '',
+    stage: 'LEAGUE' as 'LEAGUE' | 'SUPER_LEAGUE' | 'SEMI_FINAL' | 'FINAL',
+    group_id: '',
+    group_name: ''
   });
+  const [stageDropdownOpen, setStageDropdownOpen] = useState<boolean>(false);
+  const [groupDropdownOpen, setGroupDropdownOpen] = useState<boolean>(false);
+  const [scheduleTournamentProgression, setScheduleTournamentProgression] = useState<any | null>(null);
+  const [scheduleTournamentDetails, setScheduleTournamentDetails] = useState<any | null>(null);
+
+  const selectedScheduleTournament = useMemo(() => {
+    const normName = (scheduleForm.tournament_name || '').trim().toLowerCase();
+    const base =
+      tournamentsList.find(
+        (t: any) =>
+          (scheduleForm.tournament_id && (t.id === scheduleForm.tournament_id || t._id === scheduleForm.tournament_id)) ||
+          (normName && (t.name || '').trim().toLowerCase() === normName)
+      ) || null;
+    if (scheduleTournamentDetails) {
+      return base ? { ...base, ...scheduleTournamentDetails } : scheduleTournamentDetails;
+    }
+    return base;
+  }, [tournamentsList, scheduleForm.tournament_id, scheduleForm.tournament_name, scheduleTournamentDetails]);
+
+  useEffect(() => {
+    const normName = (scheduleForm.tournament_name || '').trim().toLowerCase();
+    const targetTid =
+      scheduleForm.tournament_id ||
+      tournamentsList.find((t: any) => (t.name || '').trim().toLowerCase() === normName)?.id ||
+      tournamentsList.find((t: any) => (t.name || '').trim().toLowerCase() === normName)?._id;
+    if (!scheduleModalOpen || !targetTid) {
+      setScheduleTournamentProgression(null);
+      setScheduleTournamentDetails(null);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      ScorerApi.getGroupPointsTable(targetTid).catch(() => null),
+      ScorerApi.getTournamentById(targetTid).catch(() => null)
+    ]).then(([gpRes, tourRes]) => {
+      if (cancelled) return;
+      if (gpRes && gpRes.success) {
+        setScheduleTournamentProgression(gpRes);
+      } else {
+        setScheduleTournamentProgression(null);
+      }
+      const tData = tourRes?.tournament || tourRes?.data || null;
+      if (tData) {
+        setScheduleTournamentDetails(tData);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scheduleModalOpen, scheduleForm.tournament_id, scheduleForm.tournament_name, tournamentsList]);
   const currentDateTimeVal = useMemo(() => {
     return validateScheduleDateTime(scheduleForm.match_date, scheduleForm.match_time);
   }, [scheduleForm.match_date, scheduleForm.match_time]);
@@ -985,6 +1039,20 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       setScorers(backendScorers);
       setUmpires(backendUmpires);
 
+      // Fetch real total players count from DB
+      try {
+        const dashStats = await adminApi.getDashboardStats();
+        if (dashStats?.success && dashStats?.stats?.totalPlayers !== undefined) {
+          setTotalPlayersCount(Number(dashStats.stats.totalPlayers) || 0);
+        } else {
+          const fallbackPlayers = backendTeams.reduce((acc, t) => acc + (Array.isArray(t.members) ? t.members.length : 0), 0);
+          setTotalPlayersCount(fallbackPlayers);
+        }
+      } catch (_e) {
+        const fallbackPlayers = backendTeams.reduce((acc, t) => acc + (Array.isArray(t.members) ? t.members.length : 0), 0);
+        setTotalPlayersCount(fallbackPlayers);
+      }
+
       // 2. Fetch live news from MongoDB
       const newsRes = await ScorerApi.getNews();
       const newsData = (newsRes && (Array.isArray(newsRes.data) ? newsRes.data : (Array.isArray(newsRes.news) ? newsRes.news : []))) || [];
@@ -1062,6 +1130,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         if (nameKey) names.add(nameKey);
         list.push({
           id,
+          altIds: [id, c.id, c._id, c.team_id, c.teamId].filter(Boolean).map(String),
           name: teamName || id,
           taluk: c.taluk || 'Virudhunagar',
           coachName: c.coach?.name || c.coach_name || 'Head Coach',
@@ -1079,17 +1148,148 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         if (nameKey) names.add(nameKey);
         list.push({
           id,
+          altIds: [id, t.id, t.teamId, t._id, t.mongoId].filter(Boolean).map(String),
           name: teamName || id,
           taluk: t.taluk || 'District League',
           coachName: t.coach?.name || 'Head Coach',
           coachEmail: t.coach?.email || `${(t.teamName || id).toLowerCase().replace(/\s+/g, '')}@cfvd.org`
         });
+      } else if (id && nameKey && names.has(nameKey)) {
+        const existing = list.find(item => item.name.toLowerCase() === nameKey);
+        if (existing) {
+          const extra = [id, t.id, t.teamId, t._id, t.mongoId].filter(Boolean).map(String);
+          existing.altIds = Array.from(new Set([...(existing.altIds || []), ...extra]));
+        }
       }
     });
 
     // No fake teams pushed - uses only actual registered teams
     return list;
   }, [allClubsList, teams]);
+
+  const availableStageGroups = useMemo(() => {
+    if (scheduleForm.stage === 'LEAGUE') {
+      if (Array.isArray(selectedScheduleTournament?.groups) && selectedScheduleTournament.groups.length > 0) {
+        return selectedScheduleTournament.groups;
+      }
+      if (Array.isArray(selectedScheduleTournament?.format_config?.groups_snapshot) && selectedScheduleTournament.format_config.groups_snapshot.length > 0) {
+        return selectedScheduleTournament.format_config.groups_snapshot.map((g: any) => ({
+          id: g.id || g.key,
+          name: g.name || g.key || g.id,
+          teams: Array.isArray(g.teams) ? g.teams : []
+        }));
+      }
+      const manual = selectedScheduleTournament?.format_config?.manual_groups;
+      if (manual && typeof manual === 'object' && Object.keys(manual).length > 0) {
+        return Object.entries(manual).map(([k, v]) => ({
+          id: k,
+          name: k.replace(/^GROUP_/, 'Group '),
+          teams: Array.isArray(v) ? v : []
+        }));
+      }
+      if (scheduleTournamentProgression?.groups && typeof scheduleTournamentProgression.groups === 'object' && Object.keys(scheduleTournamentProgression.groups).length > 0) {
+        return Object.entries(scheduleTournamentProgression.groups).map(([k, rows]: [string, any]) => ({
+          id: k,
+          name: scheduleTournamentProgression.group_names?.[k] || k.replace(/_/g, ' '),
+          teams: Array.isArray(rows) ? rows.map((r: any) => r.team_id) : []
+        }));
+      }
+      return [];
+    }
+    if (scheduleForm.stage === 'SUPER_LEAGUE') {
+      if (Array.isArray(selectedScheduleTournament?.super_league_groups) && selectedScheduleTournament.super_league_groups.length > 0) {
+        return selectedScheduleTournament.super_league_groups;
+      }
+      if (scheduleTournamentProgression?.super_league_groups && typeof scheduleTournamentProgression.super_league_groups === 'object' && Object.keys(scheduleTournamentProgression.super_league_groups).length > 0) {
+        return Object.entries(scheduleTournamentProgression.super_league_groups).map(([k, rows]: [string, any]) => ({
+          id: k,
+          name: scheduleTournamentProgression.super_league_group_names?.[k] || k.replace(/_/g, ' '),
+          teams: Array.isArray(rows) ? rows.map((r: any) => r.team_id) : []
+        }));
+      }
+      return [];
+    }
+    return [];
+  }, [scheduleForm.stage, selectedScheduleTournament, scheduleTournamentProgression]);
+
+  const stageFilteredTeams = useMemo(() => {
+    if (scheduleForm.stage === 'LEAGUE' || scheduleForm.stage === 'SUPER_LEAGUE') {
+      if (scheduleForm.group_id) {
+        const grp = availableStageGroups.find((g: any) => g.id === scheduleForm.group_id || g.name === scheduleForm.group_name);
+        if (grp && Array.isArray(grp.teams)) {
+          const teamSet = new Set(grp.teams.map(String));
+          const partTeams: any[] = Array.isArray(selectedScheduleTournament?.participating_teams)
+            ? selectedScheduleTournament.participating_teams
+            : [];
+          const progRows: any[] = scheduleForm.stage === 'LEAGUE'
+            ? (scheduleTournamentProgression?.groups?.[grp.id] || [])
+            : (scheduleTournamentProgression?.super_league_groups?.[grp.id] || []);
+
+          const matched: any[] = [];
+          const coveredIds = new Set<string>();
+
+          availableTeams.forEach(tm => {
+            const tmIds = [tm.id, ...(tm.altIds || [])].map(String);
+            const matchedId = tmIds.find(aid => teamSet.has(aid));
+            if (matchedId) {
+              matched.push({ ...tm, id: matchedId });
+              tmIds.forEach(aid => coveredIds.add(aid));
+            }
+          });
+
+          grp.teams.forEach((tidRaw: any) => {
+            const tid = String(tidRaw);
+            if (!coveredIds.has(tid)) {
+              const pTeam = partTeams.find(pt => String(pt.id) === tid || String(pt.team_id) === tid);
+              const rTeam = progRows.find(pr => String(pr.team_id) === tid);
+              const resolvedName = pTeam?.name || rTeam?.team_name || tid;
+              matched.push({
+                id: tid,
+                name: resolvedName,
+                taluk: pTeam?.city || grp.name || 'District League',
+                coachName: pTeam?.coach_name || 'Head Coach'
+              });
+              coveredIds.add(tid);
+            }
+          });
+
+          return matched;
+        }
+      }
+      if (availableStageGroups.length > 0) {
+        return [];
+      }
+      return availableTeams;
+    }
+    if (scheduleForm.stage === 'SEMI_FINAL') {
+      const topOne: any[] = Array.isArray(scheduleTournamentProgression?.super_league_top_one)
+        ? scheduleTournamentProgression.super_league_top_one
+        : [];
+      const topIds = new Set(topOne.map((t: any) => t.team_id));
+      const matched = availableTeams.filter(tm => topIds.has(tm.id));
+      // Include any qualified team even if not in availableTeams cache
+      topOne.forEach((qt: any) => {
+        if (!matched.some(m => m.id === qt.team_id)) {
+          matched.push({ id: qt.team_id, name: qt.team_name || qt.team_id, taluk: qt.group_name || 'Super League', coachName: 'Qualified #1' });
+        }
+      });
+      return matched;
+    }
+    if (scheduleForm.stage === 'FINAL') {
+      const winners: any[] = Array.isArray(scheduleTournamentProgression?.semi_final_winners)
+        ? scheduleTournamentProgression.semi_final_winners
+        : [];
+      const winIds = new Set(winners.map((w: any) => w.team_id));
+      const matched = availableTeams.filter(tm => winIds.has(tm.id));
+      winners.forEach((w: any) => {
+        if (!matched.some(m => m.id === w.team_id)) {
+          matched.push({ id: w.team_id, name: w.team_name || w.team_id, taluk: 'Semi Final Winner', coachName: 'Finalist' });
+        }
+      });
+      return matched;
+    }
+    return availableTeams;
+  }, [scheduleForm.stage, scheduleForm.group_id, scheduleForm.group_name, availableStageGroups, availableTeams, scheduleTournamentProgression]);
 
   // Comprehensive stadiums / venues with detailed metadata fetched from database & district registry
   const availableVenues = useMemo(() => {
@@ -1160,6 +1360,51 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
     return list;
   }, [venuesList, scheduleForm?.venue]);
+
+  const tournamentFilteredVenues = useMemo(() => {
+    const rawList: string[] = Array.isArray(selectedScheduleTournament?.venues) && selectedScheduleTournament.venues.length > 0
+      ? selectedScheduleTournament.venues
+      : (Array.isArray(selectedScheduleTournament?.format_config?.venues) && selectedScheduleTournament.format_config.venues.length > 0
+        ? selectedScheduleTournament.format_config.venues
+        : (selectedScheduleTournament?.venue
+          ? String(selectedScheduleTournament.venue).split(',').map((s: string) => s.trim()).filter(Boolean)
+          : []));
+
+    const uniqueNames = Array.from(new Set(rawList.map(v => String(v || '').trim()).filter(Boolean)));
+    if (uniqueNames.length === 0) {
+      return availableVenues;
+    }
+
+    return uniqueNames.map((vName, idx) => {
+      const matched = availableVenues.find(av => (av?.name || '').trim().toLowerCase() === vName.toLowerCase());
+      if (matched) return matched;
+      return {
+        id: `TOUR-VEN-${idx}`,
+        name: vName,
+        location: 'Tournament Venue',
+        capacity: 5000,
+        floodlights: false,
+        description: 'Configured tournament stadium'
+      };
+    });
+  }, [selectedScheduleTournament, availableVenues]);
+
+  useEffect(() => {
+    if (!scheduleModalOpen || editingMatch) return;
+    if (tournamentFilteredVenues.length === 0) return;
+    const currentNorm = (scheduleForm.venue || '').trim().toLowerCase();
+    const isValid = tournamentFilteredVenues.some(v => (v?.name || '').trim().toLowerCase() === currentNorm);
+    if (!isValid) {
+      const firstVenue = tournamentFilteredVenues[0];
+      if (firstVenue?.name) {
+        setScheduleForm(prev => ({
+          ...prev,
+          venue: firstVenue.name,
+          venue_maps_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(firstVenue.name + ' ' + (firstVenue.location || ''))}`
+        }));
+      }
+    }
+  }, [scheduleModalOpen, editingMatch, tournamentFilteredVenues, scheduleForm.venue]);
 
   // Comprehensive registered and dynamic umpires for selection (strictly approved/active UMPIRE role only)
   const availableUmpires = useMemo(() => {
@@ -1374,6 +1619,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     setEligibleClubsDropdownOpen(false);
     setFormatDropdownOpen(false);
     setScorerDropdownOpen(false);
+    setStageDropdownOpen(false);
+    setGroupDropdownOpen(false);
     setClockModalVisible(false);
     setTournamentSearchQuery('');
     setTeamSearchQueryA('');
@@ -1410,7 +1657,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         timing_mode: ((matchToEdit.toss_time_window || matchToEdit.first_ball_time) ? 'MANUAL' : 'AUTO') as 'AUTO' | 'MANUAL',
         toss_time_window: matchToEdit.toss_time_window || '',
         first_ball_time: matchToEdit.first_ball_time || '',
-        scorer_reporting_time: matchToEdit.scorer_reporting_time || ''
+        scorer_reporting_time: matchToEdit.scorer_reporting_time || '',
+        stage: ((matchToEdit.stage || 'LEAGUE').toUpperCase()) as 'LEAGUE' | 'SUPER_LEAGUE' | 'SEMI_FINAL' | 'FINAL',
+        group_id: matchToEdit.group_id || '',
+        group_name: matchToEdit.group_name || ''
       };
       setScheduleForm(formData);
       initialScheduleFormRef.current = { ...formData };
@@ -1453,7 +1703,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         timing_mode: 'AUTO' as 'AUTO' | 'MANUAL',
         toss_time_window: '',
         first_ball_time: '',
-        scorer_reporting_time: ''
+        scorer_reporting_time: '',
+        stage: 'LEAGUE' as 'LEAGUE' | 'SUPER_LEAGUE' | 'SEMI_FINAL' | 'FINAL',
+        group_id: '',
+        group_name: ''
       };
       setScheduleForm(formData);
       initialScheduleFormRef.current = { ...formData };
@@ -1516,6 +1769,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   // Step 2 -> Step 3 validation (Requirement 3.B)
   const handleProceedToStep3 = async () => {
     setScheduleFormError(null);
+    if ((scheduleForm.stage === 'LEAGUE' && availableStageGroups.length > 0) || scheduleForm.stage === 'SUPER_LEAGUE') {
+      if (!scheduleForm.group_id) {
+        setScheduleFormError(`Please select a ${scheduleForm.stage === 'SUPER_LEAGUE' ? 'Super League ' : ''}Group before selecting teams.`);
+        await showWarning(
+          'Group Required',
+          `Please select a ${scheduleForm.stage === 'SUPER_LEAGUE' ? 'Super League ' : ''}Group first.`
+        );
+        return;
+      }
+    }
     const effectiveA = (scheduleForm.team_a_name || scheduleForm.team_a_id || '').trim();
     const effectiveB = (scheduleForm.team_b_name || scheduleForm.team_b_id || '').trim();
     if (!effectiveA || !effectiveB) {
@@ -1754,6 +2017,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         match_time: match_time.trim(),
         match_type,
         overs_per_side: Number(overs),
+        stage: scheduleForm.stage || 'LEAGUE',
+        group_id: scheduleForm.group_id || null,
+        group_name: scheduleForm.group_name || null,
+        group_key: scheduleForm.group_id || null,
         assigned_scorer_id: scheduleForm.assigned_scorer_id || scheduleForm.assigned_scorer_name || 'SCR-101',
         assigned_scorer_name: scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || '',
         scorer_name: scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || '',
@@ -1769,6 +2036,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         notes: match_notes || ''
       };
 
+      let newlyCreatedMatch: any = null;
       if (editingMatch) {
         await ScorerApi.updateMatch(editingMatch.id, payload);
         const alertMsg = notifyTeamsOnTimeChange
@@ -1783,13 +2051,14 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         );
       } else {
         const res = await ScorerApi.scheduleMatch(payload);
-        const newId = res?.match?.id || res?.match?._id || 'Created';
-        showNotification(`✓ New match fixture successfully scheduled (ID: ${newId}).`);
+        newlyCreatedMatch = res?.match || null;
+        const newId = newlyCreatedMatch?.id || newlyCreatedMatch?._id || 'Created';
+        showNotification(`✓ New match fixture successfully scheduled (ID: ${newId}) and released to Scorer.`);
 
         // Requirement 3.E: Successful Scheduling dialog
         await showSuccess(
           'Match Scheduled Successfully!',
-          `The fixture between ${teamAName} and ${teamBName} has been saved successfully.`
+          `The fixture between ${teamAName} and ${teamBName} has been saved and sent to the assigned Scorer.`
         );
       }
 
@@ -2368,14 +2637,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       else if (matchFilter === 'POSTPONED') matchStatusFilter = statusUpper === 'POSTPONED' || !!m.postponement?.is_postponed;
       else if (matchFilter === 'REQUESTS') matchStatusFilter = m.umpire_postponement_request?.status === 'PENDING';
 
-      const q = matchSearchQuery.toLowerCase().trim();
+      const q = matchSearchQuery.toLowerCase().trim().replace(/\s+/g, ' ');
+      const teamA = (m.team_a_name || m.team_a_id || '').toLowerCase();
+      const teamB = (m.team_b_name || m.team_b_id || '').toLowerCase();
+      const searchableText = [
+        teamA,
+        teamB,
+        `${teamA} vs ${teamB}`,
+        `${teamB} vs ${teamA}`,
+        `${teamA} v ${teamB}`,
+        `${teamB} v ${teamA}`,
+        (m.venue || '').toLowerCase(),
+        (m.tournament_name || '').toLowerCase(),
+        (m.id || '').toLowerCase(),
+        (m.match_date || '').toLowerCase(),
+        (m.assigned_scorer_name || m.scorer_name || '').toLowerCase()
+      ].join(' ');
+      const tokens = q.split(/\s+/).filter(t => t && t !== 'vs' && t !== 'vs.' && t !== 'v');
       const matchSearch =
         !q ||
-        (m.team_a_name || m.team_a_id || '').toLowerCase().includes(q) ||
-        (m.team_b_name || m.team_b_id || '').toLowerCase().includes(q) ||
-        (m.venue || '').toLowerCase().includes(q) ||
-        (m.tournament_name || '').toLowerCase().includes(q) ||
-        (m.id || '').toLowerCase().includes(q);
+        searchableText.includes(q) ||
+        (tokens.length > 0 && tokens.every(tok => searchableText.includes(tok)));
 
       return matchStatusFilter && matchSearch;
     });
@@ -2425,6 +2707,76 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const overallPending = scorerPending + teamPending + umpirePending;
   const overallRejected = scorerRejected + teamRejected + umpireRejected;
   const overallSegments = getDonutSegments(overallApproved, overallPending, overallRejected, totalOverall);
+
+  // Real DB Latest Entries for Overview (sorted newest first across Teams, Scorers, Umpires)
+  const latestEntries = useMemo(() => {
+    const entries: any[] = [];
+    teams.forEach((t) => {
+      entries.push({
+        id: `TEAM-${t.teamId}`,
+        name: t.teamName || 'Registered Club',
+        category: 'CLUB',
+        status: (t.status || 'Pending').toUpperCase(),
+        subtitle: `Coach ${t.coach?.name || 'N/A'} • ${t.taluk || 'Virudhunagar'} • ${t.members?.length ?? 0} Squad Players`,
+        phone: t.coach?.phone || '',
+        date: t.registrationDate || '',
+        tab: 'teams' as AdminTab
+      });
+    });
+    scorers.forEach((s) => {
+      entries.push({
+        id: `SCORER-${s.scorerId}`,
+        name: s.scorerName || 'Scorer',
+        category: 'SCORER',
+        status: (s.status || 'Pending').toUpperCase(),
+        subtitle: `${s.grade || 'District Panel'} • ${s.experienceYears || 0} Yrs Exp${s.taluk ? ` • ${s.taluk}` : ''}`,
+        phone: s.phone && s.phone !== '—' ? s.phone : '',
+        date: s.registrationDate || '',
+        tab: 'scorers' as AdminTab
+      });
+    });
+    umpires.forEach((u) => {
+      entries.push({
+        id: `UMPIRE-${u.umpireId}`,
+        name: u.umpireName || 'Umpire',
+        category: 'UMPIRE',
+        status: (u.status || 'Pending').toUpperCase(),
+        subtitle: `${u.qualification || 'District Panel'} • ${u.district || 'Virudhunagar'}${u.certificationNumber && u.certificationNumber !== '—' ? ` • Cert ${u.certificationNumber}` : ''}`,
+        phone: u.phone && u.phone !== '—' ? u.phone : '',
+        date: u.registrationDate || '',
+        tab: 'umpires' as AdminTab
+      });
+    });
+    return entries
+      .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())
+      .slice(0, 5);
+  }, [teams, scorers, umpires]);
+
+  // Real DB District Registry Breakdown Chart (Teams, Players, Scorers, Umpires, Completed Matches)
+  const registryChart = useMemo(() => {
+    const items = [
+      { key: 'teams', label: 'Teams', count: teams.length, color: '#2563eb' },
+      { key: 'players', label: 'Players', count: totalPlayersCount, color: '#10b981' },
+      { key: 'scorers', label: 'Scorers', count: scorers.length, color: '#7c3aed' },
+      { key: 'umpires', label: 'Umpires', count: umpires.length, color: '#0284c7' },
+      { key: 'completed', label: 'Completed Matches', count: completedMatchesCount, color: '#f59e0b' }
+    ];
+    const total = items.reduce((sum, it) => sum + it.count, 0);
+    let cursor = 0;
+    const stops: string[] = [];
+    const enriched = items.map((it) => {
+      const pct = total > 0 ? Math.round((it.count / total) * 100) : 20;
+      const start = cursor;
+      const end = Math.min(100, start + (total > 0 ? (it.count / total) * 100 : 20));
+      stops.push(`${it.color} ${start.toFixed(1)}% ${end.toFixed(1)}%`);
+      cursor = end;
+      return { ...it, pct };
+    });
+    const conicGradient = total > 0
+      ? `conic-gradient(${stops.join(', ')})`
+      : 'conic-gradient(#e2e8f0 0% 100%)';
+    return { items: enriched, total, conicGradient };
+  }, [teams.length, totalPlayersCount, scorers.length, umpires.length, completedMatchesCount]);
 
   const renderSidebarContent = (isMobileDrawer: boolean = false) => {
     const isCollapsed = !isMobileDrawer && sidebarCollapsed;
@@ -2503,7 +2855,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             <Ionicons name="person-outline" size={18} color={activeTab === 'users' ? '#ffffff' : '#475569'} />
             {!isCollapsed && (
               <Text style={[styles.sidebarNavLabel, activeTab === 'users' && styles.sidebarNavLabelActive]}>
-                Players
+                Player Registration
               </Text>
             )}
           </TouchableOpacity>
@@ -2557,7 +2909,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             )}
           </TouchableOpacity>
 
-          {/* Assign Players to Teams */}
+          {/* Transfer Players Between Teams */}
           <TouchableOpacity
             style={[
               styles.sidebarNavItem,
@@ -2573,7 +2925,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             <MaterialCommunityIcons name="account-switch" size={18} color={activeTab === 'assign' ? '#ffffff' : '#475569'} />
             {!isCollapsed && (
               <Text style={[styles.sidebarNavLabel, activeTab === 'assign' && styles.sidebarNavLabelActive]}>
-                Assign
+                Transfer
               </Text>
             )}
           </TouchableOpacity>
@@ -3065,9 +3417,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {activeTab === 'settings' && <Ionicons name="settings-outline" size={22} color="#0f172a" />}
                     <Text style={[styles.pageHeaderTitle, !isDesktop && { fontSize: 17 }]}>
                       {activeTab === 'overview' && 'Command Center Overview'}
-                      {activeTab === 'users' && 'Players Management'}
+                      {activeTab === 'users' && 'Player Registration'}
                       {activeTab === 'teams' && 'Team Registrations'}
-                      {activeTab === 'assign' && 'Assign Players to Teams'}
+                      {activeTab === 'assign' && 'Transfer Players'}
                       {activeTab === 'scorers' && 'Scorer Management'}
                       {activeTab === 'umpires' && 'Umpires Management'}
                       {activeTab === 'schedules' && 'Match Schedules'}
@@ -4613,100 +4965,84 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
 
                     <View style={{ gap: 10, marginTop: 14 }}>
-                      {/* Entry 1 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#059669' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>Virudhunagar Spartans CC</Text>
-                            <View style={styles.badgeCategoryEmerald}>
-                              <Text style={styles.badgeCategoryEmeraldText}>CLUB • APPROVED</Text>
-                            </View>
-                          </View>
-                          <Text style={styles.overviewActivitySub}>Coach M. Gurumoorthy • Virudhunagar Central • 15 Squad Players</Text>
+                      {latestEntries.length === 0 ? (
+                        <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+                          <Ionicons name="document-text-outline" size={28} color="#94a3b8" />
+                          <Text style={{ fontSize: 13, color: '#64748b', marginTop: 6, fontWeight: '600' }}>
+                            No submissions recorded in database yet.
+                          </Text>
                         </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewEmerald}
-                          onPress={() => setActiveTab('teams')}
-                        >
-                          <Text style={styles.btnActionViewEmeraldText}>Review</Text>
-                        </TouchableOpacity>
-                      </View>
+                      ) : (
+                        latestEntries.map((entry) => {
+                          const isApproved = entry.status === 'APPROVED';
+                          const isRejected = entry.status === 'REJECTED';
+                          const dotColor = isApproved ? '#059669' : isRejected ? '#dc2626' : '#f59e0b';
+                          const badgeStyle = isApproved
+                            ? styles.badgeCategoryEmerald
+                            : isRejected
+                              ? styles.badgeCategoryAmber
+                              : styles.badgeCategoryPurple;
+                          const badgeTextStyle = isApproved
+                            ? styles.badgeCategoryEmeraldText
+                            : isRejected
+                              ? styles.badgeCategoryAmberText
+                              : styles.badgeCategoryPurpleText;
+                          const btnStyle = entry.tab === 'scorers'
+                            ? styles.btnActionViewViolet
+                            : entry.tab === 'umpires'
+                              ? styles.btnActionViewCyan
+                              : styles.btnActionViewEmerald;
+                          const btnTextStyle = entry.tab === 'scorers'
+                            ? styles.btnActionViewVioletText
+                            : entry.tab === 'umpires'
+                              ? styles.btnActionViewCyanText
+                              : styles.btnActionViewEmeraldText;
 
-                      {/* Entry 2 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#4f46e5' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>Rajesh Kumar M</Text>
-                            <View style={styles.badgeCategoryPurple}>
-                              <Text style={styles.badgeCategoryPurpleText}>SCORER • AUTHORIZED</Text>
+                          return (
+                            <View key={entry.id} style={styles.overviewActivityRow}>
+                              <View style={[styles.overviewActivityDot, { backgroundColor: dotColor }]} />
+                              <View style={{ flex: 1 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                  <Text style={styles.overviewActivityName}>{entry.name}</Text>
+                                  <View style={badgeStyle}>
+                                    <Text style={badgeTextStyle}>
+                                      {entry.category} • {entry.status}
+                                    </Text>
+                                  </View>
+                                </View>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                  <Text style={styles.overviewActivitySub}>{entry.subtitle}</Text>
+                                  {Boolean(entry.phone) && (
+                                    <>
+                                      <Ionicons name="call-outline" size={11} color="#64748b" />
+                                      <Text style={styles.overviewActivitySub}>{entry.phone}</Text>
+                                    </>
+                                  )}
+                                </View>
+                              </View>
+                              <TouchableOpacity
+                                style={btnStyle}
+                                onPress={() => setActiveTab(entry.tab)}
+                              >
+                                <Text style={btnTextStyle}>{entry.tab === 'umpires' ? 'Inspect' : 'Review'}</Text>
+                              </TouchableOpacity>
                             </View>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivitySub}>Grade A Elite Panel • 5 Yrs Exp •</Text>
-                            <Ionicons name="call-outline" size={11} color="#64748b" />
-                            <Text style={styles.overviewActivitySub}>+91 94431 82741</Text>
-                          </View>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewViolet}
-                          onPress={() => setActiveTab('scorers')}
-                        >
-                          <Text style={styles.btnActionViewVioletText}>Review</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* Entry 3 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#f59e0b' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>P. Soundararajan</Text>
-                            <View style={styles.badgeCategoryAmber}>
-                              <Text style={styles.badgeCategoryAmberText}>UMPIRE • PENDING</Text>
-                            </View>
-                          </View>
-                          <Text style={styles.overviewActivitySub}>TNCA District Panel • Sivakasi Taluk • Cert TNCA-D-8821</Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewCyan}
-                          onPress={() => setActiveTab('umpires')}
-                        >
-                          <Text style={styles.btnActionViewCyanText}>Inspect</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {/* Entry 4 */}
-                      <View style={styles.overviewActivityRow}>
-                        <View style={[styles.overviewActivityDot, { backgroundColor: '#d97706' }]} />
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <Text style={styles.overviewActivityName}>Rajapalayam Royals CC</Text>
-                            <View style={styles.badgeCategoryAmber}>
-                              <Text style={styles.badgeCategoryAmberText}>CLUB • PENDING</Text>
-                            </View>
-                          </View>
-                          <Text style={styles.overviewActivitySub}>Coach S. Ramanathan • Rajapalayam Taluk • 15 Squad Players</Text>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.btnActionViewEmerald}
-                          onPress={() => setActiveTab('teams')}
-                        >
-                          <Text style={styles.btnActionViewEmeraldText}>Review</Text>
-                        </TouchableOpacity>
-                      </View>
+                          );
+                        })
+                      )}
                     </View>
                   </View>
 
-                  {/* Right Column: District Registration Distribution Donut Gauge */}
+                  {/* Right Column: District Accreditation Gauge (Teams, Players, Scorers, Umpires, Completed Matches) */}
                   <View style={[styles.whiteItemCard, styles.donutCardAlign, { flex: 1 }]}>
                     <View style={styles.overviewSectionHeaderRow}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         <Ionicons name="pie-chart-outline" size={18} color="#0284c7" />
                         <View>
                           <Text style={styles.overviewSectionTitle}>District Accreditation Gauge</Text>
-                          <Text style={styles.overviewSectionSubtitle}>Proportional clearance distribution</Text>
+                          <Text style={styles.overviewSectionSubtitle}>
+                            Teams, Players, Scorers, Umpires & Completed Matches
+                          </Text>
                         </View>
                       </View>
                     </View>
@@ -4719,23 +5055,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           !isDesktop && { width: 140, height: 140, borderRadius: 70 },
                           Platform.OS === 'web'
                             ? ({
-                              background: `conic-gradient(#10b981 0% ${overallSegments.appPct}%, #f59e0b ${overallSegments.appPct}% ${overallSegments.appPct + overallSegments.pendPct}%, #ef4444 ${overallSegments.appPct + overallSegments.pendPct}% 100%)`,
-                              backgroundImage: `conic-gradient(#10b981 0% ${overallSegments.appPct}%, #f59e0b ${overallSegments.appPct}% ${overallSegments.appPct + overallSegments.pendPct}%, #ef4444 ${overallSegments.appPct + overallSegments.pendPct}% 100%)`
+                              background: registryChart.conicGradient,
+                              backgroundImage: registryChart.conicGradient
                             } as any)
                             : {
                               borderWidth: 10,
-                              borderColor: '#10b981',
+                              borderColor: '#2563eb',
                               borderTopColor: '#10b981',
-                              borderRightColor: overallSegments.pendPct > 0 ? '#f59e0b' : '#10b981',
-                              borderBottomColor: overallSegments.rejPct > 0 ? '#ef4444' : '#10b981',
-                              borderLeftColor: '#10b981',
+                              borderRightColor: '#7c3aed',
+                              borderBottomColor: '#f59e0b',
+                              borderLeftColor: '#0284c7',
                               backgroundColor: '#ffffff'
                             }
                         ]}
                       >
                         <View style={[styles.donutHole, { backgroundColor: '#ffffff' }, !isDesktop && { width: 80, height: 80, borderRadius: 40 }]}>
-                          <Text style={[styles.donutNumber, { color: '#0f172a' }, !isDesktop && { fontSize: 24 }]}>{totalOverall}</Text>
-                          <Text style={[styles.donutUnitLabel, { color: '#d97706' }, !isDesktop && { fontSize: 8 }]}>OFFICIALS</Text>
+                          <Text style={[styles.donutNumber, { color: '#0f172a' }, !isDesktop && { fontSize: 24 }]}>
+                            {registryChart.total}
+                          </Text>
+                          <Text style={[styles.donutUnitLabel, { color: '#0284c7' }, !isDesktop && { fontSize: 8 }]}>
+                            RECORDS
+                          </Text>
                         </View>
                       </View>
                     </View>
@@ -4743,36 +5083,32 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {/* Proportional Distribution Bar */}
                     <View style={styles.distributionBarWrapper}>
                       <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {overallSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${overallSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                        {registryChart.items.map((it) =>
+                          it.count > 0 ? (
+                            <View
+                              key={it.key}
+                              style={[
+                                styles.distributionBarSegment,
+                                {
+                                  width: `${Math.max(4, it.pct)}%`,
+                                  backgroundColor: it.color
+                                }
+                              ]}
+                            />
+                          ) : null
                         )}
-                        {overallSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${overallSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {overallSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${overallSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
-                      </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{overallSegments.appPct}% Approved ({overallApproved})</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{overallSegments.pendPct}% Pending ({overallPending})</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{overallSegments.rejPct}% Rejected ({overallRejected})</Text>
                       </View>
                     </View>
 
-                    <View style={styles.donutLegendRow}>
-                      <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
-                        <Text style={[styles.legendText, { color: '#334155' }]}>Approved ({overallApproved})</Text>
-                      </View>
-                      <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#f59e0b' }]} />
-                        <Text style={[styles.legendText, { color: '#334155' }]}>Pending ({overallPending})</Text>
-                      </View>
-                      <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#ef4444' }]} />
-                        <Text style={[styles.legendText, { color: '#334155' }]}>Rejected ({overallRejected})</Text>
-                      </View>
+                    <View style={[styles.donutLegendRow, { flexWrap: 'wrap', justifyContent: 'center', gap: 10 }]}>
+                      {registryChart.items.map((it) => (
+                        <View key={it.key} style={styles.legendItem}>
+                          <View style={[styles.legendDot, { backgroundColor: it.color }]} />
+                          <Text style={[styles.legendText, { color: '#334155' }]}>
+                            {it.label}: {it.count} ({registryChart.total > 0 ? it.pct : 0}%)
+                          </Text>
+                        </View>
+                      ))}
                     </View>
                   </View>
                 </View>
@@ -5358,11 +5694,65 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                     <Text style={styles.matchIdBadgeText}>{m.id}</Text>
                                   </View>
                                 </View>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2, flexWrap: 'wrap' }}>
                                   <Ionicons name="trophy-outline" size={12} color="#64748b" />
-                                  <Text style={[styles.itemSub, { flex: 1 }]} numberOfLines={2}>
+                                  <Text style={[styles.itemSub, { flexShrink: 1 }]} numberOfLines={2}>
                                     {m.tournament_name || m.tournament_display_name || 'District Championship'} • {m.match_type || 'T20'} ({m.overs_per_side || 20} Overs)
                                   </Text>
+                                  {(() => {
+                                    const st = String(m.stage || 'LEAGUE').toUpperCase();
+                                    const stageLabel =
+                                      st === 'SUPER_LEAGUE'
+                                        ? 'Super League Match'
+                                        : st === 'SEMI_FINAL'
+                                          ? 'Semi Final Match'
+                                          : st === 'FINAL'
+                                            ? 'Final Match'
+                                            : 'League Match';
+                                    let grpLabel = m.group_name || (m.group_id ? String(m.group_id).replace(/_/g, ' ') : '');
+                                    if (!grpLabel && (st === 'LEAGUE' || st === 'SUPER_LEAGUE')) {
+                                      const tObj = tournamentsList.find((t: any) =>
+                                        (m.tournament_id && (t.id === m.tournament_id || t._id === m.tournament_id)) ||
+                                        (m.tournament_name && t.name && t.name.trim().toLowerCase() === m.tournament_name.trim().toLowerCase())
+                                      );
+                                      const pool = st === 'SUPER_LEAGUE' ? (tObj?.super_league_groups || []) : (tObj?.groups || []);
+                                      const getTeamAllIds = (tid: any, tname: any) => {
+                                        const ids = new Set<string>();
+                                        if (tid) ids.add(String(tid));
+                                        const normN = String(tname || '').trim().toLowerCase();
+                                        const found = availableTeams.find(at =>
+                                          (tid && (at.id === String(tid) || (at.altIds || []).includes(String(tid)))) ||
+                                          (normN && at.name.trim().toLowerCase() === normN)
+                                        );
+                                        if (found) {
+                                          ids.add(String(found.id));
+                                          (found.altIds || []).forEach((aid: string) => ids.add(String(aid)));
+                                        }
+                                        return ids;
+                                      };
+                                      const idsA = getTeamAllIds(m.team_a_id, m.team_a_name);
+                                      const idsB = getTeamAllIds(m.team_b_id, m.team_b_name);
+                                      const matchedGrp = pool.find((g: any) => {
+                                        const ts = (g.teams || []).map(String);
+                                        const hasA = ts.some((id: string) => idsA.has(id));
+                                        const hasB = ts.some((id: string) => idsB.has(id));
+                                        return hasA && hasB;
+                                      });
+                                      if (matchedGrp?.name) grpLabel = matchedGrp.name;
+                                    }
+                                    return (
+                                      <>
+                                        <View style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
+                                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#1D4ED8' }}>{stageLabel}</Text>
+                                        </View>
+                                        {grpLabel ? (
+                                          <View style={{ backgroundColor: '#FEF3C7', borderColor: '#FDE68A', borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}>
+                                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400E' }}>{grpLabel}</Text>
+                                          </View>
+                                        ) : null}
+                                      </>
+                                    );
+                                  })()}
                                 </View>
                               </View>
                             </View>
@@ -5437,6 +5827,15 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                                 <Ionicons name="person-outline" size={12} color="#475569" />
                                 <Text style={styles.metaVal}>{m.scorer_name || m.assigned_scorer_id || 'SCR-101'}</Text>
+                              </View>
+                            </View>
+                            <View style={styles.metaCell}>
+                              <Text style={styles.metaLabel}>Official Umpires</Text>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                <MaterialCommunityIcons name="scale-balance" size={12} color="#475569" />
+                                <Text style={styles.metaVal} numberOfLines={1}>
+                                  {[m.umpire1_name, m.umpire2_name].filter(Boolean).join(' • ') || 'Not Assigned'}
+                                </Text>
                               </View>
                             </View>
                             <View style={styles.metaCell}>
@@ -5528,103 +5927,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             <View style={[styles.resultNoticeBox, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
                               <Ionicons name="information-circle-outline" size={14} color="#0369a1" />
                               <Text style={styles.resultNoticeText}>{m.result_summary}</Text>
-                            </View>
-                          )}
-
-                          {/* Squad Allocation & Schedule Confirmation Banner */}
-                          {isScheduled && (
-                            <View style={{
-                              marginTop: 10,
-                              padding: 10,
-                              borderRadius: 8,
-                              backgroundColor: m.schedule_confirmation_status === 'CONFIRMED' ? '#ecfdf5' : ((m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? '#eff6ff' : '#f8fafc'),
-                              borderWidth: 1,
-                              borderColor: m.schedule_confirmation_status === 'CONFIRMED' ? '#a7f3d0' : ((m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? '#bfdbfe' : '#e2e8f0')
-                            }}>
-                              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Squad Allocations:</Text>
-                                  <View style={{
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 3,
-                                    borderRadius: 4,
-                                    backgroundColor: m.team_a_allocation_status === 'SUBMITTED' ? '#dcfce7' : '#fee2e2',
-                                    borderWidth: 1,
-                                    borderColor: m.team_a_allocation_status === 'SUBMITTED' ? '#86efac' : '#fca5a5',
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}>
-                                    <Ionicons
-                                      name={m.team_a_allocation_status === 'SUBMITTED' ? 'checkmark' : 'hourglass-outline'}
-                                      size={11}
-                                      color={m.team_a_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b'}
-                                    />
-                                    <Text style={{ fontSize: 11, fontWeight: '700', color: m.team_a_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b' }}>
-                                      {m.team_a_name || 'Team 1'}: {m.team_a_allocation_status === 'SUBMITTED' ? 'Playing XI Locked' : 'Pending'}
-                                    </Text>
-                                  </View>
-                                  <View style={{
-                                    paddingHorizontal: 8,
-                                    paddingVertical: 3,
-                                    borderRadius: 4,
-                                    backgroundColor: m.team_b_allocation_status === 'SUBMITTED' ? '#dcfce7' : '#fee2e2',
-                                    borderWidth: 1,
-                                    borderColor: m.team_b_allocation_status === 'SUBMITTED' ? '#86efac' : '#fca5a5',
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    gap: 4
-                                  }}>
-                                    <Ionicons
-                                      name={m.team_b_allocation_status === 'SUBMITTED' ? 'checkmark' : 'hourglass-outline'}
-                                      size={11}
-                                      color={m.team_b_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b'}
-                                    />
-                                    <Text style={{ fontSize: 11, fontWeight: '700', color: m.team_b_allocation_status === 'SUBMITTED' ? '#166534' : '#991b1b' }}>
-                                      {m.team_b_name || 'Team 2'}: {m.team_b_allocation_status === 'SUBMITTED' ? 'Playing XI Locked' : 'Pending'}
-                                    </Text>
-                                  </View>
-                                </View>
-
-                                {m.schedule_confirmation_status === 'CONFIRMED' ? (
-                                  <View style={{ backgroundColor: '#10b981', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                    <Ionicons name="checkmark" size={12} color="#ffffff" />
-                                    <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>Confirmed & Live to Scorer</Text>
-                                  </View>
-                                ) : (
-                                  <TouchableOpacity
-                                    style={{
-                                      backgroundColor: (m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? '#16a34a' : '#94a3b8',
-                                      paddingHorizontal: 14,
-                                      paddingVertical: 6,
-                                      borderRadius: 6,
-                                      flexDirection: 'row',
-                                      alignItems: 'center',
-                                      gap: 6
-                                    }}
-                                    onPress={() => handleConfirmMatchSchedule(m)}
-                                    activeOpacity={0.8}
-                                    disabled={isConfirmingScheduleId === m.id}
-                                  >
-                                    {isConfirmingScheduleId === m.id ? (
-                                      <ActivityIndicator size="small" color="#ffffff" />
-                                    ) : (
-                                      <>
-                                        <Ionicons
-                                          name={(m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED') ? 'checkmark' : 'hourglass-outline'}
-                                          size={13}
-                                          color="#ffffff"
-                                        />
-                                        <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '800' }}>
-                                          {(m.team_a_allocation_status === 'SUBMITTED' && m.team_b_allocation_status === 'SUBMITTED')
-                                            ? 'Confirm Match Schedule'
-                                            : 'Confirm (Pending Squads)'}
-                                        </Text>
-                                      </>
-                                    )}
-                                  </TouchableOpacity>
-                                )}
-                              </View>
                             </View>
                           )}
 
@@ -6965,6 +7267,204 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   </View>
 
+                  {/* Match Stage & Group Selection Row */}
+                  {(() => {
+                    const hasLeagueGroups =
+                      (Array.isArray(selectedScheduleTournament?.groups) && selectedScheduleTournament.groups.length > 0) ||
+                      (scheduleTournamentProgression?.groups && Object.keys(scheduleTournamentProgression.groups).length > 0);
+                    const hasSlGroups =
+                      (Array.isArray(selectedScheduleTournament?.super_league_groups) && selectedScheduleTournament.super_league_groups.length > 0) ||
+                      (scheduleTournamentProgression?.super_league_groups && Object.keys(scheduleTournamentProgression.super_league_groups).length > 0);
+                    const leagueDone = Boolean(scheduleTournamentProgression?.league_completed);
+                    const slDone = Boolean(scheduleTournamentProgression?.super_league_completed);
+                    const sfDone = Boolean(scheduleTournamentProgression?.semi_final_completed);
+
+                    const stageOptions = [
+                      { key: 'LEAGUE' as const, label: 'League Match', unlocked: true, reason: '' },
+                      {
+                        key: 'SUPER_LEAGUE' as const,
+                        label: 'Super League Match',
+                        unlocked: leagueDone && hasSlGroups,
+                        reason: !hasLeagueGroups
+                          ? 'Create League groups in Tournament first'
+                          : !leagueDone
+                            ? 'Complete all League matches first'
+                            : 'Split Super League groups in Tournament Edit Step 3'
+                      },
+                      {
+                        key: 'SEMI_FINAL' as const,
+                        label: 'Semi Final Match',
+                        unlocked: slDone,
+                        reason: !leagueDone
+                          ? 'Complete League & Super League matches first'
+                          : 'Complete all Super League matches first'
+                      },
+                      {
+                        key: 'FINAL' as const,
+                        label: 'Final Match',
+                        unlocked: sfDone,
+                        reason: !slDone
+                          ? 'Complete Super League & Semi Final matches first'
+                          : 'Complete all Semi Final matches first'
+                      }
+                    ];
+                    const currentStageMeta = stageOptions.find(s => s.key === scheduleForm.stage) || stageOptions[0];
+                    const needsGroup = scheduleForm.stage === 'LEAGUE' || scheduleForm.stage === 'SUPER_LEAGUE';
+
+                    return (
+                      <View style={[styles.twoColFormGrid, { marginBottom: 14 }]}>
+                        {/* Field 1: Match (Stage) */}
+                        <View style={styles.colFormCard}>
+                          <View style={styles.fieldLabelRow}>
+                            <Text style={styles.formFieldLabel}>Match *</Text>
+                          </View>
+                          <TouchableOpacity
+                            style={[styles.formTextInputCompact, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                            onPress={() => {
+                              setStageDropdownOpen(!stageDropdownOpen);
+                              setGroupDropdownOpen(false);
+                              setTeamADropdownOpen(false);
+                              setTeamBDropdownOpen(false);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>
+                              {currentStageMeta.label}
+                            </Text>
+                            <Text style={{ fontSize: 13, color: '#64748b' }}>{stageDropdownOpen ? '▲' : '▼'}</Text>
+                          </TouchableOpacity>
+
+                          {stageDropdownOpen && (
+                            <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                              <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                                {stageOptions.map(opt => {
+                                  const isCurrent = scheduleForm.stage === opt.key;
+                                  const canSelect = opt.unlocked || (editingMatch && (editingMatch.stage || '').toUpperCase() === opt.key);
+                                  return (
+                                    <TouchableOpacity
+                                      key={opt.key}
+                                      style={[
+                                        styles.dropdownTableRowCompact,
+                                        !canSelect && { opacity: 0.5, backgroundColor: '#f8fafc' }
+                                      ]}
+                                      onPress={() => {
+                                        if (!canSelect) {
+                                          showWarning('Stage Locked', opt.reason);
+                                          return;
+                                        }
+                                        setScheduleForm(prev => ({
+                                          ...prev,
+                                          stage: opt.key,
+                                          group_id: '',
+                                          group_name: '',
+                                          team_a_id: '',
+                                          team_a_name: '',
+                                          team_b_id: '',
+                                          team_b_name: ''
+                                        }));
+                                        setStageDropdownOpen(false);
+                                        setScheduleFormError(null);
+                                      }}
+                                      activeOpacity={canSelect ? 0.8 : 1}
+                                    >
+                                      <View style={{ flex: 1 }}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                          <Text style={{ fontSize: 13, fontWeight: isCurrent ? '800' : '700', color: canSelect ? '#0f172a' : '#64748b' }}>
+                                            {canSelect ? '🏏' : '🔒'} {opt.label}
+                                          </Text>
+                                          {isCurrent && <Text style={{ fontSize: 11, fontWeight: '800', color: '#059669' }}>Selected</Text>}
+                                        </View>
+                                        {!canSelect && opt.reason ? (
+                                          <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>{opt.reason}</Text>
+                                        ) : null}
+                                      </View>
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </ScrollView>
+                            </View>
+                          )}
+                        </View>
+
+                        {/* Field 2: Group */}
+                        <View style={styles.colFormCard}>
+                          <View style={styles.fieldLabelRow}>
+                            <Text style={styles.formFieldLabel}>
+                              Group {needsGroup && availableStageGroups.length > 0 ? '*' : ''}
+                            </Text>
+                          </View>
+                          {needsGroup ? (
+                            <>
+                              <TouchableOpacity
+                                style={[styles.formTextInputCompact, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                                onPress={() => {
+                                  setGroupDropdownOpen(!groupDropdownOpen);
+                                  setStageDropdownOpen(false);
+                                  setTeamADropdownOpen(false);
+                                  setTeamBDropdownOpen(false);
+                                }}
+                                activeOpacity={0.8}
+                              >
+                                <Text style={{ fontSize: 13.5, fontWeight: '700', color: scheduleForm.group_name ? '#0f172a' : '#94a3b8' }}>
+                                  {scheduleForm.group_name || (availableStageGroups.length > 0 ? 'Select Group...' : 'No groups in tournament')}
+                                </Text>
+                                <Text style={{ fontSize: 13, color: '#64748b' }}>{groupDropdownOpen ? '▲' : '▼'}</Text>
+                              </TouchableOpacity>
+
+                              {groupDropdownOpen && (
+                                <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                                  <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                                    {availableStageGroups.length === 0 ? (
+                                      <View style={styles.dropdownTableRowCompact}>
+                                        <Text style={{ fontSize: 12, color: '#64748b' }}>No groups configured for this stage.</Text>
+                                      </View>
+                                    ) : (
+                                      availableStageGroups.map((grp: any) => (
+                                        <TouchableOpacity
+                                          key={`grp-${grp.id}`}
+                                          style={styles.dropdownTableRowCompact}
+                                          onPress={() => {
+                                            setScheduleForm(prev => ({
+                                              ...prev,
+                                              group_id: grp.id,
+                                              group_name: grp.name,
+                                              team_a_id: '',
+                                              team_a_name: '',
+                                              team_b_id: '',
+                                              team_b_name: ''
+                                            }));
+                                            setGroupDropdownOpen(false);
+                                            setScheduleFormError(null);
+                                          }}
+                                          activeOpacity={0.8}
+                                        >
+                                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>
+                                            📁 {grp.name}
+                                          </Text>
+                                          <Text style={{ fontSize: 11, color: '#64748b' }}>
+                                            {(grp.teams || []).length} team(s)
+                                          </Text>
+                                        </TouchableOpacity>
+                                      ))
+                                    )}
+                                  </ScrollView>
+                                </View>
+                              )}
+                            </>
+                          ) : (
+                            <View style={[styles.formTextInputCompact, { justifyContent: 'center', backgroundColor: '#f8fafc' }]}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#475569' }}>
+                                {scheduleForm.stage === 'SEMI_FINAL'
+                                  ? `Top 1 per Super League Group (${stageFilteredTeams.length} team${stageFilteredTeams.length === 1 ? '' : 's'})`
+                                  : `Semi Final Winners (${stageFilteredTeams.length} team${stageFilteredTeams.length === 1 ? '' : 's'})`}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })()}
+
                   {/* Competing Teams Grid (Dynamic Custom Name + Registered Selectors) */}
                   <View style={styles.twoColFormGrid}>
                     {/* Team 1 (Home Club) */}
@@ -7011,7 +7511,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {teamADropdownOpen && (
                         <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
                           <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
-                            {availableTeams
+                            {stageFilteredTeams
                               .filter(tm => {
                                 if (scheduleForm.team_b_name && (tm.name.toLowerCase().trim() === scheduleForm.team_b_name.toLowerCase().trim() || (scheduleForm.team_b_id && tm.id === scheduleForm.team_b_id))) {
                                   return false;
@@ -7087,7 +7587,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {teamBDropdownOpen && (
                         <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
                           <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
-                            {availableTeams
+                            {stageFilteredTeams
                               .filter(tm => {
                                 if (scheduleForm.team_a_name && (tm.name.toLowerCase().trim() === scheduleForm.team_a_name.toLowerCase().trim() || (scheduleForm.team_a_id && tm.id === scheduleForm.team_a_id))) {
                                   return false;
@@ -7121,8 +7621,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Duplicate Team Selection Alert */}
-                  {scheduleForm.team_a_name && scheduleForm.team_b_name &&
-                   scheduleForm.team_a_name.trim().toLowerCase() === scheduleForm.team_b_name.trim().toLowerCase() && (
+                  {Boolean(
+                    scheduleForm.team_a_name &&
+                    scheduleForm.team_b_name &&
+                    scheduleForm.team_a_name.trim().toLowerCase() === scheduleForm.team_b_name.trim().toLowerCase()
+                  ) && (
                     <View style={{ backgroundColor: '#fee2e2', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#fca5a5', marginTop: 10 }}>
                       <Text style={{ fontSize: 12, color: '#991b1b', fontWeight: '700' }}>
                         ⚠️ Team 1 and Team 2 cannot be the same club. Please select two different competing clubs.
@@ -7145,11 +7648,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {Platform.OS === 'web' ? (
                       <select
                         aria-label="Select Ground"
-                        value={availableVenues.some(v => v?.name === scheduleForm.venue) ? scheduleForm.venue : (scheduleForm.venue ? '__custom__' : '')}
+                        value={tournamentFilteredVenues.some(v => v?.name === scheduleForm.venue) ? scheduleForm.venue : (scheduleForm.venue ? '__custom__' : '')}
                         onChange={(e) => {
                           const val = e.target.value;
                           if (val === '__custom__') return;
-                          const found = availableVenues.find(v => v?.name === val);
+                          const found = tournamentFilteredVenues.find(v => v?.name === val);
                           const groundName = found ? found.name : val;
                           const mapsLoc = found && found.location ? `${found.name} ${found.location}` : groundName;
                           setScheduleForm(prev => ({
@@ -7174,7 +7677,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         }}
                       >
                         <option value="" disabled>Select Ground</option>
-                        {availableVenues.filter(Boolean).map((v, idx) => {
+                        {tournamentFilteredVenues.filter(Boolean).map((v, idx) => {
                           const venueName = typeof v === 'string' ? v : (v?.name || '');
                           const venueKey = String(v?.id || v?._id || venueName || `venue-${idx}`);
                           return (
@@ -7183,7 +7686,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             </option>
                           );
                         })}
-                        {scheduleForm.venue && !availableVenues.some(v => v?.name === scheduleForm.venue) && (
+                        {scheduleForm.venue && !tournamentFilteredVenues.some(v => v?.name === scheduleForm.venue) && (
                           <option key="__custom__" value="__custom__">
                             Custom: {scheduleForm.venue}
                           </option>
@@ -7205,7 +7708,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {venueDropdownOpen && (
                       <View style={[styles.dropdownTablePanelCompact, { marginBottom: 8 }]}>
                         <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
-                          {availableVenues.filter(Boolean).map((v, idx) => {
+                          {tournamentFilteredVenues.filter(Boolean).map((v, idx) => {
                             const venueName = typeof v === 'string' ? v : (v?.name || '');
                             const venueKey = String(v?.id || v?._id || venueName || `venue-m-${idx}`);
                             return (
@@ -8036,8 +8539,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
 
                     {/* Duplicate Umpire Validation Banner */}
-                    {scheduleForm.umpire1_name && scheduleForm.umpire2_name &&
-                     scheduleForm.umpire1_name.trim().toLowerCase() === scheduleForm.umpire2_name.trim().toLowerCase() && (
+                    {Boolean(
+                      scheduleForm.umpire1_name &&
+                      scheduleForm.umpire2_name &&
+                      scheduleForm.umpire1_name.trim().toLowerCase() === scheduleForm.umpire2_name.trim().toLowerCase()
+                    ) && (
                       <View style={{ backgroundColor: '#fee2e2', padding: 8, borderRadius: 6, borderWidth: 1, borderColor: '#fca5a5', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Ionicons name="warning" size={14} color="#991b1b" />
                         <Text style={{ fontSize: 11.5, color: '#991b1b', fontWeight: '700', flex: 1 }}>

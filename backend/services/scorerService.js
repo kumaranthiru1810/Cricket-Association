@@ -64,10 +64,11 @@ class ScorerService {
     const playerMap = {};
     (players || []).forEach(p => {
       if (p.id) playerMap[p.id] = p;
+      if (p._id) playerMap[String(p._id)] = p;
     });
     (teamRegs || []).forEach(tr => {
       (tr.players || []).forEach((p, idx) => {
-        const pId = p.id || (p._id ? p._id.toString() : `${tr.id}-P${idx + 1}`);
+        const pId = p.player_id || p.id || (p._id ? p._id.toString() : `${tr.id}-P${idx + 1}`);
         const pObj = {
           id: pId,
           name: p.name,
@@ -76,10 +77,95 @@ class ScorerService {
           team_id: tr.id
         };
         playerMap[pId] = pObj;
+        if (p.id) playerMap[p.id] = pObj;
+        if (p._id) playerMap[String(p._id)] = pObj;
         if (p.name) playerMap[p.name] = pObj;
       });
     });
     return playerMap;
+  }
+
+  /**
+   * Resolve live crease state (scoreA, scoreB, currentBatters, currentBowler, currentInningsNumber)
+   * for Socket.IO delta broadcasts and Home live cards.
+   */
+  async getLiveCreaseState(matchId) {
+    await db.initDb();
+    const match = await db.models.Match.findOne({ id: matchId }).lean();
+    if (!match) return null;
+
+    const [teamMap, playerMap, inns] = await Promise.all([
+      this.getTeamMap(),
+      this.getPlayerMap(),
+      db.models.Innings.find({ match_id: matchId }).sort({ innings_number: 1 }).lean()
+    ]);
+
+    const teamA = teamMap[match.team_a_id] || { id: match.team_a_id, name: match.team_a_name || match.team_a_id };
+    const teamB = teamMap[match.team_b_id] || { id: match.team_b_id, name: match.team_b_name || match.team_b_id };
+    const teamAIdSet = new Set([match.team_a_id, teamA.id, teamA._id ? String(teamA._id) : null].filter(Boolean).map(String));
+    const teamBIdSet = new Set([match.team_b_id, teamB.id, teamB._id ? String(teamB._id) : null].filter(Boolean).map(String));
+
+    let scoreA = match.score_a || null;
+    let scoreB = match.score_b || null;
+    (inns || []).forEach((inn, idx) => {
+      const scoreStr = `${inn.total_runs || 0}/${inn.wickets || 0} (${inn.overs || 0}.${inn.balls || 0} Ov)`;
+      const batId = inn.batting_team_id ? String(inn.batting_team_id) : '';
+      if (teamAIdSet.has(batId)) scoreA = scoreStr;
+      else if (teamBIdSet.has(batId)) scoreB = scoreStr;
+      else if (idx === 0 && !scoreA) scoreA = scoreStr;
+      else scoreB = scoreStr;
+    });
+
+    const activeInn = (inns || []).find(i => !i.is_completed && i.status !== 'COMPLETED') || (inns || [])[inns.length - 1];
+    const currentInningsNumber = activeInn ? (activeInn.innings_number || inns.length) : 1;
+    let currentBatters = [];
+    let currentBowler = null;
+
+    if (activeInn) {
+      const latestDel = await db.models.Delivery.findOne({ match_id: matchId, innings_id: activeInn.id }).sort({ created_at: -1, _id: -1 }).lean().catch(() => null);
+      const strikerId = activeInn.current_striker_id || latestDel?.striker_id || null;
+      const nonStrikerId = activeInn.current_non_striker_id || latestDel?.non_striker_id || null;
+      const bowlerId = activeInn.current_bowler_id || latestDel?.bowler_id || null;
+
+      const [batterDocs, bowlerDoc] = await Promise.all([
+        db.models.InningsBatter.find({ innings_id: activeInn.id }).sort({ batting_position: 1 }).lean().catch(() => []),
+        bowlerId
+          ? db.models.InningsBowler.findOne({ innings_id: activeInn.id, player_id: bowlerId }).lean().catch(() => null)
+          : db.models.InningsBowler.findOne({ innings_id: activeInn.id }).sort({ updatedAt: -1 }).lean().catch(() => null)
+      ]);
+
+      const creaseIds = new Set([strikerId, nonStrikerId].filter(Boolean).map(String));
+      const pickedBatters = batterDocs.filter(b => creaseIds.has(String(b.player_id)) && !b.is_out);
+      const finalBatters = pickedBatters.length > 0 ? pickedBatters : batterDocs.filter(b => !b.is_out).slice(0, 2);
+
+      currentBatters = finalBatters.map(b => ({
+        id: b.player_id,
+        name: b.player_name || playerMap[b.player_id]?.name || 'Batter',
+        runs: Number(b.runs || 0),
+        balls: Number(b.balls || 0),
+        isStriker: Boolean(strikerId && String(b.player_id) === String(strikerId))
+      }));
+
+      if (bowlerDoc) {
+        currentBowler = {
+          id: bowlerDoc.player_id,
+          name: bowlerDoc.player_name || playerMap[bowlerDoc.player_id]?.name || 'Bowler',
+          overs: `${bowlerDoc.overs || 0}.${bowlerDoc.balls || 0}`,
+          maidens: Number(bowlerDoc.maidens || 0),
+          runs: Number(bowlerDoc.runs_conceded || bowlerDoc.runs || 0),
+          wickets: Number(bowlerDoc.wickets || 0)
+        };
+      }
+    }
+
+    return {
+      matchId,
+      scoreA,
+      scoreB: scoreB || ((match.status || '').toUpperCase() === 'LIVE' ? 'Yet to bat' : null),
+      currentBatters,
+      currentBowler,
+      currentInningsNumber
+    };
   }
 
   /**
@@ -371,15 +457,9 @@ class ScorerService {
     if (userRole === 'ADMIN') {
       query = {}; // Admin sees all matches
     } else {
-      // Governance condition: Scheduled matches are ONLY visible once Admin confirms the schedule!
+      // Scheduled matches are directly visible to the assigned scorer
       const statusCondition = {
-        $or: [
-          { status: { $in: ['LIVE', 'INNINGS_BREAK', 'COMPLETED', 'POSTPONED', 'CANCELLED'] } },
-          {
-            status: { $in: ['SCHEDULED', 'Scheduled', 'UPCOMING', 'upcoming'] },
-            schedule_confirmation_status: 'CONFIRMED'
-          }
-        ]
+        status: { $in: ['LIVE', 'INNINGS_BREAK', 'COMPLETED', 'POSTPONED', 'CANCELLED', 'SCHEDULED', 'Scheduled', 'UPCOMING', 'upcoming'] }
       };
 
       if (!scorerId || scorerId === 'ALL') {
@@ -450,16 +530,27 @@ class ScorerService {
       const teamA = teamMap[m.team_a_id] || (m.team_a_name ? (teamMap[m.team_a_name] || teamMap[m.team_a_name.toLowerCase().trim()]) : null) || { name: m.team_a_name || m.team_a_id, short_name: 'TMA' };
       const teamB = teamMap[m.team_b_id] || (m.team_b_name ? (teamMap[m.team_b_name] || teamMap[m.team_b_name.toLowerCase().trim()]) : null) || { name: m.team_b_name || m.team_b_id, short_name: 'TMB' };
 
-      // Fetch latest innings scores
+      // Fetch latest innings scores (1st & 2nd innings)
       let scoreA = null;
       let scoreB = null;
 
+      const teamAIdSet = new Set([m.team_a_id, teamA.id, teamA._id ? String(teamA._id) : null].filter(Boolean).map(String));
+      const teamBIdSet = new Set([m.team_b_id, teamB.id, teamB._id ? String(teamB._id) : null].filter(Boolean).map(String));
+
       const inns = await db.models.Innings.find({ match_id: m.id }).sort({ innings_number: 1 }).lean();
       if (inns && inns.length > 0) {
-        inns.forEach(inn => {
-          const scoreStr = `${inn.total_runs}/${inn.wickets} (${inn.overs}.${inn.balls} Ov)`;
-          if (inn.batting_team_id === m.team_a_id) scoreA = scoreStr;
-          else scoreB = scoreStr;
+        inns.forEach((inn, idx) => {
+          const scoreStr = `${inn.total_runs || 0}/${inn.wickets || 0} (${inn.overs || 0}.${inn.balls || 0} Ov)`;
+          const batId = inn.batting_team_id ? String(inn.batting_team_id) : '';
+          if (teamAIdSet.has(batId)) {
+            scoreA = scoreStr;
+          } else if (teamBIdSet.has(batId)) {
+            scoreB = scoreStr;
+          } else if (idx === 0 && !scoreA) {
+            scoreA = scoreStr;
+          } else {
+            scoreB = scoreStr;
+          }
         });
       }
 
@@ -469,8 +560,11 @@ class ScorerService {
       const isCancelled = statusUpper === 'CANCELLED' || statusUpper === 'ABANDONED';
       const isPostponed = statusUpper === 'POSTPONED';
 
-      // Fetch latest delivery for live match telemetry
+      // Fetch latest delivery & live crease (current batters & bowler) for live match telemetry
       let lastDelivery = null;
+      let currentBatters = [];
+      let currentBowler = null;
+      let currentInningsNumber = inns.length > 0 ? (inns[inns.length - 1].innings_number || inns.length) : 1;
       if (isLive) {
         try {
           const latestDel = await db.models.Delivery.findOne({ match_id: m.id }).sort({ created_at: -1, _id: -1 }).lean();
@@ -493,6 +587,52 @@ class ScorerService {
               shotZone: latestDel.shot_zone,
               timestamp: latestDel.created_at ? new Date(latestDel.created_at).getTime() : Date.now()
             };
+          }
+
+          const activeInn = inns.find(i => !i.is_completed && i.status !== 'COMPLETED') || inns[inns.length - 1];
+          if (activeInn) {
+            currentInningsNumber = activeInn.innings_number || currentInningsNumber;
+            const strikerId = activeInn.current_striker_id || latestDel?.striker_id || null;
+            const nonStrikerId = activeInn.current_non_striker_id || latestDel?.non_striker_id || null;
+            const bowlerId = activeInn.current_bowler_id || latestDel?.bowler_id || null;
+
+            const [batterDocs, bowlerDoc] = await Promise.all([
+              db.models.InningsBatter.find({
+                innings_id: activeInn.id,
+                $or: [
+                  ...(strikerId || nonStrikerId ? [{ player_id: { $in: [strikerId, nonStrikerId].filter(Boolean) } }] : []),
+                  { is_out: false }
+                ]
+              }).sort({ batting_position: 1 }).lean().catch(() => []),
+              bowlerId
+                ? db.models.InningsBowler.findOne({ innings_id: activeInn.id, player_id: bowlerId }).lean().catch(() => null)
+                : db.models.InningsBowler.findOne({ innings_id: activeInn.id }).sort({ updatedAt: -1 }).lean().catch(() => null)
+            ]);
+
+            const creaseIds = new Set([strikerId, nonStrikerId].filter(Boolean).map(String));
+            const pickedBatters = batterDocs.filter(b => creaseIds.has(String(b.player_id)));
+            const finalBatters = pickedBatters.length > 0 ? pickedBatters : batterDocs.filter(b => !b.is_out).slice(0, 2);
+
+            const playerMap = await this.getPlayerMap();
+
+            currentBatters = finalBatters.map(b => ({
+              id: b.player_id,
+              name: b.player_name || playerMap[b.player_id]?.name || 'Batter',
+              runs: Number(b.runs || 0),
+              balls: Number(b.balls || 0),
+              isStriker: Boolean(strikerId && String(b.player_id) === String(strikerId))
+            }));
+
+            if (bowlerDoc) {
+              currentBowler = {
+                id: bowlerDoc.player_id,
+                name: bowlerDoc.player_name || playerMap[bowlerDoc.player_id]?.name || 'Bowler',
+                overs: `${bowlerDoc.overs || 0}.${bowlerDoc.balls || 0}`,
+                maidens: Number(bowlerDoc.maidens || 0),
+                runs: Number(bowlerDoc.runs_conceded || bowlerDoc.runs || 0),
+                wickets: Number(bowlerDoc.wickets || 0)
+              };
+            }
           }
         } catch (_delErr) { }
       }
@@ -533,6 +673,9 @@ class ScorerService {
         scoreB: scoreB || (isLive ? 'Yet to bat' : null),
         lastDelivery,
         lastEvent: lastDelivery,
+        currentBatters,
+        currentBowler,
+        currentInningsNumber,
         result: m.result_summary,
         playerOfTheMatch: m.potm_player_name || m.player_of_match || m.man_of_the_match || null,
         player_of_match: m.potm_player_name || m.player_of_match || m.man_of_match || null,
@@ -609,9 +752,25 @@ class ScorerService {
     if (match.status === 'COMPLETED') {
       currentInnings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 }).lean();
     } else {
-      currentInnings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $ne: "COMPLETED" } }).sort({ innings_number: -1 }).lean();
+      const targetInnNum = match.current_innings_number || 1;
+      currentInnings = await db.models.Innings.findOne({
+        match_id: matchId,
+        innings_number: targetInnNum,
+        is_completed: { $ne: true },
+        status: { $nin: ['COMPLETED', 'SCHEDULED'] }
+      }).lean();
       if (!currentInnings) {
-        currentInnings = await db.models.Innings.findOne({ match_id: matchId }).sort({ innings_number: -1 }).lean();
+        currentInnings = await db.models.Innings.findOne({
+          match_id: matchId,
+          is_completed: { $ne: true },
+          status: { $nin: ['COMPLETED', 'SCHEDULED'] }
+        }).sort({ innings_number: 1 }).lean();
+      }
+      if (!currentInnings) {
+        currentInnings = await db.models.Innings.findOne({
+          match_id: matchId,
+          status: { $ne: 'SCHEDULED' }
+        }).sort({ innings_number: -1 }).lean();
       }
     }
 
@@ -957,7 +1116,7 @@ class ScorerService {
         fielderName: lastDelivery.fielder_name,
         commentary: lastDelivery.commentary
       } : null,
-      recentDeliveries: (deliveries || []).slice(0, 24).map(d => ({
+      recentDeliveries: (deliveries || []).map(d => ({
         id: d.id || d._id?.toString(),
         ball: `${d.over_number}.${d.ball_number}`,
         overNumber: d.over_number,
@@ -992,7 +1151,7 @@ class ScorerService {
         strikerName: (d.striker_id && playerMap[d.striker_id]?.name) || strikerName || 'Striker',
         nonStrikerName: (d.non_striker_id && playerMap[d.non_striker_id]?.name) || nonStrikerName || 'Non-Striker',
         bowlerName: (d.bowler_id && playerMap[d.bowler_id]?.name) || bowlerName || 'Bowler',
-        text: d.wicket ? 'W' : (d.extra_type === 'WIDE' ? 'WD' : (d.extra_type === 'NO_BALL' ? 'NB' : d.runs_batter)),
+        text: d.wicket ? 'W' : (d.extra_type === 'WIDE' ? 'WD' : (d.extra_type === 'NO_BALL' ? 'NB' : (d.extra_type === 'PENALTY' ? `${d.runs_extras || d.total_runs || 5}P` : (d.extra_type === 'BYE' ? `${d.runs_extras || 0}B` : (d.extra_type === 'LEG_BYE' ? `${d.runs_extras || 0}LB` : d.runs_batter))))),
         dismissalText: d.dismissal_text,
         commentary: d.commentary
       })),
@@ -1128,7 +1287,7 @@ class ScorerService {
       // Deliveries for fall of wickets, extras, bowler NB/WD, partnerships, and wagon wheel
       const delRows = await db.models.Delivery.find({
         $or: [{ match_id: matchId, innings_number: inn.innings_number }, { innings_id: inn.id }]
-      }).sort({ over_number: 1, ball_number: 1 }).lean();
+      }).sort({ over_number: 1, ball_number: 1, timestamp: 1, _id: 1 }).lean();
 
       const bowlerNbMap = {};
       const bowlerWdMap = {};
@@ -1314,22 +1473,42 @@ class ScorerService {
 
       const formattedDeliveries = (delRows || []).map(d => ({
         id: d.id,
-        strikerId: d.striker_id,
-        bowlerId: d.bowler_id,
-        runsBatter: d.runs_batter,
-        runsExtras: d.runs_extras,
-        totalRuns: d.total_runs,
-        extraType: d.extra_type,
-        wicket: d.wicket,
-        fieldingPosition: d.fielding_position,
+        inningsNumber: d.innings_number ?? inn.innings_number,
+        strikerId: d.striker_id || null,
+        strikerName: d.striker_id ? (playerMap[d.striker_id]?.name || null) : null,
+        nonStrikerId: d.non_striker_id || null,
+        nonStrikerName: d.non_striker_id ? (playerMap[d.non_striker_id]?.name || null) : null,
+        bowlerId: d.bowler_id || null,
+        bowlerName: d.bowler_id ? (playerMap[d.bowler_id]?.name || null) : null,
+        runsBatter: Number(d.runs_batter ?? 0),
+        runsExtras: Number(d.runs_extras ?? d.extras ?? 0),
+        totalRuns: Number(d.total_runs ?? 0),
+        extraType: d.extra_type || 'NONE',
+        isLegalDelivery: d.is_legal_delivery !== undefined
+          ? Boolean(d.is_legal_delivery)
+          : !['WIDE', 'NO_BALL'].includes(String(d.extra_type || '').toUpperCase()),
+        isFreeHit: Boolean(d.is_free_hit),
+        isOverthrow: Boolean(d.is_overthrow),
+        wicket: Boolean(d.wicket || d.is_wicket),
+        wicketType: d.wicket_type || d.dismissal_type || null,
+        dismissalText: d.dismissal_text || null,
+        dismissedPlayerId: d.dismissed_player_id || null,
+        dismissedPlayerName: d.dismissed_player_id ? (playerMap[d.dismissed_player_id]?.name || null) : null,
+        fielderId: d.fielder_id || null,
+        fielderName: d.fielder_name || (d.fielder_id ? (playerMap[d.fielder_id]?.name || null) : null),
+        shotType: d.shot_type || null,
+        fieldingPosition: d.fielding_position || null,
         shotAngle: d.shot_angle,
         shotDistance: d.shot_distance,
         shotZone: d.shot_zone,
         shotX: d.shot_x,
         shotY: d.shot_y,
+        boundaryType: d.boundary_type || null,
+        reason: d.reason || null,
         overNumber: d.over_number,
         ballNumber: d.ball_number,
-        commentary: d.commentary
+        commentary: d.commentary || '',
+        timestamp: d.timestamp || d.createdAt || null
       }));
 
       const maxOvers = match.overs_per_side || 20;

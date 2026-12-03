@@ -24,8 +24,10 @@ import {
   ActivityIndicator,
   Platform,
   Switch,
+  Image,
   useWindowDimensions
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import PageHeader from '../components/PageHeader';
 import LoadingSkeleton from '../components/LoadingSkeleton';
 import EmptyState from '../components/EmptyState';
@@ -2082,16 +2084,104 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   />
                 </View>
 
-                <View>
-                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                    Image URLs (one per line or comma-separated for carousel)
-                  </Text>
+                <View style={{ gap: 8 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155' }}>
+                      Facility Photos (Upload Photos or Paste URLs)
+                    </Text>
+                    {Platform.OS === 'web' ? (
+                      <label
+                        style={{
+                          backgroundColor: '#1e3a8a',
+                          color: '#ffffff',
+                          padding: '6px 12px',
+                          borderRadius: 7,
+                          fontSize: 11.5,
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        📸 + Upload Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          style={{ display: 'none' }}
+                          onChange={(e: any) => {
+                            const file = e.target?.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              if (typeof reader.result === 'string') {
+                                const uri = reader.result;
+                                setInfraImageUrl((prev) => (prev.trim() ? `${prev.trim()}\n${uri}` : uri));
+                              }
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={async () => {
+                          const res = await ImagePicker.launchImageLibraryAsync({
+                            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                            quality: 0.7,
+                            base64: true
+                          });
+                          if (!res.canceled && res.assets?.[0]) {
+                            const asset = res.assets[0];
+                            const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+                            setInfraImageUrl((prev) => (prev.trim() ? `${prev.trim()}\n${uri}` : uri));
+                          }
+                        }}
+                        style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7 }}
+                      >
+                        <Text style={{ color: '#fff', fontSize: 11.5, fontWeight: '700' }}>📸 + Upload Photo</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                  {(() => {
+                    const imgs = infraImageUrl.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+                    if (imgs.length === 0) return null;
+                    return (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {imgs.map((img, i) => (
+                          <View key={i} style={{ position: 'relative' }}>
+                            <Image
+                              source={{ uri: img }}
+                              style={{ width: 72, height: 52, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#e2e8f0' }}
+                              resizeMode="cover"
+                            />
+                            <TouchableOpacity
+                              onPress={() => {
+                                const next = imgs.filter((_, idx) => idx !== i);
+                                setInfraImageUrl(next.join('\n'));
+                              }}
+                              style={{
+                                position: 'absolute',
+                                top: -6,
+                                right: -6,
+                                width: 18,
+                                height: 18,
+                                borderRadius: 9,
+                                backgroundColor: '#dc2626',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}
+                            >
+                              <Text style={{ color: '#fff', fontSize: 10, fontWeight: '900' }}>✕</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })()}
                   <TextInput
                     value={infraImageUrl}
                     onChangeText={setInfraImageUrl}
                     multiline
                     numberOfLines={2}
-                    placeholder="https://... (add multiple URLs for < > carousel)"
+                    placeholder="Uploaded photos appear above, or paste image URLs..."
                     placeholderTextColor="#94a3b8"
                     autoCapitalize="none"
                     textAlignVertical="top"
@@ -2101,10 +2191,10 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                       borderRadius: 8,
                       paddingHorizontal: 10,
                       paddingVertical: 8,
-                      fontSize: 13,
+                      fontSize: 12,
                       color: '#0f172a',
                       backgroundColor: '#ffffff',
-                      minHeight: 54
+                      minHeight: 46
                     }}
                   />
                 </View>
@@ -2235,7 +2325,8 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         )}
       </View>
 
-      {/* OFFICE BEARERS & GROUND IN-CHARGES (ENGLISH ADMIN UI -> PUBLIC WEBSITE) */}
+      {/* OFFICE BEARERS & GROUND IN-CHARGES REMOVED */}
+      {false && (
       <View style={{
         backgroundColor: '#ffffff',
         borderRadius: 14,
@@ -2521,6 +2612,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
           </View>
         )}
       </View>
+      )}
 
       {/* ADMINISTRATIVE OFFICE CONTACT INFO (Dynamic Address, Phone, Email for Home Page) */}
       <View style={{
