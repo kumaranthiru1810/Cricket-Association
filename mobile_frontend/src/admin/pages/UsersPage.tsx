@@ -17,6 +17,10 @@ import PageHeader from '../components/PageHeader';
 import DataTable, { ColumnDef } from '../components/DataTable';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
+import PlayerDocumentsModal, {
+  FullscreenImageLightbox,
+  extractPlayerDocuments
+} from '../components/PlayerDocumentsModal';
 import { EditIcon, CheckIcon, CloseIcon, EyeIcon, ShieldIcon } from '../components/Icons';
 import { adminApi } from '../services/adminApi';
 import { resolveImageUrl } from '../../services/api';
@@ -148,6 +152,7 @@ export const UsersPage: React.FC = () => {
   const [photoRejectReason, setPhotoRejectReason] = useState('');
   const [verifyingPhoto, setVerifyingPhoto] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<{ title: string; uri: string } | null>(null);
+  const [docsUser, setDocsUser] = useState<any | null>(null);
 
   const loadUsers = async () => {
     setLoading(true);
@@ -745,6 +750,18 @@ export const UsersPage: React.FC = () => {
               >
                 <EyeIcon size={14} color="#0f2452" />
               </TouchableOpacity>
+              {String(item.role || '').toUpperCase() === 'PLAYER' && (
+                <TouchableOpacity
+                  style={[
+                    styles.actionBtn,
+                    { backgroundColor: '#eff6ff', borderColor: '#bfdbfe', width: 'auto', paddingHorizontal: 8 }
+                  ]}
+                  onPress={() => setDocsUser(item)}
+                  accessibilityLabel="View Uploaded Documents"
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#1d4ed8' }}>📄 Docs</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[styles.btnApproveCompact, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                 onPress={() =>
@@ -786,6 +803,18 @@ export const UsersPage: React.FC = () => {
             >
               <EyeIcon size={14} color="#0f2452" />
             </TouchableOpacity>
+            {String(item.role || '').toUpperCase() === 'PLAYER' && (
+              <TouchableOpacity
+                style={[
+                  styles.actionBtn,
+                  { backgroundColor: '#eff6ff', borderColor: '#bfdbfe', width: 'auto', paddingHorizontal: 8 }
+                ]}
+                onPress={() => setDocsUser(item)}
+                accessibilityLabel="View Uploaded Documents"
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#1d4ed8' }}>📄 Docs</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={styles.actionBtn}
               onPress={() => handleOpenEdit(item)}
@@ -1838,35 +1867,21 @@ export const UsersPage: React.FC = () => {
         </Modal>
       )}
 
-      {/* Full-Size Uploaded Document Preview Modal */}
-      <Modal
+      {/* Full-Size Uploaded Document Preview Lightbox */}
+      <FullscreenImageLightbox
         visible={Boolean(previewDoc)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setPreviewDoc(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalDialog, { maxWidth: 680 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle} numberOfLines={1}>
-                {previewDoc?.title || 'Document Preview'}
-              </Text>
-              <TouchableOpacity onPress={() => setPreviewDoc(null)}>
-                <CloseIcon size={20} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-            <View style={{ padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f172a' }}>
-              {previewDoc?.uri ? (
-                <Image
-                  source={{ uri: previewDoc.uri }}
-                  style={{ width: '100%', height: 420, borderRadius: 8 }}
-                  resizeMode="contain"
-                />
-              ) : null}
-            </View>
-          </View>
-        </View>
-      </Modal>
+        title={previewDoc?.title}
+        uri={previewDoc?.uri}
+        onClose={() => setPreviewDoc(null)}
+      />
+
+      {/* Uploaded Documents Gallery Modal (from Docs button) */}
+      <PlayerDocumentsModal
+        visible={Boolean(docsUser)}
+        playerName={docsUser?.name || 'Player'}
+        documents={extractPlayerDocuments(docsUser)}
+        onClose={() => setDocsUser(null)}
+      />
 
       {/* Status Toggle Confirmation */}
       <ConfirmDialog

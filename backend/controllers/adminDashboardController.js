@@ -1241,11 +1241,13 @@ class AdminDashboardController {
             contact: p.email,
             phone: pPh,
             aadhaar: pAdh,
+            photo: p.photo || p.image_path || p.player_details?.photo || p.player_details?.image_path || null,
             association: `Player • ${p.player_details?.taluk || 'Virudhunagar'} (${p.player_details?.category || 'Senior'})`,
             date: p.created_at,
             status: (p.status === 'ACTIVE' || p.status === 'APPROVED') ? 'APPROVED' : (p.status || 'PENDING'),
             details: {
               ...(p.player_details || {}),
+              photo: p.photo || p.image_path || p.player_details?.photo || p.player_details?.image_path || null,
               phone: pPh,
               mobile: pPh,
               aadhaar: pAdh

@@ -978,7 +978,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     if (!pPlaceOfBirth.trim() || processTalukInput(pPlaceOfBirth, 'Place of birth').error) missing.push({ label: 'Place of Birth', key: 'placeOfBirth' });
     if (!validateAadhaar(pAadhaar).isValid) missing.push({ label: 'Aadhaar Number (12 digits)', key: 'aadhaar' });
     if (Platform.OS === 'web' && (!pPhoto || fieldErrors.photo)) missing.push({ label: 'Valid Passport Photo', key: 'photo' });
-    if (!validateClubOrAcademyName(pClub).isValid) missing.push({ label: 'Club / School / College', key: 'club' });
     if (!validateName(pFatherName, 'Father Name').isValid) missing.push({ label: "Father's Name", key: 'fatherName' });
     if (!validateAddress(pAddress).isValid) missing.push({ label: 'Address', key: 'address' });
     if (!validateDeclarationPlace(pDeclarationPlace).isValid || !validateDeclarationDate(pDeclarationDate).isValid) {
@@ -1541,8 +1540,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     if (!pDob.trim()) errs.dob = 'Date of Birth is required.';
     else if (!pAge || Number(pAge) < 5) errs.dob = 'Player must be at least 5 years old.';
     if (!pPlaceOfBirth.trim()) errs.placeOfBirth = 'Place of Birth is required.';
-    const clubRes = validateClubOrAcademyName(pClub);
-    if (!clubRes.isValid) errs.club = clubRes.error || 'Club / School / College / Academy name is required.';
     const addressRes = validateAddress(pAddress);
     if (!addressRes.isValid) errs.address = addressRes.error || 'Address for Communication is required.';
 
@@ -1645,7 +1642,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         bowlingArm: (isBowler || isAllRounder) ? pBowlingArm : undefined,
         bowlingCategory: (isBowler || isAllRounder) ? pBowlingCategory : undefined,
         bowlingAction: (isBowler || isAllRounder) ? pBowlingAction : undefined,
-        clubChoice: normalizeSpaces(pClub),
+        clubChoice: pClub ? normalizeSpaces(pClub) : undefined,
         teamId: pTeamId || undefined,
         fatherName: normalizeSpaces(pFatherName),
         dateOfBirth: pDob.trim(),
@@ -3539,117 +3536,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     <Text style={styles.sectionHeaderText}>🏫 4. EDUCATION &amp; ADDRESS</Text>
                   </View>
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 12, marginBottom: 10 }}>
-                    <FormRow isMobile={isMobile}>
-                      <View ref={setFieldRef('club')} style={{ flex: 1 }}>
-                        <Text style={styles.label}>Select Team *</Text>
-                        <TouchableOpacity
-                          style={[
-                            styles.input,
-                            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-                            fieldErrors.club && styles.inputError
-                          ]}
-                          onPress={() => setTeamDropdownOpen(true)}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={{ fontSize: 13.5, color: pClub ? '#0f172a' : '#94a3b8', fontWeight: pClub ? '700' : '400', flex: 1 }} numberOfLines={1}>
-                            {pClub || 'Select Registered & Approved Team'}
-                          </Text>
-                          <Text style={{ fontSize: 12, color: '#64748b' }}>▼</Text>
-                        </TouchableOpacity>
-                        {fieldErrors.club ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.club}</Text> : null}
-
-                        <Modal
-                          visible={teamDropdownOpen}
-                          transparent
-                          animationType="fade"
-                          onRequestClose={() => setTeamDropdownOpen(false)}
-                        >
-                          <TouchableOpacity
-                            style={{
-                              flex: 1,
-                              backgroundColor: 'rgba(15, 23, 42, 0.55)',
-                              justifyContent: 'center',
-                              alignItems: 'center',
-                              padding: 20
-                            }}
-                            activeOpacity={1}
-                            onPress={() => setTeamDropdownOpen(false)}
-                          >
-                            <TouchableOpacity
-                              activeOpacity={1}
-                              onPress={() => {}}
-                              style={{
-                                width: '100%',
-                                maxWidth: 440,
-                                maxHeight: '75%',
-                                backgroundColor: '#ffffff',
-                                borderRadius: 12,
-                                borderWidth: 1,
-                                borderColor: '#cbd5e1',
-                                overflow: 'hidden'
-                              }}
-                            >
-                              <View style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                paddingHorizontal: 16,
-                                paddingVertical: 12,
-                                backgroundColor: '#0f2452'
-                              }}>
-                                <Text style={{ fontSize: 14, fontWeight: '800', color: '#ffffff' }}>
-                                  Select Approved Team
-                                </Text>
-                                <TouchableOpacity onPress={() => setTeamDropdownOpen(false)}>
-                                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#facc15' }}>✕</Text>
-                                </TouchableOpacity>
-                              </View>
-                              <ScrollView style={{ maxHeight: 360 }}>
-                                {approvedTeamsList.length === 0 ? (
-                                  <View style={{ padding: 20, alignItems: 'center' }}>
-                                    <Text style={{ fontSize: 13, color: '#64748b' }}>
-                                      No approved teams found yet.
-                                    </Text>
-                                  </View>
-                                ) : (
-                                  approvedTeamsList.map((tm) => {
-                                    const isSel = pTeamId === tm.id || pClub === tm.name;
-                                    return (
-                                      <TouchableOpacity
-                                        key={tm.id}
-                                        style={{
-                                          paddingHorizontal: 16,
-                                          paddingVertical: 12,
-                                          backgroundColor: isSel ? '#eff6ff' : '#ffffff',
-                                          borderBottomWidth: 1,
-                                          borderBottomColor: '#f1f5f9',
-                                          flexDirection: 'row',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between'
-                                        }}
-                                        onPress={() => {
-                                          setPTeamId(tm.id);
-                                          setPClub(tm.name);
-                                          setTeamDropdownOpen(false);
-                                          setFieldErrors((prev) => ({ ...prev, club: undefined }));
-                                        }}
-                                      >
-                                        <View style={{ flex: 1 }}>
-                                          <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>{tm.name}</Text>
-                                          {Boolean(tm.taluk) && (
-                                            <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>{tm.taluk}</Text>
-                                          )}
-                                        </View>
-                                        {isSel && <Text style={{ fontSize: 14, fontWeight: '900', color: '#1d4ed8' }}>✓</Text>}
-                                      </TouchableOpacity>
-                                    );
-                                  })
-                                )}
-                              </ScrollView>
-                            </TouchableOpacity>
-                          </TouchableOpacity>
-                        </Modal>
-                      </View>
+                    <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
                       <View ref={setFieldRef('fatherName')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Father&apos;s Name *</Text>
                         <TextInput
