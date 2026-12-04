@@ -237,6 +237,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   const [formRegEndDate, setFormRegEndDate] = useState<string>('');
   const [formVenue, setFormVenue] = useState<string>('Kamarajar District Stadium');
   const [formVenues, setFormVenues] = useState<string[]>(['Kamarajar District Stadium']);
+  const [venueSearchQuery, setVenueSearchQuery] = useState<string>('');
   const [formMaxTeams, setFormMaxTeams] = useState<string>('8');
   const [formMinTeams, setFormMinTeams] = useState<string>('2');
   const [formPointsWin, setFormPointsWin] = useState<string>('4');
@@ -3176,13 +3177,50 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
                   <View style={styles.formRow}>
                     <View style={styles.formColFull}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <Text style={[styles.inputLabel, { marginBottom: 0 }]}>District Venues / Stadiums (Select 1 or more)</Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, flexWrap: 'wrap', gap: 6 }}>
+                        <Text style={[styles.inputLabel, { marginBottom: 0, flexShrink: 1 }]}>District Venues / Stadiums (Select 1 or more)</Text>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: formVenues.length > 0 ? '#0369A1' : '#DC2626' }}>
                           {formVenues.length} Selected
                         </Text>
                       </View>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          backgroundColor: '#FFFFFF',
+                          borderWidth: 1,
+                          borderColor: '#CBD5E1',
+                          borderRadius: 8,
+                          paddingHorizontal: 10,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, marginRight: 6 }}>🔍</Text>
+                        <TextInput
+                          value={venueSearchQuery}
+                          onChangeText={setVenueSearchQuery}
+                          placeholder="Search venues / stadiums by name or location..."
+                          placeholderTextColor="#94A3B8"
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            fontSize: 13,
+                            color: '#0F172A',
+                            ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
+                          }}
+                        />
+                        {venueSearchQuery.length > 0 && (
+                          <TouchableOpacity onPress={() => setVenueSearchQuery('')} style={{ paddingHorizontal: 6, paddingVertical: 4 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#64748B' }}>✕</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      <ScrollView
+                        style={{ maxHeight: 260, borderRadius: 8 }}
+                        contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+                        nestedScrollEnabled={true}
+                        showsVerticalScrollIndicator={true}
+                      >
                         {(() => {
                           const venueOptions = [...dbVenues];
                           formVenues.forEach(vName => {
@@ -3190,7 +3228,23 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                               venueOptions.push({ id: vName, name: vName, location: '' });
                             }
                           });
-                          return venueOptions.map(v => {
+                          const q = venueSearchQuery.trim().toLowerCase();
+                          const filteredVenues = q
+                            ? venueOptions.filter(v =>
+                                String(v.name || '').toLowerCase().includes(q) ||
+                                String(v.location || '').toLowerCase().includes(q)
+                              )
+                            : venueOptions;
+                          if (filteredVenues.length === 0) {
+                            return (
+                              <View style={{ width: '100%', paddingVertical: 14, alignItems: 'center', backgroundColor: '#F8FAFC', borderRadius: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                                <Text style={{ fontSize: 12, color: '#64748B', fontWeight: '600' }}>
+                                  No venues match "{venueSearchQuery.trim()}"
+                                </Text>
+                              </View>
+                            );
+                          }
+                          return filteredVenues.map(v => {
                             const isSelected = formVenues.includes(v.name);
                             return (
                               <TouchableOpacity
@@ -3217,6 +3271,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                                   borderWidth: 1.5,
                                   borderColor: isSelected ? '#0A2540' : '#CBD5E1',
                                   backgroundColor: isSelected ? '#EFF6FF' : '#FFFFFF',
+                                  width: isMobile ? '100%' : undefined,
                                   minWidth: isMobile ? '100%' : 210
                                 }}
                               >
@@ -3235,7 +3290,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                             );
                           });
                         })()}
-                      </View>
+                      </ScrollView>
                     </View>
                   </View>
 

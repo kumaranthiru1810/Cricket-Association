@@ -1006,14 +1006,14 @@ export const TournamentRecordsPanel: React.FC<Props> = ({ tournaments: initialTo
 
       {/* Action Toolbar: PDF Reader, Download PDF, Excel, Print, Import */}
       {records && (
-        <View style={s.toolbarCard}>
-          <View style={{ flex: 1, minWidth: 200 }}>
+        <View style={[s.toolbarCard, isMobile && { flexDirection: 'column', alignItems: 'stretch', padding: 14 }]}>
+          <View style={isMobile ? { width: '100%' } : { flex: 1, minWidth: 200 }}>
             <Text style={s.selectedTitle}>🏆 {records.tournament?.name}</Text>
             <Text style={s.selectedMeta}>
               Season {records.tournament?.season} • {records.tournament?.tournament_type} • {records.tournament?.status}
             </Text>
           </View>
-          <View style={s.actionBtnRow}>
+          <View style={[s.actionBtnRow, isMobile && { width: '100%' }]}>
             <TouchableOpacity style={s.readerBtn} onPress={() => setPdfReaderOpen(true)}>
               <Text style={s.readerBtnText}>📖 PDF Reader</Text>
             </TouchableOpacity>
@@ -1246,13 +1246,13 @@ export const TournamentRecordsPanel: React.FC<Props> = ({ tournaments: initialTo
           </ScrollView>
 
           <ScrollView horizontal showsHorizontalScrollIndicator>
-            <View style={{ minWidth: isMobile ? 540 : 720, width: '100%' }}>
-              <View style={s.tableHeader}>
-                <Text style={[s.th, { width: 42 }]}>Rank</Text>
-                <Text style={[s.th, { flex: 2 }]}>Player</Text>
-                <Text style={[s.th, { flex: 1.4 }]}>Team</Text>
-                <Text style={[s.th, { flex: 1, textAlign: 'right' }]}>Primary Stat</Text>
-                <Text style={[s.th, { flex: 1, textAlign: 'right' }]}>Secondary</Text>
+            <View style={{ minWidth: isMobile ? 540 : 720, width: '100%', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
+              <View style={[s.tableHeader, { paddingVertical: 0, paddingHorizontal: 0, borderRadius: 0 }]}>
+                <Text style={[s.th, s.thCell, { width: 48, textAlign: 'center' }]}>Rank</Text>
+                <Text style={[s.th, s.thCell, { flex: 2 }]}>Player</Text>
+                <Text style={[s.th, s.thCell, { flex: 1.4 }]}>Team</Text>
+                <Text style={[s.th, s.thCell, { flex: 1, textAlign: 'right' }]}>Primary Stat</Text>
+                <Text style={[s.th, s.thCell, s.thCellLast, { flex: 1.1, textAlign: 'right' }]}>Secondary</Text>
               </View>
               {activeTop10Rows.length === 0 ? (
                 <Text style={{ padding: 14, color: '#64748b', fontSize: 12 }}>
@@ -1285,12 +1285,19 @@ export const TournamentRecordsPanel: React.FC<Props> = ({ tournaments: initialTo
                     secondary = `Econ ${p.economy ?? 0}`;
                   }
                   return (
-                    <View key={`${p.player_id || p.player_name}-${idx}`} style={s.tableRow}>
-                      <Text style={[s.td, { width: 42, fontWeight: '800' }]}>#{idx + 1}</Text>
-                      <Text style={[s.td, { flex: 2, fontWeight: '700' }]}>{p.player_name}</Text>
-                      <Text style={[s.td, { flex: 1.4, color: '#475569' }]}>{p.team_name || '—'}</Text>
-                      <Text style={[s.td, { flex: 1, textAlign: 'right', fontWeight: '800', color: '#b45309' }]}>{primary}</Text>
-                      <Text style={[s.td, { flex: 1, textAlign: 'right', color: '#475569' }]}>{secondary}</Text>
+                    <View
+                      key={`${p.player_id || p.player_name}-${idx}`}
+                      style={[
+                        s.tableRow,
+                        { paddingVertical: 0, paddingHorizontal: 0, borderBottomColor: '#cbd5e1' },
+                        idx % 2 === 1 && { backgroundColor: '#f8fafc' }
+                      ]}
+                    >
+                      <Text style={[s.td, s.tdCell, { width: 48, textAlign: 'center', fontWeight: '800' }]}>#{idx + 1}</Text>
+                      <Text style={[s.td, s.tdCell, { flex: 2, fontWeight: '700' }]}>{p.player_name}</Text>
+                      <Text style={[s.td, s.tdCell, { flex: 1.4, color: '#475569' }]}>{p.team_name || '—'}</Text>
+                      <Text style={[s.td, s.tdCell, { flex: 1, textAlign: 'right', fontWeight: '800', color: '#b45309' }]}>{primary}</Text>
+                      <Text style={[s.td, s.tdCell, s.tdCellLast, { flex: 1.1, textAlign: 'right', color: '#475569' }]}>{secondary}</Text>
                     </View>
                   );
                 })
@@ -1671,15 +1678,33 @@ const s = StyleSheet.create({
     borderRadius: 8
   },
   th: { fontSize: 11.5, fontWeight: '800', color: '#fbbf24' },
+  thCell: {
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRightWidth: 1,
+    borderRightColor: 'rgba(255, 255, 255, 0.18)'
+  },
+  thCellLast: {
+    borderRightWidth: 0
+  },
   tableRow: {
     flexDirection: 'row',
     paddingVertical: 9,
     paddingHorizontal: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
-    alignItems: 'center'
+    alignItems: 'stretch'
   },
   td: { fontSize: 12.5, color: '#0f172a' },
+  tdCell: {
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRightWidth: 1,
+    borderRightColor: '#cbd5e1'
+  },
+  tdCellLast: {
+    borderRightWidth: 0
+  },
   emptyBox: {
     backgroundColor: '#ffffff',
     borderRadius: 14,
