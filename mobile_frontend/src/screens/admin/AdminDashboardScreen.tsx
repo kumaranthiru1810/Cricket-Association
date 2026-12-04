@@ -4024,13 +4024,13 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                 {/* Dynamic Live Umpire Status Strip */}
                 <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: !isDesktop ? '100%' : 240 }}>
                     <MaterialCommunityIcons name="scale-balance" size={16} color="#0369a1" />
-                    <Text style={[styles.dynamicRegistryText, { color: '#0369a1', flexShrink: 1 }]}>
+                    <Text style={[styles.dynamicRegistryText, { color: '#0369a1', flex: 1, flexShrink: 1 }]}>
                       LIVE UMPIRE REGISTRY • {umpireTotal} Officials • {umpireApproved} Accredited • {umpirePending} Pending Review
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', ...(!isDesktop ? { width: '100%', justifyContent: 'space-between' } : {}) }}>
                     <View style={styles.badgeCategoryCyan}>
                       <Text style={styles.badgeCategoryCyanText}>BCCI & TNCA Panel</Text>
                     </View>
@@ -9455,7 +9455,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                   <Text style={styles.detailsVal}>{selectedMatchModal?.tournament_name || 'Virudhunagar Premier League 2026'}</Text>
                 </View>
-                <View style={styles.detailsRow}>
+                <View style={[styles.detailsRow, { flexWrap: 'wrap', alignItems: 'flex-start', gap: 6 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="location-outline" size={13} color="#64748b" />
                     <Text style={styles.detailsKey}>Venue / Ground:</Text>
@@ -9470,9 +9470,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         Linking.openURL(url).catch(() => { });
                       }
                     }}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                    style={{ flex: 1, minWidth: 170 }}
                   >
-                    <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700' }]}>
+                    <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', flexShrink: 1, textAlign: 'right' }]}>
                       {selectedMatchModal?.venue || 'District Stadium'} ↗ (Open in Google Maps)
                     </Text>
                   </TouchableOpacity>

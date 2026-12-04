@@ -1689,6 +1689,7 @@ router.get('/committee-members', async (req, res) => {
 });
 
 /**
+<<<<<<< Updated upstream
  * GET /api/portal/contact-info
  * Public endpoint returning Administrative Office address, phone, and email for Home website
  */
@@ -1719,6 +1720,8 @@ router.get('/contact-info', async (req, res) => {
 });
 
 /**
+=======
+>>>>>>> Stashed changes
  * GET /api/portal/tournament-roadmap
  * Public read-only endpoint returning 5-stage 3D Championship Tree Roadmap data
  */
@@ -1732,7 +1735,6 @@ router.get('/tournament-roadmap', cacheResponse(15, 'portal-tournament-roadmap')
     res.status(500).json({ success: false, message: err.message || 'Failed to load tournament roadmap' });
   }
 });
-
 /**
  * GET /api/portal/privacy-policy
  * Public endpoint returning the dynamic Privacy Policy stored in MasterSetting
