@@ -242,13 +242,13 @@ DropdownField.displayName = 'DropdownField';
 const FormRow = ({ isMobile, style, children }: { isMobile: boolean; style?: any; children: React.ReactNode }) => {
   if (!isMobile) {
     return (
-      <FormRow isMobile={isMobile}>
+      <View style={[styles.formRow, style]}>
         {children}
-      </FormRow>
+      </View>
     );
   }
   return (
-    <FormRow isMobile={isMobile}>
+    <View style={[styles.formRow, { flexDirection: 'column' }, style]}>
       {React.Children.map(children, (child) => {
         if (!React.isValidElement(child)) return child;
         const prevStyle = (child.props as any)?.style;
@@ -256,7 +256,7 @@ const FormRow = ({ isMobile, style, children }: { isMobile: boolean; style?: any
           style: [prevStyle, { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%' }]
         });
       })}
-    </FormRow>
+    </View>
   );
 };
 
