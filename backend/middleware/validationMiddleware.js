@@ -185,8 +185,10 @@ const playerRegistrationSchema = z.object({
   taluk: z.string().max(100).optional(),
   battingStyle: z.string().max(50).optional(),
   bowlingStyle: z.string().max(50).optional(),
-  clubChoice: z.any().superRefine((val, ctx) => {
-    const res = validateClubOrAcademyName(val);
+  clubChoice: z.any().optional().superRefine((val, ctx) => {
+    const normalized = normalizeSpaces(val);
+    if (!normalized) return;
+    const res = validateClubOrAcademyName(normalized);
     if (!res.isValid) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: res.error });
     }

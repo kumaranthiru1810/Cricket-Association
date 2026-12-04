@@ -389,11 +389,14 @@ class PlayerAuth {
     }
     const cleanAddress = addressCheck.normalized;
 
-    const clubCheck = validateClubOrAcademyName(clubChoice);
-    if (!clubCheck.isValid) {
-      throw { status: 400, message: clubCheck.error };
+    let cleanClubChoice = '';
+    if (clubChoice !== undefined && clubChoice !== null && String(clubChoice).trim() !== '') {
+      const clubCheck = validateClubOrAcademyName(clubChoice);
+      if (!clubCheck.isValid) {
+        throw { status: 400, message: clubCheck.error };
+      }
+      cleanClubChoice = clubCheck.normalized;
     }
-    const cleanClubChoice = clubCheck.normalized;
 
     const declPlaceCheck = validateDeclarationPlace(declarationPlace);
     if (!declPlaceCheck.isValid) {
@@ -532,9 +535,9 @@ class PlayerAuth {
         bowling_arm: bowlingArm || '',
         bowling_category: bowlingCategory || '',
         bowling_action: bowlingAction || '',
-        club_choice: resolvedTeamName || cleanClubChoice,
+        club_choice: resolvedTeamName || cleanClubChoice || '',
         team_id: resolvedTeamId,
-        team_name: resolvedTeamName || cleanClubChoice,
+        team_name: resolvedTeamName || cleanClubChoice || '',
         photo: storedPhoto,
         image_path: storedPhoto,
         photo_phash: photoPhash,
