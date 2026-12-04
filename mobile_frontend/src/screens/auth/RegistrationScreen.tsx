@@ -3560,7 +3560,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         />
                         {fieldErrors.fatherName ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.fatherName}</Text> : null}
                       </View>
-                    </FormRow>
+                    </View>
 
                     {/* Studying / Working Section */}
                     <View style={{ gap: 8 }}>
