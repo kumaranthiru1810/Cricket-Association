@@ -835,6 +835,8 @@ export default function LiveScoringScreen() {
   const [isChangeBatterDropdownOpen, setIsChangeBatterDropdownOpen] = useState<boolean>(false);
   const [changeBatterSearch, setChangeBatterSearch] = useState<string>('');
   const [isUpdatingBatter, setIsUpdatingBatter] = useState<boolean>(false);
+  const [changeBatterReason, setChangeBatterReason] = useState<'REGULAR' | 'INJURY'>('REGULAR');
+  const [batterSituation, setBatterSituation] = useState<string>('');
 
   // Manual Bowler Change & Substitution Modal State
   const [showChangeBowlerModal, setShowChangeBowlerModal] = useState<boolean>(false);
@@ -1639,6 +1641,11 @@ export default function LiveScoringScreen() {
 
       if (d.battingSquad && Array.isArray(d.battingSquad)) {
         setBattingSquad(d.battingSquad);
+        const outFromServer = new Set<string>(Array.isArray(d.dismissedBatters) ? d.dismissedBatters : []);
+        d.battingSquad.forEach((p: any) => {
+          if (p?.is_out && p?.id) outFromServer.add(p.id);
+        });
+        setDismissedBatters(Array.from(outFromServer));
       }
 
       if (d.battingSubstitutes && Array.isArray(d.battingSubstitutes)) {
@@ -1673,6 +1680,7 @@ export default function LiveScoringScreen() {
       }
       // Automatic Milestone Celebration Popup (50s, 100s, 5-Wickets, etc.)
       checkMilestones(d, isInitial);
+      setIsInitialLoading(false);
     } catch (err: any) {
       console.error('loadLiveState error:', err);
       // Only show full-screen connection error if we don't already have match data loaded
@@ -1680,7 +1688,7 @@ export default function LiveScoringScreen() {
         setApiError(err.message || 'Unable to connect to live scoring database.');
       }
     } finally {
-      if (isInitial && reqSeq === liveStateSeqRef.current) {
+      if (reqSeq === liveStateSeqRef.current) {
         setIsInitialLoading(false);
       }
     }
@@ -2957,6 +2965,19 @@ export default function LiveScoringScreen() {
     setCustomChangeBatterName('');
     setIsChangeBatterDropdownOpen(false);
     setChangeBatterSearch('');
+    setChangeBatterReason('REGULAR');
+    setBatterSituation('');
+    setShowChangeBatterModal(true);
+  };
+
+  const handleOpenInjuryBatterChange = (target: 'striker' | 'nonStriker' = 'striker') => {
+    setChangeBatterTarget(target);
+    setSelectedChangeBatterId('');
+    setCustomChangeBatterName('');
+    setIsChangeBatterDropdownOpen(false);
+    setChangeBatterSearch('');
+    setChangeBatterReason('INJURY');
+    setBatterSituation('Batter Injured (Retired Hurt)');
     setShowChangeBatterModal(true);
   };
 
@@ -2972,7 +2993,7 @@ export default function LiveScoringScreen() {
     }
 
     if (!batterName && batterId) {
-      const f = battingSquad.find(p => p.id === batterId);
+      const f = battingSquad.find(p => p.id === batterId) || battingSubstitutes.find(p => p.id === batterId);
       if (f) batterName = f.name;
     }
 
@@ -2981,7 +3002,9 @@ export default function LiveScoringScreen() {
       await ScorerApi.changeBatter(matchId, {
         target: changeBatterTarget,
         newBatterId: batterId,
-        newBatterName: batterName
+        newBatterName: batterName,
+        reason: changeBatterReason,
+        situation: batterSituation.trim() || (changeBatterReason === 'INJURY' ? 'Batter Injured (Retired Hurt)' : 'Regular Change')
       });
       setShowChangeBatterModal(false);
       await loadLiveState(false);
@@ -3792,7 +3815,7 @@ export default function LiveScoringScreen() {
     if (p.id === striker?.id || p.id === nonStriker?.id) return;
     if (cleanName === strikerName || cleanName === nonStrikerName) return;
     // Exclude already dismissed batters
-    if (dismissedBatters.includes(p.id) || dismissedBatters.includes(cleanName)) return;
+    if (p.is_out || dismissedBatters.includes(p.id) || dismissedBatters.includes(cleanName)) return;
     // Deduplicate: each player appears exactly once
     if (seenBatterNames.has(cleanName) || seenBatterIds.has(p.id)) return;
     seenBatterNames.add(cleanName);
@@ -3813,7 +3836,7 @@ export default function LiveScoringScreen() {
     const cleanName = p.name.trim().toLowerCase();
     if (p.id === striker?.id || p.id === nonStriker?.id) return;
     if (cleanName === strikerName || cleanName === nonStrikerName) return;
-    if (dismissedBatters.includes(p.id) || dismissedBatters.includes(cleanName)) return;
+    if (p.is_out || dismissedBatters.includes(p.id) || dismissedBatters.includes(cleanName)) return;
     if (seenBatterNames.has(cleanName) || seenBatterIds.has(p.id)) return;
     seenBatterNames.add(cleanName);
     seenBatterIds.add(p.id);
@@ -3834,12 +3857,13 @@ export default function LiveScoringScreen() {
   const allAvailableBatters = [...rawAvailableList, ...rawAvailableSubsList];
   const selectedBatterObj = allAvailableBatters.find((p) => p.id === selectedNextBatterId);
 
+  const batterChangePool = changeBatterReason === 'INJURY' ? allAvailableBatters : rawAvailableList;
   const changeBatterAvailableSquad = changeBatterSearch.trim()
-    ? rawAvailableList.filter((p) => {
+    ? batterChangePool.filter((p) => {
       const q = changeBatterSearch.trim().toLowerCase();
       return p.name.toLowerCase().includes(q) || (p.role && p.role.toLowerCase().includes(q));
     })
-    : rawAvailableList;
+    : batterChangePool;
 
   const selectedChangeBatterObj = allAvailableBatters.find((p) => p.id === selectedChangeBatterId);
 
@@ -9373,13 +9397,22 @@ export default function LiveScoringScreen() {
                   <View style={styles.battersCardHeader}>
                     <Text style={styles.playerRole}>BATTERS</Text>
                     {matchStatus !== 'COMPLETED' ? (
-                      <TouchableOpacity
-                        style={styles.swapStrikeBtn}
-                        onPress={handleSwapStrike}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={styles.swapStrikeBtnText}>⇄ Swap Strike</Text>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <TouchableOpacity
+                          style={styles.injurySubPill}
+                          onPress={() => handleOpenInjuryBatterChange('striker')}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.injurySubPillText}>🩹 Injury Sub</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.swapStrikeBtn}
+                          onPress={handleSwapStrike}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.swapStrikeBtnText}>⇄ Swap Strike</Text>
+                        </TouchableOpacity>
+                      </View>
                     ) : null}
                   </View>
 
@@ -10424,11 +10457,88 @@ export default function LiveScoringScreen() {
                   <Text style={styles.redCloseBtnText}>✕</Text>
                 </TouchableOpacity>
               </View>
-              <Text style={styles.wicketModalTitle}>🏏 Change Batter at Crease</Text>
+              <Text style={styles.wicketModalTitle}>
+                {changeBatterReason === 'INJURY' ? '🩹 Batter Injury Substitution' : '🏏 Change Batter at Crease'}
+              </Text>
               <Text style={styles.wicketModalSub}>
-                Assign or replace the {changeBatterTarget === 'striker' ? 'striker' : 'non-striker'} from {matchInfo?.battingTeam || matchInfo?.teamA || 'the batting squad'}.
+                {changeBatterReason === 'INJURY'
+                  ? `Replace injured ${changeBatterTarget === 'striker' ? 'striker' : 'non-striker'} (marked Retired Hurt) — dismissed players excluded.`
+                  : `Assign or replace the ${changeBatterTarget === 'striker' ? 'striker' : 'non-striker'} from ${matchInfo?.battingTeam || matchInfo?.teamA || 'the batting squad'}.`}
               </Text>
             </View>
+
+            {/* Change Type Toggle: Regular vs Injury Sub */}
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+              <TouchableOpacity
+                onPress={() => {
+                  setChangeBatterReason('REGULAR');
+                  setBatterSituation('');
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 7,
+                  paddingHorizontal: 10,
+                  borderRadius: 8,
+                  borderWidth: 1.5,
+                  borderColor: changeBatterReason === 'REGULAR' ? '#0f172a' : '#cbd5e1',
+                  backgroundColor: changeBatterReason === 'REGULAR' ? '#f1f5f9' : '#ffffff',
+                  alignItems: 'center'
+                }}
+              >
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: changeBatterReason === 'REGULAR' ? '#0f172a' : '#64748b' }}>
+                  🏏 Regular Change
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setChangeBatterReason('INJURY');
+                  if (!batterSituation) setBatterSituation('Batter Injured (Retired Hurt)');
+                }}
+                style={{
+                  flex: 1,
+                  paddingVertical: 7,
+                  paddingHorizontal: 10,
+                  borderRadius: 8,
+                  borderWidth: 1.5,
+                  borderColor: changeBatterReason === 'INJURY' ? '#dc2626' : '#cbd5e1',
+                  backgroundColor: changeBatterReason === 'INJURY' ? '#fef2f2' : '#ffffff',
+                  alignItems: 'center'
+                }}
+              >
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: changeBatterReason === 'INJURY' ? '#b91c1c' : '#64748b' }}>
+                  🩹 Injury Sub (Retired Hurt)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {changeBatterReason === 'INJURY' && (
+              <View style={{ marginBottom: 10 }}>
+                <Text style={styles.selectLabel}>INJURY REASON:</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {['Batter Injured (Retired Hurt)', 'Muscle Cramp / Strain', 'Ball Hit / Impact Injury', 'Concussion Sub'].map((reasonOpt) => {
+                    const active = batterSituation === reasonOpt;
+                    return (
+                      <TouchableOpacity
+                        key={reasonOpt}
+                        onPress={() => setBatterSituation(reasonOpt)}
+                        style={{
+                          paddingHorizontal: 8,
+                          paddingVertical: 5,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor: active ? '#dc2626' : '#cbd5e1',
+                          backgroundColor: active ? '#fef2f2' : '#f8fafc'
+                        }}
+                      >
+                        <Text style={{ fontSize: 10.5, fontWeight: '700', color: active ? '#b91c1c' : '#475569' }}>
+                          {reasonOpt}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
 
             {/* Target Batter Toggle */}
             <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>

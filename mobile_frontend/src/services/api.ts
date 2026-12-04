@@ -1546,7 +1546,7 @@ export const ScorerApi = {
     });
   },
 
-  changeBatter: async (matchId: string, payload: { target: 'striker' | 'nonStriker'; newBatterId?: string; newBatterName?: string }) => {
+  changeBatter: async (matchId: string, payload: { target: 'striker' | 'nonStriker'; newBatterId?: string; newBatterName?: string; reason?: string; situation?: string }) => {
     return request(`/scorer/matches/${matchId}/change-batter`, {
       method: 'POST',
       body: JSON.stringify(payload)
