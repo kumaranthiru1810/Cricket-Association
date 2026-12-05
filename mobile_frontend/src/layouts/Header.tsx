@@ -1,12 +1,12 @@
 /**
  * mobile_frontend/src/layouts/Header.tsx
  *
- * Reusable Header / Navbar Layout Component for CFVD.
- * Supports desktop navigation bar, brand block, user auth pill/login,
- * and responsive mobile drawer navigation.
+ * Clean, light, accessible Header / Navbar + 4-column Mega Menu for CFVD.
+ * White/cream surface, #F5B800 yellow accent, #8A6400 dark yellow text, #171717 ink.
+ * Compacts after 80px scroll with a 2px yellow bottom line.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -17,12 +17,19 @@ import {
   Dimensions,
   StatusBar,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppNavigation } from '../navigation/AppNavigator';
-import { ScorerApi, getCurrentUser, setCurrentUser, setAuthToken, logoutAndClearAllSessions } from '../services/api';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  getCurrentUser,
+  setCurrentUser,
+  setAuthToken,
+  logoutAndClearAllSessions,
+} from '../services/api';
+import { Ionicons } from '@expo/vector-icons';
 import GlobalSearchModal from '../components/common/GlobalSearchModal';
+import { PORTAL_COLORS, PORTAL_FONTS } from '../theme/portalTheme';
+import { MOTION_EASING_CSS, useReducedMotion } from '../utils/motion';
 
 const IMG_LOGO = require('../../assets/logo_transparent.png');
 
@@ -38,6 +45,12 @@ export interface HeaderProps {
   setMobileNavOpen?: (open: boolean) => void;
   activeNav?: string;
   onSelectNav?: (navId: string) => void;
+  compactHeader?: boolean;
+}
+
+interface MegaColumn {
+  heading: string;
+  items: Array<{ label: string; desc: string; onPress: () => void }>;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -52,19 +65,21 @@ export const Header: React.FC<HeaderProps> = ({
   setMobileNavOpen: propSetMobileNavOpen,
   activeNav: propActiveNav,
   onSelectNav: propOnSelectNav,
+  compactHeader = false,
 }) => {
   const { navigate } = useAppNavigation();
   const insets = useSafeAreaInsets();
-  const topInset = Platform.OS === 'web'
-    ? 0
-    : Platform.OS === 'android'
-      ? Math.max(insets.top, StatusBar.currentHeight || 0, 24)
-      : Math.max(insets.top, 20);
+  const reducedMotion = useReducedMotion();
 
-  // Active Nav State (Underline style)
+  const topInset =
+    Platform.OS === 'web'
+      ? 0
+      : Platform.OS === 'android'
+        ? Math.max(insets.top, StatusBar.currentHeight || 0, 24)
+        : Math.max(insets.top, 20);
+
   const [internalActiveNav, setInternalActiveNav] = useState<string>('home');
   const activeNav = propActiveNav !== undefined ? propActiveNav : internalActiveNav;
-  const [hoveredNav, setHoveredNav] = useState<string | null>(null);
 
   // Inject Left-to-Right Hover Underline CSS for Web
   useEffect(() => {
@@ -135,15 +150,9 @@ export const Header: React.FC<HeaderProps> = ({
     router.push(route as any);
   };
 
-  const handleNavClick = (navId: string, action: () => void) => {
-    setInternalActiveNav(navId);
-    if (propOnSelectNav) propOnSelectNav(navId);
-    action();
-  };
-
   // Screen Width for responsive layout if not provided via props
   const [windowWidth, setWindowWidth] = useState(Dimensions.get('window').width);
-  const isMobile = propIsMobile !== undefined ? propIsMobile : windowWidth < 768;
+  const isMobile = propIsMobile !== undefined ? propIsMobile : windowWidth < 900;
   const isSmallMobile = windowWidth < 400;
 
   useEffect(() => {
@@ -154,60 +163,97 @@ export const Header: React.FC<HeaderProps> = ({
     return () => sub?.remove();
   }, [propIsMobile]);
 
-  // Internal Session state fallback if not provided
   const [internalUser, setInternalUser] = useState<any>(() => getCurrentUser());
   const user = propSessionUser !== undefined ? propSessionUser : internalUser;
 
-  // Internal Mobile Nav state fallback if not provided
   const [internalNavOpen, setInternalNavOpen] = useState(false);
   const isNavOpen = propMobileNavOpen !== undefined ? propMobileNavOpen : internalNavOpen;
   const setIsNavOpen = propSetMobileNavOpen || setInternalNavOpen;
+
+  const [megaMenuOpen, setMegaMenuOpen] = useState(false);
+  const headerRef = useRef<any>(null);
+
+  // Close Mega Menu on Esc or outside click (web)
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || !megaMenuOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMegaMenuOpen(false);
+      }
+    };
+    const handleMouseDown = (e: MouseEvent) => {
+      const rootEl = headerRef.current;
+      if (rootEl && typeof rootEl.contains === 'function' && !rootEl.contains(e.target as Node)) {
+        setMegaMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleMouseDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleMouseDown);
+    };
+  }, [megaMenuOpen]);
+
+  const handleNavClick = (navId: string, action: () => void) => {
+    setInternalActiveNav(navId);
+    if (propOnSelectNav) propOnSelectNav(navId);
+    setMegaMenuOpen(false);
+    setIsNavOpen(false);
+    action();
+  };
 
   const handleScrollToTop = () => {
     if (propOnScrollToTop) {
       propOnScrollToTop();
     }
+    setMegaMenuOpen(false);
     setIsNavOpen(false);
   };
 
   const handleScrollToSection = (secName: string) => {
+    setMegaMenuOpen(false);
+    setIsNavOpen(false);
     if (propScrollToSection) {
       propScrollToSection(secName);
-    } else {
-      navigate('Home');
-      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        setTimeout(() => {
-          const idMap: Record<string, string> = {
-            matchCentre: 'cfvd-section-match-centre',
-            pointsTable: 'cfvd-section-points-table',
-            standings: 'cfvd-section-points-table',
-            tournaments: 'cfvd-section-tournaments',
-            stats: 'cfvd-section-stats',
-            playerRatings: 'cfvd-section-stats',
-            players: 'cfvd-section-players',
-            about: 'cfvd-section-about',
-            grounds: 'cfvd-section-grounds',
-            news: 'cfvd-section-news',
-            contact: 'cfvd-section-contact',
-          };
-          const targetId = idMap[secName] || secName;
-          const el = document.getElementById(targetId);
-          el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }, 350);
-      }
+      return;
     }
-    setIsNavOpen(false);
+    navigate('Home');
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      setTimeout(() => {
+        const idMap: Record<string, string> = {
+          matchCentre: 'cfvd-section-match-centre',
+          pointsTable: 'cfvd-section-points-table',
+          standings: 'cfvd-section-points-table',
+          tournaments: 'cfvd-section-tournaments',
+          stats: 'cfvd-section-stats',
+          playerRatings: 'cfvd-section-stats',
+          players: 'cfvd-section-players',
+          about: 'cfvd-section-about',
+          grounds: 'cfvd-section-grounds',
+          news: 'cfvd-section-news',
+          contact: 'cfvd-section-contact',
+        };
+        const targetId = idMap[secName] || secName;
+        const el = document.getElementById(targetId);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 300);
+    }
   };
 
   const handleLogout = async () => {
     try {
       await logoutAndClearAllSessions();
-    } catch (_e) { }
+    } catch (_e) {}
     setAuthToken(null);
     setCurrentUser(null);
     setInternalUser(null);
     if (propOnLogout) {
-      try { propOnLogout(); } catch (_e) {}
+      try {
+        propOnLogout();
+      } catch (_e) {}
     }
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.location.href = '/';
@@ -224,444 +270,232 @@ export const Header: React.FC<HeaderProps> = ({
     if (!user) return;
     const role = (user.role || '').toUpperCase();
     const isSuperAdmin = Boolean(user.is_super_admin || role === 'SUPER_ADMIN');
-    if (isSuperAdmin) {
-      navigate('SuperAdmin');
-    } else if (role === 'ADMIN') {
-      navigate('Admin');
-    } else if (role === 'SCORER') {
-      navigate('Scorer', { user });
-    } else if (role === 'UMPIRE') {
-      navigate('Umpire', { user });
-    } else if (role === 'PLAYER') {
-      navigate('Player', { user, playerName: user.name });
-    } else if (role === 'COACH' || role === 'TEAM') {
-      navigate('Team', { user, teamName: user.teamName });
-    } else {
-      navigate('Login');
-    }
+    if (isSuperAdmin) navigate('SuperAdmin');
+    else if (role === 'ADMIN') navigate('Admin');
+    else if (role === 'SCORER') navigate('Scorer', { user });
+    else if (role === 'UMPIRE') navigate('Umpire', { user });
+    else if (role === 'PLAYER') navigate('Player', { user, playerName: user.name });
+    else if (role === 'COACH' || role === 'TEAM') navigate('Team', { user, teamName: user.teamName });
+    else navigate('Login');
   };
 
+  const megaColumns: MegaColumn[] = [
+    {
+      heading: 'League',
+      items: [
+        {
+          label: 'Sanctioned Tournaments',
+          desc: 'District divisions and fixtures',
+          onPress: () => handleNavClick('tournaments', () => handleScrollToSection('tournaments')),
+        },
+        {
+          label: 'Points Table',
+          desc: 'Official standings and NRR',
+          onPress: () => handleNavClick('pointsTable', () => handleScrollToSection('pointsTable')),
+        },
+        {
+          label: 'Championship Tree',
+          desc: '5-stage progression roadmap',
+          onPress: () => handleNavClick('roadmap', () => handleScrollToSection('roadmap')),
+        },
+        {
+          label: 'Office Bearers',
+          desc: 'Tournament committee roster',
+          onPress: () => handleNavClick('committee', () => handleScrollToSection('committee')),
+        },
+      ],
+    },
+    {
+      heading: 'Match Centre',
+      items: [
+        {
+          label: 'Live & Next Matches',
+          desc: 'Ball-by-ball scores and schedules',
+          onPress: () => handleNavClick('matchCentre', () => handleScrollToSection('matchCentre')),
+        },
+        {
+          label: 'Player Records',
+          desc: 'Batting, bowling and milestone leaders',
+          onPress: () => handleNavClick('stats', () => handleScrollToSection('stats')),
+        },
+        {
+          label: 'District Grounds',
+          desc: 'Approved turf and matting venues',
+          onPress: () => handleNavClick('grounds', () => handleScrollToSection('grounds')),
+        },
+        {
+          label: 'Media & Notices',
+          desc: 'Official circulars and announcements',
+          onPress: () => handleNavClick('news', () => handleScrollToSection('news')),
+        },
+      ],
+    },
+    {
+      heading: 'Player Portal',
+      items: [
+        {
+          label: 'Player Sign In',
+          desc: 'Access ratings and match stats',
+          onPress: () => handleNavClick('login', () => navigate('Login')),
+        },
+        {
+          label: 'Player Registration',
+          desc: 'Register for CFVD district trials',
+          onPress: () => handleNavClick('register', () => navigate('Registration')),
+        },
+        {
+          label: 'Team & Coach Portal',
+          desc: 'Manage squads and affiliations',
+          onPress: () => handleNavClick('team', () => navigate('Registration', { initialRole: 'TEAM' })),
+        },
+        {
+          label: 'Official Scorer Login',
+          desc: 'Live scoring console access',
+          onPress: () => handleNavClick('scorer', () => navigate('Login', { initialRole: 'SCORER' })),
+        },
+      ],
+    },
+    {
+      heading: 'About',
+      items: [
+        {
+          label: 'CFVD Heritage',
+          desc: 'District cricket governance since 1985',
+          onPress: () => handleNavClick('about', () => handleScrollToSection('about')),
+        },
+        {
+          label: 'Colleges & Academy',
+          desc: 'Affiliated institutional programs',
+          onPress: () => handleNavClick('academy', () => handleScrollToSection('academy')),
+        },
+        {
+          label: 'Contact Secretariat',
+          desc: 'Submit inquiries to Virudhunagar HQ',
+          onPress: () => handleNavClick('contact', () => handleScrollToSection('contact')),
+        },
+        {
+          label: 'Admin Console',
+          desc: 'Authorized association officers',
+          onPress: () => handleNavClick('admin', () => navigate('AdminLogin')),
+        },
+      ],
+    },
+  ];
+
+  const primaryNavLinks = [
+    { id: 'home', label: 'Home', onPress: () => handleNavClick('home', handleScrollToTop) },
+    { id: 'matchCentre', label: 'Match Centre', onPress: () => handleNavClick('matchCentre', () => handleScrollToSection('matchCentre')) },
+    { id: 'tournaments', label: 'Tournaments', onPress: () => handleNavClick('tournaments', () => handleScrollToSection('tournaments')) },
+    { id: 'pointsTable', label: 'Standings', onPress: () => handleNavClick('pointsTable', () => handleScrollToSection('pointsTable')) },
+    { id: 'stats', label: 'Records', onPress: () => handleNavClick('stats', () => handleScrollToSection('stats')) },
+  ];
+
+  const megaPanelAnimStyle: any =
+    Platform.OS === 'web'
+      ? {
+          transitionProperty: 'opacity, transform',
+          transitionDuration: reducedMotion ? '0ms' : '180ms',
+          transitionTimingFunction: MOTION_EASING_CSS,
+          opacity: megaMenuOpen ? 1 : 0,
+          transform: reducedMotion ? 'none' : megaMenuOpen ? 'translateY(0px)' : 'translateY(-8px)',
+        }
+      : {};
+
   return (
-    <View style={[styles.header, { paddingTop: topInset }]}>
-      <View style={[styles.headerInner, isMobile && styles.headerInnerMobile]}>
+    <View
+      ref={headerRef}
+      style={[
+        styles.header,
+        compactHeader && styles.headerCompact,
+        { paddingTop: topInset },
+      ]}
+    >
+      <View style={[styles.headerInner, compactHeader && styles.headerInnerCompact, isMobile && styles.headerInnerMobile]}>
         {/* Brand Block */}
         <TouchableOpacity
-          style={[styles.brandBlock, isMobile && styles.brandBlockMobile]}
+          style={styles.brandBlock}
           onPress={handleScrollToTop}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="CFVD Home"
         >
           <Image
             source={IMG_LOGO}
-            style={[styles.brandLogo, isMobile && styles.brandLogoMobile]}
+            style={[styles.brandLogo, compactHeader && styles.brandLogoCompact, isMobile && styles.brandLogoMobile]}
             resizeMode="contain"
           />
-          <View style={[styles.brandTextBlock, isMobile && styles.brandTextBlockMobile]}>
-            <Text
-              style={[styles.brandTitleMain, isMobile && styles.brandTitleMainMobile]}
-              numberOfLines={1}
-            >
-              {isSmallMobile ? 'CRICKET ASSOC.' : 'CRICKET ASSOCIATION'}
+          <View style={styles.brandTextBlock}>
+            <Text style={[styles.brandTitleMain, isSmallMobile && { fontSize: 12 }]} numberOfLines={1}>
+              {isSmallMobile ? 'CFVD CRICKET' : 'CRICKET FEDERATION'}
             </Text>
-            {!isSmallMobile && (
-              <Text style={[styles.brandTitleSub, isMobile && styles.brandTitleSubMobile]} numberOfLines={1}>
-                OF VIRUDHUNAGAR DISTRICT
-              </Text>
-            )}
+            <Text style={[styles.brandTitleSub, isSmallMobile && { fontSize: 9.5 }]} numberOfLines={1}>
+              OF VIRUDHUNAGAR DISTRICT
+            </Text>
           </View>
         </TouchableOpacity>
 
-        {/* Desktop Navigation Links with Clean Left-to-Right Hover Underline */}
+        {/* Desktop Primary Nav + Mega Menu Toggle */}
         {!isMobile && (
-          <View style={styles.desktopNav}>
-            {/* Home Link */}
-            <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'home' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('home', handleScrollToTop)}
-              onMouseEnter={() => setHoveredNav('home')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'home' ? 'cfvd-nav-active' : ''}` } as any)}
-            >
-              <Ionicons
-                name="home"
-                size={14}
-                color={activeNav === 'home' || hoveredNav === 'home' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'home' || hoveredNav === 'home') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                Home
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'home' || hoveredNav === 'home') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
-              />
-            </TouchableOpacity>
-
-            {/* Match Centre Link */}
-            <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'matchCentre' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('matchCentre', () => handleScrollToSection('matchCentre'))}
-              onMouseEnter={() => setHoveredNav('matchCentre')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'matchCentre' ? 'cfvd-nav-active' : ''}` } as any)}
-            >
-              <MaterialCommunityIcons
-                name="cricket"
-                size={15}
-                color={activeNav === 'matchCentre' || hoveredNav === 'matchCentre' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'matchCentre' || hoveredNav === 'matchCentre') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                Match Centre
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'matchCentre' || hoveredNav === 'matchCentre') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
-              />
-            </TouchableOpacity>
-
-            {/* Tournaments Link */}
-            <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'tournaments' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('tournaments', () => handleScrollToSection('tournaments'))}
-              onMouseEnter={() => setHoveredNav('tournaments')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'tournaments' ? 'cfvd-nav-active' : ''}` } as any)}
-            >
-              <Ionicons
-                name="ribbon-outline"
-                size={14}
-                color={activeNav === 'tournaments' || hoveredNav === 'tournaments' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'tournaments' || hoveredNav === 'tournaments') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                Tournaments
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'tournaments' || hoveredNav === 'tournaments') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
-              />
-            </TouchableOpacity>
-
-            {/* Standings Link */}
-            <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'pointsTable' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('pointsTable', () => handleScrollToSection('pointsTable'))}
-              onMouseEnter={() => setHoveredNav('pointsTable')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'pointsTable' ? 'cfvd-nav-active' : ''}` } as any)}
-            >
-              <Ionicons
-                name="trophy-outline"
-                size={14}
-                color={activeNav === 'pointsTable' || hoveredNav === 'pointsTable' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'pointsTable' || hoveredNav === 'pointsTable') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                Standings
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'pointsTable' || hoveredNav === 'pointsTable') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
-              />
-            </TouchableOpacity>
-
-            {/* Player Ratings Link */}
-            {/* <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'stats' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('stats', () => handleScrollToSection('stats'))}
-              onMouseEnter={() => setHoveredNav('stats')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'stats' ? 'cfvd-nav-active' : ''}` } as any)}
-            >
-              <Ionicons
-                name="star-outline"
-                size={14}
-                color={activeNav === 'stats' || hoveredNav === 'stats' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'stats' || hoveredNav === 'stats') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                Player Ratings
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'stats' || hoveredNav === 'stats') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
-              />
-            </TouchableOpacity> */}
-
-            {/* Grounds Link */}
-            {/* <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'grounds' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('grounds', () => handleScrollToSection('grounds'))}
-              onMouseEnter={() => setHoveredNav('grounds')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'grounds' ? 'cfvd-nav-active' : ''}` } as any)}
-            >
-              <Ionicons
-                name="location-outline"
-                size={14}
-                color={activeNav === 'grounds' || hoveredNav === 'grounds' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'grounds' || hoveredNav === 'grounds') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                Grounds
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'grounds' || hoveredNav === 'grounds') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
-              />
-            </TouchableOpacity> */}
-
-            {/* About Link */}
-            {/* <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'about' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('about', () => handleScrollToSection('about'))}
-              onMouseEnter={() => setHoveredNav('about')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'about' ? 'cfvd-nav-active' : ''}` } as any)}
-            >
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={14}
-                color={activeNav === 'about' || hoveredNav === 'about' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'about' || hoveredNav === 'about') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                About
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'about' || hoveredNav === 'about') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
-              />
-            </TouchableOpacity> */}
-
-            {/* CFVD Dropdown */}
-            <View
-              style={styles.cfvdDropdownWrapper}
-              {...(Platform.OS === 'web'
-                ? ({
-                    onMouseEnter: () => {
-                      setHoveredNav('cfvd');
-                      setCfvdDropdownOpen(true);
-                    },
-                    onMouseLeave: () => {
-                      setHoveredNav(null);
-                      setCfvdDropdownOpen(false);
-                    }
-                  } as any)
-                : {})}
-            >
-              <TouchableOpacity
-                style={[
-                  styles.navUnderlineItem,
-                  activeNav === 'cfvd' && styles.navUnderlineItemActive,
-                ]}
-                onPress={() => setCfvdDropdownOpen((prev) => !prev)}
-                activeOpacity={0.8}
-                {...({ className: `cfvd-nav-link ${activeNav === 'cfvd' ? 'cfvd-nav-active' : ''}` } as any)}
-              >
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={14}
-                  color={activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen ? '#f5c43d' : '#cbd5e1'}
-                  style={{ marginRight: 5 }}
-                  {...({ className: 'cfvd-nav-icon' } as any)}
-                />
-                <Text
-                  style={[
-                    styles.navUnderlineText,
-                    (activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen) && styles.navUnderlineTextActive,
-                  ]}
-                  {...({ className: 'cfvd-nav-text' } as any)}
+          <View style={styles.navLinks}>
+            {primaryNavLinks.map((item) => {
+              const isActive = activeNav === item.id;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  onPress={item.onPress}
+                  style={[styles.navLink, isActive && styles.navLinkActive]}
+                  activeOpacity={0.75}
                 >
-                  CFVD
-                </Text>
-                <Ionicons
-                  name={cfvdDropdownOpen ? 'chevron-up' : 'chevron-down'}
-                  size={13}
-                  color={activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen ? '#f5c43d' : '#cbd5e1'}
-                  style={{ marginLeft: 4 }}
-                />
-                <View
-                  style={[
-                    styles.navUnderlineBar,
-                    (activeNav === 'cfvd' || hoveredNav === 'cfvd' || cfvdDropdownOpen) && styles.navUnderlineBarActive,
-                  ]}
-                  {...({ className: 'cfvd-nav-underline' } as any)}
-                />
-              </TouchableOpacity>
+                  <Text style={[styles.navLinkText, isActive && styles.navLinkTextActive]}>{item.label}</Text>
+                </TouchableOpacity>
+              );
+            })}
 
-              {cfvdDropdownOpen && (
-                <View style={styles.cfvdDropdownMenu}>
-                  {CFVD_DROPDOWN_ITEMS.map((item, idx) => (
-                    <TouchableOpacity
-                      key={item.route}
-                      style={[
-                        styles.cfvdDropdownItem,
-                        idx === CFVD_DROPDOWN_ITEMS.length - 1 && { borderBottomWidth: 0 }
-                      ]}
-                      onPress={() => handleOpenCfvdPage(item.route)}
-                      activeOpacity={0.75}
-                    >
-                      <Ionicons name={item.icon as any} size={15} color="#f5c43d" style={{ marginRight: 9 }} />
-                      <Text style={styles.cfvdDropdownItemText}>{item.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </View>
-
-            {/* Register Link */}
             <TouchableOpacity
-              style={[
-                styles.navUnderlineItem,
-                activeNav === 'register' && styles.navUnderlineItemActive,
-              ]}
-              onPress={() => handleNavClick('register', () => navigate('Registration'))}
-              onMouseEnter={() => setHoveredNav('register')}
-              onMouseLeave={() => setHoveredNav(null)}
-              activeOpacity={0.8}
-              {...({ className: `cfvd-nav-link ${activeNav === 'register' ? 'cfvd-nav-active' : ''}` } as any)}
+              onPress={() => setMegaMenuOpen((prev) => !prev)}
+              style={[styles.navLink, megaMenuOpen && styles.navLinkActive, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: megaMenuOpen }}
             >
+              <Text style={[styles.navLinkText, megaMenuOpen && styles.navLinkTextActive]}>Directory</Text>
               <Ionicons
-                name="document-text-outline"
+                name={megaMenuOpen ? 'chevron-up' : 'chevron-down'}
                 size={14}
-                color={activeNav === 'register' || hoveredNav === 'register' ? '#f5c43d' : '#cbd5e1'}
-                style={{ marginRight: 5 }}
-                {...({ className: 'cfvd-nav-icon' } as any)}
-              />
-              <Text
-                style={[
-                  styles.navUnderlineText,
-                  (activeNav === 'register' || hoveredNav === 'register') && styles.navUnderlineTextActive,
-                ]}
-                {...({ className: 'cfvd-nav-text' } as any)}
-              >
-                Register
-              </Text>
-              <View
-                style={[
-                  styles.navUnderlineBar,
-                  (activeNav === 'register' || hoveredNav === 'register') && styles.navUnderlineBarActive,
-                ]}
-                {...({ className: 'cfvd-nav-underline' } as any)}
+                color={megaMenuOpen ? PORTAL_COLORS.yellowDarkText : PORTAL_COLORS.grey}
               />
             </TouchableOpacity>
           </View>
         )}
 
-        {/* Header Action Buttons */}
-        <View style={[styles.headerActions, isMobile && styles.headerActionsMobile]}>
-          {/* Global Search Icon Button */}
+        {/* Right Actions */}
+        <View style={styles.navActions}>
           <TouchableOpacity
-            style={[styles.headerSearchBtn, isMobile && styles.headerSearchBtnMobile]}
             onPress={() => setSearchModalOpen(true)}
-            activeOpacity={0.8}
+            style={styles.iconBtn}
             accessibilityRole="button"
-            accessibilityLabel="Search teams and players"
+            accessibilityLabel="Search players, teams and matches"
           >
-            <Ionicons name="search" size={isMobile ? 18 : 15} color="#f5c43d" />
-            {!isMobile && <Text style={styles.headerSearchBtnText}>Search</Text>}
+            <Ionicons name="search-outline" size={18} color={PORTAL_COLORS.ink} />
           </TouchableOpacity>
 
           {user ? (
+            <>
+            <View style={styles.userPillGroup}>
+              <TouchableOpacity onPress={handleNavigateToUserPortal} style={styles.portalBtn} activeOpacity={0.85}>
+                <Text style={styles.portalBtnText} numberOfLines={1}>
+                  {user.name ? String(user.name).split(' ')[0] : 'Portal'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleLogout}
+                style={styles.logoutIconBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Sign out"
+              >
+                <Ionicons name="log-out-outline" size={16} color={PORTAL_COLORS.red} />
+              </TouchableOpacity>
+            </View>
             <View style={styles.accountMenuWrapper}>
               <TouchableOpacity
                 style={styles.accountIconBtn}
@@ -712,421 +546,209 @@ export const Header: React.FC<HeaderProps> = ({
                 </View>
               )}
             </View>
+            </>
           ) : (
-            <TouchableOpacity
-              style={[styles.headerLoginBtn, isMobile && styles.headerLoginBtnMobile]}
-              onPress={() => navigate('Login')}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Login to portal"
-            >
-              <Ionicons name="log-in-outline" size={15} color="#081225" style={isMobile ? {} : { marginRight: 5 }} />
-              {!isSmallMobile && (
-                <Text style={[styles.headerLoginBtnText, isMobile && { fontSize: 12, marginLeft: 4 }]}>Login</Text>
-              )}
-            </TouchableOpacity>
+            !isSmallMobile && (
+              <TouchableOpacity onPress={() => navigate('Login')} style={styles.loginBtn} activeOpacity={0.85}>
+                <Text style={styles.loginBtnText}>Sign In</Text>
+              </TouchableOpacity>
+            )
           )}
 
           {isMobile && (
             <TouchableOpacity
-              style={styles.hamburgerBtn}
               onPress={() => setIsNavOpen(!isNavOpen)}
-              activeOpacity={0.7}
+              style={styles.menuBtn}
               accessibilityRole="button"
-              accessibilityLabel={isNavOpen ? "Close navigation menu" : "Open navigation menu"}
+              accessibilityLabel={isNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
             >
-              <Ionicons name={isNavOpen ? 'close' : 'menu'} size={22} color="#f5c43d" />
+              <Ionicons name={isNavOpen ? 'close' : 'menu'} size={22} color={PORTAL_COLORS.ink} />
             </TouchableOpacity>
           )}
         </View>
       </View>
 
-      {/* Mobile Navigation Dropdown Drawer */}
-      {isMobile && isNavOpen && (
-        <View style={styles.mobileNavDrawer}>
-          {user ? (
-            <View style={styles.mobileUserCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                <Ionicons name="person-circle" size={16} color="#f5c43d" style={{ marginRight: 6 }} />
-                <Text style={styles.mobileUserCardGreeting}>
-                  Logged In: <Text style={{ color: '#f5c43d', fontWeight: 'bold' }}>{user.name || user.email}</Text>
-                </Text>
+      {/* 4-Column Accessible Mega Menu (Desktop) */}
+      {!isMobile && megaMenuOpen && (
+        <View style={[styles.megaMenuPanel, megaPanelAnimStyle]}>
+          <View style={styles.megaMenuGrid}>
+            {megaColumns.map((col) => (
+              <View key={col.heading} style={styles.megaCol}>
+                <Text style={styles.megaColHeading}>{col.heading}</Text>
+                {col.items.map((item) => (
+                  <TouchableOpacity
+                    key={item.label}
+                    onPress={item.onPress}
+                    style={styles.megaItem}
+                    activeOpacity={0.75}
+                    accessibilityRole="link"
+                  >
+                    <Text style={styles.megaItemTitle}>{item.label}</Text>
+                    <Text style={styles.megaItemDesc}>{item.desc}</Text>
+                  </TouchableOpacity>
+                ))}
               </View>
-              <Text style={styles.mobileUserCardRole}>
-                Role: {(user.role || 'USER').toUpperCase()}
-              </Text>
-              <View style={styles.mobileUserActionsRow}>
-                <TouchableOpacity
-                  style={styles.mobilePortalBtn}
-                  onPress={() => {
-                    setIsNavOpen(false);
-                    handleNavigateToUserPortal();
-                  }}
-                >
-                  <Ionicons name="speedometer-outline" size={13} color="#081225" style={{ marginRight: 5 }} />
-                  <Text style={styles.mobilePortalBtnText}>Open Dashboard →</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.mobileLogoutBtn}
-                  onPress={() => {
-                    setIsNavOpen(false);
-                    handleLogout();
-                  }}
-                >
-                  <Ionicons name="log-out-outline" size={13} color="#ef4444" style={{ marginRight: 4 }} />
-                  <Text style={styles.mobileLogoutBtnText}>Logout</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            <TouchableOpacity
-              style={[styles.mobileNavItem, { backgroundColor: 'rgba(245, 196, 61, 0.12)', borderRadius: 6, paddingHorizontal: 10, marginBottom: 6 }]}
-              onPress={() => {
-                setIsNavOpen(false);
-                navigate('Login');
-              }}
-            >
-              <Ionicons name="log-in-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-              <Text style={[styles.mobileNavText, { color: '#f5c43d', fontWeight: '800' }]}>
-                Login to Portal
-              </Text>
-            </TouchableOpacity>
-          )}
-          {/* Search Shortcut in Mobile Drawer */}
-          <TouchableOpacity
-            style={[styles.mobileNavItem, { backgroundColor: 'rgba(245, 196, 61, 0.1)', borderRadius: 6, paddingHorizontal: 10, marginBottom: 6 }]}
-            onPress={() => {
-              setIsNavOpen(false);
-              setSearchModalOpen(true);
-            }}
-          >
-            <Ionicons name="search" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={[styles.mobileNavText, { color: '#f5c43d', fontWeight: '800' }]}>
-              Search Teams & Players
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.mobileNavItem}
-            onPress={handleScrollToTop}
-          >
-            <Ionicons name="home-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>Home</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('matchCentre')}>
-            <MaterialCommunityIcons name="cricket" size={19} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>Match Centre & Live Scores</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('tournaments')}>
-            <Ionicons name="ribbon-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>Tournaments & Championships</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('pointsTable')}>
-            <Ionicons name="trophy-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>Standings & Points Table</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('stats')}>
-            <Ionicons name="analytics-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>Player Performance Stats</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('players')}>
-            <Ionicons name="people-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>District Talent Directory</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('grounds')}>
-            <Ionicons name="location-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>Grounds & Facilities</Text>
-          </TouchableOpacity>
-          {/* CFVD Collapsible Dropdown in Mobile Drawer */}
-          <TouchableOpacity
-            style={styles.mobileNavItem}
-            onPress={() => setMobileCfvdOpen((prev) => !prev)}
-          >
-            <Ionicons name="shield-checkmark-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={[styles.mobileNavText, { flex: 1, fontWeight: '700', color: '#f5c43d' }]}>CFVD</Text>
-            <Ionicons name={mobileCfvdOpen ? 'chevron-up' : 'chevron-down'} size={16} color="#f5c43d" />
-          </TouchableOpacity>
-          {mobileCfvdOpen && (
-            <View style={styles.mobileCfvdSubList}>
-              {CFVD_DROPDOWN_ITEMS.map((item) => (
-                <TouchableOpacity
-                  key={item.route}
-                  style={styles.mobileCfvdSubItem}
-                  onPress={() => handleOpenCfvdPage(item.route)}
-                >
-                  <Ionicons name={item.icon as any} size={16} color="#f5c43d" style={{ marginRight: 10 }} />
-                  <Text style={styles.mobileCfvdSubText}>{item.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-          <TouchableOpacity style={styles.mobileNavItem} onPress={() => handleScrollToSection('contact')}>
-            <Ionicons name="mail-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={styles.mobileNavText}>Contact & Secretariat</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.mobileNavItem, { borderBottomWidth: 0, marginTop: 6 }]}
-            onPress={() => {
-              setIsNavOpen(false);
-              navigate('Registration');
-            }}
-          >
-            <Ionicons name="document-text-outline" size={18} color="#f5c43d" style={{ marginRight: 10 }} />
-            <Text style={[styles.mobileNavText, { color: '#f5c43d', fontWeight: '700' }]}>
-              Player / Team Registration
-            </Text>
-          </TouchableOpacity>
+            ))}
+          </View>
         </View>
       )}
 
-      {/* Global Search Modal for Teams & Players */}
+      {/* Mobile Navigation Drawer */}
+      {isMobile && isNavOpen && (
+        <View style={styles.mobileDrawer}>
+          <View style={styles.mobileDrawerGrid}>
+            {primaryNavLinks.map((item) => (
+              <TouchableOpacity
+                key={item.id}
+                onPress={item.onPress}
+                style={styles.mobileNavLink}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.mobileNavLinkText}>{item.label}</Text>
+              </TouchableOpacity>
+            ))}
+            <TouchableOpacity
+              onPress={() => handleNavClick('grounds', () => handleScrollToSection('grounds'))}
+              style={styles.mobileNavLink}
+            >
+              <Text style={styles.mobileNavLinkText}>Grounds &amp; Facilities</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleNavClick('academy', () => handleScrollToSection('academy'))}
+              style={styles.mobileNavLink}
+            >
+              <Text style={styles.mobileNavLinkText}>Academy &amp; Colleges</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => handleNavClick('committee', () => handleScrollToSection('committee'))}
+              style={styles.mobileNavLink}
+            >
+              <Text style={styles.mobileNavLinkText}>Committee</Text>
+            </TouchableOpacity>
+            {!user && (
+              <TouchableOpacity
+                onPress={() => handleNavClick('login', () => navigate('Login'))}
+                style={[styles.loginBtn, { alignSelf: 'flex-start', marginTop: 6 }]}
+              >
+                <Text style={styles.loginBtnText}>Portal Sign In</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
+
       <GlobalSearchModal
         visible={searchModalOpen}
         onClose={() => setSearchModalOpen(false)}
-        onSelectTeam={(team) => {
-          navigate('TeamDetail', { teamId: team.id, teamName: team.name });
+        onSelectPlayer={(player: any) => {
+          setSearchModalOpen(false);
+          const pid = typeof player === 'string' ? player : player?.id || player?._id;
+          if (pid) router.push(`/player/${pid}` as any);
         }}
-        onSelectPlayer={(player) => {
-          navigate('PlayerDetail', { playerId: player.id, playerName: player.name });
+        onSelectTeam={(team: any) => {
+          setSearchModalOpen(false);
+          const tid = typeof team === 'string' ? team : team?.id || team?._id;
+          if (tid) router.push(`/team/${tid}` as any);
         }}
       />
     </View>
   );
 };
 
-export default Header;
-
 const styles = StyleSheet.create({
-  // Header / Navbar
   header: {
-    backgroundColor: '#040a1b',
+    backgroundColor: PORTAL_COLORS.surface,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(212, 175, 55, 0.25)',
-    zIndex: 1000,
-    overflow: 'visible',
-    ...(Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)' } as any) : {})
+    borderBottomColor: PORTAL_COLORS.border,
+    zIndex: 200,
+    width: '100%',
+    ...(Platform.OS === 'web' ? ({ position: 'sticky', top: 0 } as any) : {}),
+  },
+  headerCompact: {
+    borderBottomWidth: 2,
+    borderBottomColor: PORTAL_COLORS.yellow,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 4px 16px rgba(23, 23, 23, 0.06)' } as any)
+      : { elevation: 4 }),
   },
   headerInner: {
     width: '100%',
-    maxWidth: 1540,
+    maxWidth: 1200,
     alignSelf: 'center',
-    paddingHorizontal: Platform.OS === 'web' ? 32 : 16,
-    paddingVertical: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between'
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  headerInnerCompact: {
+    paddingVertical: 8,
   },
   headerInnerMobile: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
   brandBlock: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexShrink: 0,
-  },
-  brandBlockMobile: {
+    gap: 10,
     flexShrink: 1,
-    flex: 1,
-    minWidth: 0,
   },
   brandLogo: {
-    width: 48,
-    height: 48,
-    marginRight: 10
+    width: 42,
+    height: 42,
+  },
+  brandLogoCompact: {
+    width: 34,
+    height: 34,
   },
   brandLogoMobile: {
     width: 36,
     height: 36,
-    marginRight: 7,
   },
   brandTextBlock: {
     justifyContent: 'center',
-  },
-  brandTextBlockMobile: {
     flexShrink: 1,
-    minWidth: 0,
   },
   brandTitleMain: {
-    color: '#f5c43d',
-    fontSize: 14.5,
-    fontWeight: '900',
-    letterSpacing: 0.8
-  },
-  brandTitleMainMobile: {
-    fontSize: 10,
-    letterSpacing: 0.2,
+    fontFamily: PORTAL_FONTS.heading,
+    color: PORTAL_COLORS.ink,
+    fontSize: 14,
+    fontWeight: '700',
+    letterSpacing: 0.4,
   },
   brandTitleSub: {
-    color: '#c0d1eb',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.4
-  },
-  brandTitleSubMobile: {
-    fontSize: 8,
-    letterSpacing: 0.1,
-  },
-  brandBadgeRow: {
-    marginTop: 2
-  },
-  brandAffiliation: {
-    color: '#fed966',
-    fontSize: 9.5,
-    fontWeight: '600'
-  },
-  desktopNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    gap: 2,
-    marginHorizontal: 8,
-    height: '100%',
-    overflow: 'visible',
-    zIndex: 1001,
-  },
-  cfvdDropdownWrapper: {
-    position: 'relative',
-    zIndex: 1002,
-  },
-  cfvdDropdownMenu: {
-    position: 'absolute',
-    top: '100%',
-    left: 0,
-    minWidth: 195,
-    backgroundColor: '#040a1b',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.35)',
-    paddingVertical: 4,
-    zIndex: 9999,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 12,
-  },
-  cfvdDropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  cfvdDropdownItemText: {
-    color: '#f8fafc',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  mobileCfvdSubList: {
-    paddingLeft: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
-    borderRadius: 8,
-    marginBottom: 4,
-  },
-  mobileCfvdSubItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
-  },
-  mobileCfvdSubText: {
-    color: '#e2e8f0',
-    fontSize: 13.5,
-    fontWeight: '600',
-  },
-  navUnderlineItem: {
-    height: 48,
-    paddingHorizontal: 10,
-    marginHorizontal: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  navUnderlineItemActive: {},
-  navUnderlineBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 3,
-    backgroundColor: '#f5c43d',
-    borderTopLeftRadius: 2,
-    borderTopRightRadius: 2,
-    transform: [{ scaleX: 0 }],
-    ...(Platform.OS === 'web' ? ({
-      transformOrigin: 'left',
-      transition: 'transform 0.28s cubic-bezier(0.25, 1, 0.5, 1)',
-    } as any) : {}),
-  },
-  navUnderlineBarActive: {
-    transform: [{ scaleX: 1 }],
-  },
-  navUnderlineText: {
-    color: '#cbd5e1',
-    fontSize: 12.5,
+    fontFamily: PORTAL_FONTS.body,
+    color: PORTAL_COLORS.yellowDarkText,
+    fontSize: 10.5,
     fontWeight: '700',
-    letterSpacing: 0.1,
+    letterSpacing: 0.5,
   },
-  navUnderlineTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-  navHomePill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.42)',
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    height: 36,
+  navLinks: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center'
-  },
-  navHomePillText: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '800'
-  },
-  navLinkDropdown: {
-    height: 36,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  navDropdownText: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    fontWeight: '600'
+    gap: 6,
   },
   navLink: {
-    height: 36,
     paddingHorizontal: 10,
-    alignItems: 'center',
-    justifyContent: 'center'
+    paddingVertical: 8,
+    borderRadius: 8,
   },
   navLinkActive: {
-    borderBottomWidth: 2,
-    borderBottomColor: '#f5c43d'
+    backgroundColor: PORTAL_COLORS.yellowSoft,
   },
   navLinkText: {
-    color: '#e6edf8',
+    fontFamily: PORTAL_FONTS.body,
     fontSize: 13.5,
-    fontWeight: '600'
+    fontWeight: '600',
+    color: PORTAL_COLORS.ink,
   },
   navLinkTextActive: {
-    color: '#f5c43d',
-    fontSize: 13.5,
-    fontWeight: '700'
+    color: PORTAL_COLORS.yellowDarkText,
+    fontWeight: '700',
   },
-  headerActions: {
+  navActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -1209,194 +831,143 @@ const styles = StyleSheet.create({
   headerActionsMobile: {
     gap: 6,
   },
-  headerSearchBtn: {
-    backgroundColor: 'rgba(245, 196, 61, 0.12)',
-    borderColor: 'rgba(245, 196, 61, 0.35)',
-    borderWidth: 1,
-    paddingHorizontal: 12,
+  iconBtn: {
+    width: 36,
     height: 36,
-    borderRadius: 6,
-    flexDirection: 'row',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: PORTAL_COLORS.border,
+    backgroundColor: PORTAL_COLORS.pageBg,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
   },
-  headerSearchBtnMobile: {
-    paddingHorizontal: 8,
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 6,
-    gap: 0,
+  loginBtn: {
+    backgroundColor: PORTAL_COLORS.yellow,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#DDA400',
   },
-  headerSearchBtnText: {
-    color: '#f5c43d',
+  loginBtnText: {
+    fontFamily: PORTAL_FONTS.body,
     fontSize: 13,
     fontWeight: '700',
+    color: PORTAL_COLORS.ink,
   },
-  headerLoginBtn: {
-    backgroundColor: '#f5c43d',
-    paddingHorizontal: 16,
-    minHeight: 44,
-    borderRadius: 6,
+  userPillGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center'
+    gap: 6,
   },
-  headerLoginBtnMobile: {
-    paddingHorizontal: 10,
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 6,
-  },
-  headerLoginBtnText: {
-    color: '#081225',
-    fontSize: 13,
-    fontWeight: '900'
-  },
-  headerUserPill: {
-    backgroundColor: 'rgba(212, 175, 55, 0.16)',
-    borderColor: '#d4af37',
-    borderWidth: 1.2,
+  portalBtn: {
+    backgroundColor: PORTAL_COLORS.yellowSoft,
+    borderWidth: 1,
+    borderColor: PORTAL_COLORS.yellow,
     paddingHorizontal: 12,
-    minHeight: 44,
-    borderRadius: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6
-  },
-  headerUserPillMobile: {
-    paddingHorizontal: 8,
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 22,
-    gap: 0,
-  },
-  headerUserNameText: {
-    color: '#f5c43d',
-    fontSize: 12.5,
-    fontWeight: '800',
-    maxWidth: 140
-  },
-  headerUserRoleBadge: {
-    backgroundColor: '#d4af37',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4
-  },
-  headerUserRoleBadgeText: {
-    color: '#081225',
-    fontSize: 9.5,
-    fontWeight: '900',
-    letterSpacing: 0.3
-  },
-  headerLogoutBtn: {
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderColor: 'rgba(239, 68, 68, 0.5)',
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    minHeight: 44,
-    borderRadius: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  headerLogoutBtnMobile: {
-    paddingHorizontal: 7,
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 22,
-  },
-  headerLogoutBtnText: {
-    color: '#ef4444',
-    fontSize: 12,
-    fontWeight: '700'
-  },
-  mobileUserCard: {
-    backgroundColor: 'rgba(212, 175, 55, 0.1)',
-    borderColor: 'rgba(212, 175, 55, 0.35)',
-    borderWidth: 1,
+    paddingVertical: 7,
     borderRadius: 8,
-    padding: 12,
-    marginBottom: 10
   },
-  mobileUserCardGreeting: {
-    color: '#ffffff',
-    fontSize: 13.5,
-    marginBottom: 4
+  portalBtnText: {
+    fontFamily: PORTAL_FONTS.body,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: PORTAL_COLORS.yellowDarkText,
   },
-  mobileUserCardRole: {
-    color: '#94a3b8',
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginBottom: 10
-  },
-  mobileUserActionsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center'
-  },
-  mobilePortalBtn: {
-    backgroundColor: '#d4af37',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 6,
-    flex: 1,
-    alignItems: 'center'
-  },
-  mobilePortalBtnText: {
-    color: '#081225',
-    fontSize: 12,
-    fontWeight: '800'
-  },
-  mobileLogoutBtn: {
+  logoutIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.4)',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 6
-  },
-  mobileLogoutBtnText: {
-    color: '#ef4444',
-    fontSize: 12,
-    fontWeight: '700'
-  },
-  hamburgerBtn: {
-    padding: 6,
-    minHeight: 44,
-    minWidth: 44,
-    borderRadius: 6,
-    backgroundColor: 'rgba(212, 175, 55, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.3)',
+    borderColor: '#FECACA',
+    backgroundColor: PORTAL_COLORS.redSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  hamburgerIcon: {
-    color: '#f5c43d',
-    fontSize: 18,
-    fontWeight: '900'
+  menuBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: PORTAL_COLORS.border,
+    backgroundColor: PORTAL_COLORS.pageBg,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  mobileNavDrawer: {
-    backgroundColor: '#07132c',
+  megaMenuPanel: {
+    width: '100%',
+    backgroundColor: PORTAL_COLORS.surface,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(212, 175, 55, 0.25)',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    zIndex: 9999,
-  },
-  mobileNavItem: {
-    minHeight: 44,
-    paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
-    flexDirection: 'row',
-    alignItems: 'center'
+    borderColor: PORTAL_COLORS.border,
+    paddingVertical: 20,
+    paddingHorizontal: 20,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 14px 32px rgba(23, 23, 23, 0.08)' } as any)
+      : { elevation: 6 }),
   },
-  mobileNavText: {
-    color: '#e6edf8',
-    fontSize: 14,
-    fontWeight: '600'
-  }
+  megaMenuGrid: {
+    maxWidth: 1200,
+    width: '100%',
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 24,
+  },
+  megaCol: {
+    flex: 1,
+    gap: 8,
+  },
+  megaColHeading: {
+    fontFamily: PORTAL_FONTS.body,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: PORTAL_COLORS.yellowDarkText,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: PORTAL_COLORS.border,
+    marginBottom: 4,
+  },
+  megaItem: {
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+  },
+  megaItemTitle: {
+    fontFamily: PORTAL_FONTS.body,
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: PORTAL_COLORS.ink,
+  },
+  megaItemDesc: {
+    fontFamily: PORTAL_FONTS.body,
+    fontSize: 12,
+    color: PORTAL_COLORS.grey,
+    marginTop: 1,
+  },
+  mobileDrawer: {
+    backgroundColor: PORTAL_COLORS.surface,
+    borderTopWidth: 1,
+    borderColor: PORTAL_COLORS.border,
+    padding: 16,
+  },
+  mobileDrawerGrid: {
+    gap: 4,
+  },
+  mobileNavLink: {
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: PORTAL_COLORS.pageBg,
+  },
+  mobileNavLinkText: {
+    fontFamily: PORTAL_FONTS.body,
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: PORTAL_COLORS.ink,
+  },
 });
+
+export default Header;

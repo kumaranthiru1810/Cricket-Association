@@ -11,6 +11,7 @@ import PageHeader from '../components/PageHeader';
 import DataTable, { ColumnDef } from '../components/DataTable';
 import StatusBadge from '../components/StatusBadge';
 import ConfirmDialog from '../components/ConfirmDialog';
+import PlayerDocumentsModal, { extractPlayerDocuments } from '../components/PlayerDocumentsModal';
 import { ApprovalsIcon, CheckIcon, CloseIcon, EyeIcon } from '../components/Icons';
 import { adminApi } from '../services/adminApi';
 import { useAdminLayout } from '../components/AdminLayout';
@@ -23,6 +24,7 @@ export const ApprovalsPage: React.FC = () => {
 
   // View Modal
   const [activeItem, setActiveItem] = useState<any | null>(null);
+  const [docsPlayer, setDocsPlayer] = useState<any | null>(null);
 
   // Approve / Reject / Delete Dialog
   const [dialogState, setDialogState] = useState<{
@@ -238,6 +240,19 @@ export const ApprovalsPage: React.FC = () => {
           >
             <EyeIcon size={14} color="#475569" />
           </TouchableOpacity>
+
+          {(item.type || '').toUpperCase() === 'PLAYER' && (
+            <TouchableOpacity
+              style={[
+                styles.actionBtn,
+                { backgroundColor: '#eff6ff', borderColor: '#bfdbfe', width: 'auto', paddingHorizontal: 8 }
+              ]}
+              onPress={() => setDocsPlayer(item)}
+              accessibilityLabel="View Uploaded Documents"
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#1d4ed8' }}>📄 Docs</Text>
+            </TouchableOpacity>
+          )}
 
           {(item.status === 'PENDING' || !item.status) && (
             <>
@@ -558,6 +573,12 @@ export const ApprovalsPage: React.FC = () => {
           </TouchableOpacity>
         </View>
       )}
+      <PlayerDocumentsModal
+        visible={Boolean(docsPlayer)}
+        playerName={docsPlayer?.applicantName || 'Player'}
+        documents={extractPlayerDocuments(docsPlayer)}
+        onClose={() => setDocsPlayer(null)}
+      />
     </View>
   );
 };

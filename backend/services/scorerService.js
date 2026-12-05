@@ -1162,8 +1162,10 @@ class ScorerService {
         jersey_number: p.jersey_number,
         is_captain: Boolean(p.is_captain),
         is_wicket_keeper: Boolean(p.is_wicket_keeper),
-        batting_order: p.batting_order || 0
+        batting_order: p.batting_order || 0,
+        is_out: dismissedSet.has(p.id) || dismissedSet.has((p.name || '').trim().toLowerCase())
       })),
+      dismissedBatters: Array.from(dismissedSet),
       battingSubstitutes: (battingSubstitutes || []).map(p => ({
         id: p.id,
         name: p.name,

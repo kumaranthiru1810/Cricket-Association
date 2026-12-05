@@ -149,32 +149,41 @@ export const PlayerOverviewTab: React.FC<PlayerOverviewTabProps> = ({
   const kpiCards = [
     {
       label: 'MATCHES',
-      value: statistics?.matches ?? careerRatings?.matches_count ?? 0,
+      value: statistics?.matches ?? statistics?.batting?.matches ?? statistics?.bowling?.matches ?? careerRatings?.matches_count ?? 0,
       series: sparklines.matches,
     },
     {
       label: 'RUNS',
-      value: statistics?.runs ?? 0,
+      value: statistics?.runs ?? statistics?.batting?.runs ?? 0,
       series: sparklines.runs,
     },
     {
       label: 'WICKETS',
-      value: statistics?.wickets ?? 0,
+      value: statistics?.wickets ?? statistics?.bowling?.wickets ?? 0,
       series: sparklines.wickets,
     },
     {
       label: 'BAT AVERAGE',
-      value: statistics?.battingAvg !== undefined && statistics?.battingAvg !== null ? Number(statistics.battingAvg).toFixed(1) : '0.0',
+      value: (() => {
+        const avg = statistics?.battingAvg ?? statistics?.batting?.average;
+        return avg !== undefined && avg !== null ? Number(avg).toFixed(1) : '0.0';
+      })(),
       series: sparklines.batAvg,
     },
     {
       label: 'STRIKE RATE',
-      value: statistics?.strikeRate !== undefined && statistics?.strikeRate !== null ? Math.round(Number(statistics.strikeRate)) : 0,
+      value: (() => {
+        const sr = statistics?.strikeRate ?? statistics?.batting?.strikeRate;
+        return sr !== undefined && sr !== null ? Math.round(Number(sr)) : 0;
+      })(),
       series: sparklines.strikeRate,
     },
     {
       label: 'ECONOMY',
-      value: statistics?.economy !== undefined && statistics?.economy !== null ? Number(statistics.economy).toFixed(1) : '0.0',
+      value: (() => {
+        const eco = statistics?.economy ?? statistics?.bowling?.economy;
+        return eco !== undefined && eco !== null ? Number(eco).toFixed(1) : '0.0';
+      })(),
       series: sparklines.economy,
     },
   ];

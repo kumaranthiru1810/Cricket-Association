@@ -47,6 +47,7 @@ import CricketLawsManagement from '../../admin/components/CricketLawsManagement'
 import CalculationSettingsManagement from '../../admin/components/CalculationSettingsManagement';
 import SettingsPage from '../../admin/pages/SettingsPage';
 import UsersPage from '../../admin/pages/UsersPage';
+import RegistrationScreen from '../auth/RegistrationScreen';
 import AdminsPage from '../../admin/pages/AdminsPage';
 import AssignPlayerTeamPanel from '../../admin/components/AssignPlayerTeamPanel';
 import { adminApi, getStoredAdminUser, getStoredAdminToken, getStoredSuperAdminToken } from '../../admin/services/adminApi';
@@ -457,6 +458,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [teamFilter, setTeamFilter] = useState<FilterStatus>('all');
   const [teamFilterDropdownOpen, setTeamFilterDropdownOpen] = useState<boolean>(false);
   const [teamSearchQuery, setTeamSearchQuery] = useState<string>('');
+  const [showAddTeamModal, setShowAddTeamModal] = useState<boolean>(false);
 
   const [umpireFilter, setUmpireFilter] = useState<FilterStatus>('all');
   const [umpireFilterDropdownOpen, setUmpireFilterDropdownOpen] = useState<boolean>(false);
@@ -4025,12 +4027,15 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 {/* Dynamic Live Umpire Status Strip */}
                 <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: !isDesktop ? '100%' : 240 }}>
+                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+                  <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, isDesktop ? { flex: 1, minWidth: 0 } : { width: '100%' }]}>
                     <MaterialCommunityIcons name="scale-balance" size={16} color="#0369a1" />
                     <Text style={[styles.dynamicRegistryText, { color: '#0369a1', flex: 1, flexShrink: 1 }]}>
                       LIVE UMPIRE REGISTRY • {umpireTotal} Officials • {umpireApproved} Accredited • {umpirePending} Pending Review
                     </Text>
                   </View>
                   <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', ...(!isDesktop ? { width: '100%', justifyContent: 'space-between' } : {}) }}>
+                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: isDesktop ? 'flex-end' : 'space-between' }}>
                     <View style={styles.badgeCategoryCyan}>
                       <Text style={styles.badgeCategoryCyanText}>BCCI & TNCA Panel</Text>
                     </View>
@@ -4458,20 +4463,35 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 </View>
 
                 {/* Dynamic Live Team Status Strip */}
-                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+                  <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, isDesktop ? { flex: 1, minWidth: 0 } : { width: '100%' }]}>
                     <Ionicons name="shield-checkmark-outline" size={16} color="#065f46" />
-                    <Text style={[styles.dynamicRegistryText, { color: '#065f46' }]}>
+                    <Text style={[styles.dynamicRegistryText, { color: '#065f46', flex: 1, flexShrink: 1 }]}>
                       LIVE TEAM REGISTRY • {teamTotal} Clubs Registered • {teamApproved} Affiliated • {teamPending} Awaiting Clearance
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: isDesktop ? 'flex-end' : 'space-between' }}>
                     <View style={styles.badgeCategoryEmerald}>
                       <Text style={styles.badgeCategoryEmeraldText}>District Championship Clubs</Text>
                     </View>
                     <View style={styles.badgeCategoryAmber}>
                       <Text style={styles.badgeCategoryAmberText}>15-Member Squads</Text>
                     </View>
+                    <TouchableOpacity
+                      onPress={() => setShowAddTeamModal(true)}
+                      activeOpacity={0.8}
+                      style={{
+                        backgroundColor: '#0284c7',
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4
+                      }}
+                    >
+                      <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '800' }}>+ Add Team</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.roundReloadBtnSm, isLiveReloading && styles.roundReloadBtnSpinning]}
                       onPress={handleLiveReload}
@@ -6083,6 +6103,39 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               <View style={{ flex: 1, width: '100%' }}>
                 <AssignPlayerTeamPanel />
               </View>
+            )}
+
+            {showAddTeamModal && (
+              <Modal
+                visible={showAddTeamModal}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setShowAddTeamModal(false)}
+              >
+                <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'center', alignItems: 'center', padding: 12 }}>
+                  <View style={{ maxWidth: 980, width: '100%', height: '92%', backgroundColor: '#ffffff', borderRadius: 14, overflow: 'hidden' }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#0f172a', borderBottomWidth: 1, borderBottomColor: '#1e293b' }}>
+                      <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800', flex: 1 }}>
+                        + Register Cricket Team (Official Form)
+                      </Text>
+                      <TouchableOpacity onPress={() => setShowAddTeamModal(false)} style={{ padding: 4 }}>
+                        <Ionicons name="close" size={20} color="#e2e8f0" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <RegistrationScreen
+                        adminMode
+                        initialRole="TEAM"
+                        onExit={() => setShowAddTeamModal(false)}
+                        onAdminSuccess={() => {
+                          setShowAddTeamModal(false);
+                          handleLiveReload();
+                        }}
+                      />
+                    </View>
+                  </View>
+                </View>
+              </Modal>
             )}
 
             {/* ─────────────────────────────────────────────────────────────
@@ -7998,11 +8051,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {Boolean(scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || scheduleForm.match_time) && (
                       <View style={styles.scorerInfoCard}>
                         <View style={styles.scorerInfoHeaderRow}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 180 }}>
                             <Ionicons name="clipboard-outline" size={16} color="#0f172a" />
-                            <Text style={styles.scorerInfoTitle}>Scorer Information & Match Timings</Text>
+                            <Text style={[styles.scorerInfoTitle, { flexShrink: 1 }]}>Scorer Information & Match Timings</Text>
                           </View>
-                          <View style={[styles.scorerInfoBadge, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                          <View style={[styles.scorerInfoBadge, { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }]}>
                             <Ionicons name={scheduleForm.timing_mode === 'MANUAL' ? 'create-outline' : 'flash'} size={12} color="#1e293b" />
                             <Text style={styles.scorerInfoBadgeText}>
                               {scheduleForm.timing_mode === 'MANUAL' ? 'Custom Timings' : 'Auto Calculated'}
@@ -8043,10 +8096,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             <View style={styles.timingsCardSection}>
                               {/* Header & Mode Switcher */}
                               <View style={styles.timingModeHeaderRow}>
-                                <View style={{ flex: 1 }}>
+                                <View style={{ flex: 1, minWidth: 200 }}>
                                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                     <Ionicons name="time-outline" size={15} color="#0f172a" />
-                                    <Text style={styles.timingSectionTitle}>Match Timings & Schedule Directives</Text>
+                                    <Text style={[styles.timingSectionTitle, { flexShrink: 1 }]}>Match Timings & Schedule Directives</Text>
                                   </View>
                                   <Text style={styles.timingSectionSubtitle}>
                                     Configure toss window, first ball delivery deadline, and scorer reporting
@@ -8100,7 +8153,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 <View style={styles.timingsGrid}>
                                   {/* Auto Mode Info Banner */}
                                   <View style={styles.timingAutoBanner}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 180 }}>
                                       <Ionicons name="flash" size={13} color="#0369a1" />
                                       <Text style={[styles.timingAutoBannerText, { flex: 1 }]}>
                                         <Text style={{ fontWeight: '700' }}>Auto Mode Active:</Text> Timings calculated from Match Start Time ({scheduleForm.match_time || '12:45 PM'}).
@@ -9320,18 +9373,50 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               </View>
             )}
 
-            <Text style={[styles.formLabel, { marginTop: 10 }]}>New Match Date (YYYY-MM-DD) *</Text>
-            <TextInput
-              style={[styles.formInput, rescheduleErrors.dateError ? { borderColor: '#ef4444' } : null]}
-              value={rescheduleDateInput}
-              onChangeText={(text) => {
-                setRescheduleDateInput(text);
-                const val = validateScheduleDate(text);
-                setRescheduleErrors(prev => ({ ...prev, dateError: val.isValid ? null : val.error }));
-              }}
-              placeholder="YYYY-MM-DD"
-              placeholderTextColor="#94a3b8"
-            />
+            <Text style={[styles.formLabel, { marginTop: 10 }]}>New Match Date (Calendar) *</Text>
+            {Platform.OS === 'web' ? (
+              <input
+                type="date"
+                min={getTodayKolkata()}
+                value={rescheduleDateInput}
+                onChange={(e: any) => {
+                  const newDate = e.target.value;
+                  setRescheduleDateInput(newDate);
+                  const dVal = validateScheduleDate(newDate);
+                  const tVal = validateScheduleTime(newDate, rescheduleTimeInput);
+                  setRescheduleErrors(prev => ({
+                    ...prev,
+                    dateError: dVal.isValid ? null : dVal.error,
+                    timeError: tVal.isValid ? null : tVal.error
+                  }));
+                }}
+                style={{
+                  width: '100%',
+                  height: 40,
+                  border: rescheduleErrors.dateError ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                  borderRadius: 8,
+                  padding: '0 10px',
+                  fontSize: 13,
+                  color: '#0f172a',
+                  backgroundColor: '#f8fafc',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                  fontFamily: 'inherit'
+                }}
+              />
+            ) : (
+              <TextInput
+                style={[styles.formInput, rescheduleErrors.dateError ? { borderColor: '#ef4444' } : null]}
+                value={rescheduleDateInput}
+                onChangeText={(text) => {
+                  setRescheduleDateInput(text);
+                  const val = validateScheduleDate(text);
+                  setRescheduleErrors(prev => ({ ...prev, dateError: val.isValid ? null : val.error }));
+                }}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor="#94a3b8"
+              />
+            )}
             {Boolean(rescheduleErrors.dateError) && (
               <Text style={{ color: '#ef4444', fontSize: 11, marginTop: 2 }}>{rescheduleErrors.dateError}</Text>
             )}
@@ -9345,7 +9430,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     style={{ backgroundColor: '#f1f5f9', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, borderWidth: 1, borderColor: '#cbd5e1' }}
                     onPress={() => {
                       setRescheduleDateInput(targetDate);
-                      setRescheduleErrors(prev => ({ ...prev, dateError: null }));
+                      const tVal = validateScheduleTime(targetDate, rescheduleTimeInput);
+                      setRescheduleErrors(prev => ({ ...prev, dateError: null, timeError: tVal.isValid ? null : tVal.error }));
                     }}
                   >
                     <Text style={{ fontSize: 11, color: '#334155' }}>+{days}d ({targetDate})</Text>
@@ -9354,35 +9440,98 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               })}
             </View>
 
-            <Text style={[styles.formLabel, { marginTop: 10 }]}>New Match Time *</Text>
-            <TextInput
-              style={[styles.formInput, rescheduleErrors.timeError ? { borderColor: '#ef4444' } : null]}
-              value={rescheduleTimeInput}
-              onChangeText={(text) => {
-                setRescheduleTimeInput(text);
-                const val = validateScheduleTime(rescheduleDateInput, text);
-                setRescheduleErrors(prev => ({ ...prev, timeError: val.isValid ? null : val.error }));
-              }}
-              placeholder="e.g. 09:30 AM"
-              placeholderTextColor="#94a3b8"
-            />
+            <Text style={[styles.formLabel, { marginTop: 10 }]}>New Match Time (Clock) *</Text>
+            {Platform.OS === 'web' ? (() => {
+              // Convert "02:30 PM" -> "14:30" for <input type="time">
+              const to24h = (t: string) => {
+                const m = String(t || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+                if (!m) return '09:30';
+                let h = parseInt(m[1], 10);
+                const min = m[2];
+                const mer = (m[3] || '').toUpperCase();
+                if (mer === 'PM' && h < 12) h += 12;
+                if (mer === 'AM' && h === 12) h = 0;
+                return `${String(h).padStart(2, '0')}:${min}`;
+              };
+              const to12h = (t24: string) => {
+                const [hh, mm] = String(t24 || '09:30').split(':');
+                let h = parseInt(hh, 10);
+                if (Number.isNaN(h)) return '09:30 AM';
+                const mer = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                return `${String(h).padStart(2, '0')}:${mm || '00'} ${mer}`;
+              };
+              const nowK = getKolkataNow();
+              const isToday = rescheduleDateInput === getTodayKolkata();
+              const minTime24 = isToday ? nowK.timeFormatted24 : undefined;
+              return (
+                <input
+                  type="time"
+                  min={minTime24}
+                  value={to24h(rescheduleTimeInput)}
+                  onChange={(e: any) => {
+                    const next12 = to12h(e.target.value);
+                    setRescheduleTimeInput(next12);
+                    const val = validateScheduleTime(rescheduleDateInput, next12);
+                    setRescheduleErrors(prev => ({ ...prev, timeError: val.isValid ? null : val.error }));
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 40,
+                    border: rescheduleErrors.timeError ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                    borderRadius: 8,
+                    padding: '0 10px',
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              );
+            })() : (
+              <TextInput
+                style={[styles.formInput, rescheduleErrors.timeError ? { borderColor: '#ef4444' } : null]}
+                value={rescheduleTimeInput}
+                onChangeText={(text) => {
+                  setRescheduleTimeInput(text);
+                  const val = validateScheduleTime(rescheduleDateInput, text);
+                  setRescheduleErrors(prev => ({ ...prev, timeError: val.isValid ? null : val.error }));
+                }}
+                placeholder="e.g. 09:30 AM"
+                placeholderTextColor="#94a3b8"
+              />
+            )}
             {Boolean(rescheduleErrors.timeError) && (
               <Text style={{ color: '#ef4444', fontSize: 11, marginTop: 2 }}>{rescheduleErrors.timeError}</Text>
             )}
 
             <View style={{ flexDirection: 'row', gap: 6, marginVertical: 6, flexWrap: 'wrap' }}>
-              {['07:00 AM', '09:30 AM', '01:30 PM', '04:30 PM'].map((slot) => (
-                <TouchableOpacity
-                  key={slot}
-                  style={{ backgroundColor: '#f1f5f9', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, borderWidth: 1, borderColor: '#cbd5e1' }}
-                  onPress={() => {
-                    setRescheduleTimeInput(slot);
-                    setRescheduleErrors(prev => ({ ...prev, timeError: null }));
-                  }}
-                >
-                  <Text style={{ fontSize: 11, color: '#334155' }}>{slot}</Text>
-                </TouchableOpacity>
-              ))}
+              {['07:00 AM', '09:30 AM', '01:30 PM', '04:30 PM'].map((slot) => {
+                const slotAllowed = validateScheduleTime(rescheduleDateInput, slot).isValid;
+                return (
+                  <TouchableOpacity
+                    key={slot}
+                    disabled={!slotAllowed}
+                    style={{
+                      backgroundColor: slotAllowed ? '#f1f5f9' : '#f8fafc',
+                      paddingVertical: 4,
+                      paddingHorizontal: 8,
+                      borderRadius: 4,
+                      borderWidth: 1,
+                      borderColor: slotAllowed ? '#cbd5e1' : '#e2e8f0',
+                      opacity: slotAllowed ? 1 : 0.45
+                    }}
+                    onPress={() => {
+                      setRescheduleTimeInput(slot);
+                      setRescheduleErrors(prev => ({ ...prev, timeError: null }));
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: slotAllowed ? '#334155' : '#94a3b8' }}>{slot}</Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
 
             <Text style={[styles.formLabel, { marginTop: 10 }]}>Rescheduling Reason / Notes</Text>
@@ -9501,6 +9650,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     style={isDesktop ? { flex: 1, minWidth: 170 } : { width: '100%' }}
                   >
                     <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', flexShrink: 1, textAlign: isDesktop ? 'right' : 'left' }]}>
+                    style={{ flex: 1, flexShrink: 1, minWidth: 160, alignItems: 'flex-end' }}
+                  >
+                    <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', textAlign: 'right', flexShrink: 1 }]}>
                       {selectedMatchModal?.venue || 'District Stadium'} ↗ (Open in Google Maps)
                     </Text>
                   </TouchableOpacity>
@@ -12363,6 +12515,9 @@ const styles: any = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 6,
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
     paddingBottom: 6
@@ -12378,6 +12533,7 @@ const styles: any = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
     maxWidth: '100%'
+    flexShrink: 1
   },
 
   // Hamburger Button & Icon Styles
@@ -13332,17 +13488,19 @@ const styles: any = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minWidth: '100%',
-    paddingHorizontal: 14,
-    paddingVertical: 10
+    flexGrow: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 4
   },
   stepItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     paddingVertical: 4,
-    paddingHorizontal: 4,
-    borderRadius: 8
+    paddingHorizontal: 2,
+    borderRadius: 8,
+    flexShrink: 1
   },
   stepItemActive: {},
   stepItemDone: {},
@@ -14994,6 +15152,8 @@ const styles: any = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
@@ -15108,15 +15268,17 @@ const styles: any = StyleSheet.create({
   },
   timingModeToggleGroup: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     backgroundColor: '#e2e8f0',
     borderRadius: 8,
-    padding: 2,
-    gap: 2
+    padding: 3,
+    gap: 3
   },
   timingModeBtn: {
     paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 6
+    paddingVertical: 6,
+    borderRadius: 6,
+    justifyContent: 'center'
   },
   timingModeBtnActive: {
     backgroundColor: '#0f172a'

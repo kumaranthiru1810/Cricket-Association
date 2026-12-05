@@ -9,7 +9,7 @@ import { StyleSheet, Platform } from 'react-native';
 export const styles = StyleSheet.create({
   rootContainer: {
     flex: 1,
-    backgroundColor: '#f6f2e9',
+    backgroundColor: '#FBFAF5',
     width: '100%',
     maxWidth: '100%',
     overflow: 'hidden',
@@ -28,7 +28,7 @@ export const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    maxWidth: 1320, // Bootstrap 5 container-xxl max-width
+    maxWidth: 1200,
     alignSelf: 'center',
     paddingHorizontal: 16,
     overflow: 'hidden',
@@ -308,9 +308,9 @@ export const styles = StyleSheet.create({
 
   // Live Ticker Bar
   liveTickerBar: {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(184, 134, 11, 0.25)',
+    borderBottomColor: '#E9E4D2',
     paddingVertical: 2,
     zIndex: 90,
     width: '100%',
@@ -319,18 +319,18 @@ export const styles = StyleSheet.create({
   },
   liveTickerInner: {
     width: '100%',
-    maxWidth: 1540,
+    maxWidth: 1200,
     alignSelf: 'center',
-    paddingHorizontal: Platform.OS === 'web' ? 32 : 16,
-    paddingVertical: 6,
+    paddingHorizontal: Platform.OS === 'web' ? 20 : 14,
+    paddingVertical: 7,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     overflow: 'hidden',
   },
   liveTickerBadge: {
-    backgroundColor: '#881337',
-    borderRadius: 12,
+    backgroundColor: '#C62828',
+    borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3.5,
     flexDirection: 'row',
@@ -342,7 +342,7 @@ export const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#f87171',
+    backgroundColor: '#FFFFFF',
     marginRight: 5
   },
   liveTickerBadgeText: {
@@ -881,61 +881,53 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0e184e', // Deep Navy (TNCA / CFVD official) - NO BLUE!
-    borderColor: '#0e184e',
+    backgroundColor: '#F5B800',
+    borderColor: '#DDA400',
     borderWidth: 1,
     paddingHorizontal: 20,
     height: 46,
-    borderRadius: 6,
-    shadowColor: '#0e184e',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    elevation: 3
+    borderRadius: 10,
   },
   heroRedDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#dc3545', // Danger
+    backgroundColor: '#C62828',
     marginRight: 8
   },
   heroBtnNavyText: {
-    color: '#ffffff',
+    color: '#171717',
     fontSize: 14,
     fontWeight: '700'
   },
   heroBtnGold: {
-    backgroundColor: '#ffc107', // Warning
-    borderColor: '#ffc107',
+    backgroundColor: '#F5B800',
+    borderColor: '#DDA400',
     borderWidth: 1,
     paddingHorizontal: 20,
     height: 46,
     justifyContent: 'center',
     alignItems: 'center',
-    borderRadius: 6
+    borderRadius: 10
   },
   heroBtnGoldText: {
-    color: '#212529',
+    color: '#171717',
     fontSize: 14,
     fontWeight: '700'
   },
   heroBtnWhite: {
-    backgroundColor: '#ffffff',
-    borderColor: '#0e184e', // Deep Navy border - NO BLUE!
-    borderWidth: 1.5,
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E9E4D2',
+    borderWidth: 1,
     paddingHorizontal: 20,
     height: 46,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 6,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    elevation: 1
+    borderRadius: 10,
   },
   heroBtnWhiteText: {
-    color: '#0e184e', // Deep Navy text - NO BLUE!
+    color: '#171717',
     fontSize: 14,
     fontWeight: '700'
   },
@@ -1178,49 +1170,47 @@ export const styles = StyleSheet.create({
 
   // Section Generic
   section: {
-    paddingVertical: 36,
-    ...(Platform.OS === 'web' ? ({ scrollMarginTop: 95 } as any) : {})
+    paddingVertical: Platform.OS === 'web' ? 40 : 24,
+    marginBottom: Platform.OS === 'web' ? 20 : 12,
+    ...(Platform.OS === 'web' ? ({ scrollMarginTop: 84 } as any) : {})
   },
   sectionHead: {
     alignItems: 'center',
-    marginBottom: 26
+    marginBottom: 24
   },
   sectionTagBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderColor: '#cbd5e1',
+    backgroundColor: '#FEF7DF',
+    borderColor: '#E9E4D2',
     borderWidth: 1,
-    borderRadius: 50,
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-    marginBottom: 10,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    marginBottom: 8,
   },
   sectionTagBadgeText: {
-    color: '#0e184e', // Deep Navy - NO BLUE!
+    color: '#8A6400',
     fontSize: 11.5,
     fontWeight: '700',
-    letterSpacing: 0.5
+    letterSpacing: 1.1
   },
   sectionTitle: {
-    color: '#0f172a',
+    color: '#171717',
+    fontFamily: Platform.select({ web: '"Space Grotesk", system-ui, sans-serif', default: 'System' }),
     fontSize: 26,
-    fontWeight: '900',
+    fontWeight: '700',
     textAlign: 'center',
-    letterSpacing: 0.4
+    letterSpacing: -0.3
   },
   sectionSubtitle: {
-    color: '#475569',
-    fontSize: 13.5,
-    fontWeight: '500',
+    color: '#5B5B5B',
+    fontFamily: Platform.select({ web: '"Inter", system-ui, sans-serif', default: 'System' }),
+    fontSize: 14,
+    fontWeight: '400',
     textAlign: 'center',
     marginTop: 6,
-    maxWidth: 760,
+    maxWidth: 680,
     lineHeight: 20
   },
 
@@ -2684,18 +2674,13 @@ export const styles = StyleSheet.create({
   // Tournaments Section (Bootstrap 5 Cards & Badges)
   tournamentCard: {
     minWidth: 280,
-    backgroundColor: '#ffffff',
-    borderColor: '#dee2e6', // Bootstrap 5 border
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E9E4D2',
     borderWidth: 1,
-    borderTopWidth: 4,
-    borderTopColor: '#0e184e', // Deep Navy - NO BLUE!
-    borderRadius: 6,
+    borderTopWidth: 3,
+    borderTopColor: '#F5B800',
+    borderRadius: 10,
     padding: 16,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2
   },
   tBadgeWrap: {
     flexDirection: 'row',
@@ -3742,9 +3727,9 @@ export const styles = StyleSheet.create({
 
   // Footer
   footer: {
-    backgroundColor: '#01040d',
+    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: 'rgba(212, 175, 55, 0.3)',
+    borderTopColor: '#E9E4D2',
     paddingTop: 40,
     paddingBottom: 28
   },
@@ -3768,13 +3753,14 @@ export const styles = StyleSheet.create({
     height: 52
   },
   footerBrandTitle: {
-    color: '#ffffff',
+    color: '#171717',
+    fontFamily: Platform.select({ web: '"Space Grotesk", system-ui, sans-serif', default: 'System' }),
     fontSize: 17,
-    fontWeight: '800',
-    letterSpacing: 0.3
+    fontWeight: '700',
+    letterSpacing: 0.2
   },
   footerMotto: {
-    color: '#f5c43d',
+    color: '#8A6400',
     fontSize: 13.5,
     fontStyle: 'italic',
     marginTop: 2
@@ -3786,8 +3772,8 @@ export const styles = StyleSheet.create({
     marginBottom: 14
   },
   footerAffilBadge: {
-    backgroundColor: 'rgba(212, 175, 55, 0.1)',
-    borderColor: 'rgba(212, 175, 55, 0.3)',
+    backgroundColor: '#FEF7DF',
+    borderColor: '#E9E4D2',
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -3797,7 +3783,7 @@ export const styles = StyleSheet.create({
     alignItems: 'center'
   },
   footerAffilText: {
-    color: '#fed966',
+    color: '#8A6400',
     fontSize: 12.5,
     fontWeight: '700'
   },
@@ -3806,29 +3792,29 @@ export const styles = StyleSheet.create({
     minWidth: 160
   },
   footerColHeading: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '800',
-    letterSpacing: 0.4,
+    color: '#171717',
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.3,
     marginBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(212, 175, 55, 0.3)',
+    borderBottomColor: '#E9E4D2',
     paddingBottom: 6
   },
   footerLink: {
-    color: '#9bb0cf',
-    fontSize: 14.5,
+    color: '#5B5B5B',
+    fontSize: 14,
     marginVertical: 5,
     fontWeight: '500'
   },
   footerBottom: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+    borderTopColor: '#E9E4D2',
     paddingTop: 20,
     alignItems: 'center'
   },
   copyrightText: {
-    color: '#62799c',
+    color: '#5B5B5B',
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 8
@@ -3841,12 +3827,12 @@ export const styles = StyleSheet.create({
     gap: 10
   },
   legalLink: {
-    color: '#9bb0cf',
+    color: '#5B5B5B',
     fontSize: 13,
     fontWeight: '500'
   },
   legalDot: {
-    color: '#62799c',
+    color: '#8A6400',
     fontSize: 13
   },
 

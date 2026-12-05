@@ -618,6 +618,13 @@ router.get('/stats', cacheResponse(30, 'portal-stats'), async (req, res) => {
       Player.find({ status: 'ACTIVE' }).select('id name team_id role photo image_path email stats').lean(),
       User ? User.find({ role: 'PLAYER' }).select('email photo image_path player_details').lean() : Promise.resolve([]),
       TeamRegistration ? TeamRegistration.find({ status: 'APPROVED' }).select('id team_name players').lean() : Promise.resolve([])
+    const { Team, Player, TeamRegistration, User } = db.models;
+
+    const [teams, players, teamRegistrations, users] = await Promise.all([
+      Team.find({}).select('id name short_name photo logo image_path stats').lean(),
+      Player.find({ status: 'ACTIVE' }).select('id name team_id role photo image_path email stats').lean(),
+      TeamRegistration ? TeamRegistration.find({ status: { $ne: 'REJECTED' } }).select('id team_name photo logo image_path players').lean() : Promise.resolve([]),
+      User ? User.find({ role: 'PLAYER' }).select('email photo image_path player_details').lean() : Promise.resolve([])
     ]);
 
     const teamMap = {};
@@ -1689,7 +1696,6 @@ router.get('/committee-members', async (req, res) => {
 });
 
 /**
-<<<<<<< Updated upstream
  * GET /api/portal/contact-info
  * Public endpoint returning Administrative Office address, phone, and email for Home website
  */
@@ -1720,8 +1726,6 @@ router.get('/contact-info', async (req, res) => {
 });
 
 /**
-=======
->>>>>>> Stashed changes
  * GET /api/portal/tournament-roadmap
  * Public read-only endpoint returning 5-stage 3D Championship Tree Roadmap data
  */

@@ -9,7 +9,9 @@ import {
   Image,
   Switch,
   ActivityIndicator,
-  useWindowDimensions
+  useWindowDimensions,
+  Alert,
+  Platform
 } from 'react-native';
 import { adminApi } from '../../admin/services/adminApi';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -421,24 +423,52 @@ export const HomePopupManagerModal: React.FC<Props> = ({ visible, onClose, onSav
                   <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 }}>
                     Custom Banner Image
                   </Text>
-                  {/* Upload button — web only */}
-                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                  {/* Upload button — web & native */}
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
                     <TouchableOpacity
-                      onPress={() => {
-                        const input = (document as any).createElement('input');
-                        input.type = 'file';
-                        input.accept = 'image/*';
-                        input.onchange = (e: any) => {
-                          const file = e.target?.files?.[0];
-                          if (!file) return;
-                          const reader = new FileReader();
-                          reader.onload = (ev: any) => {
-                            const dataUrl = ev.target?.result as string;
-                            if (dataUrl) setConfig(prev => ({ ...prev, customImageUrl: dataUrl }));
+                      onPress={async () => {
+                        if (Platform.OS === 'web' && typeof document !== 'undefined') {
+                          const input = (document as any).createElement('input');
+                          input.type = 'file';
+                          input.accept = 'image/*';
+                          input.onchange = (e: any) => {
+                            const file = e.target?.files?.[0];
+                            if (!file) return;
+                            if (file.size > 4 * 1024 * 1024) {
+                              Alert.alert('Image Too Large', 'Please choose an image smaller than 4 MB.');
+                              return;
+                            }
+                            const reader = new FileReader();
+                            reader.onload = (ev: any) => {
+                              const dataUrl = ev.target?.result as string;
+                              if (dataUrl) setConfig(prev => ({ ...prev, customImageUrl: dataUrl }));
+                            };
+                            reader.readAsDataURL(file);
                           };
-                          reader.readAsDataURL(file);
-                        };
-                        input.click();
+                          input.click();
+                        } else {
+                          try {
+                            const ImagePicker = require('expo-image-picker');
+                            const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                            if (!perm.granted) {
+                              Alert.alert('Permission Needed', 'Please allow photo library access to upload a banner image.');
+                              return;
+                            }
+                            const res = await ImagePicker.launchImageLibraryAsync({
+                              mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                              allowsEditing: true,
+                              quality: 0.8,
+                              base64: true
+                            });
+                            if (!res.canceled && res.assets?.[0]) {
+                              const asset = res.assets[0];
+                              const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+                              if (uri) setConfig(prev => ({ ...prev, customImageUrl: uri }));
+                            }
+                          } catch {
+                            Alert.alert('Upload', 'Please paste a banner image URL below.');
+                          }
+                        }
                       }}
                       style={{
                         backgroundColor: '#f59e0b',
@@ -453,7 +483,9 @@ export const HomePopupManagerModal: React.FC<Props> = ({ visible, onClose, onSav
                       <Ionicons name="cloud-upload-outline" size={15} color="#ffffff" />
                       <Text style={{ fontSize: 13, fontWeight: '800', color: '#ffffff' }}>Upload Image</Text>
                     </TouchableOpacity>
-                    <Text style={{ fontSize: 11.5, color: '#94a3b8', flex: 1 }}>or paste URL below</Text>
+                    <Text style={{ fontSize: 11.5, color: config.customImageUrl ? '#15803d' : '#94a3b8', fontWeight: config.customImageUrl ? '700' : '400', flex: 1 }}>
+                      {config.customImageUrl ? '✓ Image ready' : 'or paste URL below'}
+                    </Text>
                   </View>
                   {/* Preview thumbnail if image selected */}
                   {Boolean(config.customImageUrl) && (
@@ -681,6 +713,7 @@ export const HomePopupManagerModal: React.FC<Props> = ({ visible, onClose, onSav
                     position: 'absolute',
                     top: 10,
                     left: 10,
+                    maxWidth: '90%',
                     backgroundColor: '#d97706',
                     paddingHorizontal: 10,
                     paddingVertical: 4,
@@ -690,7 +723,7 @@ export const HomePopupManagerModal: React.FC<Props> = ({ visible, onClose, onSav
                     gap: 4
                   }}>
                     <MaterialCommunityIcons name="cricket" size={11} color="#ffffff" />
-                    <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '800' }}>
+                    <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '800', flexShrink: 1 }} numberOfLines={1}>
                       {config.badgeText || 'OFFICIAL NOTICE'}
                     </Text>
                   </View>

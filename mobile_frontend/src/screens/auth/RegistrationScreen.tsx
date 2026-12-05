@@ -239,6 +239,27 @@ const DropdownField = React.memo(({
 });
 DropdownField.displayName = 'DropdownField';
 
+const FormRow = ({ isMobile, style, children }: { isMobile: boolean; style?: any; children: React.ReactNode }) => {
+  if (!isMobile) {
+    return (
+      <View style={[styles.formRow, style]}>
+        {children}
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.formRow, { flexDirection: 'column' }, style]}>
+      {React.Children.map(children, (child) => {
+        if (!React.isValidElement(child)) return child;
+        const prevStyle = (child.props as any)?.style;
+        return React.cloneElement(child as React.ReactElement<any>, {
+          style: [prevStyle, { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%' }]
+        });
+      })}
+    </View>
+  );
+};
+
 interface RegistrationScreenProps {
   onExit?: () => void;
   adminMode?: boolean;
@@ -957,7 +978,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     if (!pPlaceOfBirth.trim() || processTalukInput(pPlaceOfBirth, 'Place of birth').error) missing.push({ label: 'Place of Birth', key: 'placeOfBirth' });
     if (!validateAadhaar(pAadhaar).isValid) missing.push({ label: 'Aadhaar Number (12 digits)', key: 'aadhaar' });
     if (Platform.OS === 'web' && (!pPhoto || fieldErrors.photo)) missing.push({ label: 'Valid Passport Photo', key: 'photo' });
-    if (!validateClubOrAcademyName(pClub).isValid) missing.push({ label: 'Club / School / College', key: 'club' });
     if (!validateName(pFatherName, 'Father Name').isValid) missing.push({ label: "Father's Name", key: 'fatherName' });
     if (!validateAddress(pAddress).isValid) missing.push({ label: 'Address', key: 'address' });
     if (!validateDeclarationPlace(pDeclarationPlace).isValid || !validateDeclarationDate(pDeclarationDate).isValid) {
@@ -1520,8 +1540,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     if (!pDob.trim()) errs.dob = 'Date of Birth is required.';
     else if (!pAge || Number(pAge) < 5) errs.dob = 'Player must be at least 5 years old.';
     if (!pPlaceOfBirth.trim()) errs.placeOfBirth = 'Place of Birth is required.';
-    const clubRes = validateClubOrAcademyName(pClub);
-    if (!clubRes.isValid) errs.club = clubRes.error || 'Club / School / College / Academy name is required.';
     const addressRes = validateAddress(pAddress);
     if (!addressRes.isValid) errs.address = addressRes.error || 'Address for Communication is required.';
 
@@ -1624,7 +1642,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         bowlingArm: (isBowler || isAllRounder) ? pBowlingArm : undefined,
         bowlingCategory: (isBowler || isAllRounder) ? pBowlingCategory : undefined,
         bowlingAction: (isBowler || isAllRounder) ? pBowlingAction : undefined,
-        clubChoice: normalizeSpaces(pClub),
+        clubChoice: pClub ? normalizeSpaces(pClub) : undefined,
         teamId: pTeamId || undefined,
         fatherName: normalizeSpaces(pFatherName),
         dateOfBirth: pDob.trim(),
@@ -2611,7 +2629,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
         {isEmailVerified && (
           <View style={{ marginTop: 6 }}>
-            <View style={styles.formRow}>
+            <FormRow isMobile={isMobile}>
               <View ref={setFieldRef('password')} style={{ flex: 1 }}>
                 <Text style={styles.label}>Account Password *</Text>
                 <View style={[styles.passwordContainer, fieldErrors.password && styles.inputError]}>
@@ -2660,7 +2678,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.confirmPassword}</Text>
                 )}
               </View>
-            </View>
+            </FormRow>
 
             {activeRole === 'PLAYER' && !Number.isNaN(Number(pAge.trim())) && Number(pAge.trim()) > 0 && Number(pAge.trim()) < 18 && (
               <TouchableOpacity
@@ -2735,14 +2753,16 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   return (
     <PickerContext.Provider value={openPicker}>
       <View style={styles.container}>
-        {/* Sleek Minimal Corner Exit Action */}
-        <TouchableOpacity
-          onPress={() => (onExit ? onExit() : navigate('Home'))}
-          style={styles.cornerExitBtn}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.cornerExitText}>← Exit to Main</Text>
-        </TouchableOpacity>
+        {/* Sleek Minimal Corner Exit Action (Desktop floating; Mobile in-flow above header so it never overlaps text) */}
+        {isDesktop && (
+          <TouchableOpacity
+            onPress={() => (onExit ? onExit() : navigate('Home'))}
+            style={styles.cornerExitBtn}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.cornerExitText}>← Exit to Main</Text>
+          </TouchableOpacity>
+        )}
 
         <ScrollView
           ref={scrollViewRef}
@@ -2756,6 +2776,15 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
           alwaysBounceVertical={true}
         >
           {/* Main Layout Split Wrapper: Left Branding (Second Image) + Right Registration Form */}
+          {!isDesktop && (
+            <TouchableOpacity
+              onPress={() => (onExit ? onExit() : navigate('Home'))}
+              style={[styles.cornerExitBtn, { position: 'relative', top: 0, left: 0, alignSelf: 'flex-start', marginLeft: 14, marginTop: 10, marginBottom: 4 }]}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.cornerExitText}>← Exit to Main</Text>
+            </TouchableOpacity>
+          )}
           <View style={[styles.layoutSplitWrapper, isDesktop ? styles.layoutSplitDesktop : styles.layoutSplitMobile]}>
 
             {/* LEFT SECTION (Second Image Content: Crest + Federation Title + Association Portal Info) */}
@@ -2914,7 +2943,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     <Text style={styles.sectionHeaderText}>🪪 1. PERSONAL DETAILS</Text>
                   </View>
 
-                  <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                  <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Player Full Name *</Text>
                       <TextInput
@@ -3050,9 +3079,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       )}
                     </View>
 
-                  </View>
+                  </FormRow>
 
-                    <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                    <FormRow isMobile={isMobile}>
                       <View ref={setFieldRef('dob')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Date of Birth (DD/MM/YYYY) *</Text>
                         <TouchableOpacity
@@ -3098,7 +3127,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         />
                         {fieldErrors.placeOfBirth ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.placeOfBirth}</Text> : null}
                       </View>
-                    </View>
+                    </FormRow>
 
 
                   {/* 2. PHOTO VALIDATION */}
@@ -3163,7 +3192,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       }}
                     />
 
-                    <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                    <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('aadhaar')} style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -3287,7 +3316,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       </View>
                     </View>
 
-                    </View>
+                    </FormRow>
                   </View>
 
                   {/* 3. CRICKET PROFILE */}
@@ -3296,7 +3325,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
 
                   {/* Row 3: Playing Role (left) & Taluk Jurisdiction (right) Dropdowns */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <DropdownField
                       label="Playing Role"
                       value={pRole}
@@ -3313,11 +3342,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         setFieldErrors((prev) => ({ ...prev, taluk: undefined }));
                       }}
                     />
-                  </View>
+                  </FormRow>
 
                   {/* Custom Taluk Input if "Other" is chosen */}
                   {pTaluk === 'Other' && (
-                    <View style={styles.formRow}>
+                    <FormRow isMobile={isMobile}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.label}>Specify Taluk Name *</Text>
                         <TextInput
@@ -3337,11 +3366,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.taluk}</Text>
                         )}
                       </View>
-                    </View>
+                    </FormRow>
                   )}
 
                   {/* Common Cricketing Attributes: Batting Style & Age Category */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <DropdownField
                       label="Batting Style"
                       value={pBattingStyle}
@@ -3354,13 +3383,13 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       options={dynamicAgeCategories}
                       onSelect={setPCategory}
                     />
-                  </View>
+                  </FormRow>
 
                   {/* Dynamic Role Specialization Columns */}
                   {/* Case 1: Bowler Additional Fields */}
                   {isBowler && (
                     <>
-                      <View style={styles.formRow}>
+                      <FormRow isMobile={isMobile}>
                         <DropdownField
                           label="Bowling Arm"
                           value={pBowlingArm}
@@ -3373,22 +3402,22 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           options={BOWLING_CATEGORIES}
                           onSelect={handleBowlingCategoryChange}
                         />
-                      </View>
-                      <View style={styles.formRow}>
+                      </FormRow>
+                      <FormRow isMobile={isMobile}>
                         <DropdownField
                           label="Bowling Action / Sub-Type"
                           value={pBowlingAction}
                           options={getBowlingActionOptions(pBowlingArm, pBowlingCategory)}
                           onSelect={setPBowlingAction}
                         />
-                      </View>
+                      </FormRow>
                     </>
                   )}
 
                   {/* Case 2: All-Rounder Additional Fields */}
                   {isAllRounder && (
                     <>
-                      <View style={styles.formRow}>
+                      <FormRow isMobile={isMobile}>
                         <DropdownField
                           label="Bowling Arm"
                           value={pBowlingArm}
@@ -3401,28 +3430,28 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           options={BOWLING_CATEGORIES}
                           onSelect={handleBowlingCategoryChange}
                         />
-                      </View>
-                      <View style={styles.formRow}>
+                      </FormRow>
+                      <FormRow isMobile={isMobile}>
                         <DropdownField
                           label="Bowling Action / Sub-Type"
                           value={pBowlingAction}
                           options={getBowlingActionOptions(pBowlingArm, pBowlingCategory)}
                           onSelect={setPBowlingAction}
                         />
-                      </View>
+                      </FormRow>
                     </>
                   )}
 
                   {/* Case 3: Wicket Keeper Additional Fields */}
                   {isWicketKeeper && (
-                    <View style={styles.formRow}>
+                    <FormRow isMobile={isMobile}>
                       <DropdownField
                         label="Keeper Specialization"
                         value={pKeeperSpec}
                         options={WICKET_KEEPER_SPECIALIZATIONS}
                         onSelect={setPKeeperSpec}
                       />
-                    </View>
+                    </FormRow>
                   )}
 
                     {/* Official Proficiency Checkboxes */}
@@ -3508,116 +3537,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 12, marginBottom: 10 }}>
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
-                      <View ref={setFieldRef('club')} style={{ flex: 1 }}>
-                        <Text style={styles.label}>Select Team *</Text>
-                        <TouchableOpacity
-                          style={[
-                            styles.input,
-                            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-                            fieldErrors.club && styles.inputError
-                          ]}
-                          onPress={() => setTeamDropdownOpen(true)}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={{ fontSize: 13.5, color: pClub ? '#0f172a' : '#94a3b8', fontWeight: pClub ? '700' : '400', flex: 1 }} numberOfLines={1}>
-                            {pClub || 'Select Registered & Approved Team'}
-                          </Text>
-                          <Text style={{ fontSize: 12, color: '#64748b' }}>▼</Text>
-                        </TouchableOpacity>
-                        {fieldErrors.club ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.club}</Text> : null}
-
-                        <Modal
-                          visible={teamDropdownOpen}
-                          transparent
-                          animationType="fade"
-                          onRequestClose={() => setTeamDropdownOpen(false)}
-                        >
-                          <TouchableOpacity
-                            style={{
-                              flex: 1,
-                              backgroundColor: 'rgba(15, 23, 42, 0.55)',
-                              justifyContent: 'center',
-                              alignItems: 'center',
-                              padding: 20
-                            }}
-                            activeOpacity={1}
-                            onPress={() => setTeamDropdownOpen(false)}
-                          >
-                            <TouchableOpacity
-                              activeOpacity={1}
-                              onPress={() => {}}
-                              style={{
-                                width: '100%',
-                                maxWidth: 440,
-                                maxHeight: '75%',
-                                backgroundColor: '#ffffff',
-                                borderRadius: 12,
-                                borderWidth: 1,
-                                borderColor: '#cbd5e1',
-                                overflow: 'hidden'
-                              }}
-                            >
-                              <View style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                paddingHorizontal: 16,
-                                paddingVertical: 12,
-                                backgroundColor: '#0f2452'
-                              }}>
-                                <Text style={{ fontSize: 14, fontWeight: '800', color: '#ffffff' }}>
-                                  Select Approved Team
-                                </Text>
-                                <TouchableOpacity onPress={() => setTeamDropdownOpen(false)}>
-                                  <Text style={{ fontSize: 15, fontWeight: '800', color: '#facc15' }}>✕</Text>
-                                </TouchableOpacity>
-                              </View>
-                              <ScrollView style={{ maxHeight: 360 }}>
-                                {approvedTeamsList.length === 0 ? (
-                                  <View style={{ padding: 20, alignItems: 'center' }}>
-                                    <Text style={{ fontSize: 13, color: '#64748b' }}>
-                                      No approved teams found yet.
-                                    </Text>
-                                  </View>
-                                ) : (
-                                  approvedTeamsList.map((tm) => {
-                                    const isSel = pTeamId === tm.id || pClub === tm.name;
-                                    return (
-                                      <TouchableOpacity
-                                        key={tm.id}
-                                        style={{
-                                          paddingHorizontal: 16,
-                                          paddingVertical: 12,
-                                          backgroundColor: isSel ? '#eff6ff' : '#ffffff',
-                                          borderBottomWidth: 1,
-                                          borderBottomColor: '#f1f5f9',
-                                          flexDirection: 'row',
-                                          alignItems: 'center',
-                                          justifyContent: 'space-between'
-                                        }}
-                                        onPress={() => {
-                                          setPTeamId(tm.id);
-                                          setPClub(tm.name);
-                                          setTeamDropdownOpen(false);
-                                          setFieldErrors((prev) => ({ ...prev, club: undefined }));
-                                        }}
-                                      >
-                                        <View style={{ flex: 1 }}>
-                                          <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>{tm.name}</Text>
-                                          {Boolean(tm.taluk) && (
-                                            <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>{tm.taluk}</Text>
-                                          )}
-                                        </View>
-                                        {isSel && <Text style={{ fontSize: 14, fontWeight: '900', color: '#1d4ed8' }}>✓</Text>}
-                                      </TouchableOpacity>
-                                    );
-                                  })
-                                )}
-                              </ScrollView>
-                            </TouchableOpacity>
-                          </TouchableOpacity>
-                        </Modal>
-                      </View>
                       <View ref={setFieldRef('fatherName')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Father&apos;s Name *</Text>
                         <TextInput
@@ -3878,7 +3797,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     <Text style={styles.sectionHeaderText}>📝 5. DECLARATION</Text>
                   </View>
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 10, marginBottom: 10 }}>
-                    <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                    <FormRow isMobile={isMobile}>
                       <View ref={setFieldRef('declarationPlace')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Declaration Place *</Text>
                         <TextInput
@@ -3914,7 +3833,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         />
                         <Text style={styles.helperText}>Automatically set to today&apos;s date (DD/MM/YYYY)</Text>
                       </View>
-                    </View>
+                    </FormRow>
 
                   <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
@@ -4012,7 +3931,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
 
                   {/* Row 1: Team Name (left) & Coach Name (right) */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('teamName')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Official Club / Team Name *</Text>
                       <TextInput
@@ -4113,10 +4032,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         </View>
                       )}
                     </View>
-                  </View>
+                  </FormRow>
 
                   {/* Row 2: Coach Email (left) & Coach Phone (right) */}
-                  <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                  <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Official Email Address (Optional)</Text>
                       <TextInput
@@ -4214,10 +4133,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.helperText}>Used for official club & match notifications</Text>
                       )}
                     </View>
-                  </View>
+                  </FormRow>
 
                   {/* Row 3: Coach Aadhaar (left) & Team Taluk (right) */}
-                  <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                  <FormRow isMobile={isMobile}>
                     {/* Coach Aadhaar Number Input */}
                     <View ref={setFieldRef('coachAadhaar')} style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -4283,11 +4202,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         setFieldErrors((prev) => ({ ...prev, taluk: undefined }));
                       }}
                     />
-                  </View>
+                  </FormRow>
 
                   {/* Custom Taluk Input if "Other" is chosen */}
                   {teamTaluk === 'Other' && (
-                    <View style={styles.formRow}>
+                    <FormRow isMobile={isMobile}>
                       <View ref={setFieldRef('taluk')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Specify Team Taluk Name *</Text>
                         <TextInput
@@ -4307,7 +4226,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.taluk}</Text>
                         )}
                       </View>
-                    </View>
+                    </FormRow>
                   )}
 
                   {false && (
@@ -4562,7 +4481,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     </View>
 
                     {/* Row 2: Auto-Filled Read-Only Player Full Name, Phone, Masked Aadhaar */}
-                    <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                    <FormRow isMobile={isMobile}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.label}>Player Full Name (Verified)</Text>
                         <TextInput
@@ -4588,9 +4507,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           />
                         </View>
                       </View>
-                    </View>
+                    </FormRow>
 
-                    <View style={[styles.formRow, { marginTop: 8 }, isMobile && { flexDirection: 'column' }]}>
+                    <FormRow isMobile={isMobile} style={{ marginTop: 8 }}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.label}>Player Aadhaar (Masked)</Text>
                         <View style={[styles.dynamicInputWrap, { backgroundColor: '#f1f5f9' }]}>
@@ -4613,7 +4532,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         options={dynamicPlayerRoles}
                         onSelect={setSquadPlayerRole}
                       />
-                    </View>
+                    </FormRow>
 
                     {/* Row 3: Add / Update Squad Button */}
                     <View style={{ marginTop: 10 }}>
@@ -4731,7 +4650,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
 
                   {/* Row 1: Scorer Full Name (left) & Mobile Number (right) */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Scorer Full Name *</Text>
                       <TextInput
@@ -4843,10 +4762,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.mobile}</Text>
                       )}
                     </View>
-                  </View>
+                  </FormRow>
 
                   {/* Row 2: Official Scorer Email */}
-                  <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                  <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Official Scorer Email *</Text>
                       <TextInput
@@ -4890,10 +4809,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.email}</Text>
                       )}
                     </View>
-                  </View>
+                  </FormRow>
 
                   {/* Row 3: Certification Level (left) & Taluk Jurisdiction (right) Dropdowns */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <DropdownField
                       label="Certification Level"
                       value={sLevel}
@@ -4910,11 +4829,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         setFieldErrors((prev) => ({ ...prev, taluk: undefined }));
                       }}
                     />
-                  </View>
+                  </FormRow>
 
                   {/* Custom Taluk Input if "Other" is chosen */}
                   {sTaluk === 'Other' && (
-                    <View style={styles.formRow}>
+                    <FormRow isMobile={isMobile}>
                       <View ref={setFieldRef('taluk')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Specify Scorer Taluk Name *</Text>
                         <TextInput
@@ -4934,7 +4853,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.taluk}</Text>
                         )}
                       </View>
-                    </View>
+                    </FormRow>
                   )}
 
                   {/* Verification & Password Setup */}
@@ -4993,7 +4912,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   </View>
 
                   {/* Row 1: Umpire Full Name (left) & Mobile Number (right) */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Umpire Full Name *</Text>
                       <TextInput
@@ -5105,10 +5024,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.mobile}</Text>
                       )}
                     </View>
-                  </View>
+                  </FormRow>
 
                   {/* Row 2: Official Umpire Email */}
-                  <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
+                  <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
                       <Text style={styles.label}>Official Umpire Email *</Text>
                       <TextInput
@@ -5152,10 +5071,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.email}</Text>
                       )}
                     </View>
-                  </View>
+                  </FormRow>
 
                   {/* Row 3: Certification/Qualification & Umpire Experience */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <DropdownField
                       label="Umpire Certification / Qualification *"
                       value={uQualification}
@@ -5182,10 +5101,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.experience}</Text>
                       )}
                     </View>
-                  </View>
+                  </FormRow>
 
                   {/* Row 4: District & State */}
-                  <View style={styles.formRow}>
+                  <FormRow isMobile={isMobile}>
                     <DropdownField
                       label="District / Taluk *"
                       value={uDistrict}
@@ -5202,11 +5121,11 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       options={dynamicStates}
                       onSelect={setUState}
                     />
-                  </View>
+                  </FormRow>
 
                   {/* Custom District Input if "Other" is chosen */}
                   {uDistrict === 'Other' && (
-                    <View style={styles.formRow}>
+                    <FormRow isMobile={isMobile}>
                       <View ref={setFieldRef('district')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Specify District Name *</Text>
                         <TextInput
@@ -5226,7 +5145,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.district}</Text>
                         )}
                       </View>
-                    </View>
+                    </FormRow>
                   )}
 
                   {/* Toggle Optional Fields Button */}
@@ -5243,7 +5162,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Optional Fields Section */}
                   {showOptionalUmpireFields && (
                     <View style={styles.optionalContainer}>
-                      <View style={styles.formRow}>
+                      <FormRow isMobile={isMobile}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.label}>Umpire ID / Certification Number</Text>
                           <TextInput
@@ -5266,9 +5185,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             maxLength={2}
                           />
                         </View>
-                      </View>
+                      </FormRow>
 
-                      <View style={styles.formRow}>
+                      <FormRow isMobile={isMobile}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.label}>Previous Association / Organization</Text>
                           <TextInput
@@ -5285,9 +5204,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                           options={UMPIRE_SPECIALIZATIONS}
                           onSelect={setUSpecialization}
                         />
-                      </View>
+                      </FormRow>
 
-                      <View style={styles.formRow}>
+                      <FormRow isMobile={isMobile}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.label}>Profile Photo URL</Text>
                           <TextInput
@@ -5299,9 +5218,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             autoCapitalize="none"
                           />
                         </View>
-                      </View>
+                      </FormRow>
 
-                      <View style={styles.formRow}>
+                      <FormRow isMobile={isMobile}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.label}>Additional Information / Officiating Bio</Text>
                           <TextInput
@@ -5313,7 +5232,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                             multiline
                           />
                         </View>
-                      </View>
+                      </FormRow>
                     </View>
                   )}
 

@@ -83,13 +83,15 @@ class WicketService {
   /**
    * Change or substitute active batter
    */
-  async changeBatter(matchId, { target = 'striker', newBatterId, newBatterName }) {
+  async changeBatter(matchId, { target = 'striker', newBatterId, newBatterName, reason, situation } = {}) {
     await db.initDb();
     let innings = await db.models.Innings.findOne({ match_id: matchId, is_completed: { $ne: true }, status: { $nin: ['COMPLETED', 'SCHEDULED'] } }).sort({ innings_number: 1 });
     if (!innings) {
       innings = await db.models.Innings.findOne({ match_id: matchId, status: { $ne: 'SCHEDULED' } }).sort({ innings_number: -1 });
     }
     if (!innings) throw { status: 404, message: 'Active innings not found.' };
+
+    const outgoingBatterId = target === 'nonStriker' ? innings.current_non_striker_id : innings.current_striker_id;
 
     let resolvedId = newBatterId;
     if (newBatterName && newBatterName.trim()) {
@@ -113,6 +115,9 @@ class WicketService {
     if (!resolvedId) throw { status: 400, message: 'Batter ID or name required.' };
 
     let repBatter = await db.models.InningsBatter.findOne({ innings_id: innings.id, player_id: resolvedId });
+    if (repBatter && repBatter.is_out) {
+      throw { status: 400, message: 'This batter is already out and cannot return to bat.' };
+    }
     if (!repBatter) {
       repBatter = new db.models.InningsBatter({
         id: `BAT-${innings.id}-${resolvedId}`,
@@ -132,6 +137,17 @@ class WicketService {
       repBatter.is_out = false;
       repBatter.dismissal_text = 'not out';
       await repBatter.save();
+    }
+
+    // If batter is replaced due to Injury (Retired Hurt), record retired hurt on outgoing batter without incrementing wickets
+    const isInjurySub = String(reason || '').toUpperCase() === 'INJURY' || String(situation || '').toLowerCase().includes('injur');
+    if (isInjurySub && outgoingBatterId && outgoingBatterId !== resolvedId) {
+      const outBatter = await db.models.InningsBatter.findOne({ innings_id: innings.id, player_id: outgoingBatterId });
+      if (outBatter && !outBatter.is_out) {
+        outBatter.dismissal_type = 'RETIRED_HURT';
+        outBatter.dismissal_text = situation ? `retired hurt (${situation})` : 'retired hurt';
+        await outBatter.save();
+      }
     }
 
     if (target === 'nonStriker') {
