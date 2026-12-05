@@ -4018,8 +4018,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 </View>
 
                 {/* Dynamic Live Umpire Status Strip */}
-                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: !isDesktop ? '100%' : 240 }}>
                 <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
                   <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, isDesktop ? { flex: 1, minWidth: 0 } : { width: '100%' }]}>
                     <MaterialCommunityIcons name="scale-balance" size={16} color="#0369a1" />
@@ -4027,7 +4025,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       LIVE UMPIRE REGISTRY • {umpireTotal} Officials • {umpireApproved} Accredited • {umpirePending} Pending Review
                     </Text>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', ...(!isDesktop ? { width: '100%', justifyContent: 'space-between' } : {}) }}>
                   <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: isDesktop ? 'flex-end' : 'space-between' }}>
                     <View style={styles.badgeCategoryCyan}>
                       <Text style={styles.badgeCategoryCyanText}>BCCI & TNCA Panel</Text>
@@ -4330,23 +4327,33 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               ───────────────────────────────────────────────────────────── */}
             {activeTab === 'teams' && (
               <View>
+                {/* TOP ACTION BAR: + ADD TEAM (RESPONSIVE ACROSS ALL DEVICES) */}
+                <View style={{ flexDirection: 'row', justifyContent: isDesktop ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
+                  <TouchableOpacity
+                    onPress={() => setShowAddTeamModal(true)}
+                    activeOpacity={0.85}
+                    style={{
+                      backgroundColor: '#0284c7',
+                      paddingHorizontal: 16,
+                      paddingVertical: 11,
+                      borderRadius: 10,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      flex: isDesktop ? 0 : 1,
+                      minHeight: 42
+                    }}
+                  >
+                    <Ionicons name="add-circle-outline" size={17} color="#ffffff" />
+                    <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '800' }}>+ Add Team</Text>
+                  </TouchableOpacity>
+                </View>
+
                 {/* TOP TWO SIDE-BY-SIDE HIGHLIGHT CARDS FOR TEAMS */}
                 <View style={[styles.highlightCardsRow, { flexDirection: isDesktop ? 'row' : 'column' }]}>
                   {/* Left Card: Team Registrations Stats (Emerald & Athletic Gold Themed Modern White Card) */}
-                  <View style={styles.teamStatCard}>
-                    <View style={styles.statCardHeader}>
-                      <View style={styles.teamIconBox}>
-                        <Ionicons name="shield-checkmark" size={16} color="#047857" />
-                      </View>
-                      <View>
-                        <Text style={styles.teamCardTitle}>Team Registrations</Text>
-                        <Text style={styles.teamBadgeTag}>OFFICIAL CLUB AFFILIATION</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.teamCardSubtitle}>
-                      Official club and collegiate team squad applications submitted for district championship entry.
-                    </Text>
-
+                  <View style={[styles.teamStatCard, !isDesktop && { width: '100%', minWidth: 0, padding: 14 }]}>
                     {/* 4 Colored Pill Rows */}
                     <View style={styles.pillRowsContainer}>
                       <View style={[styles.statRowPill, styles.teamPillApproved]}>
@@ -4384,7 +4391,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Teams Status Distribution Donut */}
-                  <View style={[styles.teamStatCard, styles.donutCardAlign]}>
+                  <View style={[styles.teamStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, padding: 14 }]}>
                     <View style={styles.donutHeader}>
                       <Ionicons name="pie-chart-outline" size={16} color="#047857" style={{ marginRight: 6 }} />
                       <Text style={styles.teamCardTitle}>Status Distribution</Text>
@@ -4455,55 +4462,18 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 </View>
 
-                {/* Dynamic Live Team Status Strip */}
-                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#ecfdf5', borderColor: '#a7f3d0' }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
-                  <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, isDesktop ? { flex: 1, minWidth: 0 } : { width: '100%' }]}>
-                    <Ionicons name="shield-checkmark-outline" size={16} color="#065f46" />
-                    <Text style={[styles.dynamicRegistryText, { color: '#065f46', flex: 1, flexShrink: 1 }]}>
-                      LIVE TEAM REGISTRY • {teamTotal} Clubs Registered • {teamApproved} Affiliated • {teamPending} Awaiting Clearance
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: isDesktop ? 'flex-end' : 'space-between' }}>
-                    <View style={styles.badgeCategoryEmerald}>
-                      <Text style={styles.badgeCategoryEmeraldText}>District Championship Clubs</Text>
-                    </View>
-                    <View style={styles.badgeCategoryAmber}>
-                      <Text style={styles.badgeCategoryAmberText}>15-Member Squads</Text>
-                    </View>
-                    <TouchableOpacity
-                      onPress={() => setShowAddTeamModal(true)}
-                      activeOpacity={0.8}
-                      style={{
-                        backgroundColor: '#0284c7',
-                        paddingHorizontal: 12,
-                        paddingVertical: 6,
-                        borderRadius: 8,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 4
-                      }}
-                    >
-                      <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '800' }}>+ Add Team</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.roundReloadBtnSm, isLiveReloading && styles.roundReloadBtnSpinning]}
-                      onPress={handleLiveReload}
-                      activeOpacity={0.7}
-                      accessibilityLabel="Reload live teams"
-                    >
-                      <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                        <Ionicons name="sync" size={14} color="#0a1936" />
-                      </Animated.View>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
                 {/* TEAMS TOOLBAR */}
-                <View style={[styles.toolbarCard, { zIndex: 50, position: 'relative' }]}>
-                  <View style={styles.searchBox}>
+                <View
+                  style={[
+                    styles.toolbarCard,
+                    { zIndex: 50, position: 'relative' },
+                    !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10, padding: 12 }
+                  ]}
+                >
+                  <View style={[styles.searchBox, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
                     <Ionicons name="search" size={15} color="#64748b" style={{ marginRight: 8 }} />
                     <TextInput
-                      style={styles.searchInput}
+                      style={[styles.searchInput, { minWidth: 0 }]}
                       value={teamSearchQuery}
                       onChangeText={setTeamSearchQuery}
                       placeholder="Search by team name, coach or taluk..."
@@ -4511,9 +4481,14 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     />
                   </View>
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, position: 'relative', zIndex: 100 }}>
+                  <View
+                    style={[
+                      { flexDirection: 'row', alignItems: 'center', gap: 10, position: 'relative', zIndex: 100 },
+                      !isDesktop && { width: '100%', justifyContent: 'space-between' }
+                    ]}
+                  >
                     <Text style={styles.filterStatusLabel}>Filter Status:</Text>
-                    <View style={{ position: 'relative', minWidth: 165 }}>
+                    <View style={{ position: 'relative', minWidth: isDesktop ? 165 : 0, flex: isDesktop ? 0 : 1 }}>
                       <TouchableOpacity
                         style={{
                           flexDirection: 'row',
@@ -4551,7 +4526,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             top: 42,
                             left: 0,
                             right: 0,
-                            minWidth: 185,
+                            minWidth: isDesktop ? 185 : undefined,
+                            width: '100%',
                             backgroundColor: '#ffffff',
                             borderWidth: 1,
                             borderColor: '#cbd5e1',
@@ -6105,13 +6081,22 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 animationType="fade"
                 onRequestClose={() => setShowAddTeamModal(false)}
               >
-                <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'center', alignItems: 'center', padding: 12 }}>
-                  <View style={{ maxWidth: 980, width: '100%', height: '92%', backgroundColor: '#ffffff', borderRadius: 14, overflow: 'hidden' }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#0f172a', borderBottomWidth: 1, borderBottomColor: '#1e293b' }}>
-                      <Text style={{ color: '#ffffff', fontSize: 14, fontWeight: '800', flex: 1 }}>
+                <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'center', alignItems: 'center', padding: isDesktop ? 12 : 8 }}>
+                  <View
+                    style={{
+                      maxWidth: isDesktop ? 980 : Math.max(280, width - 16),
+                      width: '100%',
+                      height: isDesktop ? '92%' : '94%',
+                      backgroundColor: '#ffffff',
+                      borderRadius: isDesktop ? 14 : 10,
+                      overflow: 'hidden'
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingHorizontal: isDesktop ? 16 : 12, paddingVertical: isDesktop ? 12 : 10, backgroundColor: '#0f172a', borderBottomWidth: 1, borderBottomColor: '#1e293b' }}>
+                      <Text style={{ color: '#ffffff', fontSize: isDesktop ? 14 : 13, fontWeight: '800', flex: 1, minWidth: 0 }}>
                         + Register Cricket Team (Official Form)
                       </Text>
-                      <TouchableOpacity onPress={() => setShowAddTeamModal(false)} style={{ padding: 4 }}>
+                      <TouchableOpacity onPress={() => setShowAddTeamModal(false)} style={{ padding: 4, flexShrink: 0 }}>
                         <Ionicons name="close" size={20} color="#e2e8f0" />
                       </TouchableOpacity>
                     </View>
@@ -9643,9 +9628,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     style={isDesktop ? { flex: 1, minWidth: 170 } : { width: '100%' }}
                   >
                     <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', flexShrink: 1, textAlign: isDesktop ? 'right' : 'left' }]}>
-                    style={{ flex: 1, flexShrink: 1, minWidth: 160, alignItems: 'flex-end' }}
-                  >
-                    <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', textAlign: 'right', flexShrink: 1 }]}>
                       {selectedMatchModal?.venue || 'District Stadium'} ↗ (Open in Google Maps)
                     </Text>
                   </TouchableOpacity>
@@ -12508,9 +12490,6 @@ const styles: any = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 6,
-    alignItems: 'flex-start',
-    flexWrap: 'wrap',
-    gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
     paddingBottom: 6
@@ -12526,7 +12505,6 @@ const styles: any = StyleSheet.create({
     fontWeight: '700',
     flexShrink: 1,
     maxWidth: '100%'
-    flexShrink: 1
   },
 
   // Hamburger Button & Icon Styles
