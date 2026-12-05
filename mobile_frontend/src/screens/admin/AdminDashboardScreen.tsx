@@ -9430,32 +9430,60 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         onRequestClose={() => setSelectedMatchModal(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalDialogLarge}>
-            <View style={styles.modalHeader}>
-              <View>
-                <Text style={styles.modalTitle}>
+          <View
+            style={[
+              styles.modalDialogLarge,
+              !isDesktop && {
+                maxWidth: Math.max(280, width - 20),
+                maxHeight: '88%'
+              }
+            ]}
+          >
+            <View
+              style={[
+                styles.modalHeader,
+                !isDesktop && {
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  alignItems: 'flex-start'
+                }
+              ]}
+            >
+              <View style={{ flex: 1, minWidth: 0, flexShrink: 1 }}>
+                <Text style={[styles.modalTitle, !isDesktop && { fontSize: 15, lineHeight: 20 }]}>
                   {selectedMatchModal?.team_a_name || selectedMatchModal?.team_a_id} vs{' '}
                   {selectedMatchModal?.team_b_name || selectedMatchModal?.team_b_id}
                 </Text>
-                <Text style={styles.modalSubtitle}>
+                <Text style={[styles.modalSubtitle, !isDesktop && { fontSize: 11, lineHeight: 15 }]}>
                   Match Fixture ID: {selectedMatchModal?.id} • {selectedMatchModal?.tournament_name || 'VPL 2026'}
                 </Text>
               </View>
-              <TouchableOpacity onPress={() => setSelectedMatchModal(null)} style={styles.modalCloseBtn}>
+              <TouchableOpacity
+                onPress={() => setSelectedMatchModal(null)}
+                style={[styles.modalCloseBtn, { flexShrink: 0 }]}
+              >
                 <Ionicons name="close" size={18} color="#475569" />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.modalBodyScroll} showsVerticalScrollIndicator={true}>
-              <View style={styles.detailsGridBox}>
-                <View style={styles.detailsRow}>
+            <ScrollView
+              style={[
+                styles.modalBodyScroll,
+                !isDesktop && { padding: 12, maxHeight: undefined, flexShrink: 1 }
+              ]}
+              showsVerticalScrollIndicator={true}
+            >
+              <View style={[styles.detailsGridBox, !isDesktop && { padding: 12, gap: 10 }]}>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="trophy-outline" size={13} color="#64748b" />
                     <Text style={styles.detailsKey}>Tournament:</Text>
                   </View>
-                  <Text style={styles.detailsVal}>{selectedMatchModal?.tournament_name || 'Virudhunagar Premier League 2026'}</Text>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.tournament_name || 'Virudhunagar Premier League 2026'}
+                  </Text>
                 </View>
-                <View style={[styles.detailsRow, { flexWrap: 'wrap', alignItems: 'flex-start', gap: 6 }]}>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="location-outline" size={13} color="#64748b" />
                     <Text style={styles.detailsKey}>Venue / Ground:</Text>
@@ -9470,68 +9498,80 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         Linking.openURL(url).catch(() => { });
                       }
                     }}
-                    style={{ flex: 1, minWidth: 170 }}
+                    style={isDesktop ? { flex: 1, minWidth: 170 } : { width: '100%' }}
                   >
-                    <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', flexShrink: 1, textAlign: 'right' }]}>
+                    <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', flexShrink: 1, textAlign: isDesktop ? 'right' : 'left' }]}>
                       {selectedMatchModal?.venue || 'District Stadium'} ↗ (Open in Google Maps)
                     </Text>
                   </TouchableOpacity>
                 </View>
                 {Boolean(selectedMatchModal?.umpire1_name || selectedMatchModal?.umpire2_name) && (
-                  <View style={styles.detailsRow}>
+                  <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <MaterialCommunityIcons name="scale-balance" size={13} color="#64748b" />
                       <Text style={styles.detailsKey}>Match Umpires:</Text>
                     </View>
-                    <Text style={styles.detailsVal}>
+                    <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
                       {[selectedMatchModal?.umpire1_name, selectedMatchModal?.umpire2_name].filter(Boolean).join(' • ')}
                     </Text>
                   </View>
                 )}
-                <View style={styles.detailsRow}>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="calendar-outline" size={13} color="#64748b" />
                     <Text style={styles.detailsKey}>Date & Time:</Text>
                   </View>
-                  <Text style={styles.detailsVal}>{selectedMatchModal?.match_date} at {selectedMatchModal?.match_time || '09:30 AM'}</Text>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.match_date} at {selectedMatchModal?.match_time || '09:30 AM'}
+                  </Text>
                 </View>
-                <View style={styles.detailsRow}>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <MaterialCommunityIcons name="cricket" size={13} color="#64748b" />
                     <Text style={styles.detailsKey}>Format & Overs:</Text>
                   </View>
-                  <Text style={styles.detailsVal}>{selectedMatchModal?.match_type || 'T20'} • {selectedMatchModal?.overs_per_side || 20} Overs Per Side</Text>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.match_type || 'T20'} • {selectedMatchModal?.overs_per_side || 20} Overs Per Side
+                  </Text>
                 </View>
-                <View style={styles.detailsRow}>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="person-outline" size={13} color="#64748b" />
                     <Text style={styles.detailsKey}>Official Scorer:</Text>
                   </View>
-                  <Text style={styles.detailsVal}>{selectedMatchModal?.scorer_name || selectedMatchModal?.assigned_scorer_id || 'SCR-101'}</Text>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.scorer_name || selectedMatchModal?.assigned_scorer_id || 'SCR-101'}
+                  </Text>
                 </View>
-                <View style={styles.detailsRow}>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                     <Ionicons name="stats-chart-outline" size={13} color="#64748b" />
                     <Text style={styles.detailsKey}>Current Status:</Text>
                   </View>
-                  <Text style={[styles.detailsVal, { fontWeight: '700', color: '#1e3a8a' }]}>{selectedMatchModal?.status || 'SCHEDULED'}</Text>
+                  <Text style={[styles.detailsVal, { fontWeight: '700', color: '#1e3a8a' }, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.status || 'SCHEDULED'}
+                  </Text>
                 </View>
                 {Boolean(selectedMatchModal?.toss_winner_id) && (
-                  <View style={styles.detailsRow}>
+                  <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <MaterialCommunityIcons name="circle-multiple-outline" size={13} color="#64748b" />
                       <Text style={styles.detailsKey}>Toss Decision:</Text>
                     </View>
-                    <Text style={styles.detailsVal}>Toss won by {selectedMatchModal.toss_winner_id}, elected to {selectedMatchModal.toss_decision}</Text>
+                    <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                      Toss won by {selectedMatchModal.toss_winner_id}, elected to {selectedMatchModal.toss_decision}
+                    </Text>
                   </View>
                 )}
                 {Boolean(selectedMatchModal?.result_summary) && (
-                  <View style={styles.detailsRow}>
+                  <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <Ionicons name="flag-outline" size={13} color="#64748b" />
                       <Text style={styles.detailsKey}>Result / Notes:</Text>
                     </View>
-                    <Text style={[styles.detailsVal, { color: '#b45309', fontWeight: '700' }]}>{selectedMatchModal.result_summary}</Text>
+                    <Text style={[styles.detailsVal, { color: '#b45309', fontWeight: '700' }, !isDesktop && { textAlign: 'left' }]}>
+                      {selectedMatchModal.result_summary}
+                    </Text>
                   </View>
                 )}
 
@@ -9580,27 +9620,40 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               </View>
             </ScrollView>
 
-            <View style={styles.modalFooter}>
+            <View
+              style={[
+                styles.modalFooter,
+                !isDesktop && {
+                  justifyContent: 'center',
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  gap: 8
+                }
+              ]}
+            >
               <TouchableOpacity
-                style={styles.modalCancelBtn}
+                style={[styles.modalCancelBtn, !isDesktop && { flexGrow: 1, alignItems: 'center', justifyContent: 'center' }]}
                 onPress={() => setSelectedMatchModal(null)}
               >
-                <Text style={styles.modalCancelBtnText}>Close Details</Text>
+                <Text style={[styles.modalCancelBtnText, { textAlign: 'center' }]}>Close Details</Text>
               </TouchableOpacity>
               {(selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' && selectedMatchModal?.schedule_confirmation_status !== 'CONFIRMED' && (
                 <TouchableOpacity
-                  style={{
-                    backgroundColor: (selectedMatchModal.team_a_allocation_status === 'SUBMITTED' && selectedMatchModal.team_b_allocation_status === 'SUBMITTED') ? '#16a34a' : '#94a3b8',
-                    paddingVertical: 10,
-                    paddingHorizontal: 16,
-                    borderRadius: 8,
-                    alignItems: 'center',
-                    justifyContent: 'center'
-                  }}
+                  style={[
+                    {
+                      backgroundColor: (selectedMatchModal.team_a_allocation_status === 'SUBMITTED' && selectedMatchModal.team_b_allocation_status === 'SUBMITTED') ? '#16a34a' : '#94a3b8',
+                      paddingVertical: 10,
+                      paddingHorizontal: 16,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    },
+                    !isDesktop && { flexGrow: 1, paddingHorizontal: 12 }
+                  ]}
                   onPress={() => handleConfirmMatchSchedule(selectedMatchModal)}
                   disabled={isConfirmingScheduleId === selectedMatchModal?.id}
                 >
-                  <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>
+                  <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13, textAlign: 'center' }}>
                     {(selectedMatchModal.team_a_allocation_status === 'SUBMITTED' && selectedMatchModal.team_b_allocation_status === 'SUBMITTED')
                       ? '✓ Confirm Schedule & Release to Scorer'
                       : '⏳ Confirm (Pending Squads)'}
@@ -9609,7 +9662,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               )}
               {(selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' && (
                 <TouchableOpacity
-                  style={[styles.modalApproveBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                  style={[
+                    styles.modalApproveBtn,
+                    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+                    !isDesktop && { flexGrow: 1 }
+                  ]}
                   onPress={() => {
                     const m = selectedMatchModal;
                     setSelectedMatchModal(null);
@@ -9617,7 +9674,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   }}
                 >
                   <Ionicons name="create-outline" size={14} color="#ffffff" />
-                  <Text style={styles.modalApproveBtnText}>Edit Schedule</Text>
+                  <Text style={[styles.modalApproveBtnText, { textAlign: 'center' }]}>Edit Schedule</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -11255,8 +11312,10 @@ const styles: any = StyleSheet.create({
     backgroundColor: '#ffffff',
     borderRadius: 16,
     width: '100%',
+    minWidth: 0,
     maxWidth: 820,
     maxHeight: '90%',
+    alignSelf: 'center',
     boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
     overflow: 'hidden'
   },
@@ -11280,6 +11339,7 @@ const styles: any = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     paddingHorizontal: 22,
     paddingVertical: 16,
     borderBottomWidth: 1,
@@ -11498,9 +11558,10 @@ const styles: any = StyleSheet.create({
   },
   modalFooter: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderTopWidth: 1,
@@ -12298,8 +12359,10 @@ const styles: any = StyleSheet.create({
   },
   detailsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 6,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
     paddingBottom: 6
@@ -12312,7 +12375,9 @@ const styles: any = StyleSheet.create({
   detailsVal: {
     fontSize: 13,
     color: '#0f172a',
-    fontWeight: '700'
+    fontWeight: '700',
+    flexShrink: 1,
+    maxWidth: '100%'
   },
 
   // Hamburger Button & Icon Styles
