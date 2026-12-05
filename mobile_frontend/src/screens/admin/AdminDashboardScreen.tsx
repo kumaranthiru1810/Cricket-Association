@@ -3473,12 +3473,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       <Text style={[styles.pageThemeBadgeText, { color: '#be123c' }]}>ROSE CORAL</Text>
                     </View>
                   )}
-                  {activeTab === 'tournaments' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#fffbeb', borderColor: '#f59e0b', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <Ionicons name="trophy" size={12} color="#b45309" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#b45309' }]}>GOLDEN CHAMPIONSHIP</Text>
-                    </View>
-                  )}
                   {activeTab === 'settings' && (
                     <View style={[styles.pageThemeBadge, { backgroundColor: '#eff6ff', borderColor: '#3b82f6', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
                       <Ionicons name="settings" size={12} color="#1d4ed8" />
@@ -3486,7 +3480,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   )}
                 </View>
-                <Text style={styles.pageHeaderSubtitle}>CFVD Official Administrator Governance Console</Text>
               </View>
               <View style={styles.dynamicSyncHeaderGroup}>
                 <View style={styles.liveSyncBadgeContainer}>

@@ -161,6 +161,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   // ── Create / Edit Modal State ──────────────────────────────────────────
   const { width: winWidth } = useWindowDimensions();
   const isMobile = winWidth < 640;
+  const isTwoColKpi = winWidth < 960;
   const [wizardOpen, setWizardOpen] = useState<boolean>(false);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [treePreviewMaximized, setTreePreviewMaximized] = useState(false);
@@ -184,6 +185,8 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   const [formMatchFormat, setFormMatchFormat] = useState<MatchFormat>('T20');
   const [formOvers, setFormOvers] = useState<string>('20');
   const [formSeason, setFormSeason] = useState<string>('2026');
+  const [venueDropdownOpen, setVenueDropdownOpen] = useState<boolean>(false);
+  const [venueSearchQuery, setVenueSearchQuery] = useState<string>('');
 
   // Season Year Picker Modal State
   const [showYearPicker, setShowYearPicker] = useState<boolean>(false);
@@ -1824,46 +1827,72 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       {adminSection === 'directory' && (
         <View style={{ flex: 1 }}>
           {/* ── TOP HIGHLIGHT ROW: STAT CARDS ─────────────────────────────────── */}
-          <View style={[styles.kpiCardsRow, isMobile && { flexDirection: 'column', gap: 10 }]}>
-            <View style={[styles.kpiCard, styles.kpiCardTotal, isMobile && { width: '100%', minWidth: 0 }]}>
-              <View style={styles.kpiIconWrapTotal}>
-                <Text style={{ fontSize: 20 }}>🏆</Text>
+          <View style={[styles.kpiCardsRow, isMobile && { gap: 8, marginBottom: 12 }]}>
+            {[
+              {
+                key: 'total',
+                cardStyle: styles.kpiCardTotal,
+                iconWrapStyle: styles.kpiIconWrapTotal,
+                icon: '🏆',
+                value: summaryCounts.total,
+                valueColor: '#0f172a',
+                label: 'Total Championships'
+              },
+              {
+                key: 'ongoing',
+                cardStyle: styles.kpiCardOngoing,
+                iconWrapStyle: styles.kpiIconWrapOngoing,
+                icon: '⚡',
+                value: summaryCounts.ongoing,
+                valueColor: '#16a34a',
+                label: 'Ongoing Tournaments'
+              },
+              {
+                key: 'upcoming',
+                cardStyle: styles.kpiCardUpcoming,
+                iconWrapStyle: styles.kpiIconWrapUpcoming,
+                icon: '📅',
+                value: summaryCounts.upcoming,
+                valueColor: '#0284c7',
+                label: 'Upcoming Leagues'
+              },
+              {
+                key: 'completed',
+                cardStyle: styles.kpiCardCompleted,
+                iconWrapStyle: styles.kpiIconWrapCompleted,
+                icon: '🎖️',
+                value: summaryCounts.completed,
+                valueColor: '#7c3aed',
+                label: 'Completed Seasons'
+              }
+            ].map((item) => (
+              <View
+                key={item.key}
+                style={[
+                  styles.kpiCard,
+                  item.cardStyle,
+                  isTwoColKpi && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0 },
+                  isMobile && { padding: 10, gap: 8, borderRadius: 10 }
+                ]}
+              >
+                <View
+                  style={[
+                    item.iconWrapStyle,
+                    isMobile && { width: 34, height: 34, borderRadius: 8 }
+                  ]}
+                >
+                  <Text style={{ fontSize: isMobile ? 16 : 20 }}>{item.icon}</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.kpiVal, { color: item.valueColor }, isMobile && { fontSize: 18, lineHeight: 22 }]}>
+                    {item.value}
+                  </Text>
+                  <Text style={[styles.kpiLabel, isMobile && { fontSize: 11, lineHeight: 14 }]}>
+                    {item.label}
+                  </Text>
+                </View>
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.kpiVal}>{summaryCounts.total}</Text>
-                <Text style={styles.kpiLabel}>Total Championships</Text>
-              </View>
-            </View>
-
-            <View style={[styles.kpiCard, styles.kpiCardOngoing, isMobile && { width: '100%', minWidth: 0 }]}>
-              <View style={styles.kpiIconWrapOngoing}>
-                <Text style={{ fontSize: 20 }}>⚡</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.kpiVal, { color: '#16a34a' }]}>{summaryCounts.ongoing}</Text>
-                <Text style={styles.kpiLabel}>Ongoing Tournaments</Text>
-              </View>
-            </View>
-
-            <View style={[styles.kpiCard, styles.kpiCardUpcoming, isMobile && { width: '100%', minWidth: 0 }]}>
-              <View style={styles.kpiIconWrapUpcoming}>
-                <Text style={{ fontSize: 20 }}>📅</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.kpiVal, { color: '#0284c7' }]}>{summaryCounts.upcoming}</Text>
-                <Text style={styles.kpiLabel}>Upcoming Leagues</Text>
-              </View>
-            </View>
-
-            <View style={[styles.kpiCard, styles.kpiCardCompleted, isMobile && { width: '100%', minWidth: 0 }]}>
-              <View style={styles.kpiIconWrapCompleted}>
-                <Text style={{ fontSize: 20 }}>🎖️</Text>
-              </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.kpiVal, { color: '#7c3aed' }]}>{summaryCounts.completed}</Text>
-                <Text style={styles.kpiLabel}>Completed Seasons</Text>
-              </View>
-            </View>
+            ))}
           </View>
 
           {/* ── SEARCH & FILTER TOOLBAR ───────────────────────────────────────── */}
