@@ -573,6 +573,24 @@ class DeliveryService {
     if (isMatchCompleted) {
       matchUpdateFields.bonus_point_winner = Boolean(match.bonus_point_winner);
     }
+
+    // Dynamic DLS live par & 10-over checkpoint telemetry during 2nd innings
+    let dlsTelemetry = null;
+    let checkpoint10Alert = false;
+    if (innings.innings_number === 2) {
+      try {
+        const dlsWorkflowService = require('./dlsWorkflowService');
+        const inn1Doc = await db.models.Innings.findOne({ match_id: matchId, innings_number: 1 }).lean();
+        dlsTelemetry = dlsWorkflowService.computeLiveChaseTelemetry(match, inn1Doc, innings);
+        if (dlsTelemetry.checkpoint10Reached && !match.dls?.checkpoint_10_notified) {
+          checkpoint10Alert = true;
+          matchUpdateFields['dls.checkpoint_10_notified'] = true;
+        }
+        if (dlsTelemetry.dlsActive && dlsTelemetry.livePar) {
+          matchUpdateFields['dls.live_par'] = dlsTelemetry.livePar;
+        }
+      } catch (_dlsErr) {}
+    }
     if (match.current_break) {
       matchUpdateFields.current_break = null;
       matchUpdateFields.status_comment = '';
@@ -849,6 +867,8 @@ class DeliveryService {
         consecutiveWidesWarning,
         bowlerQuotaWarning,
         powerplay,
+        dlsLive: dlsTelemetry,
+        checkpoint10Alert,
         lastDelivery: lastDelPayload,
         lastEvent: lastDelPayload
       });
@@ -890,6 +910,8 @@ class DeliveryService {
       consecutiveWidesWarning,
       bowlerQuotaWarning,
       powerplay,
+      dlsLive: dlsTelemetry,
+      checkpoint10Alert,
       data: {
         deliveryId,
         score: `${innings.total_runs}/${innings.wickets}`,

@@ -611,6 +611,13 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
  */
 router.get('/stats', cacheResponse(30, 'portal-stats'), async (req, res) => {
   try {
+    const { Team, Player, User, TeamRegistration } = db.models;
+
+    const [teams, players, users, teamRegistrations] = await Promise.all([
+      Team.find({}).select('id name short_name photo logo image_path stats').lean(),
+      Player.find({ status: 'ACTIVE' }).select('id name team_id role photo image_path email stats').lean(),
+      User ? User.find({ role: 'PLAYER' }).select('email photo image_path player_details').lean() : Promise.resolve([]),
+      TeamRegistration ? TeamRegistration.find({ status: 'APPROVED' }).select('id team_name players').lean() : Promise.resolve([])
     const { Team, Player, TeamRegistration, User } = db.models;
 
     const [teams, players, teamRegistrations, users] = await Promise.all([
@@ -1732,7 +1739,6 @@ router.get('/tournament-roadmap', cacheResponse(15, 'portal-tournament-roadmap')
     res.status(500).json({ success: false, message: err.message || 'Failed to load tournament roadmap' });
   }
 });
-
 /**
  * GET /api/portal/privacy-policy
  * Public endpoint returning the dynamic Privacy Policy stored in MasterSetting
@@ -1798,6 +1804,20 @@ router.get('/cfvd-pages', async (req, res) => {
     res.json({ success: true, pages });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/matches/:matchId/dls
+ * Public read-only live DLS status (exposes ONLY approved calculations, never unapproved pending ones)
+ */
+router.get('/matches/:matchId/dls', async (req, res) => {
+  try {
+    const dlsWorkflowService = require('../services/scoring/dlsWorkflowService');
+    const result = await dlsWorkflowService.getDlsState(req.params.matchId, { publicOnly: true });
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, message: err.message || 'Failed to load match DLS status' });
   }
 });
 

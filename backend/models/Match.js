@@ -155,7 +155,30 @@ const MatchSchema = new mongoose.Schema({
   schedule_confirmed_by: { type: String, default: null },
   revised_overs: { type: Number, default: null },
   revised_target: { type: Number, default: null },
+  target_runs: { type: Number, default: null },
   revised_comments: { type: String, default: '' },
+  dls_config: {
+    original_overs: { type: Number, default: 25 },
+    proposed_min_overs: { type: Number, default: 5 },
+    interruption_checkpoint_overs: { type: Number, default: 10 },
+    official_fifty_pct_overs: { type: Number, default: 12.3 },
+    enforce_rule_13_threshold: { type: Boolean, default: false }
+  },
+  dls: {
+    is_active: { type: Boolean, default: false },
+    approval_status: {
+      type: String,
+      enum: ['NONE', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
+      default: 'NONE'
+    },
+    checkpoint_10_notified: { type: Boolean, default: false },
+    version: { type: Number, default: 0 },
+    interruptions: [mongoose.Schema.Types.Mixed],
+    pending_calculation: { type: mongoose.Schema.Types.Mixed, default: null },
+    approved_calculation: { type: mongoose.Schema.Types.Mixed, default: null },
+    calculation_history: [mongoose.Schema.Types.Mixed],
+    live_par: { type: mongoose.Schema.Types.Mixed, default: null }
+  },
   is_super_over: { type: Boolean, default: false },
   match_start_time: { type: String, default: null },
   match_end_time: { type: String, default: null },

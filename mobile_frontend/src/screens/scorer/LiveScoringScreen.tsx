@@ -30,6 +30,7 @@ import UmpireSignalOverlay, { UmpireSignalEvent, UmpireSignalsGalleryModal, Umpi
 import FieldingEventOverlay, { FieldingEventData, FieldingEventType } from '../../components/common/FieldingEventOverlay';
 import BroadcastLiveBallAction from '../../components/common/BroadcastLiveBallAction';
 import CalculationSettingsManagement from '../../admin/components/CalculationSettingsManagement';
+import DynamicDlsWorkflowPanel from '../../components/scorer/DynamicDlsWorkflowPanel';
 import { DeliveryInspectionModal } from '../../components/scorer/DeliveryInspectionModal';
 import CricketLoader from '../../components/common/CricketLoader';
 
@@ -826,6 +827,8 @@ export default function LiveScoringScreen() {
   const [showDlsModal, setShowDlsModal] = useState<boolean>(false);
   const [dlsModalMinimized, setDlsModalMinimized] = useState<boolean>(false);
   const [dlsModalMaximized, setDlsModalMaximized] = useState<boolean>(false);
+  const [dlsLiveTelemetry, setDlsLiveTelemetry] = useState<any>(null);
+  const [dlsCheckpoint10Alert, setDlsCheckpoint10Alert] = useState<boolean>(false);
 
   // Manual Batter Change & Strike Swap Modal State
   const [showChangeBatterModal, setShowChangeBatterModal] = useState<boolean>(false);
@@ -1072,6 +1075,12 @@ export default function LiveScoringScreen() {
         setCurrentBreak(null);
       } else if (payload?.action === 'BREAK_ADDED' && payload?.currentBreak) {
         setCurrentBreak(payload.currentBreak);
+      }
+      if (payload?.dlsLive) {
+        setDlsLiveTelemetry(payload.dlsLive);
+      }
+      if (payload?.checkpoint10Alert) {
+        setDlsCheckpoint10Alert(true);
       }
     });
 
@@ -2598,6 +2607,8 @@ export default function LiveScoringScreen() {
       if (res && res.commentary) {
         setAiCommentary(res.commentary);
       }
+      if (res?.dlsLive) setDlsLiveTelemetry(res.dlsLive);
+      if (res?.checkpoint10Alert) setDlsCheckpoint10Alert(true);
       setCustomBatterName('');
       await loadLiveState(false);
 
@@ -2784,6 +2795,8 @@ export default function LiveScoringScreen() {
       if (res && res.commentary) {
         setAiCommentary(res.commentary);
       }
+      if (res?.dlsLive) setDlsLiveTelemetry(res.dlsLive);
+      if (res?.checkpoint10Alert) setDlsCheckpoint10Alert(true);
       await loadLiveState(false);
       if (res.isOverComplete || res.data?.isOverComplete) {
         isOverCompleteRef.current = true;
@@ -3119,6 +3132,8 @@ export default function LiveScoringScreen() {
       if (res && res.commentary) {
         setAiCommentary(res.commentary);
       }
+      if (res?.dlsLive) setDlsLiveTelemetry(res.dlsLive);
+      if (res?.checkpoint10Alert) setDlsCheckpoint10Alert(true);
     } catch (e: any) {
       setAiCommentary(`Fielder stationed at ${pos} is covering the scoring zone.`);
     }
@@ -12245,6 +12260,12 @@ export default function LiveScoringScreen() {
               contentContainerStyle={{ padding: isDesktop ? 18 : 10, paddingBottom: 40, flexGrow: 1 }}
               showsVerticalScrollIndicator={true}
             >
+              <DynamicDlsWorkflowPanel
+                matchId={matchId}
+                onDlsApprovedOrUpdated={() => {
+                  loadLiveState(false);
+                }}
+              />
               <CalculationSettingsManagement
                 initialTeam1Score={String(matchInfo?.target ? matchInfo.target - 1 : (matchInfo?.currentInningsNumber === 2 ? 178 : runs || 178))}
                 initialTeam1Overs={String(matchInfo?.overs || 20)}

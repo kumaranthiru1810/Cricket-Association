@@ -6,9 +6,10 @@
  * IMPORTANT DISCLAIMER:
  * This implementation uses the Standard Edition resource percentage table that
  * has been published in cricket management literature and is widely reproduced
- * for educational purposes. This is NOT the official ICC/PwC DLS software.
- * Results are labeled as "DLS Estimate (Standard Method)" and should not be
- * used as official match arbitration without a licensed DLS system.
+ * for educational and association management purposes. This is NOT the official
+ * ICC/PwC DLS software. Results are labeled as "DLS Estimate (Standard Edition)"
+ * and should not be used as official international arbitration without a
+ * licensed DLS system.
  *
  * Reference: Duckworth, Lewis & Stern "Your Comprehensive Guide to the
  * Duckworth Lewis Stern Method" and ICC Playing Conditions documentation.
@@ -16,9 +17,8 @@
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Standard DLS Resource Percentage Table (50-over basis)
-// Format: resourceTable[overs_remaining][wickets_lost]
+// Format: RESOURCE_TABLE_50[overs_remaining][wickets_lost]
 // Wickets lost: 0..9 (columns)
-// Source: Widely published standard edition table
 // ─────────────────────────────────────────────────────────────────────────────
 const RESOURCE_TABLE_50 = {
   50: [100.0, 93.4, 85.1, 74.9, 62.7, 49.0, 34.9, 22.0, 11.9,  4.7],
@@ -77,90 +77,290 @@ const RESOURCE_TABLE_50 = {
 // G50 = 245 (average 1st innings score in 50-over matches — standard edition)
 const G50 = 245;
 
+// CFVD Official Playing Conditions Defaults
+const CFVD_DEFAULT_CONDITIONS = {
+  original_overs: 25,
+  proposed_min_overs: 5,
+  interruption_checkpoint_overs: 10,
+  official_fifty_pct_overs: 12.3,
+  enforce_rule_13_threshold: false
+};
+
 /**
- * Look up the resource percentage for given overs remaining and wickets lost.
- * @param {number} oversRemaining - overs left (can be fractional)
+ * Look up the resource percentage for given overs remaining (with linear interpolation
+ * for fractional overs like 12.3 = 12.5 decimal) and wickets lost (0-9).
+ * @param {number} oversRemaining - overs left (decimal, e.g. 14.5)
  * @param {number} wicketsLost - wickets already fallen (0-9)
- * @returns {number} resource percentage (0-100)
+ * @returns {number|null} resource percentage (0-100), or null if table unavailable
  */
 function getResourcePct(oversRemaining, wicketsLost) {
-  const w = Math.min(Math.max(Math.round(wicketsLost || 0), 0), 9);
-  const o = Math.round(oversRemaining || 0);
-  const clampedO = Math.min(Math.max(o, 0), 50);
+  if (!RESOURCE_TABLE_50 || !RESOURCE_TABLE_50[50]) return null;
+  const w = Math.min(Math.max(Math.floor(wicketsLost || 0), 0), 9);
+  const clampedO = Math.min(Math.max(Number(oversRemaining || 0), 0), 50);
 
-  if (RESOURCE_TABLE_50[clampedO] !== undefined) {
-    return RESOURCE_TABLE_50[clampedO][w];
+  const lower = Math.floor(clampedO);
+  const upper = Math.ceil(clampedO);
+  if (lower === upper || lower >= 50) {
+    return RESOURCE_TABLE_50[lower][w];
   }
 
-  // Interpolate for values beyond 50
-  return RESOURCE_TABLE_50[50][w];
+  const frac = clampedO - lower;
+  const rLow = RESOURCE_TABLE_50[lower][w];
+  const rHigh = RESOURCE_TABLE_50[upper][w];
+  return parseFloat((rLow + (rHigh - rLow) * frac).toFixed(4));
 }
 
 /**
- * Convert overs.balls notation to a fractional overs number.
- * e.g. 14.3 → 14 + 3/6 = 14.5 overs
+ * Convert cricket overs.balls notation to decimal overs.
+ * e.g. 14.3 -> 14 + 3/6 = 14.5 overs, 12.3 -> 12.5 overs
  */
 function oversToDecimal(oversAndBalls) {
-  const str = String(oversAndBalls || '0');
+  if (typeof oversAndBalls === 'number') {
+    const whole = Math.floor(oversAndBalls);
+    const balls = Math.round((oversAndBalls - whole) * 10);
+    if (balls >= 0 && balls <= 5 && Math.abs((oversAndBalls - whole) * 10 - balls) < 0.05) {
+      return whole + balls / 6;
+    }
+    return oversAndBalls;
+  }
+  const str = String(oversAndBalls || '0').trim();
   const [oStr, bStr] = str.split('.');
   const o = parseInt(oStr, 10) || 0;
-  const b = parseInt(bStr || '0', 10) || 0;
+  const b = Math.min(5, Math.max(0, parseInt(bStr || '0', 10) || 0));
   return o + b / 6;
 }
 
 /**
- * Calculate resources used from start to a given point.
- * @param {number} totalOvers - full match overs allocated
- * @param {number} oversPlayed - overs completed so far (decimal)
- * @param {number} wicketsLost - wickets fallen
- * @returns {number} resource % used
+ * Convert decimal overs back to cricket overs.balls notation (e.g. 14.5 -> "14.3").
  */
-function getResourcesUsed(totalOvers, oversPlayed, wicketsLost) {
-  const oversRemaining = Math.max(0, totalOvers - oversPlayed);
-  const scale = totalOvers / 50; // scale for non-50-over matches
-
-  const resourceAtStart = getResourcePct(totalOvers, 0) * scale;
-  const resourceNow = getResourcePct(Math.min(oversRemaining, 50), wicketsLost) * scale;
-
-  const used = resourceAtStart - resourceNow;
-  return Math.max(0, Math.min(used, 100));
+function decimalToOversNotation(decimalOvers) {
+  const safe = Math.max(0, Number(decimalOvers || 0));
+  let whole = Math.floor(safe);
+  let balls = Math.round((safe - whole) * 6);
+  if (balls >= 6) {
+    whole += 1;
+    balls = 0;
+  }
+  return `${whole}.${balls}`;
 }
 
 /**
- * Get available resources (resources remaining) at a point.
+ * Convert overs.balls (or integer) to total legal balls.
  */
-function getResourcesAvailable(totalOvers, oversPlayed, wicketsLost) {
-  const oversRemaining = Math.max(0, totalOvers - oversPlayed);
-  const scale = totalOvers / 50;
-  return getResourcePct(Math.min(oversRemaining, 50), wicketsLost) * scale;
+function oversToBalls(oversAndBalls) {
+  const str = String(oversAndBalls || '0').trim();
+  const [oStr, bStr] = str.split('.');
+  const o = parseInt(oStr, 10) || 0;
+  const b = Math.min(5, Math.max(0, parseInt(bStr || '0', 10) || 0));
+  return o * 6 + b;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// DLS Par Score Calculation
-// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Evaluate CFVD minimum overs conditions:
+ * - Proposed minimum condition: 5 overs (configurable)
+ * - Official CFVD Rule 13 50% second-innings threshold: 12.3 overs (for 25-over format)
+ */
+function checkMinimumOversCondition({
+  oversPlayed = 0,
+  revisedOvers = 25,
+  dlsConfig = {}
+}) {
+  const cfg = { ...CFVD_DEFAULT_CONDITIONS, ...(dlsConfig || {}) };
+  const playedBalls = oversToBalls(oversPlayed);
+  const revisedBalls = oversToBalls(revisedOvers);
+  const proposedMinBalls = oversToBalls(cfg.proposed_min_overs);
+  const officialThresholdBalls = oversToBalls(cfg.official_fifty_pct_overs);
+
+  const proposedSatisfied = revisedBalls >= proposedMinBalls && (playedBalls >= proposedMinBalls || revisedBalls >= proposedMinBalls);
+  const officialThresholdSatisfied = playedBalls >= officialThresholdBalls;
+  const activeRequiredBalls = cfg.enforce_rule_13_threshold ? officialThresholdBalls : proposedMinBalls;
+  const minOversSatisfied = revisedBalls >= activeRequiredBalls;
+  const playedMinOversSatisfied = playedBalls >= activeRequiredBalls;
+
+  return {
+    proposed_min_overs: cfg.proposed_min_overs,
+    interruption_checkpoint_overs: cfg.interruption_checkpoint_overs,
+    official_fifty_pct_overs: cfg.official_fifty_pct_overs,
+    enforce_rule_13_threshold: Boolean(cfg.enforce_rule_13_threshold),
+    proposed_min_satisfied: proposedSatisfied,
+    official_threshold_satisfied: officialThresholdSatisfied,
+    min_overs_satisfied: minOversSatisfied,
+    played_min_overs_satisfied: playedMinOversSatisfied,
+    message: (minOversSatisfied && playedMinOversSatisfied)
+      ? 'Minimum overs condition satisfied.'
+      : 'Minimum overs condition not satisfied – Official result confirmation required.'
+  };
+}
 
 /**
- * Calculate DLS revised target for Team 2 when there is an interruption.
- *
- * Scenario A: Interruption happens BEFORE Team 2's innings starts.
- *   revised_target = team1_score × (R2 / R1) + 1
- *   Where R1 = Team 1 resources available, R2 = Team 2 resources available.
- *
- * Scenario B: Interruption happens DURING Team 2's innings.
- *   If R2 < R1: target is REDUCED.
- *   If R2 > R1: target is INCREASED (by the extra resource).
- *
- * @param {object} params
- * @param {number} params.team1Score - First innings total
- * @param {number} params.team1Overs - Overs allocated to Team 1
- * @param {number} params.team1Wickets - Wickets lost by Team 1 (for resource calc)
- * @param {number} params.team2OversAllocated - Original overs for Team 2
- * @param {number} params.team2RevisedOvers - Revised overs for Team 2 after interruption
- * @param {number} params.team2OversPlayed - Overs completed by Team 2 before interruption
- * @param {number} params.team2WicketsLost - Wickets lost by Team 2 before interruption
- * @param {number} params.team2ScoreAtInterruption - Runs scored by Team 2 before interruption
- * @param {boolean} params.isPreInningsInterruption - True if interruption before T2 starts
- * @returns {object} DLS result
+ * Dynamic multi-interruption DLS calculator (Standard Edition).
+ * Accurately handles 1st-innings interruptions, pre-innings interruptions,
+ * mid-innings interruptions, and multiple sequential interruptions.
+ */
+function calculateDynamicDLS({
+  team1Score = 0,
+  team1OversAllocated = 25,
+  team1OversPlayed = null,
+  team1Wickets = 0,
+  team2OversAllocated = 25,
+  team2CurrentScore = 0,
+  team2OversPlayed = 0,
+  team2WicketsLost = 0,
+  interruptions = [],
+  dlsConfig = {}
+}) {
+  if (!RESOURCE_TABLE_50 || !RESOURCE_TABLE_50[50]) {
+    return {
+      status: 'CALCULATION_UNAVAILABLE',
+      available: false,
+      error: 'Authorized DLS resource table is unavailable.'
+    };
+  }
+
+  const t1OversAlloc = Math.max(1, Number(team1OversAllocated || 25));
+  const t2OversAlloc = Math.max(1, Number(team2OversAllocated || t1OversAlloc));
+
+  // Team 1 resources (subtract any 1st-innings interruption resource losses)
+  let r1 = getResourcePct(t1OversAlloc, 0);
+  const t1Interruptions = (interruptions || []).filter((it) => Number(it.innings_number) === 1);
+  for (const it of t1Interruptions) {
+    const played = oversToDecimal(it.overs_played_at_interruption || 0);
+    const beforeOvers = Number(it.overs_before || t1OversAlloc);
+    const afterOvers = Number(it.revised_overs || beforeOvers);
+    const w = Math.min(9, Math.max(0, Number(it.wickets_at_interruption || 0)));
+    const uBefore = Math.max(0, beforeOvers - played);
+    const uAfter = Math.max(0, afterOvers - played);
+    const rBefore = getResourcePct(uBefore, w);
+    const rAfter = getResourcePct(uAfter, w);
+    r1 -= Math.max(0, rBefore - rAfter);
+  }
+  r1 = Math.max(0.1, parseFloat(r1.toFixed(4)));
+
+  // Team 2 initial resources and sequential 2nd-innings interruptions
+  const r2Full = getResourcePct(t2OversAlloc, 0);
+  const t2Interruptions = (interruptions || [])
+    .filter((it) => !it.innings_number || Number(it.innings_number) === 2)
+    .sort((a, b) => Number(a.seq || 0) - Number(b.seq || 0));
+
+  let totalT2Loss = 0;
+  let currentAllocatedT2 = t2OversAlloc;
+  const breakdown = [];
+
+  for (let i = 0; i < t2Interruptions.length; i += 1) {
+    const it = t2Interruptions[i];
+    const played = oversToDecimal(it.overs_played_at_interruption || 0);
+    const beforeOvers = Number(it.overs_before || currentAllocatedT2);
+    const afterOvers = Math.max(played, Number(it.revised_overs ?? beforeOvers));
+    const w = Math.min(9, Math.max(0, Number(it.wickets_at_interruption || 0)));
+
+    const uBefore = Math.max(0, beforeOvers - played);
+    const uAfter = Math.max(0, afterOvers - played);
+    const rBefore = getResourcePct(uBefore, w);
+    const rAfter = getResourcePct(uAfter, w);
+    const loss = Math.max(0, parseFloat((rBefore - rAfter).toFixed(4)));
+
+    totalT2Loss += loss;
+    currentAllocatedT2 = afterOvers;
+
+    breakdown.push({
+      seq: it.seq || i + 1,
+      reason: it.reason || 'Rain',
+      overs_played: it.overs_played_at_interruption || '0.0',
+      wickets: w,
+      overs_before: beforeOvers,
+      revised_overs: afterOvers,
+      resources_before: parseFloat(rBefore.toFixed(2)),
+      resources_after: parseFloat(rAfter.toFixed(2)),
+      resources_lost: parseFloat(loss.toFixed(2))
+    });
+  }
+
+  const r2Available = Math.max(0, parseFloat((r2Full - totalT2Loss).toFixed(4)));
+  const oversPlayedDec = oversToDecimal(team2OversPlayed || 0);
+  const oversRemainingDec = Math.max(0, currentAllocatedT2 - oversPlayedDec);
+  const ballsRemaining = Math.max(0, Math.round(oversRemainingDec * 6));
+
+  // Resources remaining right now & resources used so far in Team 2
+  const r2RemainingNow = getResourcePct(oversRemainingDec, team2WicketsLost);
+  const r2Used = Math.max(0, parseFloat((r2Available - r2RemainingNow).toFixed(4)));
+
+  // Revised target after all recorded interruptions
+  let revisedParAtEnd;
+  if (r2Available <= r1) {
+    revisedParAtEnd = team1Score * (r2Available / r1);
+  } else {
+    revisedParAtEnd = team1Score + G50 * ((r2Available - r1) / 100);
+  }
+  const revisedTarget = Math.max(
+    Number(team2CurrentScore || 0) + 1,
+    Math.floor(revisedParAtEnd) + 1
+  );
+
+  // Live par score at current overs & wickets
+  let liveParRaw;
+  if (r2Available <= r1 || r2Used <= r1) {
+    liveParRaw = team1Score * (r2Used / r1);
+  } else {
+    liveParRaw = team1Score + G50 * ((r2Used - r1) / 100);
+  }
+  const parScore = Math.floor(liveParRaw);
+  const runsRequired = Math.max(0, revisedTarget - Number(team2CurrentScore || 0));
+  const requiredRunRate = ballsRemaining > 0
+    ? parseFloat((runsRequired / (ballsRemaining / 6)).toFixed(2))
+    : 0;
+
+  const minCheck = checkMinimumOversCondition({
+    oversPlayed: team2OversPlayed,
+    revisedOvers: currentAllocatedT2,
+    dlsConfig
+  });
+
+  const runsAheadOfPar = Number(team2CurrentScore || 0) - parScore;
+  const matchPosition = runsAheadOfPar > 0
+    ? 'AHEAD_OF_PAR'
+    : runsAheadOfPar < 0
+      ? 'BEHIND_PAR'
+      : 'LEVEL_WITH_PAR';
+
+  return {
+    status: 'CALCULATED',
+    available: true,
+    method: 'DLS',
+    edition: 'Standard Edition',
+    disclaimer: 'DLS Estimate (Standard Edition). Not official ICC/PwC DLS software.',
+    team1Score: Number(team1Score || 0),
+    team1OversAllocated: t1OversAlloc,
+    team1OversPlayed: team1OversPlayed !== null ? team1OversPlayed : t1OversAlloc,
+    team1Wickets: Number(team1Wickets || 0),
+    team1Resources: parseFloat(r1.toFixed(2)),
+    team2OversAllocated: t2OversAlloc,
+    revisedOvers: currentAllocatedT2,
+    team2OversPlayed: decimalToOversNotation(oversPlayedDec),
+    oversRemaining: decimalToOversNotation(oversRemainingDec),
+    ballsRemaining,
+    team2WicketsLost: Number(team2WicketsLost || 0),
+    team2CurrentScore: Number(team2CurrentScore || 0),
+    team2ResourcesFull: parseFloat(r2Full.toFixed(2)),
+    team2ResourcesAvailable: parseFloat(r2Available.toFixed(2)),
+    team2ResourcesUsed: parseFloat(r2Used.toFixed(2)),
+    team2ResourcesRemaining: parseFloat(r2RemainingNow.toFixed(2)),
+    totalResourcesLost: parseFloat(totalT2Loss.toFixed(2)),
+    originalTarget: Number(team1Score || 0) + 1,
+    revisedTarget,
+    parScore,
+    runsAheadOfPar,
+    matchPosition,
+    runsRequired,
+    requiredRunRate,
+    interruptionsCount: t2Interruptions.length,
+    resourceBreakdown: breakdown,
+    minimumOversCheck: minCheck,
+    calculatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Legacy-compatible single-interruption DLS calculator (kept for backward compatibility).
  */
 function calculateDLS(params) {
   const {
@@ -178,163 +378,99 @@ function calculateDLS(params) {
   const allocatedOvers = team2OversAllocated || team1Overs;
   const revisedOvers = team2RevisedOvers || allocatedOvers;
 
-  // Team 1 resources: What % of resources did Team 1 have at start of their innings?
-  const r1 = getResourcePct(Math.min(team1Overs, 50), 0) * (team1Overs / 50);
+  const dyn = calculateDynamicDLS({
+    team1Score,
+    team1OversAllocated: team1Overs,
+    team1Wickets,
+    team2OversAllocated: allocatedOvers,
+    team2CurrentScore: isPreInningsInterruption ? 0 : team2ScoreAtInterruption,
+    team2OversPlayed: isPreInningsInterruption ? 0 : team2OversPlayed,
+    team2WicketsLost: isPreInningsInterruption ? 0 : team2WicketsLost,
+    interruptions: [
+      {
+        seq: 1,
+        innings_number: 2,
+        reason: 'Rain',
+        overs_played_at_interruption: isPreInningsInterruption ? 0 : team2OversPlayed,
+        wickets_at_interruption: isPreInningsInterruption ? 0 : team2WicketsLost,
+        overs_before: allocatedOvers,
+        revised_overs: revisedOvers
+      }
+    ]
+  });
 
-  // Team 2 resources available (full allocation, before interruption)
-  const r2Full = getResourcePct(Math.min(allocatedOvers, 50), 0) * (allocatedOvers / 50);
-
-  if (isPreInningsInterruption || team2OversPlayed === 0) {
-    // ── Scenario A: Pre-innings interruption ──────────────────────────────
-    const r2Revised = getResourcePct(Math.min(revisedOvers, 50), 0) * (revisedOvers / 50);
-
-    if (r2Revised >= r1) {
-      // Team 2 has same or more resources than Team 1 — straightforward target
-      const revisedTarget = Math.round(team1Score * (r2Revised / r1)) + 1;
-      return {
-        method: 'DLS',
-        edition: 'Standard Edition',
-        disclaimer: 'DLS Estimate only. Not official ICC/PwC DLS software.',
-        scenario: 'Pre-Innings Interruption',
-        team1Score,
-        team1Resources: parseFloat(r1.toFixed(1)),
-        team2Resources: parseFloat(r2Revised.toFixed(1)),
-        revisedOvers: revisedOvers,
-        revisedTarget,
-        parScore: revisedTarget - 1,
-        lossOfResources: parseFloat((r2Full - r2Revised).toFixed(1)),
-        status: 'CALCULATED'
-      };
-    } else {
-      // Team 2 has fewer resources
-      const revisedTarget = Math.round(team1Score * (r2Revised / r1)) + 1;
-      return {
-        method: 'DLS',
-        edition: 'Standard Edition',
-        disclaimer: 'DLS Estimate only. Not official ICC/PwC DLS software.',
-        scenario: 'Pre-Innings Interruption (Team 2 reduced resources)',
-        team1Score,
-        team1Resources: parseFloat(r1.toFixed(1)),
-        team2Resources: parseFloat(r2Revised.toFixed(1)),
-        revisedOvers,
-        revisedTarget,
-        parScore: revisedTarget - 1,
-        lossOfResources: parseFloat((r2Full - r2Revised).toFixed(1)),
-        status: 'CALCULATED'
-      };
-    }
-  } else {
-    // ── Scenario B: Mid-innings interruption ──────────────────────────────
-    // Resources remaining for Team 2 at interruption point
-    const r2AtInterruption = getResourcesAvailable(allocatedOvers, team2OversPlayed, team2WicketsLost);
-    const r2Scale = allocatedOvers / 50;
-    const r2AtInterruptionScaled = r2AtInterruption * r2Scale;
-
-    // Resources remaining after interruption (revised allocation)
-    const oversRemainingAfter = Math.max(0, revisedOvers - team2OversPlayed);
-    const r2AfterInterruption = getResourcePct(Math.min(oversRemainingAfter, 50), team2WicketsLost) * (allocatedOvers / 50);
-
-    const lossOfResources = Math.max(0, r2AtInterruptionScaled - r2AfterInterruption);
-
-    let revisedTarget;
-    if (r2Full >= r1) {
-      // T2 had equal or more resources than T1 — no bonus needed
-      revisedTarget = team2ScoreAtInterruption + Math.round(
-        (team1Score - G50 * (r2Full - r2AfterInterruption) / 100)
-      ) + 1;
-    } else {
-      // T2 had fewer resources — apply reduction
-      revisedTarget = team2ScoreAtInterruption + Math.round(
-        team1Score * (r2AfterInterruption / r1)
-      ) + 1;
-    }
-
-    revisedTarget = Math.max(revisedTarget, team2ScoreAtInterruption + 1);
-
-    return {
-      method: 'DLS',
-      edition: 'Standard Edition',
-      disclaimer: 'DLS Estimate only. Not official ICC/PwC DLS software.',
-      scenario: 'Mid-Innings Interruption',
-      team1Score,
-      team1Resources: parseFloat(r1.toFixed(1)),
-      team2ResourcesFull: parseFloat(r2Full.toFixed(1)),
-      team2ResourcesAtInterruption: parseFloat(r2AtInterruptionScaled.toFixed(1)),
-      team2ResourcesAfter: parseFloat(r2AfterInterruption.toFixed(1)),
-      lossOfResources: parseFloat(lossOfResources.toFixed(1)),
-      team2ScoreAtInterruption,
-      team2OversPlayed,
-      team2WicketsLost,
-      revisedOvers,
-      revisedTarget,
-      parScore: revisedTarget - 1,
-      status: 'CALCULATED'
-    };
-  }
+  return {
+    method: 'DLS',
+    edition: 'Standard Edition',
+    disclaimer: dyn.disclaimer,
+    scenario: isPreInningsInterruption || team2OversPlayed === 0 ? 'Pre-Innings Interruption' : 'Mid-Innings Interruption',
+    team1Score,
+    team1Resources: dyn.team1Resources,
+    team2Resources: dyn.team2ResourcesAvailable,
+    team2ResourcesFull: dyn.team2ResourcesFull,
+    team2ResourcesAfter: dyn.team2ResourcesAvailable,
+    lossOfResources: dyn.totalResourcesLost,
+    team2ScoreAtInterruption,
+    team2OversPlayed,
+    team2WicketsLost,
+    revisedOvers,
+    revisedTarget: dyn.revisedTarget,
+    parScore: dyn.parScore,
+    status: dyn.status
+  };
 }
 
 /**
- * Calculate live DLS par score during Team 2's chase.
- * Tells whether Team 2 is Ahead/Behind/Level with par.
- *
- * @param {object} params
- * @param {number} params.team1Score
- * @param {number} params.team1Overs
- * @param {number} params.team2OversAllocated
- * @param {number} params.team2OversPlayed
- * @param {number} params.team2WicketsLost
- * @param {number} params.team2CurrentScore
- * @param {number} params.revisedTarget - If a revised target has been set
- * @returns {object} live par score analysis
+ * Live DLS par score during Team 2's chase.
  */
 function calculateLiveDLSPar(params) {
   const {
     team1Score = 0,
     team1Overs = 50,
     team2OversAllocated,
+    team2RevisedOvers = null,
     team2OversPlayed = 0,
     team2WicketsLost = 0,
     team2CurrentScore = 0,
-    revisedTarget = null
+    revisedTarget = null,
+    interruptions = []
   } = params;
 
   const allocated = team2OversAllocated || team1Overs;
-  const r1 = getResourcePct(Math.min(team1Overs, 50), 0) * (team1Overs / 50);
-  const r2Full = getResourcePct(Math.min(allocated, 50), 0) * (allocated / 50);
+  const effectiveInterruptions = Array.isArray(interruptions) && interruptions.length > 0
+    ? interruptions
+    : (team2RevisedOvers && team2RevisedOvers < allocated
+        ? [{ seq: 1, innings_number: 2, overs_played_at_interruption: 0, wickets_at_interruption: 0, overs_before: allocated, revised_overs: team2RevisedOvers }]
+        : []);
 
-  // Resources used so far by Team 2
-  const oversPlayedDec = typeof team2OversPlayed === 'number' ? team2OversPlayed : oversToDecimal(team2OversPlayed);
-  const r2Used = r2Full - getResourcesAvailable(allocated, oversPlayedDec, team2WicketsLost);
-
-  // Par score = what score should Team 2 have at this point?
-  const r2UsedPct = r2Used / r1;
-  const parScore = Math.round(team1Score * r2UsedPct);
-
-  const runsAhead = team2CurrentScore - parScore;
-
-  let matchPosition;
-  if (runsAhead > 0) matchPosition = 'AHEAD_OF_PAR';
-  else if (runsAhead < 0) matchPosition = 'BEHIND_PAR';
-  else matchPosition = 'LEVEL_WITH_PAR';
+  const dyn = calculateDynamicDLS({
+    team1Score,
+    team1OversAllocated: team1Overs,
+    team2OversAllocated: allocated,
+    team2CurrentScore,
+    team2OversPlayed,
+    team2WicketsLost,
+    interruptions: effectiveInterruptions
+  });
 
   return {
     method: 'DLS',
     edition: 'Standard Edition',
-    disclaimer: 'DLS Estimate only. Not official ICC/PwC DLS software.',
-    parScore,
+    disclaimer: dyn.disclaimer,
+    parScore: dyn.parScore,
     currentScore: team2CurrentScore,
-    runsAheadOfPar: runsAhead,
-    matchPosition,
-    team1Resources: parseFloat(r1.toFixed(1)),
-    team2ResourcesUsed: parseFloat(r2Used.toFixed(1)),
-    revisedTarget: revisedTarget || (Math.round(team1Score * (r2Full / r1)) + 1),
-    status: 'CALCULATED'
+    runsAheadOfPar: dyn.runsAheadOfPar,
+    matchPosition: dyn.matchPosition,
+    team1Resources: dyn.team1Resources,
+    team2ResourcesUsed: dyn.team2ResourcesUsed,
+    team2ResourcesRemaining: dyn.team2ResourcesRemaining,
+    revisedTarget: revisedTarget || dyn.revisedTarget,
+    status: dyn.status
   };
 }
 
 /**
  * Main DLS prediction for the live scorecard widget.
- * Returns a clean summary object for display.
  */
 function getDLSPrediction({
   team1Score,
@@ -347,67 +483,66 @@ function getDLSPrediction({
   team2Target,
   hasInterruption = false,
   isPreInningsInterruption = false,
-  team2ScoreAtInterruption = 0
+  team2ScoreAtInterruption = 0,
+  interruptions = []
 }) {
   try {
-    const allocated = team2OversAllocated || team1Overs || 20;
+    const allocated = team2OversAllocated || team1Overs || 25;
     const oversPlayed = typeof team2OversPlayed === 'number'
       ? team2OversPlayed
       : oversToDecimal(team2OversPlayed);
 
-    let revisedTarget = team2Target;
-    let dlsResult = null;
+    const effInterruptions = Array.isArray(interruptions) && interruptions.length > 0
+      ? interruptions
+      : (hasInterruption && team2RevisedOvers && team2RevisedOvers < allocated
+          ? [{
+              seq: 1,
+              innings_number: 2,
+              overs_played_at_interruption: isPreInningsInterruption ? 0 : oversPlayed,
+              wickets_at_interruption: isPreInningsInterruption ? 0 : team2WicketsLost,
+              overs_before: allocated,
+              revised_overs: team2RevisedOvers
+            }]
+          : []);
 
-    if (hasInterruption && team2RevisedOvers && team2RevisedOvers < allocated) {
-      dlsResult = calculateDLS({
-        team1Score,
-        team1Overs: team1Overs || allocated,
-        team1Wickets: 10,
-        team2OversAllocated: allocated,
-        team2RevisedOvers,
-        team2OversPlayed: oversPlayed,
-        team2WicketsLost,
-        team2ScoreAtInterruption,
-        isPreInningsInterruption
-      });
-      revisedTarget = dlsResult.revisedTarget;
-    }
-
-    const livePar = calculateLiveDLSPar({
+    const dyn = calculateDynamicDLS({
       team1Score,
-      team1Overs: team1Overs || allocated,
+      team1OversAllocated: team1Overs || allocated,
       team2OversAllocated: allocated,
+      team2CurrentScore,
       team2OversPlayed: oversPlayed,
       team2WicketsLost,
-      team2CurrentScore,
-      revisedTarget
+      interruptions: effInterruptions
     });
 
-    const oversRemaining = Math.max(0, (team2RevisedOvers || allocated) - oversPlayed);
-    const runsRequired = Math.max(0, (revisedTarget || team2Target || team1Score + 1) - team2CurrentScore);
-    const ballsRemaining = Math.round(oversRemaining * 6);
-    const requiredRunRate = ballsRemaining > 0
-      ? parseFloat((runsRequired / (ballsRemaining / 6)).toFixed(2))
+    const activeTarget = effInterruptions.length > 0
+      ? dyn.revisedTarget
+      : (team2Target || dyn.originalTarget);
+    const runsRequired = Math.max(0, activeTarget - Number(team2CurrentScore || 0));
+    const requiredRunRate = dyn.ballsRemaining > 0
+      ? parseFloat((runsRequired / (dyn.ballsRemaining / 6)).toFixed(2))
       : 0;
 
     return {
       method: 'DLS',
       edition: 'Standard Edition',
-      disclaimer: 'DLS Estimate only. This is not official ICC/PwC DLS software.',
+      disclaimer: dyn.disclaimer,
       active: true,
-      hasInterruption,
-      revisedTarget: revisedTarget || null,
-      dlsDetail: dlsResult,
-      livePar: livePar.parScore,
-      matchPosition: livePar.matchPosition,
-      runsAheadOfPar: livePar.runsAheadOfPar,
+      hasInterruption: effInterruptions.length > 0 || hasInterruption,
+      revisedTarget: effInterruptions.length > 0 ? dyn.revisedTarget : (team2Target || null),
+      dlsDetail: effInterruptions.length > 0 ? dyn : null,
+      livePar: dyn.parScore,
+      matchPosition: dyn.matchPosition,
+      runsAheadOfPar: dyn.runsAheadOfPar,
       runsRequired,
-      ballsRemaining,
+      ballsRemaining: dyn.ballsRemaining,
+      oversRemaining: dyn.oversRemaining,
       requiredRunRate,
-      team1Resources: livePar.team1Resources,
-      team2ResourcesUsed: livePar.team2ResourcesUsed,
+      team1Resources: dyn.team1Resources,
+      team2ResourcesUsed: dyn.team2ResourcesUsed,
+      team2ResourcesRemaining: dyn.team2ResourcesRemaining,
       status: 'CALCULATED',
-      calculatedAt: new Date().toISOString()
+      calculatedAt: dyn.calculatedAt
     };
   } catch (err) {
     return {
@@ -424,8 +559,13 @@ module.exports = {
   getDLSPrediction,
   calculateDLS,
   calculateLiveDLSPar,
+  calculateDynamicDLS,
+  checkMinimumOversCondition,
   getResourcePct,
   oversToDecimal,
+  decimalToOversNotation,
+  oversToBalls,
+  CFVD_DEFAULT_CONDITIONS,
   RESOURCE_TABLE_50,
   G50
 };

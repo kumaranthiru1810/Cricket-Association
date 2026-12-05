@@ -1030,6 +1030,11 @@ export const ScorerApi = {
     return request('/portal/events');
   },
 
+  getTournamentRoadmap: async (tournamentId?: string) => {
+    const q = tournamentId ? `?tournamentId=${encodeURIComponent(tournamentId)}` : '';
+    return request(`/portal/tournament-roadmap${q}`);
+  },
+
   searchPortal: async (query: string) => {
     return request(`/portal/search?q=${encodeURIComponent(query)}`);
   },
@@ -1624,6 +1629,55 @@ export const ScorerApi = {
 
   setRevisedOvers: async (matchId: string, payload: { totalOvers?: number; revisedTarget?: number; comments?: string }) => {
     return request(`/scorer/matches/${matchId}/revised-overs`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  getDlsState: async (matchId: string) => {
+    return request(`/scorer/matches/${matchId}/dls`);
+  },
+
+  recordDlsInterruption: async (
+    matchId: string,
+    payload: {
+      reason: 'Rain' | 'Bad Light' | 'Wet Ground' | 'Other Official Interruption';
+      revisedOvers: number;
+      interruptionTime?: string;
+      expectedRestartTime?: string;
+      inningsNumber?: number;
+      expectedVersion?: number;
+    }
+  ) => {
+    return request(`/scorer/matches/${matchId}/dls/interrupt`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  recalculateDls: async (matchId: string, payload?: { expectedVersion?: number }) => {
+    return request(`/scorer/matches/${matchId}/dls/recalculate`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {})
+    });
+  },
+
+  approveDls: async (matchId: string, payload: { version?: number; notes?: string }) => {
+    return request(`/scorer/matches/${matchId}/dls/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  rejectDls: async (matchId: string, payload?: { notes?: string }) => {
+    return request(`/scorer/matches/${matchId}/dls/reject`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {})
+    });
+  },
+
+  concludeDlsMatch: async (matchId: string, payload: { action: 'ABANDON' | 'NO_RESULT' | 'COMPLETE_DLS'; notes?: string }) => {
+    return request(`/scorer/matches/${matchId}/dls/abandon`, {
       method: 'POST',
       body: JSON.stringify(payload)
     });
