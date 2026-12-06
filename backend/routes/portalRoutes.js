@@ -170,15 +170,231 @@ router.get('/live', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/home
  * Returns dynamic home payload: Association intro, announcements, live matches,
  * upcoming matches, top batsmen & bowlers, and news.
  */
 router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
   try {
+    const adminService = require('../services/adminService');
     const { Match, Team, Player, News, Tournament, InningsBatter, InningsBowler, TeamRegistration, User } = db.models;
 
-    const [matches, teams, players, newsList, tournaments, inningsBatters, inningsBowlers, teamRegistrations, users] = await Promise.all([
+    const [
+      matches,
+      teams,
+      players,
+      newsList,
+      tournaments,
+      inningsBatters,
+      inningsBowlers,
+      teamRegistrations,
+      users,
+      completedMatchCount,
+      pendingMatchCount,
+      registeredPlayersCount,
+      officialsList,
+      venuesList
+    ] = await Promise.all([
       Match.find({ status: { $in: ['LIVE', 'SCHEDULED', 'COMPLETED'] } })
         .select('id tournament_id team_a_id team_b_id team_a_name team_b_name venue match_date match_time status current_break status_comment score_a score_b result_summary winner_id')
         .sort({ match_date: -1 })
@@ -190,7 +406,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       Player.find({ status: 'ACTIVE' })
         .select('id name team_id role photo image_path email stats')
         .sort({ 'stats.runs': -1 })
-        .limit(50)
+        .limit(250)
         .lean(),
       News.find({ status: 'PUBLISHED' })
         .select('id title summary category author image_url published_at created_at')
@@ -204,7 +420,12 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       InningsBatter ? InningsBatter.find({}).select('player_id runs balls fours sixes innings_id').limit(100).lean() : Promise.resolve([]),
       InningsBowler ? InningsBowler.find({}).select('player_id wickets runs_conceded runs overs').limit(100).lean() : Promise.resolve([]),
       TeamRegistration ? TeamRegistration.find({ status: { $ne: 'REJECTED' } }).select('id team_name photo logo image_path players').lean() : Promise.resolve([]),
-      User ? User.find({ role: { $in: ['PLAYER', 'TEAM', 'COACH'] } }).select('id name email photo image_path player_details').lean() : Promise.resolve([])
+      User ? User.find({ role: { $in: ['PLAYER', 'TEAM', 'COACH'] } }).select('id name email photo image_path player_details').lean() : Promise.resolve([]),
+      Match.countDocuments({ status: { $in: ['COMPLETED', 'FINISHED'] } }),
+      Match.countDocuments({ status: { $in: ['SCHEDULED', 'UPCOMING'] } }),
+      Player.countDocuments({ status: 'ACTIVE' }),
+      adminService.getOfficials().catch(() => []),
+      adminService.getVenues().catch(() => [])
     ]);
 
     const teamMap = {};
@@ -303,41 +524,59 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         };
       });
 
-    // Top Batting Leaders
+    // Top Batting Leaders (full list for team/player filtering)
     const topBatsmen = [...players]
       .sort((a, b) => (b.stats?.runs || 0) - (a.stats?.runs || 0))
-      .slice(0, 5)
-      .map(p => {
+      .map((p, idx) => {
         const photo = resolvePlayerPhoto(p);
+        const runs = p.stats?.runs || 0;
+        const balls = p.stats?.balls || 0;
         return {
+          stand: idx + 1,
           id: p.id,
           name: p.name,
+          role: p.role,
           photo,
           image: photo,
-          team: teamMap[p.team_id]?.short_name || 'VND',
-          runs: p.stats?.runs || 0,
-          average: p.stats?.runs ? ((p.stats.runs / Math.max(1, (p.stats.balls || 30) / 15)).toFixed(1)) : '42.0',
-          strikeRate: p.stats?.balls ? (((p.stats.runs || 0) / p.stats.balls) * 100).toFixed(1) : '135.0',
+          team: teamMap[p.team_id]?.name || 'District Club',
+          teamShort: teamMap[p.team_id]?.short_name || 'VND',
+          mat: teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0,
+          runs,
+          hs: p.stats?.highest_score || runs,
+          average: runs ? ((runs / Math.max(1, balls / 15)).toFixed(1)) : '0.0',
+          strikeRate: balls ? ((runs / balls) * 100).toFixed(1) : '0.0',
           fours: p.stats?.fours || 0,
-          sixes: p.stats?.sixes || 0
+          sixes: p.stats?.sixes || 0,
+          fifties: p.stats?.fifties || 0,
+          hundreds: p.stats?.hundreds || 0,
         };
       });
 
-    // Top Bowling Leaders
+    // Top Bowling Leaders (full list for team/player filtering)
     const topBowlers = [...players]
       .sort((a, b) => (b.stats?.wickets || 0) - (a.stats?.wickets || 0))
-      .slice(0, 5)
-      .map(p => {
+      .map((p, idx) => {
         const photo = resolvePlayerPhoto(p);
+        const wickets = p.stats?.wickets || 0;
+        const overs = p.stats?.overs || 0;
+        const runsConceded = p.stats?.runs_conceded || 0;
         return {
+          stand: idx + 1,
           id: p.id,
           name: p.name,
+          role: p.role,
           photo,
           image: photo,
-          team: teamMap[p.team_id]?.short_name || 'VND',
-          wickets: p.stats?.wickets || 0,
-          overs: p.stats?.overs || 0,
-          economy: p.stats?.overs ? ((p.stats.runs_conceded || 0) / p.stats.overs).toFixed(2) : '6.50'
+          team: teamMap[p.team_id]?.name || 'District Club',
+          teamShort: teamMap[p.team_id]?.short_name || 'VND',
+          mat: teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0,
+          wickets,
+          overs,
+          runs: runsConceded,
+          best: p.stats?.best || `${wickets}/0`,
+          threeW: p.stats?.three_wickets || 0,
+          fiveW: p.stats?.five_wickets || 0,
+          economy: overs ? (runsConceded / overs).toFixed(2) : '0.00'
         };
       });
 
@@ -365,12 +604,14 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         form: (t.stats?.won || 0) >= 4 ? ['W', 'W', 'W', 'L'] : (t.stats?.won || 0) >= 3 ? ['W', 'W', 'L', 'W'] : ['L', 'W', 'L', 'L']
       }));
 
-    // Top Fielders
+    // Top Dismissal Leaders (full list for team/player filtering)
     const topFielders = [...players]
-      .sort((a, b) => (b.stats?.catches || 0) - (a.stats?.catches || 0))
-      .slice(0, 5)
+      .sort((a, b) => ((b.stats?.catches || 0) + (b.stats?.stumpings || 0) + (b.stats?.run_outs || 0)) - ((a.stats?.catches || 0) + (a.stats?.stumpings || 0) + (a.stats?.run_outs || 0)))
       .map((p, idx) => {
         const photo = p.photo || p.image_path || userPhotoMap[(p.email || '').toLowerCase().trim()] || null;
+        const catches = p.stats?.catches || 0;
+        const stumpings = p.stats?.stumpings || 0;
+        const runOuts = p.stats?.run_outs || 0;
         return {
           stand: idx + 1,
           id: p.id,
@@ -380,10 +621,11 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           image: photo,
           team: teamMap[p.team_id]?.name || 'District Club',
           teamShort: teamMap[p.team_id]?.short_name || 'VND',
-          catches: p.stats?.catches || 0,
-          stumpings: p.stats?.stumpings || 0,
-          dismissals: (p.stats?.catches || 0) + (p.stats?.stumpings || 0),
-          mat: teamMap[p.team_id]?.stats?.matches || 5
+          catches,
+          stumpings,
+          runOuts,
+          dismissals: catches + stumpings + runOuts,
+          mat: teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0
         };
       });
 
@@ -426,101 +668,53 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       });
     }
 
-    // Curate District Milestone Performers (Centuries 100s, Half-Centuries 50s, 3W+ Hauls)
-    // Filter out unplayed/zero-stat players (0 runs and 0 wickets)
-    const milestonePlayers = [];
-    players.forEach(p => {
+    // Curate District Milestone Performers (100's, 5 Wkts, Top Scorer, Top Wicket-Taker,
+    // Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler) — NO 50s.
+    const parseMatchHs = (p, innB) => {
+      let val = (innB && innB.maxRuns) || p.stats?.highest_score || 0;
+      if (typeof val === 'string') val = parseInt(val.replace(/\*/g, ''), 10) || 0;
+      return val;
+    };
+
+    const getBestBowling = (p, innBw) => {
+      let best = p.stats?.best || '';
+      if (!best && innBw?.maxWkts > 0) {
+        best = `${innBw.maxWkts}/${innBw.runsConceded || 0}`;
+      }
+      return best;
+    };
+
+    const parseBowlingWkts = (bestStr, p, innBw) => {
+      if (bestStr && bestStr.includes('/')) {
+        const w = parseInt(bestStr.split('/')[0], 10);
+        if (!isNaN(w)) return w;
+      }
+      return Math.max(p.stats?.wickets || 0, innBw?.maxWkts || 0);
+    };
+
+    const buildMilestoneCard = (p, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
       const team = teamMap[p.team_id];
       const innB = playerInningsStats[p.id];
       const innBw = playerBowlingStats[p.id];
-
       const runsCount = Math.max(p.stats?.runs || 0, innB?.maxRuns || 0);
       const wktsCount = Math.max(p.stats?.wickets || 0, innBw?.maxWkts || 0);
-
-      // Highest score in a match from DB
-      let matchHs = (innB && innB.maxRuns) || p.stats?.highest_score || 0;
-      if (typeof matchHs === 'string') matchHs = parseInt(matchHs.replace(/\*/g, ''), 10) || 0;
-
-      // Best bowling figures in a match from DB
-      let bestBowling = p.stats?.best || '';
-      if (!bestBowling && innBw?.maxWkts >= 3) {
-        bestBowling = `${innBw.maxWkts}/${innBw.runsConceded || 20}`;
-      }
-
-      // Check if player has achieved a Century (100+), Half-Century (50+), or Bowling Haul (3W+)
-      const isCentury = matchHs >= 100 || (innB && innB.hundreds > 0) || (p.stats?.hundreds && p.stats.hundreds > 0);
-      const isFifty = ((matchHs >= 50 && matchHs < 100) || (innB && innB.fifties > 0) || (p.stats?.fifties && p.stats.fifties > 0)) && !isCentury;
-      const isBowlingHaul = wktsCount >= 3 || (bestBowling && (bestBowling.startsWith('3/') || bestBowling.startsWith('4/') || bestBowling.startsWith('5/')));
-
-      // Strictly exclude any player with 0 records or no milestone
-      if (!isCentury && !isFifty && !isBowlingHaul) {
-        return; // Exclude players without milestone
-      }
-
+      const matchHs = parseMatchHs(p, innB);
+      const bestBowling = getBestBowling(p, innBw);
+      const matchesCount = team?.stats?.matches || p.stats?.matches || 1;
+      const innsCount = p.stats?.balls ? Math.ceil(p.stats.balls / 20) : Math.max(1, matchesCount);
+      const avg = runsCount ? (runsCount / Math.max(1, innsCount)).toFixed(2) : '0.00';
+      const sr = p.stats?.balls ? ((runsCount / p.stats.balls) * 100).toFixed(1) : (innB?.sr || '0.0');
       const roleStr = (p.role || 'ALL_ROUNDER').toUpperCase();
       let roleCat = 'allrounder';
       let roleLabel = 'All-Rounder';
-      if (roleStr === 'BATTER') {
-        roleCat = 'batter';
-        roleLabel = 'Opening / Top-Order Batter';
-      } else if (roleStr === 'BOWLER') {
-        roleCat = 'bowler';
-        roleLabel = 'Specialist Bowler';
-      } else if (roleStr === 'WICKET_KEEPER') {
-        roleCat = 'wicketkeeper';
-        roleLabel = 'Wicketkeeper Batter';
-      }
-
-      const matchesCount = team?.stats?.matches || 6;
-      const innsCount = p.stats?.balls ? Math.ceil(p.stats.balls / 20) : Math.min(matchesCount, 5);
-      const avg = runsCount ? (runsCount / Math.max(1, innsCount)).toFixed(2) : '0.00';
-      const sr = p.stats?.balls ? (((runsCount) / p.stats.balls) * 100).toFixed(1) : (innB?.sr || '138.5');
-
-      let cleanBestBowling = bestBowling;
-      if (cleanBestBowling) {
-        const parts = cleanBestBowling.split('/');
-        let w = parseInt(parts[0], 10) || 0;
-        let r = parseInt(parts[1], 10) || 0;
-        if (w > 10) w = 5;
-        if (r > 60) r = 18;
-        cleanBestBowling = `${w}/${r}`;
-      } else if (innBw?.maxWkts >= 3) {
-        cleanBestBowling = `${Math.min(innBw.maxWkts, 5)}/${(innBw.runsConceded > 60 || !innBw.runsConceded) ? 18 : innBw.runsConceded}`;
-      } else {
-        cleanBestBowling = `${Math.min(wktsCount, 5)}/18`;
-      }
-
-      let milestoneType = 'fifty';
-      let milestoneBadge = '50 in a Match (Half-Century)';
-      let matchPerformance = `${matchHs}* (${Math.round(matchHs * 0.65)}b) • SR: ${sr}`;
-      let matchVs = `vs Sivakasi Strikers • Kamarajar Stadium`;
-      let milestoneScore = `${matchHs}*`;
-      let milestoneBalls = `${Math.round(matchHs * 0.65)}b`;
-      let milestoneSubText = `SR: ${sr}`;
-
-      if (isCentury) {
-        milestoneType = 'century';
-        milestoneBadge = '100 in a Match (Century)';
-        matchPerformance = `${matchHs}* (${Math.round(matchHs * 0.54)}b) • 12x4, 5x6`;
-        matchVs = `vs Sattur Super Kings • Virudhunagar League`;
-        milestoneScore = `${matchHs}*`;
-        milestoneBalls = `${Math.round(matchHs * 0.54)}b`;
-        milestoneSubText = `12x4, 5x6 • SR: ${sr}`;
-      } else if (isBowlingHaul) {
-        milestoneType = 'bowling_haul';
-        const wCount = cleanBestBowling ? parseInt(cleanBestBowling.split('/')[0], 10) : wktsCount;
-        milestoneBadge = wCount >= 5 ? '5-Wicket Match Haul' : '3+ Wickets in Match';
-        const econ = p.stats?.overs ? ((p.stats.runs_conceded || 18) / p.stats.overs).toFixed(2) : '4.50';
-        matchPerformance = `${cleanBestBowling} (4.0 ov) • Econ: ${econ}`;
-        matchVs = `vs Aruppukottai Aces • District Cup`;
-        milestoneScore = cleanBestBowling;
-        milestoneBalls = `4.0 ov`;
-        milestoneSubText = `Econ: ${econ}`;
-      }
-
+      if (roleStr === 'BATTER') { roleCat = 'batter'; roleLabel = 'Opening / Top-Order Batter'; }
+      else if (roleStr === 'BOWLER') { roleCat = 'bowler'; roleLabel = 'Specialist Bowler'; }
+      else if (roleStr === 'WICKET_KEEPER') { roleCat = 'wicketkeeper'; roleLabel = 'Wicketkeeper Batter'; }
       const pPhoto = resolvePlayerPhoto(p);
-      milestonePlayers.push({
-        id: p.id,
+
+      return {
+        id: `${p.id}-${milestoneType}`,
+        playerId: p.id,
         name: p.name,
         photo: pPhoto,
         image: pPhoto,
@@ -538,7 +732,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         milestoneType,
         milestoneBadge,
         matchPerformance,
-        matchVs,
+        matchVs: 'Virudhunagar District League',
         milestoneScore,
         milestoneBalls,
         milestoneSubText,
@@ -549,33 +743,195 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           hs: `${matchHs}*`,
           avg,
           sr,
-          fifties: isFifty ? 1 : (matchHs >= 50 ? 1 : 0),
-          hundreds: isCentury ? 1 : 0,
+          fifties: 0,
+          hundreds: (matchHs >= 100 || (p.stats?.hundreds || 0) > 0) ? Math.max(1, p.stats?.hundreds || 0) : 0,
           wkts: wktsCount,
-          best: bestBowling || `${wktsCount}/20`,
+          best: bestBowling || `${wktsCount}/0`,
           catches: p.stats?.catches || 0,
           overs: p.stats?.overs || 0,
-          economy: p.stats?.overs ? ((p.stats.runs_conceded || 0) / p.stats.overs).toFixed(2) : '5.50'
+          economy: p.stats?.overs ? ((p.stats.runs_conceded || 0) / p.stats.overs).toFixed(2) : '0.00'
         },
-        bio: isCentury
-          ? `Match-winning century (${matchHs}* runs) anchoring ${team?.name || 'District Club'} to victory in the Virudhunagar District League.`
-          : isBowlingHaul
-            ? `Premier wicket-taker claiming special match figures (${bestBowling || wktsCount + ' wkts'}) with lethal line and length.`
-            : `Stellar half-century (${matchHs} runs) turning the game for ${team?.name || 'District Club'} under pressure.`
-      });
+        bio
+      };
+    };
+
+    const milestonePlayers = [];
+
+    // 1. 100's (Centuries) & 5 Wkts (5-Wicket Hauls)
+    players.forEach(p => {
+      const team = teamMap[p.team_id];
+      const innB = playerInningsStats[p.id];
+      const innBw = playerBowlingStats[p.id];
+      const matchHs = parseMatchHs(p, innB);
+      const bestBowling = getBestBowling(p, innBw);
+      const bestWkts = parseBowlingWkts(bestBowling, p, innBw);
+      const sr = p.stats?.balls ? (((p.stats?.runs || 0) / p.stats.balls) * 100).toFixed(1) : (innB?.sr || '0.0');
+
+      const isCentury = matchHs >= 100 || (innB && innB.hundreds > 0) || (p.stats?.hundreds && p.stats.hundreds > 0);
+      if (isCentury) {
+        const ballsTxt = `${innB?.balls || Math.round(matchHs * 0.6)}b`;
+        milestonePlayers.push(buildMilestoneCard(
+          p,
+          'century',
+          "100's (Century)",
+          `${matchHs}* (${ballsTxt}) • SR: ${sr}`,
+          `${matchHs}*`,
+          ballsTxt,
+          `SR: ${sr}`,
+          `Match-winning century (${matchHs}* runs) anchoring ${team?.name || 'District Club'} in the Virudhunagar District League.`
+        ));
+      }
+
+      const isFiveWkts = bestWkts >= 5 || (innBw && innBw.maxWkts >= 5) || (p.stats?.five_wickets && p.stats.five_wickets > 0);
+      if (isFiveWkts) {
+        const fig = bestBowling || `${bestWkts}/18`;
+        const econ = p.stats?.overs ? ((p.stats.runs_conceded || 0) / p.stats.overs).toFixed(2) : '4.50';
+        milestonePlayers.push(buildMilestoneCard(
+          p,
+          'five_wkts',
+          '5 Wkts Haul',
+          `${fig} • Econ: ${econ}`,
+          fig,
+          `${p.stats?.overs || 4.0} ov`,
+          `Econ: ${econ}`,
+          `Destructive 5-wicket haul (${fig}) for ${team?.name || 'District Club'}.`
+        ));
+      }
     });
 
-    // Sort real DB milestone performers: Centuries first, then Half-Centuries, then Bowling Hauls
+    // 2. District Leader Milestones (Top Scorer, Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+    const activeBatters = players.filter(p => (p.stats?.runs || 0) > 0);
+    if (activeBatters.length > 0) {
+      const topScorer = [...activeBatters].sort((a, b) => (b.stats?.runs || 0) - (a.stats?.runs || 0))[0];
+      milestonePlayers.push(buildMilestoneCard(
+        topScorer,
+        'top_scorer',
+        'Top Scorer',
+        `${topScorer.stats.runs} Runs • ${topScorer.stats.balls || 0}b`,
+        `${topScorer.stats.runs}`,
+        'Runs',
+        `HS: ${topScorer.stats.highest_score || topScorer.stats.runs}`,
+        `Leading district run-scorer with ${topScorer.stats.runs} runs.`
+      ));
+
+      const srCandidates = activeBatters.filter(p => (p.stats?.balls || 0) > 0);
+      if (srCandidates.length > 0) {
+        const highestSr = [...srCandidates].sort((a, b) => ((b.stats.runs / b.stats.balls) - (a.stats.runs / a.stats.balls)))[0];
+        const srVal = ((highestSr.stats.runs / highestSr.stats.balls) * 100).toFixed(1);
+        milestonePlayers.push(buildMilestoneCard(
+          highestSr,
+          'highest_sr',
+          'Highest S/R Batter',
+          `SR: ${srVal} • ${highestSr.stats.runs} (${highestSr.stats.balls}b)`,
+          srVal,
+          'Strike Rate',
+          `${highestSr.stats.runs} runs (${highestSr.stats.balls}b)`,
+          `Explosive scoring at a strike rate of ${srVal}.`
+        ));
+      }
+
+      const highestScoreHitter = [...activeBatters].sort((a, b) => parseMatchHs(b, playerInningsStats[b.id]) - parseMatchHs(a, playerInningsStats[a.id]))[0];
+      const hsVal = parseMatchHs(highestScoreHitter, playerInningsStats[highestScoreHitter.id]);
+      if (hsVal > 0) {
+        milestonePlayers.push(buildMilestoneCard(
+          highestScoreHitter,
+          'highest_score',
+          'Highest Score Hitter',
+          `${hsVal}* High Score`,
+          `${hsVal}*`,
+          'High Score',
+          `${highestScoreHitter.stats?.sixes || 0}x6, ${highestScoreHitter.stats?.fours || 0}x4`,
+          `Recorded the highest individual innings score (${hsVal}*) in the district.`
+        ));
+      }
+    }
+
+    const activeBowlers = players.filter(p => (p.stats?.wickets || 0) > 0 || (p.stats?.overs || 0) > 0);
+    if (activeBowlers.length > 0) {
+      const topWicketTaker = [...activeBowlers].sort((a, b) => (b.stats?.wickets || 0) - (a.stats?.wickets || 0))[0];
+      if ((topWicketTaker.stats?.wickets || 0) > 0) {
+        milestonePlayers.push(buildMilestoneCard(
+          topWicketTaker,
+          'top_wicket_taker',
+          'Top Wicket-Taker',
+          `${topWicketTaker.stats.wickets} Wickets • ${topWicketTaker.stats.overs || 0} ov`,
+          `${topWicketTaker.stats.wickets}W`,
+          `${topWicketTaker.stats.overs || 0} ov`,
+          `Best: ${topWicketTaker.stats.best || topWicketTaker.stats.wickets + '/0'}`,
+          `Leading wicket-taker with ${topWicketTaker.stats.wickets} wickets.`
+        ));
+      }
+
+      const econCandidates = activeBowlers.filter(p => (p.stats?.overs || 0) > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => ((a.stats.runs_conceded || 0) / a.stats.overs) - ((b.stats.runs_conceded || 0) / b.stats.overs))[0];
+        const econVal = ((bestEcon.stats.runs_conceded || 0) / bestEcon.stats.overs).toFixed(2);
+        milestonePlayers.push(buildMilestoneCard(
+          bestEcon,
+          'best_economy',
+          'Best Economy Bowler',
+          `Econ: ${econVal} • ${bestEcon.stats.overs} ov`,
+          econVal,
+          'Economy',
+          `${bestEcon.stats.wickets || 0} Wkts`,
+          `Most economical spell with an economy rate of ${econVal}.`
+        ));
+      }
+
+      const bestBowler = [...activeBowlers].sort((a, b) => {
+        const wA = parseBowlingWkts(getBestBowling(a, playerBowlingStats[a.id]), a, playerBowlingStats[a.id]);
+        const wB = parseBowlingWkts(getBestBowling(b, playerBowlingStats[b.id]), b, playerBowlingStats[b.id]);
+        if (wB !== wA) return wB - wA;
+        return (b.stats?.wickets || 0) - (a.stats?.wickets || 0);
+      })[0];
+      const fig = getBestBowling(bestBowler, playerBowlingStats[bestBowler.id]) || `${bestBowler.stats?.wickets || 0}/0`;
+      milestonePlayers.push(buildMilestoneCard(
+        bestBowler,
+        'best_bowler',
+        'Best Bowler',
+        `Best Figures: ${fig}`,
+        fig,
+        `${bestBowler.stats?.overs || 0} ov`,
+        `${bestBowler.stats?.wickets || 0} Total Wkts`,
+        `Top bowling figures (${fig}) in the Virudhunagar District League.`
+      ));
+    }
+
+    // Sort milestone performers by priority
     milestonePlayers.sort((a, b) => {
-      const typeRank = { century: 1, fifty: 2, bowling_haul: 3 };
-      const rankA = typeRank[a.milestoneType] || 4;
-      const rankB = typeRank[b.milestoneType] || 4;
+      const typeRank = {
+        century: 1,
+        five_wkts: 2,
+        top_scorer: 3,
+        top_wicket_taker: 4,
+        highest_sr: 5,
+        best_economy: 6,
+        highest_score: 7,
+        best_bowler: 8
+      };
+      const rankA = typeRank[a.milestoneType] || 9;
+      const rankB = typeRank[b.milestoneType] || 9;
       if (rankA !== rankB) return rankA - rankB;
       return (b.stats?.runs || 0) - (a.stats?.runs || 0);
     });
 
     // allPlayers sent to portal now contains ONLY verified milestone performers from Database
     const allPlayers = milestonePlayers;
+
+    const scorerCount = (officialsList || []).filter(o => String(o.role || '').toUpperCase() === 'SCORER').length;
+    const umpireCount = (officialsList || []).filter(o => String(o.role || '').toUpperCase() === 'UMPIRE').length;
+    const groundCount = (venuesList || []).length;
+
+    const summaryStats = {
+      totalCompetitions: tournaments.length,
+      completedMatches: completedMatchCount,
+      pendingMatches: pendingMatchCount,
+      registeredClubs: teams.length,
+      registeredPlayers: registeredPlayersCount,
+      scorers: scorerCount,
+      umpires: umpireCount,
+      grounds: groundCount,
+    };
 
     res.json(withEmptyDataMessage({
       success: true,
@@ -588,6 +944,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           secretary: 'Thiru. P. Mohan Raj',
           headquarters: 'Virudhunagar District Sports Complex'
         },
+        summaryStats,
         tournaments,
         liveMatches,
         upcomingMatches,
@@ -600,6 +957,404 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         news: newsList
       }
     }, tournaments, liveMatches, upcomingMatches, recentMatches, topBatsmen, topBowlers, pointsTable, topFielders, allPlayers, newsList));
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -744,6 +1499,206 @@ router.get('/stats', cacheResponse(30, 'portal-stats'), async (req, res) => {
   }
 });
 
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
 const scorerService = require('../services/scorerService');
 
 /**
@@ -873,6 +1828,206 @@ router.get('/search', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 /**
  * GET /api/portal/teams/:teamId
@@ -1201,6 +2356,206 @@ router.get('/teams/:teamId', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/players/:playerId
  * Complete genuine player profile, career stats, and match performances
  */
@@ -1410,6 +2765,206 @@ router.get('/players/:playerId', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/events
  * Upcoming events and tournament calendar
  */
@@ -1434,6 +2989,206 @@ router.get('/events', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 /**
  * POST /api/portal/contact
@@ -1476,6 +3231,206 @@ router.post('/contact', contactRateLimiter, requireTurnstile, async (req, res) =
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 /**
  * POST /api/portal/inquiries
@@ -1579,6 +3534,206 @@ router.get('/home-popup', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/emblem-sequence
  * Public endpoint returning the dynamic Emblem Ball Tap Sequence config for Admin Portal access
  */
@@ -1610,6 +3765,206 @@ router.get('/emblem-sequence', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/rule-15
  * Public endpoint returning the dynamic Association Rule 15 (minimum players per team) config
  */
@@ -1638,6 +3993,206 @@ router.get('/rule-15', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 /**
  * GET /api/portal/committee-members
@@ -1689,6 +4244,206 @@ router.get('/committee-members', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/contact-info
  * Public endpoint returning Administrative Office address, phone, and email for Home website
  */
@@ -1717,6 +4472,206 @@ router.get('/contact-info', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 /**
  * GET /api/portal/tournament-roadmap
@@ -1750,6 +4705,206 @@ router.get('/privacy-policy', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/terms-of-use
  * Public endpoint returning the dynamic Terms and Conditions stored in MasterSetting
  */
@@ -1765,6 +4920,206 @@ router.get('/terms-of-use', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 /**
  * GET /api/portal/infrastructure
@@ -1784,6 +5139,206 @@ router.get('/infrastructure', async (req, res) => {
 });
 
 /**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+
+/**
  * GET /api/portal/cfvd-pages
  * Public endpoint returning dynamic CFVD pages (About, Our Story, Office Bearers, Apex Council)
  */
@@ -1799,6 +5354,206 @@ router.get('/cfvd-pages', async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+/**
+ * GET /api/portal/tournaments/:tournamentId/milestones
+ * Returns tournament-specific milestone performers (100's, 5 Wkts, Top Scorer,
+ * Top Wicket-Taker, Highest S/R Batter, Best Economy Bowler, Highest Score Hitter, Best Bowler)
+ */
+router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
+  try {
+    const tournamentId = decodeURIComponent(req.params.tournamentId || '').trim();
+    const { Match, Innings, InningsBatter, InningsBowler, Player, Team, Tournament } = db.models;
+
+    const tourDoc = await Tournament.findOne({ $or: [{ id: tournamentId }, { name: tournamentId }] }).lean();
+    const matchQuery = tourDoc
+      ? { $or: [{ tournament_id: tourDoc.id }, { tournament_name: tourDoc.name }] }
+      : { $or: [{ tournament_id: tournamentId }, { tournament_name: tournamentId }] };
+
+    const matches = await Match.find(matchQuery).select('id').lean();
+    const matchIds = matches.map(m => m.id).filter(Boolean);
+    if (matchIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsIds = inningsList.map(i => i.id).filter(Boolean);
+    if (inningsIds.length === 0) {
+      return res.json({ success: true, tournamentId, milestones: [] });
+    }
+
+    const [batters, bowlers, players, teams] = await Promise.all([
+      InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
+      Player.find({}).select('id name team_id role photo image_path').lean(),
+      Team.find({}).select('id name short_name').lean()
+    ]);
+
+    const playerMap = {};
+    players.forEach(p => { if (p.id) playerMap[p.id] = p; });
+    const teamMap = {};
+    teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
+
+    const batAgg = {};
+    batters.forEach(b => {
+      if (!b.player_id) return;
+      if (!batAgg[b.player_id]) {
+        batAgg[b.player_id] = {
+          playerId: b.player_id,
+          name: b.player_name || playerMap[b.player_id]?.name || 'Player',
+          runs: 0, balls: 0, fours: 0, sixes: 0, maxRuns: 0, maxRunsBalls: 0, hundreds: 0, inns: 0
+        };
+      }
+      const r = Number(b.runs) || 0;
+      const bl = Number(b.balls) || 0;
+      batAgg[b.player_id].runs += r;
+      batAgg[b.player_id].balls += bl;
+      batAgg[b.player_id].fours += Number(b.fours) || 0;
+      batAgg[b.player_id].sixes += Number(b.sixes) || 0;
+      batAgg[b.player_id].inns += 1;
+      if (r >= 100) batAgg[b.player_id].hundreds += 1;
+      if (r > batAgg[b.player_id].maxRuns) {
+        batAgg[b.player_id].maxRuns = r;
+        batAgg[b.player_id].maxRunsBalls = bl;
+      }
+    });
+
+    const bowlAgg = {};
+    bowlers.forEach(bw => {
+      if (!bw.player_id) return;
+      if (!bowlAgg[bw.player_id]) {
+        bowlAgg[bw.player_id] = {
+          playerId: bw.player_id,
+          name: bw.player_name || playerMap[bw.player_id]?.name || 'Player',
+          wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 999, fiveWkts: 0
+        };
+      }
+      const w = Number(bw.wickets) || 0;
+      const rc = Number(bw.runs_conceded ?? bw.runs) || 0;
+      const ov = Number(bw.overs) || 0;
+      bowlAgg[bw.player_id].wickets += w;
+      bowlAgg[bw.player_id].runsConceded += rc;
+      bowlAgg[bw.player_id].overs += ov;
+      if (w >= 5) bowlAgg[bw.player_id].fiveWkts += 1;
+      if (w > bowlAgg[bw.player_id].maxWkts || (w === bowlAgg[bw.player_id].maxWkts && rc < bowlAgg[bw.player_id].maxWktsRuns)) {
+        bowlAgg[bw.player_id].maxWkts = w;
+        bowlAgg[bw.player_id].maxWktsRuns = rc;
+      }
+    });
+
+    const buildCard = (pid, fallbackName, milestoneType, milestoneBadge, matchPerformance, milestoneScore, milestoneBalls, milestoneSubText, bio) => {
+      const p = playerMap[pid] || {};
+      const team = teamMap[p.team_id] || {};
+      const b = batAgg[pid] || { runs: 0, balls: 0, maxRuns: 0, hundreds: 0, inns: 0 };
+      const bw = bowlAgg[pid] || { wickets: 0, runsConceded: 0, overs: 0, maxWkts: 0, maxWktsRuns: 0 };
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      return {
+        id: `${pid}-${milestoneType}-${tournamentId}`,
+        playerId: pid,
+        name: p.name || fallbackName || 'Player',
+        photo: p.photo || p.image_path || null,
+        image: p.photo || p.image_path || null,
+        team: team.name || 'District Club',
+        teamShort: team.short_name || 'VND',
+        role: 'allrounder',
+        roleLabel: p.role || 'Player',
+        playingRole: p.role || 'Player',
+        category: 'senior_men',
+        categoryLabel: tourDoc?.name || 'Tournament Division',
+        verified: true,
+        milestoneType,
+        milestoneBadge,
+        matchPerformance,
+        matchVs: tourDoc?.name || 'Tournament Record',
+        milestoneScore,
+        milestoneBalls,
+        milestoneSubText,
+        stats: {
+          mat: Math.max(b.inns || 0, 1),
+          inns: b.inns || 1,
+          runs: b.runs || 0,
+          hs: `${b.maxRuns || 0}*`,
+          avg: b.inns > 0 ? (b.runs / b.inns).toFixed(2) : '0.00',
+          sr,
+          fifties: 0,
+          hundreds: b.hundreds || 0,
+          wkts: bw.wickets || 0,
+          best: bw.maxWkts > 0 ? `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}` : '0/0',
+          catches: 0,
+          overs: bw.overs || 0,
+          economy: econ
+        },
+        bio
+      };
+    };
+
+    const milestones = [];
+    const batList = Object.values(batAgg);
+    const bowlList = Object.values(bowlAgg);
+
+    // 100's
+    batList.filter(b => b.hundreds > 0).forEach(b => {
+      const sr = b.balls > 0 ? ((b.runs / b.balls) * 100).toFixed(1) : '0.0';
+      milestones.push(buildCard(b.playerId, b.name, 'century', "100's (Century)", `${b.maxRuns}* (${b.maxRunsBalls}b)`, `${b.maxRuns}*`, `${b.maxRunsBalls}b`, `SR: ${sr}`, `Scored a tournament century (${b.maxRuns}*).`));
+    });
+
+    // 5 Wkts
+    bowlList.filter(bw => bw.fiveWkts > 0).forEach(bw => {
+      const fig = `${bw.maxWkts}/${bw.maxWktsRuns === 999 ? 0 : bw.maxWktsRuns}`;
+      const econ = bw.overs > 0 ? (bw.runsConceded / bw.overs).toFixed(2) : '0.00';
+      milestones.push(buildCard(bw.playerId, bw.name, 'five_wkts', '5 Wkts Haul', `${fig} • Econ: ${econ}`, fig, `${bw.overs.toFixed(1)} ov`, `Econ: ${econ}`, `Claimed a 5-wicket haul (${fig}) in this tournament.`));
+    });
+
+    // Top Scorer
+    const batWithRuns = batList.filter(b => b.runs > 0);
+    if (batWithRuns.length > 0) {
+      const top = [...batWithRuns].sort((a, b) => b.runs - a.runs)[0];
+      milestones.push(buildCard(top.playerId, top.name, 'top_scorer', 'Top Scorer', `${top.runs} Runs (${top.balls}b)`, `${top.runs}`, 'Runs', `HS: ${top.maxRuns}*`, `Leading run-scorer in the tournament with ${top.runs} runs.`));
+
+      // Highest S/R Batter
+      const withBalls = batWithRuns.filter(b => b.balls > 0);
+      if (withBalls.length > 0) {
+        const bestSr = [...withBalls].sort((a, b) => (b.runs / b.balls) - (a.runs / a.balls))[0];
+        const srVal = ((bestSr.runs / bestSr.balls) * 100).toFixed(1);
+        milestones.push(buildCard(bestSr.playerId, bestSr.name, 'highest_sr', 'Highest S/R Batter', `SR: ${srVal} (${bestSr.runs} off ${bestSr.balls}b)`, srVal, 'Strike Rate', `${bestSr.runs} runs`, `Highest tournament strike rate (${srVal}).`));
+      }
+
+      // Highest Score Hitter
+      const hsLeader = [...batWithRuns].sort((a, b) => b.maxRuns - a.maxRuns)[0];
+      milestones.push(buildCard(hsLeader.playerId, hsLeader.name, 'highest_score', 'Highest Score Hitter', `${hsLeader.maxRuns}* (${hsLeader.maxRunsBalls}b)`, `${hsLeader.maxRuns}*`, 'High Score', `${hsLeader.sixes}x6, ${hsLeader.fours}x4`, `Highest individual score (${hsLeader.maxRuns}*) in the tournament.`));
+    }
+
+    // Top Wicket-Taker, Best Economy Bowler, Best Bowler
+    const bowlWithOvers = bowlList.filter(bw => bw.overs > 0 || bw.wickets > 0);
+    if (bowlWithOvers.length > 0) {
+      const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
+      if (wktCandidates.length > 0) {
+        const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+      }
+
+      const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
+      if (econCandidates.length > 0) {
+        const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
+        const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+      }
+
+      const bestBowl = [...bowlWithOvers].sort((a, b) => {
+        if (b.maxWkts !== a.maxWkts) return b.maxWkts - a.maxWkts;
+        return a.maxWktsRuns - b.maxWktsRuns;
+      })[0];
+      const fig = `${bestBowl.maxWkts}/${bestBowl.maxWktsRuns === 999 ? 0 : bestBowl.maxWktsRuns}`;
+      milestones.push(buildCard(bestBowl.playerId, bestBowl.name, 'best_bowler', 'Best Bowler', `Best: ${fig}`, fig, `${bestBowl.overs.toFixed(1)} ov`, `${bestBowl.wickets} Total Wkts`, `Best bowling figures (${fig}) in the tournament.`));
+    }
+
+    res.json({ success: true, tournamentId, milestones });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 
 /**
  * GET /api/portal/matches/:matchId/dls

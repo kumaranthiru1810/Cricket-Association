@@ -238,17 +238,18 @@ async function searchVerifiedPlayers(rawQuery, limit = 5, options = {}) {
  * Retrieve permitted profile details for an already-registered and verified player by email.
  * Never returns raw Aadhaar — only masked last-4 digits.
  */
-async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId } = {}) {
+async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId, phone, mobile } = {}) {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanId = String(playerId || '').trim();
   const cleanAssocId = String(associationPlayerId || '').trim().toUpperCase();
+  const cleanPhone = String(phone || mobile || '').replace(/\D/g, '').slice(-10);
 
-  if (!cleanId && !cleanAssocId && (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
+  if (!cleanId && !cleanAssocId && cleanPhone.length !== 10 && (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail))) {
     return {
       found: false,
       verified: false,
-      code: 'INVALID_EMAIL',
-      message: 'Please enter a valid player email address or select a registered player.'
+      code: 'INVALID_INPUT',
+      message: 'Please enter a valid 10-digit player phone number.'
     };
   }
 
@@ -258,6 +259,14 @@ async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId }
   if (cleanId) orConditions.push({ id: cleanId });
   if (cleanAssocId) orConditions.push({ associationPlayerId: cleanAssocId });
   if (cleanEmail) orConditions.push({ email: cleanEmail });
+  if (cleanPhone.length === 10) {
+    orConditions.push(
+      { mobile: { $regex: `${cleanPhone}$` } },
+      { phone: { $regex: `${cleanPhone}$` } },
+      { 'player_details.phone': { $regex: `${cleanPhone}$` } },
+      { 'player_details.mobile': { $regex: `${cleanPhone}$` } }
+    );
+  }
 
   const userDoc = await db.models.User.findOne({
     $or: orConditions,
@@ -275,20 +284,12 @@ async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId }
         message: 'Player account not found. Please ask the player to register first.'
       };
     }
-    if (userDoc.email_verified === false || userDoc.status === 'PENDING') {
+    if (userDoc.email_verified === false || !['APPROVED', 'ACTIVE'].includes(String(userDoc.status || '').toUpperCase())) {
       return {
         found: true,
         verified: false,
-        code: 'NOT_VERIFIED',
-        message: 'This email address is not verified. Please complete email verification first.'
-      };
-    }
-    if (userDoc.status === 'REJECTED' || userDoc.status === 'SUSPENDED') {
-      return {
-        found: true,
-        verified: false,
-        code: 'INELIGIBLE',
-        message: `This player account is ${userDoc.status.toLowerCase()} and cannot be added to a squad.`
+        code: 'NOT_APPROVED',
+        message: 'This player is not registered'
       };
     }
 
@@ -323,11 +324,30 @@ async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId }
     };
   }
 
-  const playerDoc = await db.models.Player.findOne({ $or: orConditions })
-    .select('id associationPlayerId name email phone mobile aadhaar role photo image_path batting_style bowling_style club_choice')
+  const playerOrConditions = [];
+  if (cleanId) playerOrConditions.push({ id: cleanId });
+  if (cleanAssocId) playerOrConditions.push({ associationPlayerId: cleanAssocId });
+  if (cleanEmail) playerOrConditions.push({ email: cleanEmail });
+  if (cleanPhone.length === 10) {
+    playerOrConditions.push(
+      { phone: { $regex: `${cleanPhone}$` } },
+      { mobile: { $regex: `${cleanPhone}$` } }
+    );
+  }
+
+  const playerDoc = await db.models.Player.findOne({ $or: playerOrConditions })
+    .select('id associationPlayerId name email phone mobile aadhaar role status photo image_path batting_style bowling_style club_choice')
     .lean();
 
   if (playerDoc) {
+    if (playerDoc.status && !['APPROVED', 'ACTIVE'].includes(String(playerDoc.status).toUpperCase())) {
+      return {
+        found: true,
+        verified: false,
+        code: 'NOT_APPROVED',
+        message: 'This player is not registered'
+      };
+    }
     const resolvedEmail = String(playerDoc.email || cleanEmail).trim().toLowerCase();
     const teamsMap = await resolveExistingTeamsMap([resolvedEmail]);
     const rawPhone = playerDoc.phone || playerDoc.mobile || '';
@@ -362,7 +382,7 @@ async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId }
     found: false,
     verified: false,
     code: 'NOT_FOUND',
-    message: 'Player account not found. Please ask the player to register first.'
+    message: 'This player is not registered'
   };
 }
 

@@ -173,19 +173,21 @@ export const Header: React.FC<HeaderProps> = ({
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
   const headerRef = useRef<any>(null);
 
-  // Close Mega Menu on Esc or outside click (web)
+  // Close Mega Menu / CFVD Dropdown on Esc or outside click (web)
   useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined' || !megaMenuOpen) return;
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || (!megaMenuOpen && !cfvdDropdownOpen)) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setMegaMenuOpen(false);
+        setCfvdDropdownOpen(false);
       }
     };
     const handleMouseDown = (e: MouseEvent) => {
       const rootEl = headerRef.current;
       if (rootEl && typeof rootEl.contains === 'function' && !rootEl.contains(e.target as Node)) {
         setMegaMenuOpen(false);
+        setCfvdDropdownOpen(false);
       }
     };
 
@@ -195,12 +197,13 @@ export const Header: React.FC<HeaderProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleMouseDown);
     };
-  }, [megaMenuOpen]);
+  }, [megaMenuOpen, cfvdDropdownOpen]);
 
   const handleNavClick = (navId: string, action: () => void) => {
     setInternalActiveNav(navId);
     if (propOnSelectNav) propOnSelectNav(navId);
     setMegaMenuOpen(false);
+    setCfvdDropdownOpen(false);
     setIsNavOpen(false);
     action();
   };
@@ -451,20 +454,60 @@ export const Header: React.FC<HeaderProps> = ({
               );
             })}
 
-            <TouchableOpacity
-              onPress={() => setMegaMenuOpen((prev) => !prev)}
-              style={[styles.navLink, megaMenuOpen && styles.navLinkActive, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: megaMenuOpen }}
-            >
-              <Text style={[styles.navLinkText, megaMenuOpen && styles.navLinkTextActive]}>Directory</Text>
-              <Ionicons
-                name={megaMenuOpen ? 'chevron-up' : 'chevron-down'}
-                size={14}
-                color={megaMenuOpen ? PORTAL_COLORS.yellowDarkText : PORTAL_COLORS.grey}
-              />
-            </TouchableOpacity>
+            <View style={{ position: 'relative' }}>
+              <TouchableOpacity
+                onPress={() => setCfvdDropdownOpen((prev) => !prev)}
+                style={[styles.navLink, (cfvdDropdownOpen || activeNav === 'cfvd') && styles.navLinkActive, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: cfvdDropdownOpen }}
+              >
+                <Text style={[styles.navLinkText, (cfvdDropdownOpen || activeNav === 'cfvd') && styles.navLinkTextActive]}>CFVD</Text>
+                <Ionicons
+                  name={cfvdDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={(cfvdDropdownOpen || activeNav === 'cfvd') ? PORTAL_COLORS.yellowDarkText : PORTAL_COLORS.grey}
+                />
+              </TouchableOpacity>
+
+              {cfvdDropdownOpen && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 42,
+                    left: 0,
+                    minWidth: 210,
+                    backgroundColor: '#ffffff',
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: PORTAL_COLORS.border,
+                    paddingVertical: 6,
+                    zIndex: 999,
+                    ...(Platform.OS === 'web'
+                      ? ({ boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)' } as any)
+                      : { elevation: 8 })
+                  }}
+                >
+                  {CFVD_DROPDOWN_ITEMS.map((item) => (
+                    <TouchableOpacity
+                      key={item.route}
+                      onPress={() => handleOpenCfvdPage(item.route)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 10,
+                        paddingHorizontal: 14,
+                        paddingVertical: 10
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name={item.icon as any} size={15} color={PORTAL_COLORS.ink} />
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: PORTAL_COLORS.ink }}>{item.label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
           </View>
         )}
 
@@ -607,6 +650,29 @@ export const Header: React.FC<HeaderProps> = ({
                 <Text style={styles.mobileNavLinkText}>{item.label}</Text>
               </TouchableOpacity>
             ))}
+            <TouchableOpacity
+              onPress={() => setMobileCfvdOpen((prev) => !prev)}
+              style={[styles.mobileNavLink, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.mobileNavLinkText}>CFVD</Text>
+              <Ionicons name={mobileCfvdOpen ? 'chevron-up' : 'chevron-down'} size={15} color={PORTAL_COLORS.ink} />
+            </TouchableOpacity>
+            {mobileCfvdOpen && (
+              <View style={{ paddingLeft: 12, gap: 4 }}>
+                {CFVD_DROPDOWN_ITEMS.map((item) => (
+                  <TouchableOpacity
+                    key={item.route}
+                    onPress={() => handleOpenCfvdPage(item.route)}
+                    style={[styles.mobileNavLink, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name={item.icon as any} size={14} color={PORTAL_COLORS.grey} />
+                    <Text style={[styles.mobileNavLinkText, { fontSize: 13 }]}>{item.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
             <TouchableOpacity
               onPress={() => handleNavClick('grounds', () => handleScrollToSection('grounds'))}
               style={styles.mobileNavLink}
