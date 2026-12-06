@@ -122,10 +122,10 @@ export const TeamsPage: React.FC = () => {
       }
     },
     {
-      header: 'Coach / Manager',
+      header: 'Team Manager',
       accessor: (t) => (
         <View>
-          <Text style={styles.coachName}>{t.coachName || 'Staff Coach'}</Text>
+          <Text style={styles.coachName}>{t.coachName || 'Team Manager'}</Text>
           <Text style={styles.coachEmail}>{t.coachEmail || 'team@cfvd.org'}</Text>
         </View>
       )
@@ -185,7 +185,7 @@ export const TeamsPage: React.FC = () => {
     <View style={styles.container}>
       <PageHeader
         title="Teams & Clubs"
-        subtitle="Manage participating cricket clubs, affiliated rosters, coach contacts, and official approvals."
+        subtitle="Manage participating cricket clubs, affiliated rosters, manager contacts, and official approvals."
         breadcrumbs={[
           { label: 'Admin', link: '/admin/dashboard' },
           { label: 'Teams & Clubs' }
@@ -233,7 +233,7 @@ export const TeamsPage: React.FC = () => {
         data={teams}
         keyExtractor={(t) => String(t.id)}
         searchable
-        searchPlaceholder="Search team by name, short code, city, or coach..."
+        searchPlaceholder="Search team by name, short code, city, or manager..."
         filterKey={(t) => `${t.name} ${t.shortName} ${t.city} ${t.coachName}`}
         pageSize={10}
         loading={loading}
@@ -273,9 +273,9 @@ export const TeamsPage: React.FC = () => {
                     </Text>
                   </View>
                   <View>
-                    <Text style={styles.bannerLabel}>Coach / Manager</Text>
+                    <Text style={styles.bannerLabel}>Team Manager</Text>
                     <Text style={styles.bannerValue}>
-                      {activeTeamDetail.coachName || 'Staff Coach'}
+                      {activeTeamDetail.coachName || 'Team Manager'}
                     </Text>
                   </View>
                   <View>

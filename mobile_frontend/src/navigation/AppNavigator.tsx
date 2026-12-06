@@ -68,7 +68,7 @@ export function checkScreenAccess(
     },
     Team: {
       roles: ['TEAM', 'COACH', 'ADMIN', 'SUPER_ADMIN'],
-      portalName: 'Team & Coach Portal',
+      portalName: 'Team Portal',
       loginRole: 'TEAM'
     },
     Admin: {

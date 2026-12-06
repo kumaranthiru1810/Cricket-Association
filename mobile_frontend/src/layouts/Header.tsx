@@ -347,7 +347,7 @@ export const Header: React.FC<HeaderProps> = ({
           onPress: () => handleNavClick('register', () => navigate('Registration')),
         },
         {
-          label: 'Team & Coach Portal',
+          label: 'Team Portal',
           desc: 'Manage squads and affiliations',
           onPress: () => handleNavClick('team', () => navigate('Registration', { initialRole: 'TEAM' })),
         },

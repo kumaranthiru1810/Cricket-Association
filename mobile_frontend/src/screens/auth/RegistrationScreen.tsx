@@ -1723,7 +1723,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     }
 
     if (coachEmail.trim() && email === coachEmail.trim().toLowerCase()) {
-      const msg = 'Player email cannot be identical to Coach Email.';
+      const msg = 'Player email cannot be identical to Team Manager Email.';
       setFieldErrors((prev) => ({ ...prev, squadPlayerEmail: msg }));
       showWarning('Squad Player Error', msg);
       return;
@@ -1851,7 +1851,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     }
 
     if (!teamName.trim()) setTeamName('Virudhunagar Strikers Cricket Club');
-    if (!coachName.trim()) setCoachName('S. Murugan (NIS Certified Coach)');
+    if (!coachName.trim()) setCoachName('S. Murugan (Team Manager)');
     if (!coachEmail.trim()) setCoachEmail('coach.murugan@strikerscc.org');
     if (!coachMobile.trim()) setCoachMobile('9842112345');
     if (!coachAadhaar.trim()) setCoachAadhaar('5432 9876 1234');
@@ -1943,7 +1943,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     }
 
     setIsLoading(true);
-    setStatusMessage('Registering Team and Coach account...');
+    setStatusMessage('Registering Team and Manager account...');
     setStatusType('info');
 
     try {
@@ -1983,13 +1983,13 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
         onAdminSuccess?.();
         return;
       }
-      const teamNotice = `Team "${teamName.trim()}" registration is PENDING Admin approval.\nOnce approved by District Administrator, Coach ${coachName} can log in with password.`;
+      const teamNotice = `Team "${teamName.trim()}" registration is PENDING Admin approval.\nOnce approved by District Administrator, ${coachName} can log in with password.`;
       setStatusMessage(resp?.message || teamNotice);
       setStatusType('success');
 
       await showSuccess('Registration Request Submitted!', teamNotice, 2500);
       setPendingApprovalData({
-        name: `${teamName.trim()} (Coach: ${coachName.trim()})`,
+        name: `${teamName.trim()} (Manager: ${coachName.trim()})`,
         email: coachEmail.trim().toLowerCase(),
         role: 'Club & Institution Team',
         certificationLevel: `${players.length} Squad Players`,

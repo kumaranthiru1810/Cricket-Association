@@ -30,7 +30,7 @@ const FALLBACK_TEAMS = [
   { id: 'TM-03', name: 'Rajapalayam Royals', short_name: 'RPR', taluk: 'Rajapalayam', coach_name: 'R. Subramanian', matches: 5, points: 6, nrr: '+0.420' },
   { id: 'TM-04', name: 'Aruppukottai Aces', short_name: 'APK', taluk: 'Aruppukottai', coach_name: 'V. Raman', matches: 5, points: 4, nrr: '-0.150' },
   { id: 'TM-1496', name: 'leven boys', short_name: 'LVN', taluk: 'Virudhunagar', coach_name: 'kumaranthiru', matches: 2, points: 2, nrr: '+0.100' },
-  { id: 'TM-1310', name: 'Virudhunagar Super Strikers', short_name: 'VSS', taluk: 'Virudhunagar', coach_name: 'Coach Ramanathan', matches: 3, points: 4, nrr: '+0.350' },
+  { id: 'TM-1310', name: 'Virudhunagar Super Strikers', short_name: 'VSS', taluk: 'Virudhunagar', coach_name: 'R. Ramanathan', matches: 3, points: 4, nrr: '+0.350' },
   { id: 'TM-1303', name: 'eleven thunder', short_name: 'ETH', taluk: 'Srivilliputhur', coach_name: 'kani', matches: 2, points: 2, nrr: '-0.200' },
   { id: 'TM-6769', name: 'Royal Strikers', short_name: 'RYS', taluk: 'Srivilliputhur', coach_name: 'Royal', matches: 2, points: 4, nrr: '+0.600' },
   { id: 'TM-2547', name: 'guna', short_name: 'GNA', taluk: 'Virudhunagar', coach_name: 'guna', matches: 1, points: 0, nrr: '-0.400' },
@@ -360,7 +360,7 @@ export default function GlobalSearchModal({
                               {team.coach_name && (
                                 <>
                                   <Text style={styles.metaDot}>•</Text>
-                                  <Text style={styles.coachNameText}>Coach: {team.coach_name}</Text>
+                                  <Text style={styles.coachNameText}>Manager: {team.coach_name}</Text>
                                 </>
                               )}
                             </View>

@@ -1431,7 +1431,7 @@ export const MatchesPage: React.FC = () => {
                               ❌ {inspectionMatch.team_a_name || inspectionMatch.teamAName || 'Team A'}
                             </Text>
                             <Text style={{ fontSize: 11, color: '#B91C1C', marginLeft: 6 }}>
-                              — Coach hasn't selected players yet.
+                              — Manager hasn't selected players yet.
                             </Text>
                           </View>
                         )}
@@ -1441,7 +1441,7 @@ export const MatchesPage: React.FC = () => {
                               ❌ {inspectionMatch.team_b_name || inspectionMatch.teamBName || 'Team B'}
                             </Text>
                             <Text style={{ fontSize: 11, color: '#B91C1C', marginLeft: 6 }}>
-                              — Coach hasn't selected players yet.
+                              — Manager hasn't selected players yet.
                             </Text>
                           </View>
                         )}
@@ -1500,7 +1500,7 @@ export const MatchesPage: React.FC = () => {
                       ))
                     ) : (
                       <Text style={{ fontSize: 12, color: '#94A3B8', fontStyle: 'italic', marginVertical: 8 }}>
-                        No allocation submitted by team coach yet.
+                        No allocation submitted by team manager yet.
                       </Text>
                     )}
 
@@ -1569,7 +1569,7 @@ export const MatchesPage: React.FC = () => {
                       ))
                     ) : (
                       <Text style={{ fontSize: 12, color: '#94A3B8', fontStyle: 'italic', marginVertical: 8 }}>
-                        No allocation submitted by team coach yet.
+                        No allocation submitted by team manager yet.
                       </Text>
                     )}
 
