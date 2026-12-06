@@ -179,7 +179,7 @@ export default function TeamPublicProfileScreen({
               <View style={styles.coachRow}>
                 <Ionicons name="person-outline" size={14} color="#d97706" style={{ marginRight: 6 }} />
                 <Text style={styles.coachLabel}>
-                  Head Coach / Manager:{' '}
+                  Team Manager:{' '}
                   <Text style={styles.coachValue}>{team.coach_name || 'Staff Coach'}</Text>
                 </Text>
               </View>

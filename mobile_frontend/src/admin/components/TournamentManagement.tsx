@@ -2214,7 +2214,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
               <Text style={styles.searchIcon}>🔍</Text>
               <TextInput
                 style={styles.searchInput}
-                placeholder="Search registrations by team name, coach, taluk or championship..."
+                placeholder="Search registrations by team name, manager, taluk or championship..."
                 placeholderTextColor="#94a3b8"
                 value={regSearchQuery}
                 onChangeText={setRegSearchQuery}
@@ -2524,10 +2524,10 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       </View>
                     </View>
 
-                    {/* Team & Coach Details Grid */}
+                    {/* Team & Manager Details Grid */}
                     <View style={styles.regInfoGrid}>
                       <View style={styles.regInfoItem}>
-                        <Text style={styles.regInfoLabel}>HEAD COACH</Text>
+                        <Text style={styles.regInfoLabel}>TEAM MANAGER</Text>
                         <Text style={styles.regInfoVal}>{r.coach_name || 'Coach'}</Text>
                       </View>
                       <View style={styles.regInfoItem}>
@@ -2550,7 +2550,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
                     {r.notes ? (
                       <View style={styles.regNotesBox}>
-                        <Text style={styles.regNotesLabel}>📝 Coach Notes:</Text>
+                        <Text style={styles.regNotesLabel}>📝 Manager Notes:</Text>
                         <Text style={styles.regNotesText}>{r.notes}</Text>
                       </View>
                     ) : null}
@@ -2794,7 +2794,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
                     <View style={styles.approvedMetaRow}>
                       <View style={styles.approvedMetaCol}>
-                        <Text style={styles.approvedMetaLabel}>COACH</Text>
+                        <Text style={styles.approvedMetaLabel}>MANAGER</Text>
                         <Text style={styles.approvedMetaVal}>{t.coach_name || '—'}</Text>
                       </View>
                       <View style={styles.approvedMetaCol}>
@@ -3621,7 +3621,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                     <View style={styles.teamSearchRow}>
                       <TextInput
                         style={styles.teamSearchInput}
-                        placeholder="Search club name, coach, or taluk..."
+                        placeholder="Search club name, manager, or taluk..."
                         placeholderTextColor="#94a3b8"
                         value={teamSearchQuery}
                         onChangeText={setTeamSearchQuery}
@@ -5159,7 +5159,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
             <View style={{ padding: 20 }}>
               <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginBottom: 6 }}>
-                Reason for Rejection (Visible to Team / Coach):
+                Reason for Rejection (Visible to Team / Manager):
               </Text>
               <TextInput
                 style={styles.rejectInput}
@@ -5171,7 +5171,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 onChangeText={setRejectionReasonText}
               />
               <Text style={{ fontSize: 11, color: '#64748b', marginTop: 6 }}>
-                Note: The rejected club coach can view this reason and re-apply with corrected information if permitted.
+                Note: The rejected club manager can view this reason and re-apply with corrected information if permitted.
               </Text>
 
               <View style={styles.rejectModalActions}>
@@ -5243,7 +5243,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                   </Text>
                 </View>
                 <View style={{ flex: 1, minWidth: 140 }}>
-                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>Head Coach</Text>
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>Team Manager</Text>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>
                     {viewTeamModal?.coachName || '—'}
                   </Text>

@@ -32,7 +32,7 @@ export type UserRole = 'PLAYER' | 'TEAM' | 'SCORER' | 'UMPIRE';
 
 export const LOGIN_ROLES: { key: UserRole; label: string; icon: string; desc: string }[] = [
   { key: 'PLAYER', label: 'Player', icon: '🏏', desc: 'District player profile & team credentials' },
-  { key: 'TEAM', label: 'Team & Coach', icon: '🛡️', desc: 'Club & institution management portal' },
+  { key: 'TEAM', label: 'Team Manager', icon: '🛡️', desc: 'Club & institution management portal' },
   { key: 'SCORER', label: 'Scorer', icon: '📋', desc: 'Official match scorer accreditation' },
   { key: 'UMPIRE', label: 'Umpire', icon: '⚖️', desc: 'Official association umpire panel' }
 ];
@@ -374,7 +374,7 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Text style={styles.sectionHeaderText}>
                   {activeRole === 'PLAYER' && '🏏 PLAYER PORTAL ACCESS'}
-                  {activeRole === 'TEAM' && '🛡️ TEAM & COACH MANAGEMENT ACCESS'}
+                  {activeRole === 'TEAM' && '🛡️ TEAM MANAGEMENT ACCESS'}
                   {activeRole === 'SCORER' && '📋 OFFICIAL SCORER LOGIN'}
                   {activeRole === 'UMPIRE' && '⚖️ OFFICIAL UMPIRE LOGIN'}
                 </Text>
@@ -384,7 +384,7 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
             {/* Identifier Field */}
             <Text style={styles.label}>
               {activeRole === 'PLAYER' && 'Registered Player Email *'}
-              {activeRole === 'TEAM' && 'Registered Coach Email *'}
+              {activeRole === 'TEAM' && 'Registered Team Email *'}
               {activeRole === 'SCORER' && 'Official Scorer Email Address *'}
               {activeRole === 'UMPIRE' && 'Official Umpire Email Address *'}
             </Text>
@@ -512,7 +512,7 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
               ) : (
                 <Text style={styles.actionText}>
                   {activeRole === 'PLAYER' && 'Login Here (Player Portal)'}
-                  {activeRole === 'TEAM' && 'Login Here (Coach / Manager)'}
+                  {activeRole === 'TEAM' && 'Login Here (Team Manager)'}
                   {activeRole === 'SCORER' && 'Login Here (Scorer Panel)'}
                   {activeRole === 'UMPIRE' && 'Login Here (Umpire Panel)'}
                 </Text>

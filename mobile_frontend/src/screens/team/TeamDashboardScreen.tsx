@@ -1164,7 +1164,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
   const getPageTitle = (tab: TabType) => {
     switch (tab) {
-      case 'overview': return '⚡ Coach & Team Command Dashboard';
+      case 'overview': return '⚡ Team Command Dashboard';
       case 'team': return '🛡️ Official Club & Team Registration';
       case 'squad': return '👥 Official Team Squad Roster';
       case 'tournaments': return '🏆 Tournament & Championship Directory';
@@ -1175,8 +1175,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       case 'scorecard': return '📊 Official Match Scorecard Viewer';
       case 'statistics': return '📈 Team & Player Performance Statistics';
       case 'notifications': return '🔔 Association Notices & Circulars';
-      case 'profile': return '👤 Head Coach Profile & Settings';
-      default: return 'Coach & Team Portal';
+      case 'profile': return '👤 Team Manager Profile & Settings';
+      default: return 'Team Portal';
     }
   };
 
@@ -1193,7 +1193,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       case 'scorecard': return `Complete ball-by-ball innings records, batting totals, and bowling analyses`;
       case 'statistics': return `Real match-derived averages, win rates, and individual player milestones`;
       case 'notifications': return `Official association communications, bulletins, and administrative advisories`;
-      case 'profile': return `Manage permitted coach contact information, home ground, and captaincy`;
+      case 'profile': return `Manage permitted team manager contact information, home ground, and captaincy`;
       default: return '';
     }
   };
@@ -1512,8 +1512,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     );
   };
 
-  const renderPlayerFormFields = () => {
-    const isAdding = addPlayerModalVisible && !editPlayerModalVisible;
+  const renderPlayerFormFields = (mode: 'add' | 'edit' = 'edit') => {
+    const isAdding = mode === 'add';
     if (isAdding) {
       return (
         <View>
@@ -2063,7 +2063,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
               {!isDesktop ? 'CRICKET ASSOC.' : 'CRICKET ASSOCIATION'}
             </Text>
             <Text style={[styles.brandTitleSub, !isDesktop && { fontSize: 9.5 }]} numberOfLines={1}>
-              {!isDesktop ? `Team • ${teamName}` : `Official Team & Coach Portal • ${teamName}`}
+              {!isDesktop ? `Team • ${teamName}` : `Official Team Portal • ${teamName}`}
             </Text>
           </View>
         </View>
@@ -2088,7 +2088,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
             style={[styles.coachBadgeHeader, !isDesktop && { paddingHorizontal: 3, paddingVertical: 3, borderRadius: 16 }]}
             onPress={() => setActiveTab('profile')}
             activeOpacity={0.8}
-            accessibilityLabel="Coach Profile"
+            accessibilityLabel="Team Manager Profile"
           >
             <View style={styles.coachAvatarCircle}>
               {resolvePhotoUrl(profile?.photo || profile?.logo || profile?.image_path) ? (
@@ -2109,7 +2109,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                   {coachName}
                 </Text>
                 <Text style={styles.coachHeaderRole}>
-                  Head Coach • ID: {displayTeamId}
+                  Team Manager • ID: {displayTeamId}
                 </Text>
               </View>
             )}
@@ -2598,7 +2598,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                       <Text style={styles.cardTitle}>🔒 Security & Compliance Note</Text>
                       <Text style={styles.securityNote}>
                         Team name, Team ID, and administrative division can only be modified by the District Association
-                        Board. Any updates to team captaincy, home facilities, or coach phone numbers are saved directly to
+                        Board. Any updates to team captaincy, home facilities, or manager phone numbers are saved directly to
                         the official MongoDB association records.
                       </Text>
                     </View>
@@ -4410,26 +4410,26 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                     {/* Coach & Management Details */}
                     <View style={styles.card}>
                       <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle}>Head Coach & Management Profile</Text>
+                        <Text style={styles.cardTitle}>Team Manager & Management Profile</Text>
                         <TouchableOpacity style={styles.editBtnSmall} onPress={handleOpenEditProfile}>
                           <Text style={styles.editBtnSmallText}>Edit Details ✏️</Text>
                         </TouchableOpacity>
                       </View>
 
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Head Coach Name:</Text>
+                        <Text style={styles.detailLabel}>Team Manager Name:</Text>
                         <Text style={styles.detailValueBold}>{coachName}</Text>
                       </View>
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Registered Coach Email:</Text>
+                        <Text style={styles.detailLabel}>Registered Team Email:</Text>
                         <Text style={styles.detailValue}>{coachEmail}</Text>
                       </View>
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Coach Mobile / Phone:</Text>
+                        <Text style={styles.detailLabel}>Manager Mobile / Phone:</Text>
                         <Text style={styles.detailValueBold}>{coachPhone}</Text>
                       </View>
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Coach Coaching License:</Text>
+                        <Text style={styles.detailLabel}>Team Certification:</Text>
                         <Text style={styles.detailValue}>{certification}</Text>
                       </View>
                       <View style={styles.detailRow}>
@@ -4501,7 +4501,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} style={{ padding: 18, backgroundColor: '#ffffff' }}>
-              {renderPlayerFormFields()}
+              {renderPlayerFormFields('add')}
 
               {/* Feedback */}
               {playerFormFeedback ? (
@@ -4543,7 +4543,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
               </TouchableOpacity>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} style={{ padding: 18, backgroundColor: '#ffffff' }}>
-              {renderPlayerFormFields()}
+              {renderPlayerFormFields('edit')}
 
               {/* Feedback */}
               {playerFormFeedback ? (
@@ -4632,7 +4632,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
             <View style={styles.modalHeader}>
               <View>
                 <Text style={styles.modalHeaderTitle}>Edit Team Profile</Text>
-                <Text style={styles.modalHeaderSub}>Update permitted coach and captaincy information</Text>
+                <Text style={styles.modalHeaderSub}>Update permitted manager and captaincy information</Text>
               </View>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
@@ -4766,7 +4766,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
               {/* Editable Field: Coach Mobile (10-digit numbers only) */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Coach Mobile / Contact Phone * (10 Digits)</Text>
+                <Text style={styles.inputLabel}>Manager Mobile / Contact Phone * (10 Digits)</Text>
                 <TextInput
                   style={styles.inputField}
                   value={editCoachPhone}
@@ -5530,7 +5530,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
               <View style={styles.prefilledAlertBox}>
                 <Text style={styles.prefilledAlertTitle}>ℹ️ Auto-Populated Registered Team Details</Text>
                 <Text style={styles.prefilledAlertText}>
-                  Your existing logged-in club and coach credentials will be used for this official association registration.
+                  Your existing logged-in club and manager credentials will be used for this official association registration.
                 </Text>
               </View>
 
@@ -5541,8 +5541,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <View style={[styles.regFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.fieldLabel}>Head Coach</Text>
-                  <Text style={styles.fieldReadonlyVal}>{profile?.coachName || profile?.coach?.name || 'Coach'}</Text>
+                  <Text style={styles.fieldLabel}>Team Manager</Text>
+                  <Text style={styles.fieldReadonlyVal}>{profile?.coachName || profile?.coach?.name || 'Manager'}</Text>
                 </View>
                 <View style={[styles.regFieldGroup, { flex: 1 }]}>
                   <Text style={styles.fieldLabel}>Taluk / District</Text>
@@ -5552,11 +5552,11 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <View style={[styles.regFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.fieldLabel}>Coach Email</Text>
+                  <Text style={styles.fieldLabel}>Manager Email</Text>
                   <Text style={styles.fieldReadonlyVal}>{profile?.coachEmail || profile?.coach?.email || 'N/A'}</Text>
                 </View>
                 <View style={[styles.regFieldGroup, { flex: 1 }]}>
-                  <Text style={styles.fieldLabel}>Coach Mobile</Text>
+                  <Text style={styles.fieldLabel}>Manager Mobile</Text>
                   <Text style={styles.fieldReadonlyVal}>{profile?.coachPhone || profile?.coach_phone || 'N/A'}</Text>
                 </View>
               </View>
@@ -5626,7 +5626,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
             </View>
             <Text style={styles.logoutModalTitle}>Confirm Logout</Text>
             <Text style={styles.logoutModalSub}>
-              Are you sure you want to exit the Official Coach & Team Portal? All registered player records and updates are safely saved.
+              Are you sure you want to exit the Official Team Portal? All registered player records and updates are safely saved.
             </Text>
             <View style={styles.logoutModalActions}>
               <TouchableOpacity

@@ -1324,7 +1324,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           altIds: [id, t.id, t.teamId, t._id, t.mongoId].filter(Boolean).map(String),
           name: teamName || id,
           taluk: t.taluk || 'District League',
-          coachName: t.coach?.name || 'Head Coach',
+          coachName: t.coach?.name || 'Team Manager',
           coachEmail: t.coach?.email || `${(t.teamName || id).toLowerCase().replace(/\s+/g, '')}@cfvd.org`
         });
       } else if (id && nameKey && names.has(nameKey)) {
@@ -4694,7 +4694,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       style={[styles.searchInput, { minWidth: 0 }]}
                       value={teamSearchQuery}
                       onChangeText={setTeamSearchQuery}
-                      placeholder="Search by team name, coach or taluk..."
+                      placeholder="Search by team name, manager or taluk..."
                       placeholderTextColor="#94a3b8"
                     />
                   </View>
@@ -8591,7 +8591,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                   activeOpacity={0.8}
                                 >
                                   <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>🏏 {tm.name}</Text>
-                                  <Text style={{ fontSize: 11, color: '#64748b' }}>Coach: {tm.coachName} • {tm.taluk}</Text>
+                                  <Text style={{ fontSize: 11, color: '#64748b' }}>Manager: {tm.coachName} • {tm.taluk}</Text>
                                 </TouchableOpacity>
                               ))}
                           </ScrollView>
@@ -8667,7 +8667,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                   activeOpacity={0.8}
                                 >
                                   <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>🏏 {tm.name}</Text>
-                                  <Text style={{ fontSize: 11, color: '#64748b' }}>Coach: {tm.coachName} • {tm.taluk}</Text>
+                                  <Text style={{ fontSize: 11, color: '#64748b' }}>Manager: {tm.coachName} • {tm.taluk}</Text>
                                 </TouchableOpacity>
                               ))}
                           </ScrollView>

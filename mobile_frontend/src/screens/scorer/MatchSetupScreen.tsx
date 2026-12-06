@@ -1529,7 +1529,7 @@ export default function MatchSetupScreen() {
                 {/* Governance Notice */}
                 <View style={{ marginTop: 12, padding: 10, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' }}>
                   <Text style={{ fontSize: 11, color: '#64748b', lineHeight: 15 }}>
-                    🛡️ <Text style={{ fontWeight: '700', color: '#1e293b' }}>Official Squad Notice:</Text> Squad rosters are derived directly from approved team registrations. To add, edit, or substitute squad players, team coaches/managers must modify them through the <Text style={{ fontWeight: '700', color: '#b45309' }}>Team &amp; Coach Login Portal</Text>.
+                    🛡️ <Text style={{ fontWeight: '700', color: '#1e293b' }}>Official Squad Notice:</Text> Squad rosters are derived directly from approved team registrations. To add, edit, or substitute squad players, team managers must modify them through the <Text style={{ fontWeight: '700', color: '#b45309' }}>Team Login Portal</Text>.
                   </Text>
                 </View>
 

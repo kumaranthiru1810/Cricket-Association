@@ -191,7 +191,7 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
   onSelectTab,
   teamName = 'Team',
   teamPhoto = null,
-  coachName = 'Head Coach',
+  coachName = 'Team Manager',
   teamId = '',
   taluk = 'Virudhunagar',
   squadCount = 0,
@@ -269,7 +269,7 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
               {teamName}
             </Text>
             <Text style={styles.sidebarCoachName} numberOfLines={1}>
-              Coach: {coachName}
+              Manager: {coachName}
             </Text>
             <View style={styles.teamOfficialBadge}>
               <Text style={styles.teamOfficialBadgeText}>
@@ -425,7 +425,7 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
             <View style={styles.mobileDrawerHeader}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <ShieldIcon size={20} color="#f59e0b" />
-                <Text style={styles.mobileDrawerHeaderTitle}>Coach Portal Menu</Text>
+                <Text style={styles.mobileDrawerHeaderTitle}>Team Portal Menu</Text>
               </View>
               <TouchableOpacity
                 onPress={onCloseMobile}

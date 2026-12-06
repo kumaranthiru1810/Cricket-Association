@@ -270,20 +270,13 @@ async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId, 
 
   const userDoc = await db.models.User.findOne({
     $or: orConditions,
+    role: 'PLAYER',
     status: { $ne: 'DELETED' }
   })
     .select('id associationPlayerId name email mobile aadhaar role status email_verified photo image_path player_details')
     .lean();
 
   if (userDoc) {
-    if (String(userDoc.role || '').toUpperCase() !== 'PLAYER') {
-      return {
-        found: false,
-        verified: false,
-        code: 'NOT_PLAYER',
-        message: 'Player account not found. Please ask the player to register first.'
-      };
-    }
     if (userDoc.email_verified === false || !['APPROVED', 'ACTIVE'].includes(String(userDoc.status || '').toUpperCase())) {
       return {
         found: true,
@@ -324,6 +317,22 @@ async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId, 
     };
   }
 
+  // Reject if this phone/email belongs to a non-PLAYER account (e.g. Scorer, Umpire, Team, Admin)
+  const nonPlayerUser = await db.models.User.findOne({
+    $or: orConditions,
+    role: { $ne: 'PLAYER' },
+    status: { $ne: 'DELETED' }
+  }).select('id role').lean();
+
+  if (nonPlayerUser) {
+    return {
+      found: false,
+      verified: false,
+      code: 'NOT_PLAYER',
+      message: 'This player is not registered'
+    };
+  }
+
   const playerOrConditions = [];
   if (cleanId) playerOrConditions.push({ id: cleanId });
   if (cleanAssocId) playerOrConditions.push({ associationPlayerId: cleanAssocId });
@@ -349,6 +358,17 @@ async function getVerifiedPlayerProfile({ playerId, email, associationPlayerId, 
       };
     }
     const resolvedEmail = String(playerDoc.email || cleanEmail).trim().toLowerCase();
+    if (resolvedEmail) {
+      const linkedUser = await db.models.User.findOne({ email: resolvedEmail, status: { $ne: 'DELETED' } }).select('role status').lean();
+      if (linkedUser && String(linkedUser.role || '').toUpperCase() !== 'PLAYER') {
+        return {
+          found: false,
+          verified: false,
+          code: 'NOT_PLAYER',
+          message: 'This player is not registered'
+        };
+      }
+    }
     const teamsMap = await resolveExistingTeamsMap([resolvedEmail]);
     const rawPhone = playerDoc.phone || playerDoc.mobile || '';
     const rawAadhaar = playerDoc.aadhaar || '';
