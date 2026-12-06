@@ -367,10 +367,11 @@ async function request(endpoint: string, options: RequestInit = {}) {
       }
 
       if (!res.ok) {
-        const rawError = String(data.message || data.error || '');
+        const firstArrayErr = Array.isArray(data.errors) && data.errors.length > 0 ? String(data.errors[0]) : '';
+        const rawError = String(data.message || data.error || firstArrayErr || '');
         const isRawApiError =
           !rawError ||
-          /\/api\/|Cannot (GET|POST|PUT|PATCH|DELETE)|404 Not Found|HTTP \d{3}|Cannot read properties/i.test(rawError);
+          /Cannot (GET|POST|PUT|PATCH|DELETE)|404 Not Found/i.test(rawError);
         const friendlyMessage = isRawApiError
           ? (res.status === 404
               ? 'Requested service is currently unavailable. Please try again.'

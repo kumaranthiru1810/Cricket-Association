@@ -1998,6 +1998,8 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
       setShowApprovalPendingModal(true);
     } catch (err: any) {
       setIsLoading(false);
+      setTurnstileToken(null);
+      setTurnstileKey((k) => k + 1);
       setStatusMessage(err?.message || 'Team registration failed. Please try again.');
       setStatusType('error');
     }

@@ -29,7 +29,7 @@ router.post('/google/verify', authRateLimiter, validateBody(googleVerifySchema),
 router.post('/send-registration-otp', requireTurnstile, otpRequestRateLimiter, validateBody(otpRequestSchema), (req, res) => authController.requestRegistrationOtp(req, res));
 router.post('/verify-registration-otp', otpRateLimiter, validateBody(otpVerifySchema), (req, res) => authController.verifyRegistrationOtp(req, res));
 router.post('/check-registration-exists', requireTurnstile, authRateLimiter, (req, res) => authController.checkRegistrationExists(req, res));
-router.post('/check-team-exists', requireTurnstile, authRateLimiter, (req, res) => authController.checkTeamExists(req, res));
+router.post('/check-team-exists', authRateLimiter, (req, res) => authController.checkTeamExists(req, res));
 router.post('/check-player-email', requireTurnstile, authRateLimiter, (req, res) => authController.checkPlayerEmail(req, res));
 router.get('/search-registered-players', authRateLimiter, (req, res) => authController.searchRegisteredPlayers(req, res));
 router.post('/lookup-session', authRateLimiter, (req, res) => {

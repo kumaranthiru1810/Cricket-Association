@@ -115,7 +115,7 @@ class TeamRegistrationModel {
       id: regId,
       team_name: teamName.trim(),
       coach_name: cleanCoachName,
-      coach_email: cleanCoachEmail,
+      coach_email: cleanCoachEmail || undefined,
       coach_phone: cleanCoachPhone || null,
       coach_aadhaar: cleanCoachAadhaar || null,
       password_hash: computedPasswordHash,
