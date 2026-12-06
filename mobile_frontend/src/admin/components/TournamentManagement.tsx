@@ -240,7 +240,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   const [formRegEndDate, setFormRegEndDate] = useState<string>('');
   const [formVenue, setFormVenue] = useState<string>('Kamarajar District Stadium');
   const [formVenues, setFormVenues] = useState<string[]>(['Kamarajar District Stadium']);
-  const [venueSearchQuery, setVenueSearchQuery] = useState<string>('');
   const [formMaxTeams, setFormMaxTeams] = useState<string>('8');
   const [formMinTeams, setFormMinTeams] = useState<string>('2');
   const [formPointsWin, setFormPointsWin] = useState<string>('4');

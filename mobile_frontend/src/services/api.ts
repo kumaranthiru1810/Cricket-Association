@@ -1247,11 +1247,6 @@ export const ScorerApi = {
     return request(`/tournaments${q ? '?' + q : ''}`);
   },
 
-  getTournamentRoadmap: async (tournamentId?: string) => {
-    const q = tournamentId ? `?tournamentId=${encodeURIComponent(tournamentId)}` : '';
-    return request(`/portal/tournament-roadmap${q}`);
-  },
-
   getTournamentById: async (id: string) => {
     return request(`/tournaments/${id}`);
   },
