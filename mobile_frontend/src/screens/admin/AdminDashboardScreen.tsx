@@ -3278,27 +3278,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             ))}
           </TouchableOpacity>
 
-          {/* Tournament Records & Exports */}
-          <TouchableOpacity
-            style={[
-              styles.sidebarNavItem,
-              activeTab === 'records' && styles.sidebarNavItemTournamentsActive,
-              isCollapsed && styles.sidebarNavItemCollapsed
-            ]}
-            onPress={() => {
-              setActiveTab('records');
-              if (isMobileDrawer) setMobileSidebarOpen(false);
-            }}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="trophy-outline" size={18} color={activeTab === 'records' ? '#ffffff' : '#475569'} />
-            {!isCollapsed && (
-              <Text style={[styles.sidebarNavLabel, activeTab === 'records' && styles.sidebarNavLabelActive]}>
-                Tournament Records
-              </Text>
-            )}
-          </TouchableOpacity>
-
           {/* Activity Reports (Day / Month / Year) */}
           <TouchableOpacity
             style={[

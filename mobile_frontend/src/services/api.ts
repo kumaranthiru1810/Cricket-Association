@@ -2125,13 +2125,14 @@ export const TeamApi = {
   addPlayer: async (payload: {
     playerId?: string;
     associationPlayerId?: string;
-    name: string;
-    email: string;
+    name?: string;
+    email?: string;
     role?: string;
     jerseyNumber?: number;
     battingStyle?: string;
     bowlingStyle?: string;
     mobile?: string;
+    phone?: string;
     aadhaar?: string;
   }) => {
     return request('/team/players', {

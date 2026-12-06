@@ -1432,22 +1432,24 @@ router.post('/players', requireTeamAuth, async (req, res) => {
     const teamDoc = await Team.findOne({ $or: [{ id: teamId }, { team_id: teamId }] }).lean();
     const teamName = teamDoc?.name || req.team?.name || '';
 
-    const { playerId: reqPlayerId, associationPlayerId: reqAssocId, email, role, jerseyNumber, battingStyle, bowlingStyle, mobile, aadhaar } = req.body;
-    if (!reqPlayerId && !reqAssocId && (!email || !String(email).trim())) {
-      return res.status(400).json({ success: false, error: 'Please select a registered verified player (by ID, Association ID, or email).' });
+    const { playerId: reqPlayerId, associationPlayerId: reqAssocId, email, role, jerseyNumber, battingStyle, bowlingStyle, mobile, phone, aadhaar } = req.body;
+    const cleanPhone = String(phone || mobile || '').replace(/\D/g, '').slice(-10);
+    if (!reqPlayerId && !reqAssocId && cleanPhone.length !== 10 && (!email || !String(email).trim())) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid 10-digit player phone number.' });
     }
 
     const lookup = await playerLookupService.getVerifiedPlayerProfile({
       playerId: reqPlayerId,
       email,
-      associationPlayerId: reqAssocId
+      associationPlayerId: reqAssocId,
+      phone: cleanPhone || undefined,
     });
     if (!lookup.found || !lookup.verified || !lookup.player) {
-      const statusCode = lookup.code === 'NOT_FOUND' ? 404 : (lookup.code === 'NOT_VERIFIED' || lookup.code === 'INELIGIBLE' ? 403 : 400);
+      const statusCode = lookup.code === 'NOT_FOUND' ? 404 : (lookup.code === 'NOT_VERIFIED' || lookup.code === 'NOT_APPROVED' || lookup.code === 'INELIGIBLE' ? 403 : 400);
       return res.status(statusCode).json({
         success: false,
         code: lookup.code || 'INELIGIBLE',
-        error: lookup.message || 'Only verified registered players can be added to a team.'
+        error: lookup.message || 'This player is not registered'
       });
     }
 

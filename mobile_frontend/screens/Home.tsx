@@ -91,6 +91,25 @@ import {
 } from './home/HomeStaticData';
 import { styles } from './home/HomeStyles';
 
+const StatCountValue: React.FC<{
+  value: number | null | undefined;
+  reducedMotion: boolean;
+  isMobile: boolean;
+}> = ({ value, reducedMotion, isMobile }) => {
+  const counted = useCountUp(value, true, reducedMotion, 900);
+  return (
+    <Text style={{
+      fontFamily: PORTAL_FONTS.heading,
+      fontSize: isMobile ? 20 : 24,
+      fontWeight: '700',
+      color: PORTAL_COLORS.ink,
+      ...(PORTAL_FONTS.tabular as any),
+    }}>
+      {counted !== null ? counted : '—'}
+    </Text>
+  );
+};
+
 export default function HomeScreen() {
   const { navigate } = useAppNavigation();
   usePortalWebStyles();
@@ -515,6 +534,8 @@ export default function HomeScreen() {
 
   // State: Match Centre Filter & Pagination
   const [matchFilter, setMatchFilter] = useState<'all' | 'live' | 'upcoming' | 'postponed' | 'results'>('all');
+  const [matchCompetitionFilter, setMatchCompetitionFilter] = useState<string>('all');
+  const [matchTeamFilter, setMatchTeamFilter] = useState<string>('all');
   const [matchPage, setMatchPage] = useState<number>(1);
   const MATCHES_PER_PAGE = 6;
 
@@ -607,25 +628,69 @@ export default function HomeScreen() {
   const [portalTournaments, setPortalTournaments] = useState<any[]>([]);
   const [portalPointsTable, setPortalPointsTable] = useState<any[]>([]);
   const [tournamentPointsTable, setTournamentPointsTable] = useState<any[]>([]);
+  const [tournamentGroupTables, setTournamentGroupTables] = useState<Array<{ key: string; name: string; rows: any[] }>>([]);
   const [isLoadingPointsTable, setIsLoadingPointsTable] = useState<boolean>(false);
   const [portalTopBatsmen, setPortalTopBatsmen] = useState<any[]>([]);
   const [portalTopBowlers, setPortalTopBowlers] = useState<any[]>([]);
   const [portalTopFielders, setPortalTopFielders] = useState<any[]>([]);
   const [portalAllPlayers, setPortalAllPlayers] = useState<any[]>([]);
+  const [portalSummaryStats, setPortalSummaryStats] = useState<{
+    totalCompetitions: number | null;
+    completedMatches: number | null;
+    pendingMatches: number | null;
+    registeredClubs: number | null;
+    registeredPlayers: number | null;
+    scorers: number | null;
+    umpires: number | null;
+    grounds: number | null;
+  }>({
+    totalCompetitions: null,
+    completedMatches: null,
+    pendingMatches: null,
+    registeredClubs: null,
+    registeredPlayers: null,
+    scorers: null,
+    umpires: null,
+    grounds: null,
+  });
 
   const loadTournamentStandings = async (tournamentId: string) => {
     if (!tournamentId) return;
     try {
       setIsLoadingPointsTable(true);
-      const res = await ScorerApi.getTournamentPointsTable(tournamentId);
-      const rows = res?.points_table || res?.data || [];
-      if (Array.isArray(rows)) {
-        setTournamentPointsTable(rows);
+      let groupEntries: Array<{ key: string; name: string; rows: any[] }> = [];
+      try {
+        const gRes = await ScorerApi.getGroupPointsTable(tournamentId);
+        if (gRes && gRes.groups && typeof gRes.groups === 'object') {
+          const groupNames = gRes.group_names || {};
+          groupEntries = Object.entries(gRes.groups)
+            .filter(([, rows]) => Array.isArray(rows) && rows.length > 0)
+            .map(([key, rows]) => ({
+              key,
+              name: String(groupNames[key] || key).toUpperCase(),
+              rows: rows as any[],
+            }));
+        }
+      } catch (_gErr) {
+        // Fallback to flat points table below
+      }
+
+      if (groupEntries.length > 0) {
+        setTournamentGroupTables(groupEntries);
+        setTournamentPointsTable(groupEntries.flatMap(g => g.rows));
       } else {
-        setTournamentPointsTable([]);
+        setTournamentGroupTables([]);
+        const res = await ScorerApi.getTournamentPointsTable(tournamentId);
+        const rows = res?.points_table || res?.data || [];
+        if (Array.isArray(rows)) {
+          setTournamentPointsTable(rows);
+        } else {
+          setTournamentPointsTable([]);
+        }
       }
     } catch (err: any) {
       console.warn('Failed to load tournament points table:', err.message);
+      setTournamentGroupTables([]);
       setTournamentPointsTable([]);
     } finally {
       setIsLoadingPointsTable(false);
@@ -667,6 +732,42 @@ export default function HomeScreen() {
         }
         if (Array.isArray(res.data.allPlayers)) {
           setPortalAllPlayers(res.data.allPlayers);
+        }
+        if (res.data.summaryStats) {
+          setPortalSummaryStats({
+            totalCompetitions: res.data.summaryStats.totalCompetitions ?? fetchedTournaments.length,
+            completedMatches: res.data.summaryStats.completedMatches ?? 0,
+            pendingMatches: res.data.summaryStats.pendingMatches ?? 0,
+            registeredClubs: res.data.summaryStats.registeredClubs ?? (Array.isArray(res.data.pointsTable) ? res.data.pointsTable.length : 0),
+            registeredPlayers: res.data.summaryStats.registeredPlayers ?? 0,
+            scorers: res.data.summaryStats.scorers ?? 0,
+            umpires: res.data.summaryStats.umpires ?? 0,
+            grounds: res.data.summaryStats.grounds ?? 0,
+          });
+        } else {
+          // Fallback to existing Admin/Portal endpoints so counts populate immediately
+          Promise.all([
+            ScorerApi.getOfficials().catch(() => ({ officials: [] })),
+            ScorerApi.getVenues().catch(() => ({ venues: [] })),
+            fetch(`${API_URL}/portal/stats`).then(r => r.json()).catch(() => null),
+          ]).then(([offRes, venRes, statsRes]) => {
+            const officials = Array.isArray(offRes?.officials) ? offRes.officials : (Array.isArray(offRes) ? offRes : []);
+            const venues = Array.isArray(venRes?.venues) ? venRes.venues : (Array.isArray(venRes) ? venRes : []);
+            const playersList = Array.isArray(statsRes?.data?.batting) ? statsRes.data.batting : [];
+
+            const scorersCount = officials.filter((o: any) => String(o.role || '').toUpperCase() === 'SCORER').length;
+            const umpiresCount = officials.filter((o: any) => String(o.role || '').toUpperCase() === 'UMPIRE').length;
+
+            setPortalSummaryStats(prev => ({
+              ...prev,
+              totalCompetitions: prev.totalCompetitions ?? fetchedTournaments.length,
+              registeredClubs: prev.registeredClubs ?? (Array.isArray(res.data.pointsTable) ? res.data.pointsTable.length : 0),
+              registeredPlayers: prev.registeredPlayers ?? playersList.length,
+              scorers: prev.scorers ?? scorersCount,
+              umpires: prev.umpires ?? umpiresCount,
+              grounds: prev.grounds ?? venues.length,
+            }));
+          }).catch(() => {});
         }
       }
     } catch (err: any) {
@@ -859,12 +960,38 @@ export default function HomeScreen() {
   const [pointsTableKey, setPointsTableKey] = useState<string>('div1');
 
   // State: Performance Stats Filter (default to ⭐ ratings)
-  const [perfTab, setPerfTab] = useState<'ratings' | 'batting' | 'bowling' | 'fielding'>('ratings');
+  const [perfTab, setPerfTab] = useState<'batting' | 'bowling' | 'fielding'>('batting');
+  const [perfTeamFilter, setPerfTeamFilter] = useState<string>('all');
+  const [perfPlayerFilter, setPerfPlayerFilter] = useState<string>('all');
 
   // State: District Players
   const [playerFilter, setPlayerFilter] = useState<string>('all');
+  const [milestoneTournamentFilter, setMilestoneTournamentFilter] = useState<string>('all');
+  const [tournamentMilestones, setTournamentMilestones] = useState<any[]>([]);
+  const [isLoadingTournamentMilestones, setIsLoadingTournamentMilestones] = useState<boolean>(false);
   const [playerSearchQuery, setPlayerSearchQuery] = useState<string>('');
   const [selectedPlayerModal, setSelectedPlayerModal] = useState<DistrictPlayer | null>(null);
+
+  const loadTournamentMilestones = async (tournamentId: string) => {
+    if (!tournamentId || tournamentId === 'all') {
+      setTournamentMilestones([]);
+      return;
+    }
+    try {
+      setIsLoadingTournamentMilestones(true);
+      const res = await fetch(`${API_URL}/portal/tournaments/${encodeURIComponent(tournamentId)}/milestones`);
+      const data = await res.json().catch(() => null);
+      if (data && data.success && Array.isArray(data.milestones)) {
+        setTournamentMilestones(data.milestones);
+      } else {
+        setTournamentMilestones([]);
+      }
+    } catch (_e) {
+      setTournamentMilestones([]);
+    } finally {
+      setIsLoadingTournamentMilestones(false);
+    }
+  };
 
   // State: Operations Hub
   const [activeOpTab, setActiveOpTab] = useState<string>('admin');
@@ -925,41 +1052,35 @@ export default function HomeScreen() {
     Alert.alert('Toss Decision', `Toss Decision Recorded!\n\n${text}`);
   };
 
-  // District Special Milestone Players loaded strictly from Database (MongoDB)
-  const allDisplayPlayers = portalAllPlayers.filter(p => {
-    // Strictly exclude any player with 0 runs and 0 wickets (e.g. unplayed roster entries)
-    const runs = p.stats?.runs || 0;
-    const wkts = p.stats?.wkts || 0;
+  // District Special Milestone Players loaded strictly from Database (MongoDB) — NO 50s
+  const activeMilestoneSource = milestoneTournamentFilter === 'all' ? portalAllPlayers : tournamentMilestones;
+  const allDisplayPlayers = activeMilestoneSource.filter(p => {
+    const allowedTypes = new Set([
+      'century',
+      'five_wkts',
+      'top_scorer',
+      'top_wicket_taker',
+      'highest_sr',
+      'best_economy',
+      'highest_score',
+      'best_bowler',
+    ]);
+    if (p.milestoneType && allowedTypes.has(p.milestoneType)) return true;
     const hs = parseInt(p.stats?.hs || '0', 10);
-    const hasMilestone =
-      p.milestoneType ||
-      hs >= 50 ||
-      runs >= 50 ||
-      wkts >= 3 ||
-      (p.stats?.hundreds && p.stats.hundreds > 0) ||
-      (p.stats?.fifties && p.stats.fifties > 0) ||
-      (p.stats?.best && (p.stats.best.startsWith('3/') || p.stats.best.startsWith('4/') || p.stats.best.startsWith('5/')));
-    return !!hasMilestone;
+    const wkts = p.stats?.wkts || 0;
+    const has5W = wkts >= 5 || (p.stats?.best && parseInt(String(p.stats.best).split('/')[0], 10) >= 5);
+    return hs >= 100 || (p.stats?.hundreds && p.stats.hundreds > 0) || has5W;
   });
 
   const filteredPlayers = allDisplayPlayers.filter(p => {
     const hs = parseInt(p.stats?.hs || '0', 10);
-    const wkts = p.stats?.wkts || 0;
     const hundreds = p.stats?.hundreds || 0;
-    const fifties = p.stats?.fifties || 0;
 
     let matchesCategory = true;
     if (playerFilter === 'century') {
       matchesCategory = p.milestoneType === 'century' || hundreds > 0 || hs >= 100;
-    } else if (playerFilter === 'fifty') {
-      matchesCategory = p.milestoneType === 'fifty' || (fifties > 0 && hundreds === 0) || (hs >= 50 && hs < 100);
-    } else if (playerFilter === 'bowler') {
-      matchesCategory =
-        p.milestoneType === 'bowling_haul' ||
-        wkts >= 3 ||
-        (p.stats?.best && (p.stats.best.startsWith('3/') || p.stats.best.startsWith('4/') || p.stats.best.startsWith('5/')));
-    } else if (playerFilter === 'womens') {
-      matchesCategory = p.role === 'womens' || p.category === 'womens';
+    } else if (playerFilter !== 'all') {
+      matchesCategory = p.milestoneType === playerFilter;
     }
 
     const q = playerSearchQuery.toLowerCase().trim();
@@ -1174,14 +1295,14 @@ export default function HomeScreen() {
                   <View style={[styles.oasoPulseGoldDot, { backgroundColor: PORTAL_COLORS.yellow }]} />
                   <Text style={[
                     styles.oasoOverlineText,
-                    { color: PORTAL_COLORS.yellowDarkText },
+                    { color: PORTAL_COLORS.yellowDarkText, fontFamily: PORTAL_FONTS.heading, fontWeight: '900' },
                     isMobile && { textAlign: 'center', flexShrink: 1 },
-                    isSmallMobile && { fontSize: 9.5 }
+                    isSmallMobile && { fontSize: 10 }
                   ]}>
                     CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
                   </Text>
                   <View style={[styles.oasoAffiliatedBadge, { backgroundColor: PORTAL_COLORS.yellow }]}>
-                    <Text style={[styles.oasoAffiliatedBadgeText, { color: PORTAL_COLORS.ink }, isSmallMobile && { fontSize: 8.5 }]}>OFFICIAL UNIT</Text>
+                    <Text style={[styles.oasoAffiliatedBadgeText, { color: PORTAL_COLORS.ink, fontFamily: PORTAL_FONTS.heading, fontWeight: '900' }, isSmallMobile && { fontSize: 9 }]}>OFFICIAL UNIT</Text>
                   </View>
                 </View>
 
@@ -1308,14 +1429,23 @@ export default function HomeScreen() {
               </View>
 
               {/* Right Column: CFVD Temple Emblem (Fade + Scale 0.96 -> 1 in 600ms, no concentric rings) */}
-              <View style={[styles.oasoHeroCrestCol, isMobile && styles.oasoHeroCrestColMobile]}>
+              <View style={[styles.oasoHeroCrestCol, !isMobile && { marginLeft: 16 }, isMobile && styles.oasoHeroCrestColMobile]}>
                 <Reveal delay={120} distance={0} duration={600} immediate>
+                  {(() => {
+                    const heroCrestSize = isMobile
+                      ? Math.min(windowWidth * 0.84, 340)
+                      : isMd
+                        ? 270
+                        : isLg
+                          ? 340
+                          : 400;
+                    return (
                   <View
                     style={[
                       styles.stealthCrestWrapper,
                       {
-                        width: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
-                        height: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
+                        width: heroCrestSize,
+                        height: heroCrestSize,
                       }
                     ]}
                   >
@@ -1324,8 +1454,8 @@ export default function HomeScreen() {
                       style={[
                         styles.oasoCrestImage,
                         {
-                          width: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
-                          height: isMobile ? Math.min(windowWidth * 0.84, 340) : 440,
+                          width: heroCrestSize,
+                          height: heroCrestSize,
                         }
                       ]}
                       resizeMode="contain"
@@ -1358,6 +1488,8 @@ export default function HomeScreen() {
                       accessibilityLabel="Crest emblem center"
                     />
                   </View>
+                    );
+                  })()}
                 </Reveal>
 
                 <View style={[styles.oasoCrestFloatingBadge, { backgroundColor: PORTAL_COLORS.surface, borderColor: PORTAL_COLORS.border }]}>
@@ -1374,54 +1506,57 @@ export default function HomeScreen() {
                 paddingTop: 18,
                 borderTopWidth: 1,
                 borderTopColor: PORTAL_COLORS.border,
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                gap: 12,
-                justifyContent: 'space-between',
               }}>
-                {[
-                  { label: 'Sanctioned Tournaments', raw: portalTournaments.length > 0 ? portalTournaments.length : null },
-                  { label: 'Published Matches', raw: publicMatches.length > 0 ? publicMatches.length : null },
-                  { label: 'Standings Clubs', raw: portalPointsTable.length > 0 ? portalPointsTable.length : null },
-                  { label: 'Registered Stars', raw: portalAllPlayers.length > 0 ? portalAllPlayers.length : null },
-                ].map((stat, sIdx) => {
-                  const StatCountValue = () => {
-                    const counted = useCountUp(stat.raw, true, reducedMotion, 900);
-                    return (
-                      <Text style={{
-                        fontFamily: PORTAL_FONTS.heading,
-                        fontSize: isMobile ? 20 : 24,
-                        fontWeight: '700',
-                        color: PORTAL_COLORS.ink,
-                        ...(PORTAL_FONTS.tabular as any),
+                <Text style={{
+                  fontFamily: PORTAL_FONTS.heading,
+                  fontSize: isMobile ? 16 : 18,
+                  fontWeight: '800',
+                  color: PORTAL_COLORS.ink,
+                  letterSpacing: 1.2,
+                  textTransform: 'uppercase',
+                  marginBottom: 12,
+                }}>
+                  MATCH CENTER
+                </Text>
+                <View style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  justifyContent: 'space-between',
+                }}>
+                  {[
+                    { label: 'Total Competitions', raw: portalSummaryStats.totalCompetitions ?? (portalTournaments.length > 0 ? portalTournaments.length : null) },
+                    { label: 'Completed Matches', raw: portalSummaryStats.completedMatches ?? (hasLoadedMatchesOnceRef.current ? publicMatches.filter(m => ['completed', 'finished'].includes(String(m.status || m.rawStatus || '').toLowerCase())).length : null) },
+                    { label: 'Pending Matches', raw: portalSummaryStats.pendingMatches ?? (hasLoadedMatchesOnceRef.current ? publicMatches.filter(m => ['scheduled', 'upcoming'].includes(String(m.status || m.rawStatus || '').toLowerCase())).length : null) },
+                    { label: 'Registered Clubs', raw: portalSummaryStats.registeredClubs ?? (portalPointsTable.length > 0 ? portalPointsTable.length : null) },
+                    { label: 'Registered Players', raw: portalSummaryStats.registeredPlayers },
+                    { label: 'Scorers', raw: portalSummaryStats.scorers },
+                    { label: 'Umpires', raw: portalSummaryStats.umpires },
+                    { label: 'Grounds', raw: portalSummaryStats.grounds },
+                  ].map((stat, sIdx) => (
+                      <View key={sIdx} style={{
+                        flexGrow: 1,
+                        flexBasis: isMobile ? '47%' : '23%',
+                        minWidth: isMobile ? '46%' : 180,
+                        backgroundColor: PORTAL_COLORS.surface,
+                        borderRadius: 10,
+                        borderWidth: 1,
+                        borderColor: PORTAL_COLORS.border,
+                        padding: 14,
                       }}>
-                        {counted !== null ? counted : '—'}
-                      </Text>
-                    );
-                  };
-                  return (
-                    <View key={sIdx} style={{
-                      flex: 1,
-                      minWidth: isMobile ? '46%' : 180,
-                      backgroundColor: PORTAL_COLORS.surface,
-                      borderRadius: 10,
-                      borderWidth: 1,
-                      borderColor: PORTAL_COLORS.border,
-                      padding: 14,
-                    }}>
-                      <StatCountValue />
-                      <Text style={{
-                        fontFamily: PORTAL_FONTS.body,
-                        fontSize: 12,
-                        fontWeight: '600',
-                        color: PORTAL_COLORS.grey,
-                        marginTop: 2,
-                      }}>
-                        {stat.label}
-                      </Text>
-                    </View>
-                  );
-                })}
+                        <StatCountValue value={stat.raw} reducedMotion={reducedMotion} isMobile={isMobile} />
+                        <Text style={{
+                          fontFamily: PORTAL_FONTS.body,
+                          fontSize: 12,
+                          fontWeight: '600',
+                          color: PORTAL_COLORS.grey,
+                          marginTop: 2,
+                        }}>
+                          {stat.label}
+                        </Text>
+                      </View>
+                  ))}
+                </View>
               </View>
             </Reveal>
           </View>
@@ -1440,9 +1575,8 @@ export default function HomeScreen() {
           <View style={[styles.container, containerResponsiveStyle]}>
             <Reveal distance={24} duration={450}>
               <SectionHeader
-                label="OFFICIAL MATCH CENTRE"
-                title="Official Matches, Fixtures & Results"
-                description="Real-time coverage displaying match dates, times, venues, and assigned officials."
+                label="COMPETITIONS"
+                title="Matches & Fixtures"
                 align="center"
               />
             </Reveal>
@@ -1450,27 +1584,8 @@ export default function HomeScreen() {
             {/* Broadcast Match Highlights & Milestones Showcase */}
             <MatchHighlightsBanner />
 
-            {/* Filter Tabs */}
+            {/* Filter Tabs + Competition & Team Filters */}
             {(() => {
-              const getTodayDateStr = () => {
-                try {
-                  return new Intl.DateTimeFormat('en-CA', {
-                    timeZone: 'Asia/Kolkata',
-                    year: 'numeric',
-                    month: '2-digit',
-                    day: '2-digit'
-                  }).format(new Date());
-                } catch {
-                  const d = new Date();
-                  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                }
-              };
-              const todayStr = getTodayDateStr();
-              const isMatchDatePassed = (m: any) => {
-                const rawD = String(m.match_date || m.date || '').trim();
-                const isoDate = rawD.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
-                return Boolean(isoDate && isoDate < todayStr);
-              };
               const getMatchFlags = (m: any) => {
                 const s = (m.status || '').toLowerCase();
                 const raw = (m.rawStatus || '').toUpperCase();
@@ -1478,65 +1593,135 @@ export default function HomeScreen() {
                 const isCompleted = !isPostponed && (s === 'completed' || raw === 'COMPLETED');
                 const isCancelled = !isPostponed && (s === 'cancelled' || raw === 'CANCELLED' || raw === 'ABANDONED');
                 const isLive = !isPostponed && !isCompleted && !isCancelled && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
-                const isFinished = !isPostponed && !isCompleted && !isCancelled && !isLive && (
-                  s === 'finished' ||
-                  raw === 'FINISHED' ||
-                  ((s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED') && isMatchDatePassed(m))
-                );
-                const isUpcoming = !isPostponed && !isFinished && !isLive && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED');
+                const isFinished = !isPostponed && !isCompleted && !isCancelled && !isLive && (s === 'finished' || raw === 'FINISHED');
+                const isUpcoming = !isPostponed && !isCompleted && !isCancelled && !isLive && !isFinished && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || raw === 'UPCOMING');
                 return { isPostponed, isLive, isCompleted, isCancelled, isFinished, isUpcoming };
               };
 
-              const liveCount = publicMatches.filter(m => getMatchFlags(m).isLive).length;
-              const upcomingCount = publicMatches.filter(m => getMatchFlags(m).isUpcoming).length;
-              const postponedCount = publicMatches.filter(m => getMatchFlags(m).isPostponed).length;
-              const resultsCount = publicMatches.filter(m => {
+              const getMatchTournamentName = (m: any) => String(m.tournament_name || m.tournamentName || m.tournament || m.competition || '').trim();
+              const getMatchTeamA = (m: any) => String(m.teamA || m.team_a_name || '').trim();
+              const getMatchTeamB = (m: any) => String(m.teamB || m.team_b_name || '').trim();
+
+              const matchesCompetitionAndTeam = (m: any) => {
+                if (matchCompetitionFilter !== 'all') {
+                  const tName = getMatchTournamentName(m);
+                  const tId = String(m.tournament_id || '').trim();
+                  if (tName !== matchCompetitionFilter && tId !== matchCompetitionFilter) return false;
+                }
+                if (matchTeamFilter !== 'all') {
+                  const tA = getMatchTeamA(m);
+                  const tB = getMatchTeamB(m);
+                  if (tA !== matchTeamFilter && tB !== matchTeamFilter) return false;
+                }
+                return true;
+              };
+
+              const baseFilteredMatches = publicMatches.filter(matchesCompetitionAndTeam);
+              const liveCount = baseFilteredMatches.filter(m => getMatchFlags(m).isLive).length;
+              const upcomingCount = baseFilteredMatches.filter(m => getMatchFlags(m).isUpcoming).length;
+              const resultsCount = baseFilteredMatches.filter(m => {
                 const f = getMatchFlags(m);
                 return f.isCompleted || f.isCancelled || f.isFinished;
               }).length;
 
+              const competitionOptionsMap = new Map<string, string>();
+              portalTournaments.forEach((t: any) => {
+                const label = String(t.name || t.short_name || '').trim();
+                if (label) competitionOptionsMap.set(label, label);
+              });
+              publicMatches.forEach((m: any) => {
+                const label = getMatchTournamentName(m);
+                if (label) competitionOptionsMap.set(label, label);
+              });
+              const competitionOptions = [
+                { id: 'all', label: 'All Competitions' },
+                ...Array.from(competitionOptionsMap.keys()).map(name => ({ id: name, label: name }))
+              ];
+
+              const teamOptionsSet = new Set<string>();
+              publicMatches.forEach((m: any) => {
+                const tA = getMatchTeamA(m);
+                const tB = getMatchTeamB(m);
+                if (tA) teamOptionsSet.add(tA);
+                if (tB) teamOptionsSet.add(tB);
+              });
+              const teamOptions = [
+                { id: 'all', label: 'All Teams' },
+                ...Array.from(teamOptionsSet).sort().map(name => ({ id: name, label: name }))
+              ];
+
               return (
-                <View style={[styles.filterTabsRow, isSmallMobile && { gap: 6, marginBottom: 14 }]}>
-                  {[
-                    { id: 'all', short: `All (${publicMatches.length})`, full: `All Matches (${publicMatches.length})`, icon: 'grid-outline' },
-                    { id: 'live', short: `Live (${liveCount})`, full: `Live Matches (${liveCount})`, icon: 'ellipse', iconColor: '#ef4444' },
-                    { id: 'upcoming', short: `Upcoming (${upcomingCount})`, full: `Upcoming Fixtures (${upcomingCount})`, icon: 'calendar-outline' },
-                    { id: 'postponed', short: `Postponed (${postponedCount})`, full: `Postponed (${postponedCount})`, icon: 'pause-circle-outline' },
-                    { id: 'results', short: `Results (${resultsCount})`, full: `Recent Results (${resultsCount})`, icon: 'flag-outline' }
-                  ].map(f => (
-                    <TouchableOpacity
-                      key={f.id}
-                      style={[
-                        styles.filterTabBtn,
-                        matchFilter === f.id && styles.filterTabBtnActive,
-                        isSmallMobile && { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 18 }
-                      ]}
-                      onPress={() => {
-                        setMatchFilter(f.id as any);
+                <View style={{ marginBottom: 14 }}>
+                  <View style={[styles.filterTabsRow, isSmallMobile && { gap: 6, marginBottom: 10 }, { marginBottom: 10 }]}>
+                    {[
+                      { id: 'all', short: `All (${baseFilteredMatches.length})`, full: `All Matches (${baseFilteredMatches.length})`, icon: 'grid-outline' },
+                      { id: 'live', short: `Live (${liveCount})`, full: `Live Matches (${liveCount})`, icon: 'ellipse', iconColor: '#ef4444' },
+                      { id: 'upcoming', short: `Upcoming (${upcomingCount})`, full: `Upcoming Fixtures (${upcomingCount})`, icon: 'calendar-outline' },
+                      { id: 'results', short: `Results (${resultsCount})`, full: `Recent Results (${resultsCount})`, icon: 'flag-outline' }
+                    ].map(f => (
+                      <TouchableOpacity
+                        key={f.id}
+                        style={[
+                          styles.filterTabBtn,
+                          matchFilter === f.id && styles.filterTabBtnActive,
+                          isSmallMobile && { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 18 }
+                        ]}
+                        onPress={() => {
+                          setMatchFilter(f.id as any);
+                          setMatchPage(1);
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                          {f.icon && (
+                            <Ionicons
+                              name={f.icon as any}
+                              size={f.id === 'live' ? 8 : 12}
+                              color={matchFilter === f.id ? '#ffffff' : (f.iconColor || '#64748b')}
+                              style={{ marginRight: 5 }}
+                            />
+                          )}
+                          <Text
+                            style={[
+                              styles.filterTabBtnText,
+                              matchFilter === f.id && styles.filterTabBtnTextActive,
+                              isSmallMobile && { fontSize: 11 }
+                            ]}
+                          >
+                            {isSmallMobile ? f.short : f.full}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  <View style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    justifyContent: 'center',
+                    alignItems: 'center'
+                  }}>
+                    {renderSelectBox(
+                      'Competition',
+                      matchCompetitionFilter,
+                      competitionOptions,
+                      (id) => {
+                        setMatchCompetitionFilter(id);
                         setMatchPage(1);
-                      }}
-                    >
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        {f.icon && (
-                          <Ionicons
-                            name={f.icon as any}
-                            size={f.id === 'live' ? 8 : 12}
-                            color={matchFilter === f.id ? '#ffffff' : (f.iconColor || '#64748b')}
-                            style={{ marginRight: 5 }}
-                          />
-                        )}
-                        <Text
-                          style={[
-                            styles.filterTabBtnText,
-                            matchFilter === f.id && styles.filterTabBtnTextActive,
-                            isSmallMobile && { fontSize: 11 }
-                          ]}
-                        >
-                          {isSmallMobile ? f.short : f.full}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  ))}
+                      },
+                      isMobile ? 280 : 250
+                    )}
+                    {renderSelectBox(
+                      'Team Match',
+                      matchTeamFilter,
+                      teamOptions,
+                      (id) => {
+                        setMatchTeamFilter(id);
+                        setMatchPage(1);
+                      },
+                      isMobile ? 280 : 230
+                    )}
+                  </View>
                 </View>
               );
             })()}
@@ -1580,39 +1765,26 @@ export default function HomeScreen() {
 
             {/* Matches List Filtering and Reusable Pagination (8 matches per page) */}
             {!isLoadingMatches && !matchesError && (() => {
-              const getTodayDateStr = () => {
-                try {
-                  return new Intl.DateTimeFormat('en-CA', {
-                    timeZone: 'Asia/Kolkata',
-                    year: 'numeric',
-                    month: '2-digit',
-                    day: '2-digit'
-                  }).format(new Date());
-                } catch {
-                  const d = new Date();
-                  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                }
-              };
-              const todayStr = getTodayDateStr();
-              const isMatchDatePassed = (m: any) => {
-                const rawD = String(m.match_date || m.date || '').trim();
-                const isoDate = rawD.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
-                return Boolean(isoDate && isoDate < todayStr);
-              };
-
               const filteredList = publicMatches.filter(m => {
+                if (matchCompetitionFilter !== 'all') {
+                  const tName = String(m.tournament_name || m.tournamentName || m.tournament || m.competition || '').trim();
+                  const tId = String(m.tournament_id || '').trim();
+                  if (tName !== matchCompetitionFilter && tId !== matchCompetitionFilter) return false;
+                }
+                if (matchTeamFilter !== 'all') {
+                  const tA = String(m.teamA || m.team_a_name || '').trim();
+                  const tB = String(m.teamB || m.team_b_name || '').trim();
+                  if (tA !== matchTeamFilter && tB !== matchTeamFilter) return false;
+                }
+
                 const s = (m.status || '').toLowerCase();
                 const raw = (m.rawStatus || '').toUpperCase();
                 const isPostponed = s === 'postponed' || raw === 'POSTPONED' || !!m.isPostponed || !!m.postponement?.is_postponed;
                 const isCompleted = !isPostponed && (s === 'completed' || raw === 'COMPLETED');
                 const isCancelled = !isPostponed && (s === 'cancelled' || raw === 'CANCELLED' || raw === 'ABANDONED');
-                const isFinished = !isPostponed && !isCompleted && !isCancelled && (
-                  s === 'finished' ||
-                  raw === 'FINISHED' ||
-                  ((s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || s === 'live' || s === 'innings_break' || raw === 'LIVE' || raw === 'INNINGS_BREAK') && isMatchDatePassed(m))
-                );
-                const isLive = !isPostponed && !isFinished && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
-                const isUpcoming = !isPostponed && !isFinished && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED');
+                const isLive = !isPostponed && !isCompleted && !isCancelled && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
+                const isFinished = !isPostponed && !isCompleted && !isCancelled && !isLive && (s === 'finished' || raw === 'FINISHED');
+                const isUpcoming = !isPostponed && !isCompleted && !isCancelled && !isLive && !isFinished && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || raw === 'UPCOMING');
 
                 if (matchFilter === 'live') return isLive;
                 if (matchFilter === 'upcoming') return isUpcoming;
@@ -1662,13 +1834,9 @@ export default function HomeScreen() {
                     const isPostponed = s === 'postponed' || raw === 'POSTPONED' || !!m.isPostponed || !!m.postponement?.is_postponed;
                     const isCompleted = !isPostponed && (s === 'completed' || raw === 'COMPLETED');
                     const isCancelled = !isPostponed && (s === 'cancelled' || raw === 'CANCELLED' || raw === 'ABANDONED');
-                    const isFinished = !isPostponed && !isCompleted && !isCancelled && (
-                      s === 'finished' ||
-                      raw === 'FINISHED' ||
-                      ((s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || s === 'live' || s === 'innings_break' || raw === 'LIVE' || raw === 'INNINGS_BREAK') && isMatchDatePassed(m))
-                    );
-                    const isLive = !isPostponed && !isFinished && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
-                    const isUpcoming = !isPostponed && !isFinished && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED');
+                    const isFinished = !isPostponed && !isCompleted && !isCancelled && (s === 'finished' || raw === 'FINISHED');
+                    const isLive = !isPostponed && !isFinished && !isCompleted && !isCancelled && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
+                    const isUpcoming = !isPostponed && !isFinished && !isCompleted && !isCancelled && !isLive && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || raw === 'UPCOMING');
 
                     const teamAShort = m.teamAShort || (m.teamA ? m.teamA.slice(0, 3).toUpperCase() : 'TMA');
                     const teamBShort = m.teamBShort || (m.teamB ? m.teamB.slice(0, 3).toUpperCase() : 'TMB');
@@ -2091,161 +2259,6 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* ─── 5. SANCTIONED TOURNAMENTS ─────────────────────────────────── */}
-        <View
-          nativeID="cfvd-section-tournaments"
-          {...({ id: 'cfvd-section-tournaments' } as any)}
-          style={styles.section}
-          onLayout={e => {
-            const layout = e.nativeEvent.layout;
-            setSectionPositions(prev => ({ ...prev, tournaments: layout.y }));
-          }}
-        >
-          <View style={[styles.container, containerResponsiveStyle]}>
-            <Reveal distance={24} duration={450}>
-              <SectionHeader
-                label="LEAGUE STRUCTURE"
-                title="Official Sanctioned Tournaments"
-                description="Promoting multi-day red-ball cricket and white-ball collegiate and district leagues."
-                align="center"
-              />
-            </Reveal>
-
-            {isLoadingPortalData && portalTournaments.length === 0 ? (
-              <View style={[styles.grid2Col, isMobile && { flexDirection: 'column', flexWrap: 'nowrap' }]}>
-                {[0, 1].map((sk) => (
-                  <ShimmerSkeleton key={sk} height={220} width={isMobile ? '100%' : '48%'} borderRadius={10} />
-                ))}
-              </View>
-            ) : (() => {
-              const totalTournamentPages = Math.ceil(portalTournaments.length / TOURNAMENTS_PER_PAGE) || 1;
-              const safeTournamentPage = Math.min(tournamentPage, totalTournamentPages);
-              const paginatedTournaments = portalTournaments.slice(
-                (safeTournamentPage - 1) * TOURNAMENTS_PER_PAGE,
-                safeTournamentPage * TOURNAMENTS_PER_PAGE
-              );
-
-              return (
-                <>
-                  <View style={[styles.grid2Col, isMobile && { flexDirection: 'column', flexWrap: 'nowrap' }]}>
-                    {portalTournaments.length === 0 ? (
-                      <View style={{ width: '100%', padding: 28, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0' }}>
-                        <Ionicons name="trophy-outline" size={30} color="#94a3b8" style={{ marginBottom: 8 }} />
-                        <Text style={{ color: '#0f172a', fontWeight: '800', fontSize: 15 }}>No Official Tournaments Published Yet</Text>
-                        <Text style={{ color: '#64748b', fontSize: 12.5, textAlign: 'center', marginTop: 4 }}>
-                          Tournaments created by the association admin will appear here automatically.
-                        </Text>
-                      </View>
-                    ) : (
-                      paginatedTournaments.map((t: any, idx: number) => {
-                        const teamsCount = Array.isArray(t.teams) && t.teams.length > 0 ? t.teams.length : (t.max_teams || 16);
-                        const formatLabel = t.match_format || t.format || 'T20';
-                        const dateRange = t.start_date && t.end_date
-                          ? `${t.start_date} – ${t.end_date}`
-                          : (t.start_date || `Season ${t.season || '2026-27'}`);
-                        const statusLabel = (t.status || 'UPCOMING').replace(/_/g, ' ');
-                        const isOpenForReg = t.status === 'REGISTRATION_OPEN';
-
-                        return (
-                          <Reveal
-                            key={t.id || idx}
-                            delay={Math.min(idx, 7) * 70}
-                            distance={20}
-                            duration={450}
-                            style={[
-                              !isMobile && { flex: 1 },
-                              isMobile && { width: '100%' },
-                            ]}
-                          >
-                            <View
-                              style={[
-                                styles.tournamentCard,
-                                isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' },
-                                isSmallMobile && { padding: 12 }
-                              ]}
-                            >
-                            <View style={[styles.tBadgeWrap, { flexWrap: 'wrap' }]}>
-                              <Text style={styles.badgeGoldPill}>{t.category || 'District League'}</Text>
-                              <Text style={styles.badgeBluePill}>{formatLabel}{t.overs_per_match ? ` • ${t.overs_per_match} Ov` : ''}</Text>
-                              <Text style={t.status === 'ONGOING' || t.status === 'ACTIVE' ? styles.badgeGreenPill : styles.badgeRedPill}>
-                                {statusLabel}
-                              </Text>
-                            </View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 8 }}>
-                              <Ionicons name="trophy-outline" size={24} color="#0e184e" style={{ marginRight: 8 }} />
-                              <Text style={[styles.tourneyTitle, { flex: 1, marginBottom: 0 }]}>{t.name}</Text>
-                            </View>
-                            <Text style={styles.tourneySub}>
-                              {t.short_name ? `${t.short_name} • ` : ''}{t.ball_type || 'Leather Ball'} ({t.gender || 'Men'})
-                            </Text>
-                            <Text style={styles.tourneyDesc} numberOfLines={3}>
-                              {t.description || `Official ${formatLabel} competition sanctioned by the Cricket Association of Virudhunagar District.`}
-                            </Text>
-                            <View style={styles.tourneySpecs}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                                <Ionicons name="people-outline" size={13} color="#475569" style={{ marginRight: 6 }} />
-                                <Text style={styles.tourneySpecItem}>{teamsCount} Participating Teams</Text>
-                              </View>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                                <Ionicons name="calendar-outline" size={13} color="#475569" style={{ marginRight: 6 }} />
-                                <Text style={styles.tourneySpecItem}>{dateRange}</Text>
-                              </View>
-                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <Ionicons name="location-outline" size={13} color="#b45309" style={{ marginRight: 6 }} />
-                                <Text style={styles.tourneySpecItem}>{t.venue || 'Kamarajar District Stadium'}</Text>
-                              </View>
-                            </View>
-                            <View style={styles.tourneyFooter}>
-                              <TouchableOpacity
-                                style={styles.btnOutlineGoldSm}
-                                onPress={() => {
-                                  setPointsTableKey(t.id);
-                                  setStandingsPage(1);
-                                  loadTournamentStandings(t.id);
-                                  scrollToSection('pointsTable');
-                                }}
-                              >
-                                <Text style={styles.btnOutlineGoldSmText}>View Table</Text>
-                              </TouchableOpacity>
-                              <TouchableOpacity
-                                style={styles.btnPrimarySm}
-                                onPress={() => {
-                                  if (isOpenForReg) {
-                                    navigate('Registration');
-                                  } else {
-                                    scrollToSection('matchCentre');
-                                  }
-                                }}
-                              >
-                                <Text style={styles.btnPrimarySmText}>{isOpenForReg ? 'Register Team' : 'View Matches'}</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                          </Reveal>
-                        );
-                      })
-                    )}
-                  </View>
-
-                  <BootstrapPagination
-                    currentPage={safeTournamentPage}
-                    totalPages={totalTournamentPages}
-                    onPageChange={(p) => setTournamentPage(p)}
-                    totalItems={portalTournaments.length}
-                    pageSize={TOURNAMENTS_PER_PAGE}
-                    itemLabel="tournaments"
-                  />
-                </>
-              );
-            })()}
-          </View>
-        </View>
-
-        
-        {/* ─── 6. POINTS TABLE / STANDINGS ───────────────────────────────── */}
-        {/* 3D Tree-Based Championship Roadmap (Isolated Additive Section) */}
-        <ChampionshipTreeRoadmap />
-
         <View
           nativeID="cfvd-section-points-table"
           {...({ id: 'cfvd-section-points-table' } as any)}
@@ -2258,9 +2271,8 @@ export default function HomeScreen() {
           <View style={[styles.container, containerResponsiveStyle]}>
             <Reveal distance={24} duration={450}>
               <SectionHeader
-                label="LEAGUE STANDINGS"
-                title="Official League Points Table 2026-27"
-                description="Updated in accordance with official District Federation League points calculation rules."
+                label="STANDINGS"
+                title="Points Table"
                 align="center"
               />
             </Reveal>
@@ -2321,35 +2333,78 @@ export default function HomeScreen() {
               );
             })()}
 
-            {/* Standings Table with Reusable Pagination (8 teams per page) */}
+            {/* Group-Wise Standings Table (P W L T NR FOR AGAINST NRR POINTS) */}
             {(() => {
-              const rawStandingsList = portalTournaments.length > 0
+              const sQuery = standingsSearchQuery.trim().toLowerCase();
+              const matchesTeamQuery = (r: any) => !sQuery ||
+                (r.team_name || r.teamName || r.name || '').toLowerCase().includes(sQuery) ||
+                (r.shortName || r.short_name || '').toLowerCase().includes(sQuery) ||
+                (r.sub || '').toLowerCase().includes(sQuery);
+
+              const formatCricketOvers = (dec: any) => {
+                const val = Number(dec) || 0;
+                if (val <= 0) return '0.0';
+                const whole = Math.floor(val);
+                const balls = Math.round((val - whole) * 6);
+                if (balls >= 6) return `${whole + 1}.0`;
+                return `${whole}.${balls}`;
+              };
+
+              const computeRowMetrics = (row: any, idx: number) => {
+                const standNum = row.position || row.pos || row.stand || (idx + 1);
+                const teamTitle = row.team_name || row.teamName || row.name || 'District Club';
+                const pPlayed = row.played ?? row.p ?? 0;
+                const pWon = row.won ?? row.w ?? 0;
+                const pLost = row.lost ?? row.l ?? 0;
+                const pTied = row.tied ?? row.t ?? 0;
+                const pNr = row.no_result ?? row.nr ?? 0;
+
+                const runsFor = Number(row.runs_scored ?? row.runs_for ?? 0);
+                const oversFaced = Number(row.overs_faced ?? 0);
+                const runsAgainst = Number(row.runs_conceded ?? row.runs_against ?? 0);
+                const oversBowled = Number(row.overs_bowled ?? 0);
+
+                const forStr = `${runsFor}/${formatCricketOvers(oversFaced)}`;
+                const againstStr = `${runsAgainst}/${formatCricketOvers(oversBowled)}`;
+
+                // Calculate NRR from FOR and AGAINST
+                let pNrr = '+0.000';
+                if (oversFaced > 0 || oversBowled > 0) {
+                  const forRate = oversFaced > 0 ? (runsFor / oversFaced) : 0;
+                  const againstRate = oversBowled > 0 ? (runsAgainst / oversBowled) : 0;
+                  const nrrVal = forRate - againstRate;
+                  pNrr = nrrVal > 0 ? `+${nrrVal.toFixed(3)}` : nrrVal.toFixed(3);
+                } else if (row.nrr_formatted) {
+                  pNrr = row.nrr_formatted;
+                } else if (typeof row.nrr === 'number') {
+                  pNrr = row.nrr > 0 ? `+${row.nrr.toFixed(3)}` : row.nrr.toFixed(3);
+                }
+
+                const pPts = row.points ?? row.pts ?? 0;
+                return { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts };
+              };
+
+              const rawFallbackList = portalTournaments.length > 0
                 ? (tournamentPointsTable.length > 0 ? tournamentPointsTable : portalPointsTable)
                 : portalPointsTable;
-              const sQuery = standingsSearchQuery.trim().toLowerCase();
-              const fullStandingsList = sQuery
-                ? rawStandingsList.filter((r: any) =>
-                    (r.team_name || r.teamName || r.name || '').toLowerCase().includes(sQuery) ||
-                    (r.shortName || r.short_name || '').toLowerCase().includes(sQuery) ||
-                    (r.sub || '').toLowerCase().includes(sQuery)
-                  )
-                : rawStandingsList;
-              const totalStandingsPages = Math.ceil(fullStandingsList.length / STANDINGS_PER_PAGE) || 1;
-              const safeStandingsPage = Math.min(standingsPage, totalStandingsPages);
-              const paginatedStandings = fullStandingsList.slice(
-                (safeStandingsPage - 1) * STANDINGS_PER_PAGE,
-                safeStandingsPage * STANDINGS_PER_PAGE
-              );
+
+              const groupsToRender = tournamentGroupTables.length > 0
+                ? tournamentGroupTables
+                    .map(g => ({ ...g, rows: g.rows.filter(matchesTeamQuery) }))
+                    .filter(g => g.rows.length > 0)
+                : (rawFallbackList.filter(matchesTeamQuery).length > 0
+                    ? [{ key: 'overall', name: 'STANDINGS', rows: rawFallbackList.filter(matchesTeamQuery) }]
+                    : []);
 
               return (
-                <View style={{ width: '100%' }}>
+                <View style={{ width: '100%', gap: 18 }}>
                   {isLoadingPointsTable ? (
-                    <View style={{ maxWidth: 820, width: '100%', alignSelf: 'center', gap: 10 }}>
+                    <View style={{ maxWidth: 960, width: '100%', alignSelf: 'center', gap: 10 }}>
                       {[0, 1, 2, 3, 4].map((sk) => (
                         <ShimmerSkeleton key={sk} height={46} width="100%" borderRadius={8} />
                       ))}
                     </View>
-                  ) : fullStandingsList.length === 0 ? (
+                  ) : groupsToRender.length === 0 ? (
                     <View style={{ padding: 28, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', maxWidth: 820, width: '100%', alignSelf: 'center' }}>
                       <Ionicons name="podium-outline" size={28} color="#94a3b8" style={{ marginBottom: 8 }} />
                       <Text style={{ color: '#0f172a', fontWeight: '800', fontSize: 14 }}>No Standings Available Yet</Text>
@@ -2357,247 +2412,111 @@ export default function HomeScreen() {
                         Points table will update automatically once teams and matches are recorded in this tournament.
                       </Text>
                     </View>
-                  ) : isMobile ? (
-                    /* Mobile Responsive Standings View - 100% Screen Width, Zero Horizontal Scroll */
-                    <View style={styles.mobileStandingsBox}>
-                      {paginatedStandings.map((row: any, idx: number) => {
-                        const globalIdx = (safeStandingsPage - 1) * STANDINGS_PER_PAGE + idx;
-                        const standNum = row.position || row.pos || row.stand || (globalIdx + 1);
-                        const isGold = standNum === 1;
-                        const isSilver = standNum === 2;
-                        const isBronze = standNum === 3;
-                        const teamTitle = row.team_name || row.teamName || row.name || 'District Club';
-                        const teamSubtitle = row.sub || (standNum <= 2 ? 'Qualified for Knockouts' : 'In Contention');
-                        const pPlayed = row.played ?? row.p ?? 0;
-                        const pWon = row.won ?? row.w ?? 0;
-                        const pLost = row.lost ?? row.l ?? 0;
-                        const pNr = row.no_result ?? row.nr ?? row.tied ?? 0;
-                        const pNrr = row.nrr_formatted || (typeof row.nrr === 'number' ? (row.nrr > 0 ? `+${row.nrr.toFixed(3)}` : row.nrr.toFixed(3)) : (row.nrr ?? '+0.000'));
-                        const pPts = row.points ?? row.pts ?? 0;
-                        const pForm = Array.isArray(row.recent_form) ? row.recent_form : (Array.isArray(row.form) ? row.form : []);
+                  ) : groupsToRender.map((grp) => (
+                    <View key={grp.key} style={{ width: '100%' }}>
+                      {isMobile ? (
+                        <View style={styles.mobileStandingsBox}>
+                          <View style={{ backgroundColor: '#0e184e', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, marginBottom: 8 }}>
+                            <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 12.5, textAlign: 'center', letterSpacing: 0.8 }}>{grp.name}</Text>
+                          </View>
+                          {grp.rows.map((row: any, idx: number) => {
+                            const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, idx);
+                            return (
+                              <View key={row.team_id || row.teamId || idx} style={[styles.mobileStandingsCard, standNum <= 2 && styles.mobileStandingsCardQualified]}>
+                                <View style={styles.mobileStandingsCardTop}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
+                                    <View style={[styles.rankBadge, standNum === 1 ? styles.rankBadgeGold : standNum === 2 ? styles.rankBadgeSilver : standNum === 3 ? styles.rankBadgeBronze : null, { marginRight: 8, width: 24, height: 24, borderRadius: 12 }]}>
+                                      <Text style={styles.rankBadgeText}>{standNum}</Text>
+                                    </View>
+                                    <Text style={styles.pointsTeamName} numberOfLines={2}>{teamTitle}</Text>
+                                  </View>
+                                  <View style={styles.mobilePtsBadge}>
+                                    <Text style={styles.mobilePtsBadgeNum}>{pPts}</Text>
+                                    <Text style={styles.mobilePtsBadgeLabel}>PTS</Text>
+                                  </View>
+                                </View>
+                                <View style={styles.mobileStandingsCardDivider} />
+                                <View style={[styles.mobileStandingsCardStatsRow, { flexWrap: 'wrap', gap: 8 }]}>
+                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>P</Text><Text style={styles.mobileStatVal}>{pPlayed}</Text></View>
+                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>W</Text><Text style={[styles.mobileStatVal, { color: '#16a34a', fontWeight: '800' }]}>{pWon}</Text></View>
+                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>L</Text><Text style={[styles.mobileStatVal, { color: '#dc2626' }]}>{pLost}</Text></View>
+                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>T</Text><Text style={styles.mobileStatVal}>{pTied}</Text></View>
+                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>NR</Text><Text style={styles.mobileStatVal}>{pNr}</Text></View>
+                                </View>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+                                  <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>FOR: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{forStr}</Text></Text>
+                                  <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>AGAINST: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{againstStr}</Text></Text>
+                                  <Text style={{ fontSize: 11, color: '#0284c7', fontWeight: '800' }}>NRR: {pNrr}</Text>
+                                </View>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      ) : (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1, width: '100%' }}>
+                          <View style={styles.tableBox}>
+                            <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0 }]}>
+                              <Text style={[styles.tableTh, { width: 55, textAlign: 'center', color: '#ffffff' }]}>POS</Text>
+                              <Text style={[styles.tableTh, { flex: 2.5, minWidth: 230, color: '#ffffff' }]}>TEAM</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>P</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>W</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>L</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>T</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
+                              <Text style={[styles.tableTh, { flex: 1.0, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
+                              <Text style={[styles.tableTh, { flex: 1.0, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
+                              <Text style={[styles.tableTh, { flex: 0.75, minWidth: 72, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 60, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
+                            </View>
 
-                        return (
-                          <View key={row.team_id || row.teamId || idx} style={[styles.mobileStandingsCard, standNum <= 3 && styles.mobileStandingsCardQualified]}>
-                            <View style={styles.mobileStandingsCardTop}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
+                            <View style={{ paddingVertical: 8, backgroundColor: '#f8fafc', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', alignItems: 'center' }}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0e184e', letterSpacing: 1 }}>{grp.name}</Text>
+                            </View>
+
+                            {grp.rows.map((row: any, idx: number) => {
+                              const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, idx);
+                              return (
                                 <View
+                                  key={row.team_id || row.teamId || idx}
                                   style={[
-                                    styles.rankBadge,
-                                    isGold
-                                      ? styles.rankBadgeGold
-                                      : isSilver
-                                        ? styles.rankBadgeSilver
-                                        : isBronze
-                                          ? styles.rankBadgeBronze
-                                          : null,
-                                    { marginRight: 8, width: 24, height: 24, borderRadius: 12 }
+                                    styles.tableRow,
+                                    idx % 2 === 1 && styles.tableRowAlt,
                                   ]}
                                 >
-                                  <Text style={styles.rankBadgeText}>{standNum}</Text>
-                                </View>
-                                {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
-                                  <Image
-                                    source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
-                                    style={{ width: 24, height: 24, borderRadius: 4, marginRight: 8, resizeMode: 'cover' }}
-                                  />
-                                ) : null}
-                                <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
-                                  <Text style={styles.pointsTeamName} numberOfLines={1}>{teamTitle}</Text>
-                                  <Text style={styles.pointsTeamSub} numberOfLines={1}>{teamSubtitle}</Text>
-                                </View>
-                              </View>
-                              <View style={styles.mobilePtsBadge}>
-                                <Text style={styles.mobilePtsBadgeNum}>{pPts}</Text>
-                                <Text style={styles.mobilePtsBadgeLabel}>PTS</Text>
-                              </View>
-                            </View>
-
-                            <View style={styles.mobileStandingsCardDivider} />
-
-                            <View style={styles.mobileStandingsCardStatsRow}>
-                              <View style={styles.mobileStandingsStatItem}>
-                                <Text style={styles.mobileStatLabel}>P</Text>
-                                <Text style={styles.mobileStatVal}>{pPlayed}</Text>
-                              </View>
-                              <View style={styles.mobileStandingsStatItem}>
-                                <Text style={styles.mobileStatLabel}>W</Text>
-                                <Text style={[styles.mobileStatVal, { color: '#16a34a', fontWeight: '800' }]}>{pWon}</Text>
-                              </View>
-                              <View style={styles.mobileStandingsStatItem}>
-                                <Text style={styles.mobileStatLabel}>L</Text>
-                                <Text style={[styles.mobileStatVal, { color: '#dc2626' }]}>{pLost}</Text>
-                              </View>
-                              <View style={styles.mobileStandingsStatItem}>
-                                <Text style={styles.mobileStatLabel}>NR</Text>
-                                <Text style={styles.mobileStatVal}>{pNr}</Text>
-                              </View>
-                              <View style={[styles.mobileStandingsStatItem, { flex: 1.3 }]}>
-                                <Text style={styles.mobileStatLabel}>NRR</Text>
-                                <Text style={[styles.mobileStatVal, { color: '#0284c7', fontWeight: '700' }]}>{pNrr}</Text>
-                              </View>
-                              <View style={styles.mobileStandingsFormCol}>
-                                <Text style={[styles.mobileStatLabel, { textAlign: 'right', marginBottom: 2 }]}>FORM</Text>
-                                <View style={{ flexDirection: 'row', gap: 3, justifyContent: 'flex-end' }}>
-                                  {pForm.slice(0, 4).map((f: string, fi: number) => (
-                                    <View
-                                      key={fi}
-                                      style={[
-                                        styles.formPillSm,
-                                        String(f).toLowerCase() === 'w'
-                                          ? styles.formPillW
-                                          : String(f).toLowerCase() === 'l'
-                                            ? styles.formPillL
-                                            : styles.formPillNR
-                                      ]}
-                                    >
-                                      <Text style={styles.formPillTextSm}>{String(f).toUpperCase()}</Text>
-                                    </View>
-                                  ))}
-                                </View>
-                              </View>
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    /* Desktop Wide Tabular View */
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1, width: '100%' }}>
-                      <View style={styles.tableBox}>
-                        <View style={styles.tableHeaderRow}>
-                        <Text style={[styles.tableTh, { width: 60, textAlign: 'center' }]}>Stand</Text>
-                        <Text style={[styles.tableTh, { flex: 2.4, minWidth: 220 }]}>Team / Club / College</Text>
-                        <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>P</Text>
-                        <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>W</Text>
-                        <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>L</Text>
-                        <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>NR</Text>
-                        <Text style={[styles.tableTh, { flex: 0.6, minWidth: 60, textAlign: 'center' }]}>Bonus</Text>
-                        <Text style={[styles.tableTh, { flex: 0.8, minWidth: 75, textAlign: 'center' }]}>NRR</Text>
-                        <Text style={[styles.tableTh, { flex: 0.6, minWidth: 55, textAlign: 'center', color: '#0e184e', fontWeight: '800' }]}>PTS</Text>
-                        <Text style={[styles.tableTh, { flex: 1.2, minWidth: 130, textAlign: 'center' }]}>Recent Form</Text>
-                      </View>
-
-                      {paginatedStandings.map((row: any, idx: number) => {
-                        const globalIdx = (safeStandingsPage - 1) * STANDINGS_PER_PAGE + idx;
-                        const standNum = row.position || row.pos || row.stand || (globalIdx + 1);
-                        const isGold = standNum === 1;
-                        const isSilver = standNum === 2;
-                        const isBronze = standNum === 3;
-                        const teamTitle = row.team_name || row.teamName || row.name || 'District Club';
-                        const teamSubtitle = row.sub || (standNum <= 2 ? 'Qualified for Knockouts' : 'In Contention');
-                        const pPlayed = row.played ?? row.p ?? 0;
-                        const pWon = row.won ?? row.w ?? 0;
-                        const pLost = row.lost ?? row.l ?? 0;
-                        const pNr = row.no_result ?? row.nr ?? row.tied ?? 0;
-                        const pBonus = row.bonus ?? 0;
-                        const pNrr = row.nrr_formatted || (typeof row.nrr === 'number' ? (row.nrr > 0 ? `+${row.nrr.toFixed(3)}` : row.nrr.toFixed(3)) : (row.nrr ?? '+0.000'));
-                        const pPts = row.points ?? row.pts ?? 0;
-                        const pForm = Array.isArray(row.recent_form) ? row.recent_form : (Array.isArray(row.form) ? row.form : []);
-
-                        const maxPts = Math.max(2, ...paginatedStandings.map((r: any) => Number(r.points ?? r.pts ?? 0)));
-                        const ptsRatio = Math.max(0.06, Math.min(1, Number(pPts) / maxPts));
-
-                        return (
-                          <Reveal
-                            key={row.team_id || row.teamId || idx}
-                            delay={Math.min(idx, 7) * 55}
-                            distance={14}
-                            duration={380}
-                          >
-                            <View
-                              style={[
-                                styles.tableRow,
-                                idx % 2 === 1 && styles.tableRowAlt,
-                                standNum <= 3 && styles.tableRowQualified
-                              ]}
-                            >
-                            <View style={{ width: 60, alignItems: 'center' }}>
-                              <View
-                                style={[
-                                  styles.rankBadge,
-                                  isGold
-                                    ? styles.rankBadgeGold
-                                    : isSilver
-                                      ? styles.rankBadgeSilver
-                                      : isBronze
-                                        ? styles.rankBadgeBronze
-                                        : null
-                                ]}
-                              >
-                                <Text style={styles.rankBadgeText}>{standNum}</Text>
-                              </View>
-                            </View>
-                            <View style={{ flex: 2.4, minWidth: 220, flexDirection: 'row', alignItems: 'center' }}>
-                              {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
-                                <Image
-                                  source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
-                                  style={{ width: 24, height: 24, borderRadius: 4, marginRight: 8, resizeMode: 'cover' }}
-                                />
-                              ) : null}
-                              <View style={{ flex: 1 }}>
-                                <Text style={styles.pointsTeamName}>{teamTitle}</Text>
-                                <Text style={styles.pointsTeamSub}>{teamSubtitle}</Text>
-                              </View>
-                            </View>
-                            <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{pPlayed}</Text>
-                            <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
-                            <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{pLost}</Text>
-                            <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center', color: '#1e293b' }]}>
-                              {pNr}
-                            </Text>
-                            <Text style={[styles.tableTd, { flex: 0.6, minWidth: 60, textAlign: 'center' }]}>{pBonus}</Text>
-                            <Text style={[styles.tableTd, { flex: 0.8, minWidth: 75, textAlign: 'center' }]}>{pNrr}</Text>
-                            <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '800', ...(PORTAL_FONTS.tabular as any) }]}>
-                              {pPts}
-                            </Text>
-                            <View style={{ flex: 1.2, minWidth: 130, alignItems: 'center', gap: 5 }}>
-                              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
-                                {pForm.map((f: string, fi: number) => (
-                                  <View
-                                    key={fi}
-                                    style={[
-                                      styles.formPill,
-                                      String(f).toLowerCase() === 'w'
-                                        ? styles.formPillW
-                                        : String(f).toLowerCase() === 'l'
-                                          ? styles.formPillL
-                                          : styles.formPillNR
-                                    ]}
-                                  >
-                                    <Text style={styles.formPillText}>{String(f).toUpperCase()}</Text>
+                                  <Text style={[styles.tableTd, { width: 55, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
+                                  <View style={{ flex: 2.5, minWidth: 230, flexDirection: 'row', alignItems: 'center' }}>
+                                    {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
+                                      <Image
+                                        source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
+                                        style={{ width: 22, height: 22, borderRadius: 4, marginRight: 8, resizeMode: 'cover' }}
+                                      />
+                                    ) : null}
+                                    <Text style={[styles.pointsTeamName, { textTransform: 'uppercase' }]} numberOfLines={1}>{teamTitle}</Text>
                                   </View>
-                                ))}
-                              </View>
-                              <View style={{ width: '80%' }}>
-                                <AnimatedProgressBar
-                                  progress={ptsRatio}
-                                  color={standNum <= 2 ? PORTAL_COLORS.yellow : '#D4CBB3'}
-                                  height={4}
-                                />
-                              </View>
-                            </View>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pPlayed}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pLost}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pTied}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pNr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 1.0, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 1.0, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.75, minWidth: 72, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 60, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                </View>
+                              );
+                            })}
                           </View>
-                          </Reveal>
-                        );
-                      })}
+                        </ScrollView>
+                      )}
                     </View>
-                  </ScrollView>
-                )}
-
-                  {/* Reusable Bootstrap Pagination Component */}
-                  <BootstrapPagination
-                    currentPage={safeStandingsPage}
-                    totalPages={totalStandingsPages}
-                    onPageChange={(p) => setStandingsPage(p)}
-                    totalItems={fullStandingsList.length}
-                    pageSize={STANDINGS_PER_PAGE}
-                    itemLabel="teams"
-                  />
+                  ))}
                 </View>
               );
             })()}
           </View>
         </View>
+
+        
 
         {/* ─── 7. PLAYER PERFORMANCE RECORDS ─────────────────────────────── */}
         <View
@@ -2612,9 +2531,8 @@ export default function HomeScreen() {
           <View style={[styles.container, containerResponsiveStyle]}>
             <Reveal distance={24} duration={450}>
               <SectionHeader
-                label="PERFORMANCE RECORDS"
-                title="Season 2026-27 Player Performance"
-                description="Batting, bowling, and fielding statistics across official district competitions."
+                label="RECORDS"
+                title="Best Performance"
                 align="center"
               />
             </Reveal>
@@ -2661,74 +2579,102 @@ export default function HomeScreen() {
 
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
                 {renderSelectBox(
-                  'Stats',
+                  'Category',
                   perfTab,
                   [
-                    { id: 'ratings', label: 'Performance Ratings (0–10)' },
-                    { id: 'batting', label: 'Batting Stats (Runs, 50/100s)' },
-                    { id: 'bowling', label: 'Bowling Stats (Runs, 3w/5w)' },
-                    { id: 'fielding', label: 'Fielding Stats (Catches, Stumpings)' }
+                    { id: 'batting', label: 'Batting' },
+                    { id: 'bowling', label: 'Bowling' },
+                    { id: 'fielding', label: 'Dismissal' }
                   ],
                   (id) => {
                     setPerfTab(id as any);
-                    setPerfRatingsPage(1);
                     setPerfBattingPage(1);
                     setPerfBowlingPage(1);
                     setPerfFieldingPage(1);
                   },
-                  230
-                )}
-
-                {perfTab === 'ratings' && renderSelectBox(
-                  'Category',
-                  ratingCategory,
-                  [
-                    { id: 'overall', label: 'Overall' },
-                    { id: 'batting', label: 'Batting' },
-                    { id: 'bowling', label: 'Bowling' }
-                  ],
-                  (id) => {
-                    setRatingCategory(id as any);
-                    setPerfRatingsPage(1);
-                    loadRatingsLeaderboard(id as any, ratingFormat);
-                  },
                   150
                 )}
 
-                {perfTab === 'ratings' && renderSelectBox(
-                  'Format',
-                  ratingFormat,
-                  [
-                    { id: 'ALL', label: 'All Formats' },
-                    { id: 'T20', label: 'T20' },
-                    { id: 'ONE_DAY', label: 'One-Day' }
-                  ],
-                  (id) => {
-                    setRatingFormat(id as any);
-                    setPerfRatingsPage(1);
-                    loadRatingsLeaderboard(ratingCategory, id as any);
-                  },
-                  155
-                )}
+                {(() => {
+                  const activeSource = perfTab === 'bowling'
+                    ? (portalTopBowlers.length > 0 ? portalTopBowlers : PERF_DATA.bowling)
+                    : perfTab === 'fielding'
+                      ? (portalTopFielders.length > 0 ? portalTopFielders : PERF_DATA.fielding)
+                      : (portalTopBatsmen.length > 0 ? portalTopBatsmen : PERF_DATA.batting);
+
+                  const teamSet = new Set<string>();
+                  activeSource.forEach((item: any) => {
+                    const t = String(item.team || '').trim();
+                    if (t) teamSet.add(t);
+                  });
+                  const teamOpts = [
+                    { id: 'all', label: 'All Teams' },
+                    ...Array.from(teamSet).sort().map(t => ({ id: t, label: t }))
+                  ];
+
+                  const playerSet = new Set<string>();
+                  activeSource
+                    .filter((item: any) => perfTeamFilter === 'all' || String(item.team || '').trim() === perfTeamFilter)
+                    .forEach((item: any) => {
+                      const nm = String(item.playerName || item.name || '').trim();
+                      if (nm) playerSet.add(nm);
+                    });
+                  const playerOpts = [
+                    { id: 'all', label: 'All Players' },
+                    ...Array.from(playerSet).sort().map(nm => ({ id: nm, label: nm }))
+                  ];
+
+                  return (
+                    <>
+                      {renderSelectBox(
+                        'Team',
+                        perfTeamFilter,
+                        teamOpts,
+                        (id) => {
+                          setPerfTeamFilter(id);
+                          setPerfPlayerFilter('all');
+                          setPerfBattingPage(1);
+                          setPerfBowlingPage(1);
+                          setPerfFieldingPage(1);
+                        },
+                        180
+                      )}
+                      {renderSelectBox(
+                        'Player',
+                        perfPlayerFilter,
+                        playerOpts,
+                        (id) => {
+                          setPerfPlayerFilter(id);
+                          setPerfBattingPage(1);
+                          setPerfBowlingPage(1);
+                          setPerfFieldingPage(1);
+                        },
+                        180
+                      )}
+                    </>
+                  );
+                })()}
               </View>
             </View>
 
             {/* Dynamic Performance Table with Reusable Pagination (8 items per page) */}
             {(() => {
               const pQuery = perfSearchQuery.trim().toLowerCase();
-              const matchesPerfQuery = (item: any) => !pQuery ||
-                (item.playerName || item.name || '').toLowerCase().includes(pQuery) ||
-                (item.role || '').toLowerCase().includes(pQuery) ||
-                (item.team || item.teamShort || '').toLowerCase().includes(pQuery);
+              const matchesPerfQuery = (item: any) => {
+                if (perfTeamFilter !== 'all' && String(item.team || '').trim() !== perfTeamFilter) return false;
+                if (perfPlayerFilter !== 'all' && String(item.playerName || item.name || '').trim() !== perfPlayerFilter) return false;
+                if (!pQuery) return true;
+                return (
+                  (item.playerName || item.name || '').toLowerCase().includes(pQuery) ||
+                  (item.role || '').toLowerCase().includes(pQuery) ||
+                  (item.team || item.teamShort || '').toLowerCase().includes(pQuery)
+                );
+              };
 
-              // 1. Ratings Pagination Data
-              const fullRatingsList = (ratingLeaders.length > 0 ? ratingLeaders : []).filter(matchesPerfQuery);
-              const totalRatingsPages = Math.ceil(fullRatingsList.length / PERF_PER_PAGE) || 1;
-              const safeRatingsPage = Math.min(perfRatingsPage, totalRatingsPages);
-              const paginatedRatings = fullRatingsList.slice(
-                (safeRatingsPage - 1) * PERF_PER_PAGE,
-                safeRatingsPage * PERF_PER_PAGE
-              );
+              const fullRatingsList: any[] = [];
+              const totalRatingsPages = 1;
+              const safeRatingsPage = 1;
+              const paginatedRatings: any[] = [];
 
               // 2. Batting Pagination Data
               const fullBattingList = (portalTopBatsmen.length > 0 ? portalTopBatsmen : PERF_DATA.batting).filter(matchesPerfQuery);
@@ -2761,7 +2707,7 @@ export default function HomeScreen() {
                 <View style={{ width: '100%' }}>
                   {isMobile ? (
                     <View style={styles.mobilePerfContainer}>
-                      {perfTab === 'ratings' && (
+                      {false && (
                         isLoadingLeaders ? (
                           <View style={{ padding: 24, alignItems: 'center' }}>
                             <ActivityIndicator size="small" color="#f59e0b" />
@@ -3004,7 +2950,7 @@ export default function HomeScreen() {
                   ) : (
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1, width: '100%' }}>
                     <View style={styles.tableBox}>
-                      {perfTab === 'ratings' && (
+                      {false && (
                         <View style={{ width: '100%' }}>
                           <View style={styles.tableHeaderRow}>
                             <Text style={[styles.tableTh, { width: 60, textAlign: 'center' }]}>Rank</Text>
@@ -3116,7 +3062,7 @@ export default function HomeScreen() {
                       {perfTab === 'batting' && (
                         <View style={{ width: '100%' }}>
                           <View style={styles.tableHeaderRow}>
-                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Stand</Text>
+                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Rank</Text>
                             <Text style={[styles.tableTh, { flex: 1.8, minWidth: 170 }]}>Player / Role</Text>
                             <Text style={[styles.tableTh, { flex: 1.6, minWidth: 150 }]}>Team</Text>
                             <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>Mat</Text>
@@ -3178,7 +3124,7 @@ export default function HomeScreen() {
                       {perfTab === 'bowling' && (
                         <View style={{ width: '100%' }}>
                           <View style={styles.tableHeaderRow}>
-                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Stand</Text>
+                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Rank</Text>
                             <Text style={[styles.tableTh, { flex: 1.8, minWidth: 170 }]}>Bowler / Style</Text>
                             <Text style={[styles.tableTh, { flex: 1.6, minWidth: 150 }]}>Team</Text>
                             <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>Mat</Text>
@@ -3240,7 +3186,7 @@ export default function HomeScreen() {
                       {perfTab === 'fielding' && (
                         <View style={{ width: '100%' }}>
                           <View style={styles.tableHeaderRow}>
-                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Stand</Text>
+                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Rank</Text>
                             <Text style={[styles.tableTh, { flex: 1.8, minWidth: 180 }]}>Player / Role</Text>
                             <Text style={[styles.tableTh, { flex: 1.6, minWidth: 160 }]}>Team</Text>
                             <Text style={[styles.tableTh, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>Mat</Text>
@@ -3301,16 +3247,6 @@ export default function HomeScreen() {
                 )}
 
                   {/* Reusable Bootstrap Pagination Component for Performance Lists */}
-                  {perfTab === 'ratings' && (
-                    <BootstrapPagination
-                      currentPage={safeRatingsPage}
-                      totalPages={totalRatingsPages}
-                      onPageChange={(p) => setPerfRatingsPage(p)}
-                      totalItems={fullRatingsList.length}
-                      pageSize={PERF_PER_PAGE}
-                      itemLabel="players"
-                    />
-                  )}
                   {perfTab === 'batting' && (
                     <BootstrapPagination
                       currentPage={safeBattingPage}
@@ -3359,14 +3295,7 @@ export default function HomeScreen() {
         >
           <View style={[styles.container, containerResponsiveStyle]}>
             <View style={styles.sectionHead}>
-              <View style={styles.sectionTagBadge}>
-                <Ionicons name="trophy-outline" size={15} color="#0e184e" style={{ marginRight: 6 }} />
-                <Text style={styles.sectionTagBadgeText}>OFFICIAL DISTRICT SPECIAL MATCH RECORDS</Text>
-              </View>
-              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>District Match Record Breakers & Milestone Performers</Text>
-              <Text style={styles.sectionSubtitle}>
-                Elite match performances: Centuries (100s), Half-Centuries (50s), and Best Bowling Spells across Virudhunagar District League
-              </Text>
+              <Text style={[styles.sectionTitle, isSmallMobile && { fontSize: 20 }]}>Milestone Performers</Text>
             </View>
 
             {/* Left Search Bar + Right Milestone Select Dropdown */}
@@ -3385,7 +3314,7 @@ export default function HomeScreen() {
                 <Ionicons name="search" size={15} color="#64748b" style={{ marginRight: 6 }} />
                 <TextInput
                   style={[styles.playerSearchInput, { fontSize: 12.5, paddingVertical: 4 }]}
-                  placeholder="Search player, record (100, 50, 5W), team..."
+                  placeholder="Search player, record (100's, 5W, Top Scorer), team..."
                   placeholderTextColor="#62799c"
                   value={playerSearchQuery}
                   onChangeText={(t) => {
@@ -3405,14 +3334,33 @@ export default function HomeScreen() {
 
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: isMobile ? 'flex-start' : 'flex-end' }}>
                 {renderSelectBox(
+                  'Tournament',
+                  milestoneTournamentFilter,
+                  [
+                    { id: 'all', label: 'All Tournaments' },
+                    ...portalTournaments.map((t: any) => ({ id: t.id, label: t.short_name || t.name }))
+                  ],
+                  (id) => {
+                    setMilestoneTournamentFilter(id);
+                    setMilestonePage(1);
+                    loadTournamentMilestones(id);
+                  },
+                  220
+                )}
+
+                {renderSelectBox(
                   'Records',
                   playerFilter,
                   [
                     { id: 'all', label: `All Records (${filteredPlayers.length})` },
-                    { id: 'century', label: 'Centuries (100+)' },
-                    { id: 'fifty', label: 'Half-Centuries (50+)' },
-                    { id: 'bowler', label: 'Bowling Hauls (3W+ / 5W)' },
-                    { id: 'womens', label: "Women's Milestones" }
+                    { id: 'century', label: "100's (Centuries)" },
+                    { id: 'five_wkts', label: '5 Wkts' },
+                    { id: 'top_scorer', label: 'Top Scorer' },
+                    { id: 'top_wicket_taker', label: 'Top Wicket-Taker' },
+                    { id: 'highest_sr', label: 'Highest S/R Batter' },
+                    { id: 'best_economy', label: 'Best Economy Bowler' },
+                    { id: 'highest_score', label: 'Highest Score Hitter' },
+                    { id: 'best_bowler', label: 'Best Bowler' }
                   ],
                   (id) => {
                     setPlayerFilter(id);
@@ -3423,13 +3371,19 @@ export default function HomeScreen() {
               </View>
             </View>
 
-            {/* Empty State */}
-            {filteredPlayers.length === 0 && (
+            {/* Loading / Empty State */}
+            {isLoadingTournamentMilestones && milestoneTournamentFilter !== 'all' && (
+              <View style={{ padding: 24, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color="#d97706" />
+                <Text style={{ color: '#64748b', fontSize: 12.5, marginTop: 8 }}>Loading tournament milestone performers...</Text>
+              </View>
+            )}
+            {!isLoadingTournamentMilestones && filteredPlayers.length === 0 && (
               <View style={{ padding: 24, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 12, borderWidth: 1, borderColor: '#fde68a', marginVertical: 14 }}>
                 <Ionicons name="ribbon-outline" size={32} color="#94a3b8" style={{ marginBottom: 8 }} />
                 <Text style={{ color: '#0f172a', fontWeight: '800', fontSize: 16 }}>No Special Milestone Records Found</Text>
                 <Text style={{ color: '#64748b', fontSize: 13, textAlign: 'center', marginTop: 4, maxWidth: 500 }}>
-                  Only verified 50s (Half-Centuries), 100s (Centuries), and 3W+ Bowling Hauls scored in official matches are recorded in this hall of fame.
+                  Official 100&apos;s, 5 Wkts hauls, Top Scorers, Top Wicket-Takers, Highest S/R, Best Economy, Highest Score, and Best Bowler records will appear here once scored.
                 </Text>
               </View>
             )}
@@ -3447,15 +3401,15 @@ export default function HomeScreen() {
                 <View>
                   <View style={[styles.grid2Col, isMobile && { flexDirection: 'column', flexWrap: 'nowrap' }]}>
                     {paginatedMilestones.map(p => {
-                      const isCentury = p.milestoneType === 'century' || (p.stats?.hundreds && p.stats.hundreds > 0) || parseInt(p.stats?.hs || '0', 10) >= 100;
-                      const isFifty = !isCentury && (p.milestoneType === 'fifty' || (p.stats?.fifties && p.stats.fifties > 0) || parseInt(p.stats?.hs || '0', 10) >= 50);
-                      const isBowlingHaul = !isCentury && !isFifty;
+                      const mType = p.milestoneType || '';
+                      const isBattingMilestone = mType === 'century' || mType === 'top_scorer' || mType === 'highest_sr' || mType === 'highest_score' || (!mType && parseInt(p.stats?.hs || '0', 10) >= 100);
+                      const isBowlingMilestone = mType === 'five_wkts' || mType === 'top_wicket_taker' || mType === 'best_economy' || mType === 'best_bowler';
 
-                      const themeColor = isCentury ? '#b45309' : (isFifty ? '#c2410c' : (isBowlingHaul ? '#7e22ce' : '#0e184e'));
-                      const badgeBg = isCentury ? '#fef3c7' : (isFifty ? '#ffedd5' : (isBowlingHaul ? '#f3e8ff' : '#f1f5f9'));
-                      const badgeBorder = isCentury ? '#fde68a' : (isFifty ? '#fed7aa' : (isBowlingHaul ? '#e9d5ff' : '#cbd5e1'));
+                      const themeColor = isBattingMilestone ? '#b45309' : (isBowlingMilestone ? '#7e22ce' : '#0e184e');
+                      const badgeBg = isBattingMilestone ? '#fef3c7' : (isBowlingMilestone ? '#f3e8ff' : '#f1f5f9');
+                      const badgeBorder = isBattingMilestone ? '#fde68a' : (isBowlingMilestone ? '#e9d5ff' : '#cbd5e1');
 
-                      const defaultLabel = isCentury ? '100 in a Match (Century)' : (isFifty ? '50 in a Match (Half-Century)' : ((p.stats?.wkts >= 5 || (p.stats?.best && p.stats.best.startsWith('5/'))) ? '5-Wicket Match Haul' : '3+ Wickets in Match'));
+                      const defaultLabel = mType === 'century' ? "100's (Century)" : (isBowlingMilestone ? '5 Wkts / Bowling Record' : 'Milestone Record');
                       const rawLabel = p.milestoneBadge || defaultLabel;
                       const badgeLabel = rawLabel.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim() || defaultLabel;
 
@@ -3465,12 +3419,12 @@ export default function HomeScreen() {
                       let subMetric = p.milestoneSubText || '';
 
                       if (!mainStat) {
-                        if (isCentury || isFifty) {
-                          const hsRaw = String(p.stats?.hs || (p.matchPerformance ? p.matchPerformance.split(' ')[0] : (isCentury ? '100' : '50')));
+                        if (isBattingMilestone) {
+                          const hsRaw = String(p.stats?.hs || (p.matchPerformance ? p.matchPerformance.split(' ')[0] : '100'));
                           mainStat = hsRaw.includes('*') ? hsRaw : `${hsRaw}*`;
                           const bMatch = p.matchPerformance?.match(/\((\d+b)\)/);
-                          ballsOrOvers = bMatch ? bMatch[1] : (isCentury ? '72b' : '42b');
-                          subMetric = isCentury ? '12x4, 5x6' : `SR: ${p.stats?.sr || '142.5'}`;
+                          ballsOrOvers = bMatch ? bMatch[1] : '72b';
+                          subMetric = `SR: ${p.stats?.sr || '0.0'}`;
                         } else {
                           mainStat = p.stats?.best || (p.matchPerformance ? p.matchPerformance.split(' ')[0] : `${p.stats?.wkts || 5}/18`);
                           ballsOrOvers = '4.0 ov';
@@ -3495,7 +3449,7 @@ export default function HomeScreen() {
                           <View style={[styles.recordBadgeRow, { backgroundColor: badgeBg, borderColor: badgeBorder }]}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 6 }}>
                               <Ionicons
-                                name={isCentury ? "ribbon-outline" : (isFifty ? "medal-outline" : "disc-outline")}
+                                name={isBattingMilestone ? "ribbon-outline" : "disc-outline"}
                                 size={14}
                                 color={themeColor}
                                 style={{ marginRight: 6 }}
@@ -3519,7 +3473,7 @@ export default function HomeScreen() {
                               />
                             ) : (
                               <LinearGradient
-                                colors={isCentury ? ['#b45309', '#d97706'] : (isFifty ? ['#c2410c', '#ea580c'] : ['#581c87', '#7e22ce'])}
+                                colors={isBattingMilestone ? ['#b45309', '#d97706'] : ['#581c87', '#7e22ce']}
                                 style={styles.recordAvatar}
                               >
                                 <Text style={styles.recordAvatarText}>
@@ -4010,143 +3964,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* ─── 14B. TOURNAMENT COMMITTEE & OFFICE BEARERS ───────────────── */}
-        {committeeConfig?.enabled && (
-          <View
-            nativeID="cfvd-section-committee"
-            {...({ id: 'cfvd-section-committee' } as any)}
-            style={{ backgroundColor: PORTAL_COLORS.pageBg, paddingVertical: isMobile ? 48 : 80, borderTopWidth: 1, borderTopColor: PORTAL_COLORS.border }}
-          >
-            <View style={[styles.container, containerResponsiveStyle]}>
-              <Reveal distance={24} duration={450}>
-                <SectionHeader
-                  label="OFFICIAL DISTRICT ADMINISTRATION"
-                  title={committeeConfig.sectionTitle || 'Tournament Committee & Office Bearers'}
-                  description="Authorized governing officials and ground in-charges for Virudhunagar District."
-                />
-              </Reveal>
-
-              <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 16, alignItems: 'stretch' }}>
-                {/* Committee Roles Card */}
-                <View style={{
-                  flex: 1.2,
-                  backgroundColor: '#ffffff',
-                  borderRadius: 14,
-                  padding: 16,
-                  borderWidth: 1,
-                  borderColor: '#e2e8f0',
-                  gap: 10
-                }}>
-                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#1e3a8a', marginBottom: 2 }}>
-                    Tournament Coordinators & Officials
-                  </Text>
-                  {(() => {
-                    const allRoles = committeeConfig.roles || [];
-                    const totalRolePages = Math.ceil(allRoles.length / COMMITTEE_ROLES_PER_PAGE) || 1;
-                    const safeRolePage = Math.min(committeeRolePage, totalRolePages);
-                    const paginatedRoles = allRoles.slice(
-                      (safeRolePage - 1) * COMMITTEE_ROLES_PER_PAGE,
-                      safeRolePage * COMMITTEE_ROLES_PER_PAGE
-                    );
-                    return (
-                      <>
-                        {paginatedRoles.map((r: any, idx: number) => (
-                          <View
-                            key={`home-role-${idx}`}
-                            style={{
-                              paddingVertical: 8,
-                              borderBottomWidth: idx < paginatedRoles.length - 1 ? 1 : 0,
-                              borderBottomColor: '#f1f5f9'
-                            }}
-                          >
-                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#64748b', textTransform: 'uppercase' }}>
-                              {r.roleTitle}
-                            </Text>
-                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>
-                              {r.members}
-                            </Text>
-                          </View>
-                        ))}
-                        <BootstrapPagination
-                          currentPage={safeRolePage}
-                          totalPages={totalRolePages}
-                          onPageChange={(p) => setCommitteeRolePage(p)}
-                          totalItems={allRoles.length}
-                          pageSize={COMMITTEE_ROLES_PER_PAGE}
-                          itemLabel="officials"
-                        />
-                      </>
-                    );
-                  })()}
-                </View>
-
-                {/* Ground In-Charges + Notice Card */}
-                <View style={{
-                  flex: 1,
-                  backgroundColor: '#ffffff',
-                  borderRadius: 14,
-                  padding: 16,
-                  borderWidth: 1,
-                  borderColor: '#e2e8f0',
-                  justifyContent: 'space-between',
-                  gap: 14
-                }}>
-                  <View>
-                    <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#065f46', marginBottom: 10 }}>
-                      🏟️ Ground In-Charges
-                    </Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                      {(committeeConfig.groundInCharges || []).map((g: any, idx: number) => (
-                        <View
-                          key={`home-ground-${idx}`}
-                          style={{
-                            paddingHorizontal: 10,
-                            paddingVertical: 7,
-                            borderRadius: 10,
-                            backgroundColor: '#f0fdf4',
-                            borderWidth: 1,
-                            borderColor: '#bbf7d0'
-                          }}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#166534' }}>{g.groundName}</Text>
-                          <Text style={{ fontSize: 12, fontWeight: '600', color: '#0f172a' }}>{g.inCharge}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-
-                  {(committeeConfig.teamNotice || committeeConfig.signatoryName) && (
-                    <View style={{
-                      padding: 12,
-                      borderRadius: 10,
-                      backgroundColor: '#fffbeb',
-                      borderWidth: 1,
-                      borderColor: '#fde68a',
-                      gap: 8
-                    }}>
-                      {committeeConfig.teamNotice ? (
-                        <Text style={{ fontSize: 12.5, color: '#78350f', lineHeight: 18 }}>
-                          <Text style={{ fontWeight: '800' }}>Request to Teams: </Text>
-                          {committeeConfig.teamNotice}
-                        </Text>
-                      ) : null}
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#64748b' }}>
-                          {committeeConfig.noticeDate ? `Date: ${committeeConfig.noticeDate}` : ''}
-                        </Text>
-                        {committeeConfig.signatoryName ? (
-                          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0f172a' }}>
-                            {committeeConfig.signatoryTitle || 'Secretary'}: {committeeConfig.signatoryName}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </View>
-          </View>
-        )}
+        
 
         {/* ─── 15. MAIN FOOTER ───────────────────────────────────────────── */}
         <View style={[styles.footer, { paddingTop: 22, paddingBottom: 16 }]}>
@@ -4187,22 +4005,14 @@ export default function HomeScreen() {
 
               <View style={[styles.footerCol, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                 <Text style={styles.footerColHeading}>Portal &amp; Access</Text>
-                <TouchableOpacity onPress={() => navigate('Registration')}>
-                  <Text style={styles.footerLink}>› Player Registration</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => navigate('Registration', { initialRole: 'TEAM' })}>
-                  <Text style={styles.footerLink}>› Team Affiliation</Text>
-                </TouchableOpacity>
                 <TouchableOpacity onPress={() => navigate('Login', { initialRole: 'SCORER' })}>
-                  <Text style={styles.footerLink}>› Match Scorer Portal</Text>
+                  <Text style={styles.footerLink}>› Match Official Portal</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => {
-                    setActiveOpTab('officials-reg');
-                    navigate('Admin');
-                  }}
-                >
-                  <Text style={styles.footerLink}>› Admin &amp; Officials</Text>
+                <TouchableOpacity onPress={() => navigate('Registration')}>
+                  <Text style={styles.footerLink}>› Team &amp; Player Registration Portal</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => navigate('Admin')}>
+                  <Text style={styles.footerLink}>› Admin Portal</Text>
                 </TouchableOpacity>
               </View>
 

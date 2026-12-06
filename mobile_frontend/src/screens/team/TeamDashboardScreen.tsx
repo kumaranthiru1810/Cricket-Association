@@ -1337,38 +1337,17 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   };
 
   const handleSaveNewPlayer = async () => {
-    if (playerLookupStatus !== 'ready' || !verifiedLookupPlayer) {
-      const checked = await verifyAndAutoFillPlayer(playerForm.email);
-      if (!checked) {
-        setPlayerFormFeedback({
-          message: playerLookupError || 'Please select or enter a registered & verified player email first.',
-          type: 'error'
-        });
-        return;
-      }
-    }
-    const validationError = validatePlayerForm();
-    if (validationError) {
-      setPlayerFormFeedback({ message: validationError, type: 'error' });
+    const cleanMobile = playerForm.mobile.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(cleanMobile)) {
+      setPlayerFormFeedback({ message: 'Please enter a valid 10-digit phone number.', type: 'error' });
       return;
     }
     setIsSavingPlayer(true);
     setPlayerFormFeedback(null);
     try {
-      const finalBowling = (playerForm.role === 'Bowler' || playerForm.role === 'All-Rounder')
-        ? playerForm.bowlingStyle
-        : (playerForm.bowlingStyle || 'None');
-
       await TeamApi.addPlayer({
-        playerId: verifiedLookupPlayer?.id,
-        associationPlayerId: verifiedLookupPlayer?.associationPlayerId || undefined,
-        name: playerForm.name.trim(),
-        email: playerForm.email.trim().toLowerCase(),
-        role: playerForm.role,
-        jerseyNumber: playerForm.jerseyNumber ? Number(playerForm.jerseyNumber) : undefined,
-        battingStyle: playerForm.battingStyle,
-        bowlingStyle: finalBowling,
-        mobile: playerForm.mobile.replace(/\D/g, '')
+        mobile: cleanMobile,
+        phone: cleanMobile
       });
       setPlayerFormFeedback({ message: 'Player added successfully!', type: 'success' });
       const squadRes = await TeamApi.getSquad();
@@ -1376,7 +1355,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       else if (Array.isArray(squadRes)) setSquad(squadRes);
       setTimeout(() => setAddPlayerModalVisible(false), 1000);
     } catch (err: any) {
-      setPlayerFormFeedback({ message: err.message || 'Failed to add player.', type: 'error' });
+      setPlayerFormFeedback({ message: err.message || 'This player is not registered', type: 'error' });
     } finally {
       setIsSavingPlayer(false);
     }
@@ -1535,6 +1514,30 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
   const renderPlayerFormFields = () => {
     const isAdding = addPlayerModalVisible && !editPlayerModalVisible;
+    if (isAdding) {
+      return (
+        <View>
+          <Text style={styles.playerFormLabel}>
+            Phone Number * (10 Digits)
+          </Text>
+          <TextInput
+            style={styles.playerFormInput}
+            placeholder="Enter 10-digit registered player phone number"
+            placeholderTextColor="#94a3b8"
+            keyboardType="phone-pad"
+            maxLength={10}
+            value={playerForm.mobile}
+            onChangeText={(v) => {
+              setPlayerForm((f) => ({ ...f, mobile: v.replace(/\D/g, '').slice(0, 10) }));
+              if (playerFormFeedback) setPlayerFormFeedback(null);
+            }}
+          />
+          <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 6 }}>
+            Only players registered and approved by Admin can be added using their phone number.
+          </Text>
+        </View>
+      );
+    }
     const isBowlerOrAllRounder = playerForm.role === 'Bowler' || playerForm.role === 'All-Rounder';
     const validBowlingActions = SQUAD_BOWLING_ACTIONS_MAP[playerForm.bowlingArm]?.[playerForm.bowlingCategory] || [
       'Right-Arm Fast'
@@ -4509,10 +4512,10 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
               <TouchableOpacity
                 style={[
                   styles.playerSaveBtn,
-                  (isSavingPlayer || !selectedLookupEmail || playerLookupStatus !== 'ready') && { opacity: 0.5, backgroundColor: '#94a3b8' }
+                  (isSavingPlayer || playerForm.mobile.replace(/\D/g, '').length !== 10) && { opacity: 0.5, backgroundColor: '#94a3b8' }
                 ]}
                 onPress={handleSaveNewPlayer}
-                disabled={isSavingPlayer || !selectedLookupEmail || playerLookupStatus !== 'ready'}
+                disabled={isSavingPlayer || playerForm.mobile.replace(/\D/g, '').length !== 10}
               >
                 <Text style={styles.playerSaveBtnText}>{isSavingPlayer ? 'Adding...' : '➕ Add Player'}</Text>
               </TouchableOpacity>
