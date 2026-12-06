@@ -611,13 +611,6 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
  */
 router.get('/stats', cacheResponse(30, 'portal-stats'), async (req, res) => {
   try {
-    const { Team, Player, User, TeamRegistration } = db.models;
-
-    const [teams, players, users, teamRegistrations] = await Promise.all([
-      Team.find({}).select('id name short_name photo logo image_path stats').lean(),
-      Player.find({ status: 'ACTIVE' }).select('id name team_id role photo image_path email stats').lean(),
-      User ? User.find({ role: 'PLAYER' }).select('email photo image_path player_details').lean() : Promise.resolve([]),
-      TeamRegistration ? TeamRegistration.find({ status: 'APPROVED' }).select('id team_name players').lean() : Promise.resolve([])
     const { Team, Player, TeamRegistration, User } = db.models;
 
     const [teams, players, teamRegistrations, users] = await Promise.all([
