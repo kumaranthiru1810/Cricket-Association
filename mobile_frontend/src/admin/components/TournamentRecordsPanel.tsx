@@ -404,21 +404,44 @@ function buildLandscapePdfBlob(rec: any): Blob {
   return new Blob([pdf], { type: 'application/pdf' });
 }
 
-function buildFallbackTournamentRecords(t: any) {
-  const base = DEMO_RECORDS_LIST[0];
+function buildEmptyTournamentRecords(t: any) {
   const yr = getTournamentYear(t);
   return {
-    ...base,
     success: true,
+    matches_played: 0,
+    total_matches: 0,
     tournament: {
       id: t?.id || 'TOURNAMENT',
       name: t?.name || 'CFVD District Championship',
       short_name: t?.short_name || 'CFVD',
       season: t?.season || yr,
       tournament_type: t?.tournament_type || 'LEAGUE_KNOCKOUT',
-      status: t?.status || 'COMPLETED',
-      start_date: t?.start_date || `${yr}-01-10`,
-      end_date: t?.end_date || `${yr}-02-20`
+      status: t?.status || 'UPCOMING',
+      start_date: t?.start_date || '',
+      end_date: t?.end_date || ''
+    },
+    winner: { team_id: null, name: 'TBD' },
+    runner_up: { team_id: null, name: 'TBD' },
+    man_of_the_match_final: null,
+    man_of_the_tournament: null,
+    awards: {
+      most_runs: null,
+      most_wickets: null,
+      most_catches: null,
+      best_batting_average: null,
+      best_bowling_economy: null,
+      best_batting: null,
+      best_bowling: null
+    },
+    points_table: [],
+    top_10: {
+      most_runs: [],
+      most_wickets: [],
+      most_catches: [],
+      best_batting_average: [],
+      best_bowling_economy: [],
+      best_batting: [],
+      best_bowling: []
     }
   };
 }
@@ -451,19 +474,13 @@ export const TournamentRecordsPanel: React.FC<Props> = ({ tournaments: initialTo
   const [importing, setImporting] = useState(false);
 
   useEffect(() => {
-    const mergeWithDemo = (liveList: any[]) => {
-      const seenIds = new Set(liveList.map(t => t.id));
-      const demoTournaments = DEMO_RECORDS_LIST.map(d => d.tournament).filter(dt => !seenIds.has(dt.id));
-      setTournaments([...liveList, ...demoTournaments]);
-    };
-
     if (Array.isArray(initialTournaments) && initialTournaments.length > 0) {
-      mergeWithDemo(initialTournaments);
+      setTournaments(initialTournaments);
     } else {
       adminApi.getTournaments().then((res: any) => {
         const list = res?.tournaments || res?.data || [];
-        mergeWithDemo(Array.isArray(list) ? list : []);
-      }).catch(() => mergeWithDemo([]));
+        setTournaments(Array.isArray(list) ? list : []);
+      }).catch(() => setTournaments([]));
     }
   }, [initialTournaments]);
 
@@ -499,41 +516,35 @@ export const TournamentRecordsPanel: React.FC<Props> = ({ tournaments: initialTo
     return sortedTournaments.slice(0, 6);
   }, [sortedTournaments]);
 
-  const loadTournamentRecords = async (tid: string) => {
+  const loadTournamentRecords = async (tid: string, silent = false) => {
     if (!tid) return;
     setSelectedId(tid);
     setDropdownOpen(false);
-    if (DEMO_RECORDS_MAP[tid]) {
-      setRecords(DEMO_RECORDS_MAP[tid]);
-      return;
-    }
     const matchedTournament = (tournaments || []).find(t => t.id === tid);
-    const fallback = buildFallbackTournamentRecords(matchedTournament || { id: tid });
-    setLoading(true);
+    const emptyState = buildEmptyTournamentRecords(matchedTournament || { id: tid });
+    if (!silent) setLoading(true);
     try {
       const res: any = await adminApi.getTournamentRecords(tid);
       if (res && res.success) {
-        const hasPoints = Array.isArray(res.points_table) && res.points_table.length > 0;
-        const hasAwards = Boolean(res.awards?.most_runs?.player_name || res.winner?.name);
         setRecords({
-          ...fallback,
+          ...emptyState,
           ...res,
-          tournament: res.tournament || fallback.tournament,
-          winner: res.winner?.name ? res.winner : fallback.winner,
-          runner_up: res.runner_up?.name ? res.runner_up : fallback.runner_up,
-          man_of_the_match_final: res.man_of_the_match_final?.player_name ? res.man_of_the_match_final : fallback.man_of_the_match_final,
-          man_of_the_tournament: res.man_of_the_tournament?.player_name ? res.man_of_the_tournament : fallback.man_of_the_tournament,
-          awards: hasAwards ? { ...fallback.awards, ...(res.awards || {}) } : fallback.awards,
-          points_table: hasPoints ? res.points_table : fallback.points_table,
-          top_10: (res.top_10?.most_runs?.length ? res.top_10 : fallback.top_10)
+          tournament: res.tournament || emptyState.tournament,
+          winner: res.winner?.name ? res.winner : emptyState.winner,
+          runner_up: res.runner_up?.name ? res.runner_up : emptyState.runner_up,
+          man_of_the_match_final: res.man_of_the_match_final?.player_name ? res.man_of_the_match_final : null,
+          man_of_the_tournament: res.man_of_the_tournament?.player_name ? res.man_of_the_tournament : null,
+          awards: { ...emptyState.awards, ...(res.awards || {}) },
+          points_table: Array.isArray(res.points_table) ? res.points_table : [],
+          top_10: { ...emptyState.top_10, ...(res.top_10 || {}) }
         });
       } else {
-        setRecords(fallback);
+        setRecords(emptyState);
       }
     } catch (_err: any) {
-      setRecords(fallback);
+      if (!silent) setRecords(emptyState);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -542,6 +553,15 @@ export const TournamentRecordsPanel: React.FC<Props> = ({ tournaments: initialTo
       loadTournamentRecords(sortedTournaments[0].id);
     }
   }, [sortedTournaments]);
+
+  // Live match-by-match synchronization (auto-refresh every 20s for selected tournament)
+  useEffect(() => {
+    if (!selectedId) return;
+    const timer = setInterval(() => {
+      loadTournamentRecords(selectedId, true);
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [selectedId]);
 
   // ── Direct PDF Download (.pdf Landscape A4) ───────────────────────────────
   const handleDownloadPdf = () => {
@@ -1011,9 +1031,13 @@ export const TournamentRecordsPanel: React.FC<Props> = ({ tournaments: initialTo
             <Text style={s.selectedTitle}>🏆 {records.tournament?.name}</Text>
             <Text style={s.selectedMeta}>
               Season {records.tournament?.season} • {records.tournament?.tournament_type} • {records.tournament?.status}
+              {typeof records.total_matches === 'number' ? ` • ${records.matches_played || 0}/${records.total_matches} Matches Synced` : ''}
             </Text>
           </View>
           <View style={[s.actionBtnRow, isMobile && { width: '100%' }]}>
+            <TouchableOpacity style={[s.readerBtn, { backgroundColor: '#0284c7' }]} onPress={() => loadTournamentRecords(selectedId)}>
+              <Text style={s.readerBtnText}>🔄 Sync Live</Text>
+            </TouchableOpacity>
             <TouchableOpacity style={s.readerBtn} onPress={() => setPdfReaderOpen(true)}>
               <Text style={s.readerBtnText}>📖 PDF Reader</Text>
             </TouchableOpacity>

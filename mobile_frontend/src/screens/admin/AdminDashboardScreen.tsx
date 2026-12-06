@@ -4332,21 +4332,23 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   <TouchableOpacity
                     onPress={() => setShowAddTeamModal(true)}
                     activeOpacity={0.85}
-                    style={{
-                      backgroundColor: '#0284c7',
-                      paddingHorizontal: 16,
-                      paddingVertical: 11,
-                      borderRadius: 10,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 6,
-                      flex: isDesktop ? 0 : 1,
-                      minHeight: 42
-                    }}
+                    style={[
+                      {
+                        backgroundColor: '#0284c7',
+                        paddingHorizontal: 18,
+                        paddingVertical: 11,
+                        borderRadius: 10,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                        minHeight: 42
+                      },
+                      isDesktop ? { flexShrink: 0 } : { flex: 1, width: '100%' }
+                    ]}
                   >
                     <Ionicons name="add-circle-outline" size={17} color="#ffffff" />
-                    <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '800' }}>+ Add Team</Text>
+                    <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '800' }} numberOfLines={1}>+ Add Team</Text>
                   </TouchableOpacity>
                 </View>
 
