@@ -3494,12 +3494,14 @@ class TournamentService {
     });
     const mvpLeader = Object.values(mvpScores).sort((a, b) => b.points - a.points)[0] || null;
 
-    // Final match & Winner / Runner-up
-    const finalMatch = matches.find(m =>
+    // Final match & Winner / Runner-up (only from Final match or once tournament is COMPLETED)
+    const isTournamentCompleted = String(tournament.status || '').toUpperCase() === 'COMPLETED';
+    const explicitFinalMatch = matches.find(m =>
       String(m.stage || '').toUpperCase().includes('FINAL') &&
       !String(m.stage || '').toUpperCase().includes('SEMI') &&
       !String(m.stage || '').toUpperCase().includes('QUARTER')
-    ) || matches.filter(m => m.status === 'COMPLETED').slice(-1)[0] || null;
+    ) || null;
+    const finalMatch = explicitFinalMatch || (isTournamentCompleted ? (matches.filter(m => m.status === 'COMPLETED').slice(-1)[0] || null) : null);
 
     const winnerId = tournament.champion_team_id || tournament.winner_team_id || finalMatch?.winner_id || null;
     const winnerName = tournament.champion_team_name || tournament.winner_team_name || (winnerId ? (teamNameMap[winnerId] || winnerId) : 'TBD');
@@ -3508,6 +3510,8 @@ class TournamentService {
       runnerId = finalMatch.team_a_id === winnerId ? finalMatch.team_b_id : finalMatch.team_a_id;
     }
     const runnerName = tournament.runner_up_team_name || (runnerId ? (teamNameMap[runnerId] || runnerId) : 'TBD');
+
+    const matchesPlayedCount = matches.filter(m => ['COMPLETED', 'LIVE'].includes(String(m.status || '').toUpperCase())).length;
 
     const motmFinalPlayer = finalMatch?.potm_player_id
       ? {
@@ -3521,6 +3525,8 @@ class TournamentService {
 
     return {
       success: true,
+      matches_played: matchesPlayedCount,
+      total_matches: matches.length,
       tournament: {
         id: tournament.id,
         name: tournament.name,

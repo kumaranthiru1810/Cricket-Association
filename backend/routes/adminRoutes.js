@@ -546,39 +546,6 @@ router.post('/tournaments/:id/preview-matches', (req, res) => tournamentControll
 router.get('/tournaments/:id/schedule', (req, res) => tournamentController.getSchedule(req, res));
 router.get('/tournaments/:id/points-table', (req, res) => tournamentController.getPointsTable(req, res));
 router.get('/tournaments/:id/statistics', (req, res) => tournamentController.getStatistics(req, res));
-router.get('/tournaments/:id/records', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const db = require('../config/db');
-    const tournamentService = require('../services/tournamentService');
-    await db.initDb();
-    const tournament = await db.models.Tournament.findOne({ id }).lean();
-    if (!tournament) {
-      return res.status(404).json({ success: false, error: 'Tournament not found' });
-    }
-    const [pointsTable, statistics, matches] = await Promise.all([
-      tournamentService.getPointsTable(id).catch(() => []),
-      tournamentService.getStatistics(id).catch(() => ({})),
-      db.models.Match.find({ tournament_id: id }).sort({ match_date: 1 }).lean().catch(() => [])
-    ]);
-    return res.json({
-      success: true,
-      tournament,
-      pointsTable,
-      standings: pointsTable,
-      statistics,
-      matches,
-      records: {
-        tournament,
-        pointsTable,
-        statistics,
-        matches
-      }
-    });
-  } catch (err) {
-    return res.status(err.status || 500).json({ success: false, error: err.message });
-  }
-});
 router.get('/tournaments/registrations/all', (req, res) => tournamentController.getAllRegistrations(req, res));
 router.patch('/tournaments/registrations/:regId/approve', (req, res) => tournamentController.approveRegistration(req, res));
 router.post('/tournaments/registrations/:regId/approve', (req, res) => tournamentController.approveRegistration(req, res));
