@@ -12,6 +12,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, ActivityIndicator, ScrollView, Image, useWindowDimensions, Platform } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import PageHeader from '../components/PageHeader';
 import DataTable, { ColumnDef } from '../components/DataTable';
@@ -97,6 +98,10 @@ export const UsersPage: React.FC = () => {
   const [editUmpirePrevOrg, setEditUmpirePrevOrg] = useState('');
   const [editUmpireDistrict, setEditUmpireDistrict] = useState('');
   const [editUmpireState, setEditUmpireState] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [showEditPassword, setShowEditPassword] = useState(true);
+  const [editPhoto, setEditPhoto] = useState('');
 
   // Add Administrator Modal State
   const [showAddAdminModal, setShowAddAdminModal] = useState(false);
@@ -261,7 +266,34 @@ export const UsersPage: React.FC = () => {
     setEditUmpirePrevOrg(ud.previous_organization || '');
     setEditUmpireDistrict(ud.district || '');
     setEditUmpireState(ud.state || 'Tamil Nadu');
+    setEditUsername(user.username || user.email || user.id || '');
+    setEditPassword(user.plain_password || '');
+    setShowEditPassword(true);
+    setEditPhoto(user.photo || user.image_path || pd.photo || pd.image_path || '');
     setIsEditMode(true);
+  };
+
+  const handlePickPlayerPhoto = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 5],
+        quality: 0.75,
+        base64: true
+      });
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        if (asset.base64) {
+          const mime = asset.mimeType || 'image/jpeg';
+          setEditPhoto(`data:${mime};base64,${asset.base64}`);
+        } else if (asset.uri) {
+          setEditPhoto(asset.uri);
+        }
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to select image.', 'error');
+    }
   };
 
   // 1. Initiate Add New Administrator (Triggers Nodemailer OTP to Super Administrator)
@@ -479,6 +511,9 @@ export const UsersPage: React.FC = () => {
       await adminApi.updateUser(activeUser.id, {
         name: editName.trim(),
         email: editEmail.trim(),
+        username: editUsername.trim() || editEmail.trim(),
+        ...(editPassword.trim() ? { password: editPassword.trim() } : {}),
+        ...(editPhoto ? { photo: editPhoto } : {}),
         mobile: editMobile.trim(),
         aadhaar: editAadhaar.trim(),
         role: editRole,
@@ -1127,6 +1162,56 @@ export const UsersPage: React.FC = () => {
                   </View>
                   <View style={styles.fieldRow}>
                     <View style={[styles.fieldGroup, { flex: 1 }]}>
+                      <Text style={styles.fieldLabel}>Username</Text>
+                      <TextInput style={styles.fieldInput} value={editUsername} onChangeText={setEditUsername} autoCapitalize="none" placeholder="Player username" />
+                    </View>
+                    <View style={[styles.fieldGroup, { flex: 1 }]}>
+                      <Text style={styles.fieldLabel}>Password</Text>
+                      <View style={{ position: 'relative' }}>
+                        <TextInput
+                          style={[styles.fieldInput, { paddingRight: 38 }]}
+                          value={editPassword}
+                          onChangeText={setEditPassword}
+                          placeholder="Enter or change password (min 6 chars)"
+                          secureTextEntry={!showEditPassword}
+                          autoCapitalize="none"
+                        />
+                        <TouchableOpacity
+                          onPress={() => setShowEditPassword(prev => !prev)}
+                          style={{ position: 'absolute', right: 10, top: 10, padding: 2 }}
+                        >
+                          <Ionicons name={showEditPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#64748b" />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  </View>
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.fieldLabel}>Passport Size Photo</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      {editPhoto ? (
+                        <Image
+                          source={{ uri: editPhoto.startsWith('data:') ? editPhoto : (resolveImageUrl(editPhoto) || editPhoto) }}
+                          style={{ width: 64, height: 78, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc' }}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View style={{ width: 64, height: 78, borderRadius: 6, borderWidth: 1, borderStyle: 'dashed', borderColor: '#94a3b8', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' }}>
+                          <Ionicons name="person-outline" size={22} color="#94a3b8" />
+                        </View>
+                      )}
+                      <TouchableOpacity
+                        onPress={handlePickPlayerPhoto}
+                        style={{ backgroundColor: '#0f2452', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 7, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                      >
+                        <Ionicons name="image-outline" size={14} color="#ffffff" />
+                        <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '700' }}>
+                          {editPhoto ? 'Change Passport Photo' : 'Upload Passport Photo'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  <View style={styles.fieldRow}>
+                    <View style={[styles.fieldGroup, { flex: 1 }]}>
                       <Text style={styles.fieldLabel}>Role</Text>
                       <View style={styles.roleSelectRow}>
                         {['PLAYER', 'TEAM', 'SCORER', 'UMPIRE', 'ADMIN', 'USER'].map(r => (
@@ -1248,31 +1333,47 @@ export const UsersPage: React.FC = () => {
                       )}
                       <View style={styles.fieldGroup}>
                         <Text style={styles.fieldLabel}>Proficiency (Batter / Bowler / Wicket Keeper)</Text>
-                        <View style={styles.roleSelectRow}>
-                          {['RH', 'LH'].map(h => (
-                            <TouchableOpacity key={h} style={[styles.roleSelectChip, editBatterHand === h && styles.roleSelectChipActive]} onPress={() => setEditBatterHand(h)}>
-                              <Text style={[styles.roleSelectText, editBatterHand === h && styles.roleSelectTextActive]}>Batter: {h}</Text>
-                            </TouchableOpacity>
-                          ))}
-                          {['OPEN', 'TOP_ORDER', 'MIDDLE_ORDER'].map(pos => (
-                            <TouchableOpacity key={pos} style={[styles.roleSelectChip, editBatterPos === pos && styles.roleSelectChipActive]} onPress={() => setEditBatterPos(pos)}>
-                              <Text style={[styles.roleSelectText, editBatterPos === pos && styles.roleSelectTextActive]}>{pos.replace('_', ' ')}</Text>
-                            </TouchableOpacity>
-                          ))}
+                        {/* Batter Row: Left = Batter Hand (RH/LH), Right = Batter Position */}
+                        <View style={{ flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }}>
+                          <View style={[styles.roleSelectRow, { flexWrap: 'wrap' }]}>
+                            {['RH', 'LH'].map(h => (
+                              <TouchableOpacity key={h} style={[styles.roleSelectChip, editBatterHand === h && styles.roleSelectChipActive]} onPress={() => setEditBatterHand(h)}>
+                                <Text style={[styles.roleSelectText, editBatterHand === h && styles.roleSelectTextActive]}>Batter: {h}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                          <View style={[styles.roleSelectRow, { flexWrap: 'wrap', justifyContent: isMobile ? 'flex-start' : 'flex-end' }]}>
+                            {['OPEN', 'TOP_ORDER', 'MIDDLE_ORDER'].map(pos => (
+                              <TouchableOpacity key={pos} style={[styles.roleSelectChip, editBatterPos === pos && styles.roleSelectChipActive]} onPress={() => setEditBatterPos(pos)}>
+                                <Text style={[styles.roleSelectText, editBatterPos === pos && styles.roleSelectTextActive]}>{pos.replace('_', ' ')}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
                         </View>
-                        <View style={[styles.roleSelectRow, { marginTop: 6 }]}>
-                          {['RH', 'LH', ''].map(bh => (
-                            <TouchableOpacity key={bh || 'NONE'} style={[styles.roleSelectChip, editBowlerHand === bh && styles.roleSelectChipActive]} onPress={() => setEditBowlerHand(bh)}>
-                              <Text style={[styles.roleSelectText, editBowlerHand === bh && styles.roleSelectTextActive]}>Bowler: {bh || 'None'}</Text>
-                            </TouchableOpacity>
-                          ))}
-                          {['MEDIUM', 'OFF_SPIN', 'LEG_SPINNER', 'ORTHODOX', 'CHINAMAN'].map(bt => (
-                            <TouchableOpacity key={bt} style={[styles.roleSelectChip, editBowlerType === bt && styles.roleSelectChipActive]} onPress={() => setEditBowlerType(bt)}>
-                              <Text style={[styles.roleSelectText, editBowlerType === bt && styles.roleSelectTextActive]}>{bt.replace('_', ' ')}</Text>
-                            </TouchableOpacity>
-                          ))}
-                          <TouchableOpacity style={[styles.roleSelectChip, editIsKeeper && styles.roleSelectChipActive]} onPress={() => setEditIsKeeper(!editIsKeeper)}>
-                            <Text style={[styles.roleSelectText, editIsKeeper && styles.roleSelectTextActive]}>Keeper: {editIsKeeper ? 'YES' : 'NO'}</Text>
+                        {/* Bowler Row: Left = Bowler Hand (RH/LH/None), Right = Bowler Type */}
+                        <View style={{ flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }}>
+                          <View style={[styles.roleSelectRow, { flexWrap: 'wrap' }]}>
+                            {['RH', 'LH', ''].map(bh => (
+                              <TouchableOpacity key={bh || 'NONE'} style={[styles.roleSelectChip, editBowlerHand === bh && styles.roleSelectChipActive]} onPress={() => setEditBowlerHand(bh)}>
+                                <Text style={[styles.roleSelectText, editBowlerHand === bh && styles.roleSelectTextActive]}>Bowler: {bh || 'None'}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                          <View style={[styles.roleSelectRow, { flexWrap: 'wrap', justifyContent: isMobile ? 'flex-start' : 'flex-end' }]}>
+                            {['MEDIUM', 'OFF_SPIN', 'LEG_SPINNER', 'ORTHODOX', 'CHINAMAN'].map(bt => (
+                              <TouchableOpacity key={bt} style={[styles.roleSelectChip, editBowlerType === bt && styles.roleSelectChipActive]} onPress={() => setEditBowlerType(bt)}>
+                                <Text style={[styles.roleSelectText, editBowlerType === bt && styles.roleSelectTextActive]}>{bt.replace('_', ' ')}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+                        {/* Wicket Keeper Row */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 }}>
+                          <TouchableOpacity style={[styles.roleSelectChip, editIsKeeper && styles.roleSelectChipActive]} onPress={() => setEditIsKeeper(true)}>
+                            <Text style={[styles.roleSelectText, editIsKeeper && styles.roleSelectTextActive]}>Keeper: YES</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.roleSelectChip, !editIsKeeper && styles.roleSelectChipActive]} onPress={() => setEditIsKeeper(false)}>
+                            <Text style={[styles.roleSelectText, !editIsKeeper && styles.roleSelectTextActive]}>Keeper: NO</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -1345,7 +1446,8 @@ export const UsersPage: React.FC = () => {
                 <ScrollView style={{ maxHeight: 580 }} contentContainerStyle={{ padding: 14 }}>
                   {(() => {
                     const pd = activeUser.player_details || {};
-                    const photoUri = activeUser.photo || activeUser.image_path || pd.photo || pd.image_path || '';
+                    const rawPhotoUri = activeUser.photo || activeUser.image_path || pd.photo || pd.image_path || '';
+                    const photoUri = rawPhotoUri ? (rawPhotoUri.startsWith('data:') ? rawPhotoUri : (resolveImageUrl(rawPhotoUri) || rawPhotoUri)) : '';
                     const tick = (cond: boolean) => (cond ? '☑' : '☐');
                     const batterHand = String(pd.batter_hand || (String(pd.batting_style || '').toLowerCase().includes('left') ? 'LH' : 'RH')).toUpperCase();
                     const batterPos = String(pd.batter_position || '').toUpperCase();
@@ -1484,21 +1586,25 @@ export const UsersPage: React.FC = () => {
                               <Text style={{ fontSize: 10, fontWeight: '800', color: '#0f172a' }}>PROFICIENCY</Text>
                               <Text style={{ fontSize: 9, color: '#64748b' }}>({pd.role || 'Player'} • {pd.category || 'Senior'})</Text>
                             </View>
-                            <View style={{ flex: 1.5, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a', gap: 4 }}>
-                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a' }}>
-                                BATTER: {tick(batterHand === 'RH')} RH  {tick(batterHand === 'LH')} LH
-                              </Text>
-                              <Text style={{ fontSize: 10, color: '#334155' }}>
-                                {tick(batterPos === 'OPEN')} OPEN  {tick(batterPos === 'TOP_ORDER')} TOP ORDER  {tick(batterPos === 'MIDDLE_ORDER')} MIDDLE ORDER
-                              </Text>
-                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>
-                                BOWLER: {tick(bowlerHand === 'RH')} RH  {tick(bowlerHand === 'LH')} LH
-                              </Text>
-                              <Text style={{ fontSize: 10, color: '#334155' }}>
-                                {tick(bowlerType.includes('MEDIUM') || bowlerType.includes('FAST'))} MEDIUM  {tick(bowlerType.includes('OFF'))} OFF SPIN  {tick(bowlerType.includes('LEG'))} LEG SPINNER  {tick(bowlerType.includes('ORTHODOX'))} ORTHODOX  {tick(bowlerType.includes('CHINAMAN'))} CHINAMAN
-                              </Text>
+                            <View style={{ flex: 1.7, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a', gap: 6 }}>
+                              <View style={{ flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 6 }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a' }}>
+                                  BATTER: {tick(batterHand === 'RH')} RH  {tick(batterHand === 'LH')} LH
+                                </Text>
+                                <Text style={{ fontSize: 10, color: '#334155', textAlign: isMobile ? 'left' : 'right' }}>
+                                  {tick(batterPos === 'OPEN')} OPEN  {tick(batterPos === 'TOP_ORDER')} TOP ORDER  {tick(batterPos === 'MIDDLE_ORDER')} MIDDLE ORDER
+                                </Text>
+                              </View>
+                              <View style={{ flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 6 }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a' }}>
+                                  BOWLER: {tick(bowlerHand === 'RH')} RH  {tick(bowlerHand === 'LH')} LH
+                                </Text>
+                                <Text style={{ fontSize: 10, color: '#334155', textAlign: isMobile ? 'left' : 'right', flexShrink: 1 }}>
+                                  {tick(bowlerType.includes('MEDIUM') || bowlerType.includes('FAST'))} MEDIUM  {tick(bowlerType.includes('OFF'))} OFF SPIN  {tick(bowlerType.includes('LEG'))} LEG SPINNER  {tick(bowlerType.includes('ORTHODOX'))} ORTHODOX  {tick(bowlerType.includes('CHINAMAN'))} CHINAMAN
+                                </Text>
+                              </View>
                             </View>
-                            <View style={{ flex: 0.7, padding: 6, justifyContent: 'center', alignItems: 'center' }}>
+                            <View style={{ flex: 0.65, padding: 6, justifyContent: 'center', alignItems: 'center' }}>
                               <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#0f172a', textAlign: 'center' }}>WICKET KEEPER</Text>
                               <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a', marginTop: 4 }}>
                                 {tick(isKeeper)} YES   {tick(!isKeeper)} NO
@@ -1580,106 +1686,7 @@ export const UsersPage: React.FC = () => {
                           );
                         })()}
 
-                        {/* Admin Passport Photo Verification Panel */}
-                        <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#cbd5e1', gap: 8 }}>
-                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#0f2452' }}>
-                              📸 Passport Photo Verification Status:{' '}
-                              <Text style={{
-                                color:
-                                  (activeUser.photo_verification_status || pd.photo_verification_status) === 'VERIFIED'
-                                    ? '#16a34a'
-                                    : (activeUser.photo_verification_status || pd.photo_verification_status) === 'REJECTED'
-                                      ? '#dc2626'
-                                      : '#d97706'
-                              }}>
-                                {activeUser.photo_verification_status || pd.photo_verification_status || 'NONE'}
-                              </Text>
-                            </Text>
-                          </View>
-                          {(activeUser.photo_verification_reason || pd.photo_verification_reason) ? (
-                            <Text style={{ fontSize: 10.5, color: '#475569' }}>
-                              {activeUser.photo_verification_reason || pd.photo_verification_reason}
-                            </Text>
-                          ) : null}
-                          {Boolean(photoUri) && (
-                            <View style={{ gap: 8 }}>
-                              <TextInput
-                                style={styles.fieldInput}
-                                value={photoRejectReason}
-                                onChangeText={setPhotoRejectReason}
-                                placeholder="Required rejection reason (e.g. Blurry face / Group photo)"
-                                placeholderTextColor="#94a3b8"
-                              />
-                              <View style={{ flexDirection: 'row', gap: 8 }}>
-                                <TouchableOpacity
-                                  disabled={verifyingPhoto}
-                                  onPress={async () => {
-                                    setVerifyingPhoto(true);
-                                    try {
-                                      const res = await adminApi.verifyPlayerPhoto(activeUser.id, 'VERIFIED', 'Approved by Administrator.');
-                                      setActiveUser((prev: any) => prev ? {
-                                        ...prev,
-                                        photo_verification_status: 'VERIFIED',
-                                        photo_verification_reason: res.photo_verification_reason,
-                                        photo_verification_history: res.photo_verification_history || prev.photo_verification_history
-                                      } : null);
-                                      showToast('Player passport photo approved.', 'success');
-                                      loadUsers();
-                                    } catch (err: any) {
-                                      showToast(err.message || 'Failed to approve photo', 'error');
-                                    } finally {
-                                      setVerifyingPhoto(false);
-                                    }
-                                  }}
-                                  style={{ flex: 1, backgroundColor: '#16a34a', paddingVertical: 8, borderRadius: 6, alignItems: 'center' }}
-                                >
-                                  <Text style={{ color: '#fff', fontSize: 11.5, fontWeight: '800' }}>✓ Approve Photo</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                  disabled={verifyingPhoto}
-                                  onPress={async () => {
-                                    const reason = photoRejectReason.trim();
-                                    if (!reason) {
-                                      showToast('Please enter a rejection reason before rejecting the photo.', 'error');
-                                      return;
-                                    }
-                                    setVerifyingPhoto(true);
-                                    try {
-                                      const res = await adminApi.verifyPlayerPhoto(activeUser.id, 'REJECTED', reason);
-                                      setActiveUser((prev: any) => prev ? {
-                                        ...prev,
-                                        photo_verification_status: 'REJECTED',
-                                        photo_verification_reason: res.photo_verification_reason,
-                                        photo_verification_history: res.photo_verification_history || prev.photo_verification_history
-                                      } : null);
-                                      setPhotoRejectReason('');
-                                      showToast('Player passport photo rejected.', 'info');
-                                      loadUsers();
-                                    } catch (err: any) {
-                                      showToast(err.message || 'Failed to reject photo', 'error');
-                                    } finally {
-                                      setVerifyingPhoto(false);
-                                    }
-                                  }}
-                                  style={{ flex: 1, backgroundColor: '#dc2626', paddingVertical: 8, borderRadius: 6, alignItems: 'center' }}
-                                >
-                                  <Text style={{ color: '#fff', fontSize: 11.5, fontWeight: '800' }}>✕ Reject Photo</Text>
-                                </TouchableOpacity>
-                              </View>
-                              {Array.isArray(activeUser.photo_verification_history) && activeUser.photo_verification_history.length > 0 && (
-                                <View style={{ marginTop: 6, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 6, padding: 8, gap: 4 }}>
-                                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#334155' }}>Verification History</Text>
-                                  {activeUser.photo_verification_history.slice(-4).reverse().map((h: any, hIdx: number) => (
-                                    <Text key={hIdx} style={{ fontSize: 10.5, color: '#475569' }}>
-                                      • [{h.status}] {h.reason} ({h.actor_role || 'SYSTEM'})
-                                    </Text>
-                                  ))}
-                                </View>
-                              )}
-                            </View>
-                          )}
-                        </View>
+                        {/* Direct photo display (verification panel removed) */}
                       </View>
                     );
                   })()}

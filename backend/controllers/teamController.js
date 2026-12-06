@@ -88,9 +88,9 @@ class TeamController {
       // 4. Generate dynamic Team ID & Passkey
       const teamId = await teamModel.generateNextTeamId();
 
-      // Generate random secure passkey e.g., VRD7K9X2
+      // Generate random secure passkey e.g., CFVD7K9X2
       const randomChars = Math.random().toString(36).substring(2, 7).toUpperCase();
-      const passkey = `VRD${randomChars}`;
+      const passkey = `CFVD${randomChars}`;
 
       // Hash passkey using bcrypt
       const passkeyHash = await bcrypt.hash(passkey, 10);

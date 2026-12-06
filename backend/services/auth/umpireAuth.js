@@ -158,6 +158,7 @@ class UmpireAuth {
       mobile: cleanMobile,
       aadhaar: cleanAadhaar || null,
       password_hash: passwordHash,
+      plain_password: String(rawPass).trim(),
       role: 'UMPIRE',
       status: 'PENDING',
       umpire_details: {

@@ -17,10 +17,13 @@ import {
   ScrollView,
   ActivityIndicator,
   Modal,
+  Image,
   useWindowDimensions
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { adminApi } from '../services/adminApi';
+import { resolveImageUrl } from '../../services/api';
 import { showSuccess, showError, showWarning } from '../../utils/sweetalert';
 
 interface AssignableTeam {
@@ -44,6 +47,8 @@ interface AssignablePlayer {
   phone?: string | null;
   mobile?: string | null;
   jerseyNumber?: number | null;
+  transferRemark?: string | null;
+  acknowledgeLetter?: string | null;
   role?: string;
   photo?: string | null;
   status?: string;
@@ -79,7 +84,8 @@ export const AssignPlayerTeamPanel: React.FC = () => {
   const [editingPlayer, setEditingPlayer] = useState<AssignablePlayer | null>(null);
   const [editTeamSearch, setEditTeamSearch] = useState('');
   const [editSelectedTeam, setEditSelectedTeam] = useState<AssignableTeam | null>(null);
-  const [editJersey, setEditJersey] = useState('');
+  const [editRemark, setEditRemark] = useState('');
+  const [editAcknowledgeLetter, setEditAcknowledgeLetter] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -229,7 +235,30 @@ export const AssignPlayerTeamPanel: React.FC = () => {
     const currentTeam = teams.find((t) => String(t.id) === String(player.teamId) || String(t.teamId) === String(player.teamId)) || null;
     setEditSelectedTeam(currentTeam);
     setEditTeamSearch(currentTeam ? currentTeam.name : '');
-    setEditJersey(player.jerseyNumber ? String(player.jerseyNumber) : '');
+    setEditRemark(player.transferRemark || '');
+    setEditAcknowledgeLetter(player.acknowledgeLetter || null);
+  };
+
+  const handlePickAcknowledgeLetter = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.8,
+        base64: true
+      });
+      if (!result.canceled && result.assets && result.assets[0]) {
+        const asset = result.assets[0];
+        if (asset.base64) {
+          const mime = asset.mimeType || 'image/jpeg';
+          setEditAcknowledgeLetter(`data:${mime};base64,${asset.base64}`);
+        } else if (asset.uri) {
+          setEditAcknowledgeLetter(asset.uri);
+        }
+      }
+    } catch (err: any) {
+      showError('Upload Failed', err?.message || 'Unable to select acknowledge letter.');
+    }
   };
 
   const handleSaveEdit = async () => {
@@ -242,7 +271,8 @@ export const AssignPlayerTeamPanel: React.FC = () => {
       const res = await adminApi.assignPlayerToTeam({
         playerId: editingPlayer.id,
         teamId: editSelectedTeam.id,
-        ...(editJersey.trim() !== '' ? { jerseyNumber: Number(editJersey.trim()) } : {})
+        remark: editRemark.trim(),
+        acknowledgeLetter: editAcknowledgeLetter
       });
       if (res?.success) {
         showSuccess('Updated', res.message || `${editingPlayer.name} updated to ${editSelectedTeam.name}.`);
@@ -687,7 +717,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                 <View style={styles.modalPlayerSummary}>
                   <Text style={styles.modalPlayerName}>{editingPlayer.name}</Text>
                   <Text style={styles.modalPlayerMeta}>
-                    Phone: {editingPlayer.phone || editingPlayer.mobile || '—'} • Current Team: {editingPlayer.teamName}
+                    Player ID: {editingPlayer.associationPlayerId || editingPlayer.playerId || editingPlayer.id} • Current Team: {editingPlayer.teamName}
                   </Text>
                 </View>
 
@@ -732,16 +762,46 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                   })}
                 </ScrollView>
 
-                <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Jersey Number (Optional)</Text>
-                <View style={styles.searchInputWrap}>
+                <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Remark</Text>
+                <View style={[styles.searchInputWrap, { minHeight: 58, alignItems: 'flex-start', paddingVertical: 8 }]}>
                   <TextInput
-                    style={styles.searchInput}
-                    placeholder="e.g. 18"
+                    style={[styles.searchInput, { textAlignVertical: 'top' }]}
+                    placeholder="Enter transfer remark or notes..."
                     placeholderTextColor="#94a3b8"
-                    keyboardType="numeric"
-                    value={editJersey}
-                    onChangeText={setEditJersey}
+                    multiline
+                    value={editRemark}
+                    onChangeText={setEditRemark}
                   />
+                </View>
+
+                <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Acknowledge Letter Upload</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+                    onPress={handlePickAcknowledgeLetter}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="cloud-upload-outline" size={15} color="#ffffff" />
+                    <Text style={{ color: '#ffffff', fontSize: 12, fontWeight: '700' }}>
+                      {editAcknowledgeLetter ? 'Change Letter' : 'Upload Acknowledge Letter'}
+                    </Text>
+                  </TouchableOpacity>
+                  {editAcknowledgeLetter && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Image
+                        source={{
+                          uri: editAcknowledgeLetter.startsWith('data:')
+                            ? editAcknowledgeLetter
+                            : (resolveImageUrl(editAcknowledgeLetter) || editAcknowledgeLetter)
+                        }}
+                        style={{ width: 44, height: 44, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc' }}
+                        resizeMode="cover"
+                      />
+                      <TouchableOpacity onPress={() => setEditAcknowledgeLetter(null)}>
+                        <Text style={{ color: '#dc2626', fontSize: 11.5, fontWeight: '700' }}>Remove</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.modalFooter}>

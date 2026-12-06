@@ -205,7 +205,8 @@ class TeamAuth {
       });
     }
 
-    let passwordHash = password ? String(password).trim() : null;
+    const rawPlainPassword = password ? String(password).trim() : null;
+    let passwordHash = rawPlainPassword;
     if (passwordHash) {
       try {
         const bcrypt = require('bcryptjs');
@@ -220,6 +221,7 @@ class TeamAuth {
       coachPhone: cleanCoachPhone,
       coachAadhaar: cleanCoachAadhaar,
       password_hash: passwordHash,
+      plain_password: rawPlainPassword,
       city: city || taluk || 'Virudhunagar',
       taluk: taluk || 'Virudhunagar',
       players: canonicalPlayers
@@ -236,6 +238,7 @@ class TeamAuth {
           aadhaar: cleanCoachAadhaar || null,
           role: 'COACH',
           password_hash: passwordHash,
+          plain_password: rawPlainPassword,
           status: 'PENDING'
         });
       } else {
@@ -246,7 +249,7 @@ class TeamAuth {
               ...(cleanCoachName && { name: cleanCoachName }),
               ...(cleanCoachPhone && { mobile: cleanCoachPhone }),
               ...(cleanCoachAadhaar && { aadhaar: cleanCoachAadhaar }),
-              ...(passwordHash ? { password_hash: passwordHash } : {}),
+              ...(passwordHash ? { password_hash: passwordHash, plain_password: rawPlainPassword } : {}),
               role: 'COACH',
             status: 'PENDING'
           },

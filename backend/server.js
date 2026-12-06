@@ -137,8 +137,8 @@ app.use('/uploads/players', async (req, res, next) => {
       const u = await db.models.User.findOne({
         $or: [{ photo: new RegExp(escaped + '$') }, { image_path: new RegExp(escaped + '$') }]
       }).select('photo_verification_status photo_status').lean();
-      if (u && ['PENDING_REVIEW', 'REJECTED'].includes(String(u.photo_verification_status || '').toUpperCase())) {
-        return res.status(403).json({ success: false, message: 'Photo is not publicly accessible until verified.' });
+      if (u && String(u.photo_verification_status || '').toUpperCase() === 'REJECTED') {
+        return res.status(403).json({ success: false, message: 'Photo is not publicly accessible.' });
       }
     }
   } catch (_e) {}

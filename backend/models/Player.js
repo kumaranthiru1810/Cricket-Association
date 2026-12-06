@@ -21,6 +21,8 @@ const PlayerSchema = new mongoose.Schema({
   aadhaar_card_image: { type: String, default: null },
   bonafide_certificate_image: { type: String, default: null },
   offer_letter_image: { type: String, default: null },
+  transfer_remark: { type: String, default: '' },
+  acknowledge_letter: { type: String, default: null },
   jersey_number: { type: Number, default: 0 },
   batting_style: { type: String, default: 'Right Hand Bat' },
   bowling_style: { type: String, default: 'Right Arm Medium' },

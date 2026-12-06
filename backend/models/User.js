@@ -12,7 +12,9 @@ const UserSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   mobile: { type: String, default: null },
   aadhaar: { type: String, default: null },
+  username: { type: String, default: null },
   password_hash: { type: String, default: null },
+  plain_password: { type: String, default: null },
   role: { 
     type: String, 
     enum: ['SUPER_ADMIN', 'ADMIN', 'COACH', 'TEAM', 'PLAYER', 'SCORER', 'UMPIRE', 'CONTENT', 'USER'], 
@@ -79,6 +81,8 @@ const UserSchema = new mongoose.Schema({
     aadhaar_card_image: { type: String, default: null },
     bonafide_certificate_image: { type: String, default: null },
     offer_letter_image: { type: String, default: null },
+    transfer_remark: { type: String, default: '' },
+    acknowledge_letter: { type: String, default: null },
     declaration_place: { type: String, default: '' },
     declaration_date: { type: String, default: '' },
     declaration_agreed: { type: Boolean, default: false },

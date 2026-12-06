@@ -7,16 +7,16 @@ const db = require('../config/db');
 
 class TeamModel {
   /**
-   * Generates next available unique Team ID dynamically in format: TEAM-VRD-1001
+   * Generates next available unique Team ID dynamically in format: TEAM-CFVD-1001
    */
   async generateNextTeamId() {
-    const [rows] = await db.query("SELECT team_id FROM teams WHERE team_id LIKE 'TEAM-VRD-%'");
+    const [rows] = await db.query("SELECT team_id FROM teams WHERE team_id LIKE 'TEAM-CFVD-%'");
     let maxNum = 1000;
 
     if (rows && rows.length > 0) {
       rows.forEach(r => {
         if (r.team_id) {
-          const match = r.team_id.match(/TEAM-VRD-(\d+)/i);
+          const match = r.team_id.match(/TEAM-(?:CFVD|VRD)-(\d+)/i);
           if (match && match[1]) {
             const num = parseInt(match[1], 10);
             if (!isNaN(num) && num > maxNum) {
@@ -27,7 +27,7 @@ class TeamModel {
       });
     }
 
-    const nextId = `TEAM-VRD-${maxNum + 1}`;
+    const nextId = `TEAM-CFVD-${maxNum + 1}`;
     return nextId;
   }
 

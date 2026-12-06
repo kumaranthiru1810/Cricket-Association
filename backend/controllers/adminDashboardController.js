@@ -255,6 +255,10 @@ class AdminDashboardController {
       const [players] = await db.query('SELECT * FROM players');
       const [teamPlayers] = await db.query('SELECT * FROM team_players');
       const totalPlayers = (players || []).length + (teamPlayers || []).length;
+      const approvedPlayers = await db.models.User.countDocuments({
+        role: 'PLAYER',
+        status: { $in: ['ACTIVE', 'APPROVED'] }
+      });
 
       // 3. Teams count
       const [teams] = await db.query('SELECT * FROM teams');
@@ -378,6 +382,7 @@ class AdminDashboardController {
         stats: {
           totalUsers,
           totalPlayers,
+          approvedPlayers,
           totalTeams,
           activeTournaments,
           upcomingMatches,
@@ -466,6 +471,9 @@ class AdminDashboardController {
       const {
         name,
         email,
+        username,
+        password,
+        photo,
         mobile,
         aadhaar,
         role,
@@ -475,19 +483,38 @@ class AdminDashboardController {
         umpire_details
       } = req.body || {};
 
+      if (password !== undefined && String(password).trim().length > 0 && String(password).trim().length < 6) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+      }
+
       const cleanEmail = email ? String(email).trim().toLowerCase() : undefined;
       const cleanMobile = mobile !== undefined ? String(mobile).replace(/\D/g, '') : undefined;
       const cleanAadhaar = aadhaar !== undefined ? String(aadhaar).replace(/\D/g, '') : undefined;
 
+      let passwordHashUpdate = null;
+      const cleanPlainPassword = (password !== undefined && String(password).trim().length >= 6) ? String(password).trim() : null;
+      if (cleanPlainPassword) {
+        const bcrypt = require('bcryptjs');
+        passwordHashUpdate = await bcrypt.hash(cleanPlainPassword, 12);
+      }
+
       const updateFields = {
         ...(name !== undefined && { name: String(name).trim() }),
         ...(cleanEmail !== undefined && { email: cleanEmail }),
+        ...(username !== undefined && { username: String(username).trim() }),
+        ...(cleanPlainPassword && { password_hash: passwordHashUpdate, plain_password: cleanPlainPassword }),
+        ...(photo !== undefined && { photo: photo || null, image_path: photo || null }),
         ...(cleanMobile !== undefined && { mobile: cleanMobile }),
         ...(cleanAadhaar !== undefined && { aadhaar: cleanAadhaar }),
         ...(role !== undefined && { role: String(role).toUpperCase() }),
         ...(status !== undefined && { status: String(status).toUpperCase() }),
         updated_at: new Date()
       };
+
+      if (photo !== undefined) {
+        updateFields['player_details.photo'] = photo || null;
+        updateFields['player_details.image_path'] = photo || null;
+      }
 
       if (player_details && typeof player_details === 'object') {
         for (const [k, v] of Object.entries(player_details)) {
@@ -1952,6 +1979,8 @@ class AdminDashboardController {
           jerseyNumber: p.jersey_number || null,
           role: p.role || 'BATTER',
           photo: p.photo || p.image_path || null,
+          transferRemark: p.transfer_remark || '',
+          acknowledgeLetter: p.acknowledge_letter || null,
           status: p.status || 'ACTIVE',
           teamId: tId,
           teamName: tId ? (teamMap[String(tId)] || 'Assigned Team') : 'Unassigned',
@@ -1974,6 +2003,8 @@ class AdminDashboardController {
           if (!existing.mobile && phone) existing.mobile = phone;
           if (!existing.associationPlayerId && u.associationPlayerId) existing.associationPlayerId = u.associationPlayerId;
           if (!existing.photo && (pd.photo || pd.image_path)) existing.photo = pd.photo || pd.image_path;
+          if (!existing.transferRemark && pd.transfer_remark) existing.transferRemark = pd.transfer_remark;
+          if (!existing.acknowledgeLetter && pd.acknowledge_letter) existing.acknowledgeLetter = pd.acknowledge_letter;
           registerKeys(existingKey, { id: u.id, email: cleanEmail, associationPlayerId: u.associationPlayerId });
         } else {
           const tId = pd.team_id || null;
@@ -1991,6 +2022,8 @@ class AdminDashboardController {
             jerseyNumber: null,
             role: pd.playing_role || pd.role || 'BATTER',
             photo: pd.photo || pd.image_path || null,
+            transferRemark: pd.transfer_remark || '',
+            acknowledgeLetter: pd.acknowledge_letter || null,
             status: u.status || 'ACTIVE',
             teamId: tId,
             teamName: tName || 'Unassigned',
@@ -2093,7 +2126,8 @@ class AdminDashboardController {
   async assignPlayerToTeam(req, res) {
     try {
       await db.initDb();
-      const { playerId, teamId, jerseyNumber, role } = req.body || {};
+      const { playerId, teamId, jerseyNumber, role, remark, transferRemark, acknowledgeLetter } = req.body || {};
+      const resolvedRemark = remark !== undefined ? String(remark).trim() : (transferRemark !== undefined ? String(transferRemark).trim() : undefined);
 
       if (!playerId || !teamId) {
         return res.status(400).json({
@@ -2227,6 +2261,8 @@ class AdminDashboardController {
         }
         if (playerPhone && !playerDoc.phone) playerDoc.phone = playerPhone;
         if (playerPhone && !playerDoc.mobile) playerDoc.mobile = playerPhone;
+        if (resolvedRemark !== undefined) playerDoc.transfer_remark = resolvedRemark;
+        if (acknowledgeLetter !== undefined) playerDoc.acknowledge_letter = acknowledgeLetter || null;
         playerDoc.team_membership_history = history;
         await playerDoc.save();
       } else {
@@ -2242,6 +2278,8 @@ class AdminDashboardController {
           jersey_number: parsedJersey,
           photo: playerPhoto,
           image_path: playerPhoto,
+          ...(resolvedRemark !== undefined ? { transfer_remark: resolvedRemark } : {}),
+          ...(acknowledgeLetter !== undefined ? { acknowledge_letter: acknowledgeLetter || null } : {}),
           status: 'ACTIVE',
           team_membership_history: [
             ...(previousTeamId
@@ -2272,6 +2310,8 @@ class AdminDashboardController {
         userDoc.player_details.team_id = resolvedTeamId;
         userDoc.player_details.team_name = resolvedTeamName;
         userDoc.player_details.club_choice = resolvedTeamName;
+        if (resolvedRemark !== undefined) userDoc.player_details.transfer_remark = resolvedRemark;
+        if (acknowledgeLetter !== undefined) userDoc.player_details.acknowledge_letter = acknowledgeLetter || null;
         userDoc.markModified('player_details');
         await userDoc.save();
       }

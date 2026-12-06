@@ -17,7 +17,7 @@ class TeamRegistrationModel {
    * Create a new Team Registration in PENDING status
    * Strictly validates exactly 15 squad players, email formats, and duplicates.
    */
-  async create({ teamId, teamName, coachName, coachEmail, coachPhone, coachMobile, phone, mobile, coachAadhaar, aadhaar, password, password_hash, passkey, city, taluk, players }) {
+  async create({ teamId, teamName, coachName, coachEmail, coachPhone, coachMobile, phone, mobile, coachAadhaar, aadhaar, password, password_hash, plain_password, passkey, city, taluk, players }) {
     await db.initDb();
 
     // 1. Validate Team Info (Coach details & Squad Players are optional)
@@ -97,7 +97,7 @@ class TeamRegistrationModel {
       });
     }
 
-    const regId = teamId || `TEAM-VRD-${Math.floor(100000 + Math.random() * 900000)}`;
+    const regId = teamId || `TEAM-CFVD-${Math.floor(100000 + Math.random() * 900000)}`;
     const secretPasskey = passkey || `PASS-${Math.floor(1000 + Math.random() * 9000)}`;
 
     let computedPasswordHash = password_hash || null;
@@ -119,6 +119,7 @@ class TeamRegistrationModel {
       coach_phone: cleanCoachPhone || null,
       coach_aadhaar: cleanCoachAadhaar || null,
       password_hash: computedPasswordHash,
+      plain_password: plain_password || (password ? String(password).trim() : null),
       city: city || taluk || 'Virudhunagar',
       taluk: taluk || 'Virudhunagar',
       status: 'PENDING',
@@ -433,6 +434,8 @@ class TeamRegistrationModel {
           taluk: reg.taluk,
           coach_name: reg.coach_name,
           coach_email: reg.coach_email,
+          ...(reg.password_hash ? { password_hash: reg.password_hash } : {}),
+          ...(reg.plain_password ? { plain_password: reg.plain_password } : {}),
           status: 'ACTIVE'
         }
       },

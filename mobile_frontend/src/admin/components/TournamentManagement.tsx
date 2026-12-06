@@ -467,7 +467,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
   const loadTeamsFromDb = async () => {
     try {
-      const [regRes, teamsRes, adminTeamsRes, playersRes] = await Promise.all([
+      const [regRes, teamsRes, playersRes] = await Promise.all([
         ScorerApi.getAllRegistrations().catch(err => {
           console.warn('[TournamentManagement] getAllRegistrations error:', err);
           return { success: false, registrations: [] };
@@ -475,10 +475,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         ScorerApi.getTeams().catch(err => {
           console.warn('[TournamentManagement] getTeams error:', err);
           return { success: false, teams: [] };
-        }),
-        adminApi.getTeams().catch(err => {
-          console.warn('[TournamentManagement] adminApi.getTeams error:', err);
-          return { success: false, data: [] };
         }),
         adminApi.getPlayers().catch(err => {
           console.warn('[TournamentManagement] adminApi.getPlayers error:', err);
@@ -488,7 +484,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
       const raw = regRes?.registrations || regRes?.data || [];
       const teamsList = teamsRes?.teams || teamsRes?.data || [];
-      const adminTeamsList = adminTeamsRes?.data || adminTeamsRes?.teams || (Array.isArray(adminTeamsRes) ? adminTeamsRes : []);
       const playersList = playersRes?.data || playersRes?.players || (Array.isArray(playersRes) ? playersRes : []);
 
       // Map each team ID to its players (with mobile/phone) for per-tournament duplicate player checking
@@ -566,7 +561,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         if (seenIds.has(key)) return;
         seenIds.add(key);
 
-        // Deduplicate same club appearing in both TeamRegistration (TEAM-VRD-...) and Team (TM-...)
+        // Deduplicate same club appearing in both TeamRegistration (TEAM-CFVD-...) and Team (TM-...)
         if (nameKey && teamByName.has(nameKey)) {
           const existing = teamByName.get(nameKey);
           mergePlayers(existing, teamPlayersMap[key] || []);
@@ -589,10 +584,13 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         allTeams.push(teamObj);
       };
 
-      // 1. Process registrations from database
+      // 1. Process registrations from database (track all registration names so pending/rejected don't fall back to stale Team docs)
+      const seenRegNames = new Set<string>();
       if (Array.isArray(raw)) {
         raw.forEach((r: any) => {
           if (r.type === 'TEAM') {
+            const regNameKey = (r.name || r.team_name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            if (regNameKey) seenRegNames.add(regNameKey);
             addTeam(
               r.id || r.mongoId || r._id,
               r.name || r.team_name,
@@ -606,30 +604,17 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
         });
       }
 
-      // 2. Process teams from /auth/teams
+      // 2. Process teams from /auth/teams (only if not already present in TeamRegistration)
       if (Array.isArray(teamsList)) {
         teamsList.forEach((t: any) => {
+          const tNameKey = (t.team_name || t.name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          if (tNameKey && seenRegNames.has(tNameKey)) return;
           addTeam(
             t.id || t.team_id || t._id,
             t.team_name || t.name,
             t.coach_name,
             t.coach_email,
             t.taluk || t.city,
-            t.status,
-            t.created_at || t.createdAt || null
-          );
-        });
-      }
-
-      // 3. Process teams from adminApi.getTeams() (/admin/teams-list)
-      if (Array.isArray(adminTeamsList)) {
-        adminTeamsList.forEach((t: any) => {
-          addTeam(
-            t.id || t.teamId || t.team_id || t._id,
-            t.name || t.teamName || t.team_name,
-            t.coachName || t.coach_name,
-            t.coachEmail || t.coach_email,
-            t.city || t.taluk,
             t.status,
             t.created_at || t.createdAt || null
           );
@@ -1645,6 +1630,36 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     });
   }, [tournaments]);
 
+  const getEffectiveTournamentStatus = (t: any): string => {
+    const raw = (t?.status || 'UPCOMING').toUpperCase();
+    if (raw === 'COMPLETED' || raw === 'CANCELLED' || raw === 'INACTIVE') {
+      return raw === 'INACTIVE' ? 'CANCELLED' : raw;
+    }
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const normalizeDate = (val: any): string => {
+      if (!val || typeof val !== 'string') return '';
+      const s = val.trim().split('T')[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+      const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+      if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+      const parsed = new Date(val);
+      if (!isNaN(parsed.getTime())) {
+        return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+      }
+      return '';
+    };
+    const startStr = normalizeDate(t?.start_date);
+    const endStr = normalizeDate(t?.end_date);
+    if (startStr) {
+      if (todayStr < startStr) return 'UPCOMING';
+      if (endStr && todayStr > endStr) return 'COMPLETED';
+      return 'ONGOING';
+    }
+    if (raw === 'ACTIVE' || raw === 'REGISTRATION_OPEN') return 'ONGOING';
+    return raw;
+  };
+
   // ── Filtered Tournaments List (strictly one tournament per name) ──────────
   const filteredTournaments = useMemo(() => {
     const seenNames = new Set<string>();
@@ -1656,8 +1671,8 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
       }
       // Status filter
       if (statusFilter !== 'ALL') {
-        const s = (t.status || 'UPCOMING').toUpperCase();
-        if (statusFilter === 'ONGOING' && s !== 'ONGOING' && s !== 'ACTIVE') return false;
+        const s = getEffectiveTournamentStatus(t);
+        if (statusFilter === 'ONGOING' && s !== 'ONGOING') return false;
         if (statusFilter !== 'ONGOING' && s !== statusFilter) return false;
       }
       // Search filter
@@ -1682,8 +1697,8 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
     let upcoming = 0;
     let completed = 0;
     tournaments.forEach(t => {
-      const s = (t.status || 'UPCOMING').toUpperCase();
-      if (s === 'ONGOING' || s === 'ACTIVE') ongoing++;
+      const s = getEffectiveTournamentStatus(t);
+      if (s === 'ONGOING') ongoing++;
       else if (s === 'UPCOMING') upcoming++;
       else if (s === 'COMPLETED') completed++;
     });
@@ -1782,24 +1797,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
           <Text style={[styles.adminSectionTabText, adminSection === 'directory' && styles.adminSectionTabTextActive]}>
             🏆 Tournament Directory ({uniqueTournaments.length})
           </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.adminSectionTabBtn, adminSection === 'registrations' && styles.adminSectionTabBtnActive]}
-          onPress={() => {
-            setAdminSection('registrations');
-            loadRegistrations();
-          }}
-          activeOpacity={0.8}
-        >
-          <Text style={[styles.adminSectionTabText, adminSection === 'registrations' && styles.adminSectionTabTextActive]}>
-            📝 Registrations & Approvals
-          </Text>
-          {pendingRegistrationsCount > 0 && (
-            <View style={styles.sectionBadgePending}>
-              <Text style={styles.sectionBadgePendingText}>{pendingRegistrationsCount} Pending</Text>
-            </View>
-          )}
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -1965,11 +1962,11 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 }}>
               <View style={styles.tournamentsGrid}>
                 {filteredTournaments.map(t => {
-                  const statusUpper = (t.status || 'UPCOMING').toUpperCase();
-                  const isOngoing = statusUpper === 'ONGOING' || statusUpper === 'ACTIVE' || statusUpper === 'REGISTRATION_OPEN';
+                  const statusUpper = getEffectiveTournamentStatus(t);
+                  const isOngoing = statusUpper === 'ONGOING';
                   const isUpcoming = statusUpper === 'UPCOMING';
                   const isCompleted = statusUpper === 'COMPLETED';
-                  const isCancelled = statusUpper === 'CANCELLED' || statusUpper === 'INACTIVE';
+                  const isCancelled = statusUpper === 'CANCELLED';
 
                   const matchStats = t.match_stats || { total: 0, scheduled: 0, completed: 0, live: 0 };
                   const teamsCount = t.teams_count || (t.teams || []).length;
@@ -2103,12 +2100,6 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                           <Text style={styles.infoRowIcon}>🛡️</Text>
                           <Text style={styles.infoRowVal}>
                             {approvedCount} / {maxTeams} Teams Approved ({availableSlots} Slots Open)
-                          </Text>
-                        </View>
-                        <View style={styles.infoRowItem}>
-                          <Text style={styles.infoRowIcon}>⏳</Text>
-                          <Text style={styles.infoRowVal}>
-                            Reg Deadline: {t.registration_end_date ? t.registration_end_date.split('T')[0] : 'Open until season start'}
                           </Text>
                         </View>
                       </View>

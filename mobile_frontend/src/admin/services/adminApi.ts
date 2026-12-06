@@ -408,7 +408,7 @@ export const adminApi = {
 
   updateTeamRegistration: async (
     id: string,
-    data: { teamName?: string; coachName?: string; coachEmail?: string; coachPhone?: string; taluk?: string; password?: string }
+    data: { teamName?: string; coachName?: string; coachEmail?: string; coachPhone?: string; taluk?: string; password?: string; registrationDate?: string }
   ) => {
     return adminRequest(`/admin/teams/${encodeURIComponent(id)}`, {
       method: 'PUT',
@@ -1073,6 +1073,8 @@ export const adminApi = {
     teamId: string;
     jerseyNumber?: number | string;
     role?: string;
+    remark?: string;
+    acknowledgeLetter?: string | null;
   }) => {
     return adminRequest('/admin/assign/player', {
       method: 'POST',

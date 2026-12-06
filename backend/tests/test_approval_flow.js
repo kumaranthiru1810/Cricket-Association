@@ -12,7 +12,7 @@ async function run() {
   }
 
   console.log('\n--- 2. Testing Admin Approval ---');
-  const approveRes = await authService.approveTeam('TEAM-VRD-311192', 'ADMIN');
+  const approveRes = await authService.approveTeam('TEAM-CFVD-311192', 'ADMIN');
   console.log('PASS: approveTeam result:', approveRes.message);
 
   const coachUser = await db.models.User.findOne({ email: 'kohli@gmail.com' });
@@ -23,7 +23,7 @@ async function run() {
   console.log('PASS: Login succeeds! User role:', loginRes.user.role, '| Token issued:', !!loginRes.token);
 
   console.log('\n--- 4. Reverting to PENDING for Live Admin Dashboard Testing ---');
-  await db.models.TeamRegistration.updateOne({ id: 'TEAM-VRD-311192' }, { status: 'PENDING' });
+  await db.models.TeamRegistration.updateOne({ id: 'TEAM-CFVD-311192' }, { status: 'PENDING' });
   await db.models.User.updateOne({ email: 'kohli@gmail.com' }, { status: 'PENDING' });
   console.log('PASS: Team & Coach reset to PENDING status.');
 

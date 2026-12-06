@@ -133,6 +133,8 @@ async function getUsers(role = null, status = null, teamId = null) {
 
     return {
       ...u,
+      username: u.username || u.email || u.id,
+      plain_password: u.plain_password || null,
       mobile: resolvedMobile,
       team_id: resolvedTeamId,
       team_name: resolvedTeamName,
@@ -813,7 +815,7 @@ async function scheduleMatch(fixtureData, adminEmail) {
   let resolvedTeamAName = (team_a_name && String(team_a_name).trim()) || null;
   let resolvedTeamBName = (team_b_name && String(team_b_name).trim()) || null;
 
-  if (!resolvedTeamAName || resolvedTeamAName.startsWith('TEAM-VRD-') || resolvedTeamAName.startsWith('TM-')) {
+  if (!resolvedTeamAName || resolvedTeamAName.startsWith('TEAM-CFVD-') || resolvedTeamAName.startsWith('TEAM-VRD-') || resolvedTeamAName.startsWith('TM-')) {
     const regA = await db.models.TeamRegistration.findOne({ id: team_a_id }).lean();
     if (regA && regA.team_name) resolvedTeamAName = regA.team_name;
     else {
@@ -822,7 +824,7 @@ async function scheduleMatch(fixtureData, adminEmail) {
     }
   }
 
-  if (!resolvedTeamBName || resolvedTeamBName.startsWith('TEAM-VRD-') || resolvedTeamBName.startsWith('TM-')) {
+  if (!resolvedTeamBName || resolvedTeamBName.startsWith('TEAM-CFVD-') || resolvedTeamBName.startsWith('TEAM-VRD-') || resolvedTeamBName.startsWith('TM-')) {
     const regB = await db.models.TeamRegistration.findOne({ id: team_b_id }).lean();
     if (regB && regB.team_name) resolvedTeamBName = regB.team_name;
     else {
@@ -1801,12 +1803,12 @@ async function getMatches() {
 
   return matches.map(m => {
     let teamAName = m.team_a_name;
-    if (!teamAName || teamAName.startsWith('TEAM-VRD-') || teamAName.startsWith('TM-')) {
+    if (!teamAName || teamAName.startsWith('TEAM-CFVD-') || teamAName.startsWith('TEAM-VRD-') || teamAName.startsWith('TM-')) {
       teamAName = teamMap[m.team_a_name]?.name || teamMap[m.team_a_name]?.team_name || teamMap[m.team_a_id]?.name || teamMap[m.team_a_id]?.team_name || m.team_a_name || m.team_a_id;
     }
 
     let teamBName = m.team_b_name;
-    if (!teamBName || teamBName.startsWith('TEAM-VRD-') || teamBName.startsWith('TM-')) {
+    if (!teamBName || teamBName.startsWith('TEAM-CFVD-') || teamBName.startsWith('TEAM-VRD-') || teamBName.startsWith('TM-')) {
       teamBName = teamMap[m.team_b_name]?.name || teamMap[m.team_b_name]?.team_name || teamMap[m.team_b_id]?.name || teamMap[m.team_b_id]?.team_name || m.team_b_name || m.team_b_id;
     }
 

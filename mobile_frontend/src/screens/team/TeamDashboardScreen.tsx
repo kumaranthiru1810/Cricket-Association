@@ -1086,6 +1086,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     profile?.coachPhone ||
     profile?.coach_phone ||
     '+91 94431 23456';
+  const displayTeamId = String(teamId || '').replace(/VRD/gi, 'CFVD');
   const certNumber =
     profile?.approvalCert ||
     `CFVD-TM-${teamId.replace(/[^0-9]/g, '') || '1001'}`;
@@ -1182,7 +1183,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   const getPageSubtitle = (tab: TabType) => {
     switch (tab) {
       case 'overview': return `Live operational snapshot for ${teamName} • Division: ${division}`;
-      case 'team': return `Official certification and administrative records for Team ID: ${teamId}`;
+      case 'team': return `Official certification and administrative records for Team ID: ${displayTeamId}`;
       case 'squad': return `Verified 15-member player lineup registered with the District Cricket Association`;
       case 'tournaments': return `Register your team for district championships and monitor Apex Council approval status`;
       case 'allocation': return `Select and lock your 11 Playing XI players and substitutes before match toss`;
@@ -2105,7 +2106,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                   {coachName}
                 </Text>
                 <Text style={styles.coachHeaderRole}>
-                  Head Coach • ID: {teamId}
+                  Head Coach • ID: {displayTeamId}
                 </Text>
               </View>
             )}
@@ -2253,7 +2254,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                     )}
                     <View style={styles.pageHeaderRightPill}>
                       <Text style={styles.pageHeaderRightPillText}>
-                        🛡️ {teamName} • #{teamId}
+                        🛡️ {teamName} • #{displayTeamId}
                       </Text>
                     </View>
                   </View>
@@ -2425,7 +2426,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           <Text style={styles.heroDivision}>{division}</Text>
                           <View style={styles.heroBadgeRow}>
                             <View style={styles.goldBadge}>
-                              <Text style={styles.goldBadgeText}>Official Club #{teamId}</Text>
+                              <Text style={styles.goldBadgeText}>Official Club #{displayTeamId}</Text>
                             </View>
                             <View style={styles.certBadge}>
                               <Text style={styles.certBadgeText}>Certified Tier 1</Text>
@@ -2546,7 +2547,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                       </View>
                       <View style={styles.detailRow}>
                         <Text style={styles.detailLabel}>Official Team ID:</Text>
-                        <Text style={[styles.detailValueBold, { color: '#f59e0b' }]}>{teamId}</Text>
+                        <Text style={[styles.detailValueBold, { color: '#f59e0b' }]}>{displayTeamId}</Text>
                       </View>
                       <View style={styles.detailRow}>
                         <Text style={styles.detailLabel}>League Division:</Text>
@@ -4394,7 +4395,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                             </View>
                           </View>
                           <Text style={styles.teamProfileHeroSub}>
-                            {division} District • Official ID: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{teamId}</Text>
+                            {division} District • Official ID: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{displayTeamId}</Text>
                           </Text>
                           <Text style={styles.teamProfileHeroGround}>
                             📍 {homeGround}
@@ -4754,7 +4755,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                 <Text style={styles.inputLabel}>🔒 Official Team ID (Fixed)</Text>
                 <TextInput
                   style={[styles.inputField, styles.inputFieldDisabled]}
-                  value={teamId}
+                  value={displayTeamId}
                   editable={false}
                   selectTextOnFocus={false}
                 />
