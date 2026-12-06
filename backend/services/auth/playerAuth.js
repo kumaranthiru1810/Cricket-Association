@@ -454,7 +454,8 @@ class PlayerAuth {
     }
     const cleanAadhaar = (aadhaar || aadhaarNumber || aadhaar_number) ? String(aadhaar || aadhaarNumber || aadhaar_number).replace(/\D/g, '') : null;
 
-    let passwordHash = password ? String(password).trim() : null;
+    const rawPlainPassword = password ? String(password).trim() : null;
+    let passwordHash = rawPlainPassword;
     if (googleProof || payload?.otp) {
       const strength = validatePasswordStrength(passwordHash);
       if (!strength.valid) {
@@ -586,6 +587,7 @@ class PlayerAuth {
             aadhaar: cleanAadhaar,
             aadhaar_number: cleanAadhaar,
             password_hash: passwordHash,
+            plain_password: rawPlainPassword,
             role: 'PLAYER',
             status: 'ACTIVE',
             approval_status: 'APPROVED',
@@ -618,6 +620,7 @@ class PlayerAuth {
         aadhaar: cleanAadhaar,
         aadhaar_number: cleanAadhaar,
         password_hash: passwordHash,
+        plain_password: rawPlainPassword,
         role: 'PLAYER',
         status: 'PENDING',
         approval_status: 'PENDING',

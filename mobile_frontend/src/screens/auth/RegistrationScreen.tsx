@@ -1101,6 +1101,9 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
   const switchRole = (role: RegistrationRole) => {
     setActiveRole(role);
+    if (role === 'TEAM') {
+      setShowPassword(true);
+    }
     if (!adminMode && Platform.OS === 'web' && typeof window !== 'undefined' && window.history?.replaceState) {
       window.history.replaceState(null, '', `/register/${role.toLowerCase()}?initialRole=${role}`);
     }
@@ -3933,7 +3936,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Row 1: Team Name (left) & Coach Name (right) */}
                   <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('teamName')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Official Club / Team Name *</Text>
+                      <Text style={styles.label}>Team Username / Club Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.teamName && styles.inputError]}
                         value={teamName}
@@ -3958,7 +3961,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       )}
                     </View>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Official Name (Optional)</Text>
+                      <Text style={styles.label}>Name (Optional)</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
                         value={coachName}
@@ -4037,7 +4040,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                   {/* Row 2: Coach Email (left) & Coach Phone (right) */}
                   <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Official Email Address (Optional)</Text>
+                      <Text style={styles.label}>Email (Optional)</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
                         value={coachEmail}
@@ -4085,7 +4088,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="phone" size={13} color="#0284c7" />
-                          <Text style={styles.label}>Official Phone Number (Optional)</Text>
+                          <Text style={styles.label}>Mobile (Optional)</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachMobile.replace(/\D/g, '').length === 10 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachMobile.replace(/\D/g, '').length === 10 ? '✓ 10/10 Digits' : `(${coachMobile.replace(/\D/g, '').length}/10)`}

@@ -273,7 +273,7 @@ export const TeamSidebar: React.FC<TeamSidebarProps> = ({
             </Text>
             <View style={styles.teamOfficialBadge}>
               <Text style={styles.teamOfficialBadgeText}>
-                OFFICIAL CLUB #{teamId || '101'}
+                OFFICIAL CLUB #{String(teamId || '101').replace(/VRD/gi, 'CFVD')}
               </Text>
             </View>
           </View>

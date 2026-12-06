@@ -191,6 +191,7 @@ router.post('/users', async (req, res) => {
       consent_at: (googleConsent || guardianConsent) ? new Date() : null,
       guardian_consent_at: guardianConsent ? new Date() : null,
       password_hash: passwordHash,
+      plain_password: (password && String(password).trim()) ? String(password).trim() : null,
       ...(storedPhoto ? {
         photo: storedPhoto,
         image_path: storedPhoto,
@@ -433,7 +434,7 @@ router.post('/teams', async (req, res) => {
 router.put('/teams/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { teamName, coachName, coachEmail, coachPhone, taluk, password } = req.body || {};
+    const { teamName, coachName, coachEmail, coachPhone, taluk, password, registrationDate, submissionDate } = req.body || {};
     const db = require('../config/db');
     await db.initDb();
 
@@ -446,11 +447,22 @@ router.put('/teams/:id', async (req, res) => {
     const cleanCoachEmail = coachEmail !== undefined ? String(coachEmail).trim().toLowerCase() : undefined;
     const cleanCoachPhone = coachPhone !== undefined ? String(coachPhone).trim() : undefined;
     const cleanTaluk = taluk !== undefined ? String(taluk).trim() : undefined;
+    const rawSubDate = registrationDate !== undefined ? registrationDate : submissionDate;
+    let parsedSubmissionDate = null;
+    if (rawSubDate && String(rawSubDate).trim()) {
+      const s = String(rawSubDate).trim();
+      const ddmmyyyy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+      const candidate = ddmmyyyy ? new Date(`${ddmmyyyy[3]}-${ddmmyyyy[2]}-${ddmmyyyy[1]}T00:00:00.000Z`) : new Date(s);
+      if (!isNaN(candidate.getTime())) {
+        parsedSubmissionDate = candidate;
+      }
+    }
 
+    const cleanPlainPassword = (password && String(password).trim().length >= 6) ? String(password).trim() : null;
     let passwordHash = null;
-    if (password && String(password).trim().length >= 6) {
+    if (cleanPlainPassword) {
       const bcrypt = require('bcryptjs');
-      passwordHash = await bcrypt.hash(String(password).trim(), 10);
+      passwordHash = await bcrypt.hash(cleanPlainPassword, 10);
     }
 
     const reg = await db.models.TeamRegistration.findOne({ id });
@@ -475,6 +487,10 @@ router.put('/teams/:id', async (req, res) => {
       }
       if (passwordHash) {
         reg.password_hash = passwordHash;
+        reg.plain_password = cleanPlainPassword;
+      }
+      if (parsedSubmissionDate) {
+        reg.created_at = parsedSubmissionDate;
       }
       await reg.save();
     }
@@ -493,6 +509,10 @@ router.put('/teams/:id', async (req, res) => {
       }
       if (passwordHash) {
         teamDoc.password_hash = passwordHash;
+        teamDoc.plain_password = cleanPlainPassword;
+      }
+      if (parsedSubmissionDate) {
+        teamDoc.createdAt = parsedSubmissionDate;
       }
       await teamDoc.save();
     }
@@ -505,7 +525,10 @@ router.put('/teams/:id', async (req, res) => {
         if (cleanCoachName) coachUser.name = cleanCoachName;
         if (cleanCoachEmail) coachUser.email = cleanCoachEmail;
         if (cleanCoachPhone !== undefined) coachUser.mobile = cleanCoachPhone;
-        if (passwordHash) coachUser.password_hash = passwordHash;
+        if (passwordHash) {
+          coachUser.password_hash = passwordHash;
+          coachUser.plain_password = cleanPlainPassword;
+        }
         await coachUser.save();
       } else if (passwordHash && (cleanCoachEmail || oldCoachEmail)) {
         await db.models.User.create({
@@ -515,6 +538,8 @@ router.put('/teams/:id', async (req, res) => {
           mobile: cleanCoachPhone || reg?.coach_phone || teamDoc?.phone || null,
           role: 'COACH',
           password_hash: passwordHash,
+      plain_password: (password && String(password).trim()) ? String(password).trim() : null,
+          plain_password: cleanPlainPassword,
           status: 'ACTIVE'
         });
       }

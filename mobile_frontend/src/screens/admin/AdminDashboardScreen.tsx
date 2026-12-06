@@ -79,7 +79,7 @@ export interface AdminDashboardProps {
 
 type AdminTab = 'overview' | 'users' | 'admins' | 'teams' | 'assign' | 'scorers' | 'umpires' | 'content' | 'inquiries' | 'schedules' | 'tournaments' | 'records' | 'reports' | 'laws' | 'calculations' | 'master_settings' | 'settings';
 type FilterStatus = 'all' | 'Pending' | 'Approved' | 'Rejected';
-type MatchFilterStatus = 'all' | 'SCHEDULED' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | 'POSTPONED' | 'REQUESTS';
+type MatchFilterStatus = 'all' | 'SCHEDULED' | 'UPCOMING' | 'LIVE' | 'COMPLETED' | 'CANCELLED' | 'POSTPONED' | 'REQUESTS';
 
 const SETTINGS_SUBCATEGORIES = [
   { key: 'taluk_jurisdiction', label: 'Taluk Jurisdiction', icon: 'location-outline', family: 'Ionicons' },
@@ -94,7 +94,7 @@ const SETTINGS_SUBCATEGORIES = [
 // Fallback initial teams data (matching exact counts: 1 Pending, 1 Approved = 2 Total)
 const INITIAL_TEAMS_DATA = [
   {
-    teamId: 'TEAM-VRD-1001',
+    teamId: 'TEAM-CFVD-1001',
     teamName: 'Virudhunagar Strikers CC',
     coach: { name: 'S. Rajendran', email: 'rajendran@strikerscc.org' },
     taluk: 'Virudhunagar',
@@ -123,7 +123,7 @@ const INITIAL_TEAMS_DATA = [
     ]
   },
   {
-    teamId: 'TEAM-VRD-1002',
+    teamId: 'TEAM-CFVD-1002',
     teamName: 'Sivakasi Super Kings',
     coach: { name: 'K. Meenakshisundaram', email: 'meenakshi@sivakasisk.com' },
     taluk: 'Sivakasi',
@@ -302,10 +302,99 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [editCoachEmail, setEditCoachEmail] = useState<string>('');
   const [editCoachPhone, setEditCoachPhone] = useState<string>('');
   const [editTeamTaluk, setEditTeamTaluk] = useState<string>('');
+  const [editTeamSubmissionDate, setEditTeamSubmissionDate] = useState<string>('');
   const [editTeamPassword, setEditTeamPassword] = useState<string>('');
-  const [showEditTeamPassword, setShowEditTeamPassword] = useState<boolean>(false);
+  const [showEditTeamPassword, setShowEditTeamPassword] = useState<boolean>(true);
   const [isSavingTeamEdit, setIsSavingTeamEdit] = useState<boolean>(false);
   const [editTeamError, setEditTeamError] = useState<string | null>(null);
+
+  // Edit Scorer / Umpire Modal State
+  const [editingOfficialModal, setEditingOfficialModal] = useState<{ type: 'SCORER' | 'UMPIRE'; id: string; data: any } | null>(null);
+  const [editOfficialName, setEditOfficialName] = useState<string>('');
+  const [editOfficialEmail, setEditOfficialEmail] = useState<string>('');
+  const [editOfficialPhone, setEditOfficialPhone] = useState<string>('');
+  const [editOfficialPassword, setEditOfficialPassword] = useState<string>('');
+  const [showEditOfficialPassword, setShowEditOfficialPassword] = useState<boolean>(true);
+  const [isSavingOfficialEdit, setIsSavingOfficialEdit] = useState<boolean>(false);
+  const [editOfficialError, setEditOfficialError] = useState<string | null>(null);
+
+  const handleOpenEditOfficial = (official: any, type: 'SCORER' | 'UMPIRE') => {
+    const id = type === 'SCORER' ? official.scorerId : official.umpireId;
+    const name = type === 'SCORER' ? official.scorerName : official.umpireName;
+    setEditingOfficialModal({ type, id, data: official });
+    setEditOfficialName(name || '');
+    setEditOfficialEmail(official.email || '');
+    setEditOfficialPhone(official.phone && official.phone !== '—' ? official.phone : '');
+    setEditOfficialPassword(official.plainPassword || '');
+    setShowEditOfficialPassword(true);
+    setEditOfficialError(null);
+  };
+
+  const handleSaveOfficialEdit = async () => {
+    if (!editingOfficialModal) return;
+    if (!editOfficialName.trim()) {
+      setEditOfficialError('Name is required.');
+      return;
+    }
+    if (!editOfficialEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editOfficialEmail.trim())) {
+      setEditOfficialError('Valid email is required.');
+      return;
+    }
+    if (editOfficialPassword.trim().length > 0 && editOfficialPassword.trim().length < 6) {
+      setEditOfficialError('Password must be at least 6 characters.');
+      return;
+    }
+
+    setIsSavingOfficialEdit(true);
+    setEditOfficialError(null);
+    try {
+      const res = await adminApi.updateUser(editingOfficialModal.id, {
+        name: editOfficialName.trim(),
+        email: editOfficialEmail.trim().toLowerCase(),
+        mobile: editOfficialPhone.trim(),
+        ...(editOfficialPassword.trim() ? { password: editOfficialPassword.trim() } : {})
+      });
+      if (res?.success) {
+        if (editingOfficialModal.type === 'SCORER') {
+          setScorers(prev =>
+            prev.map(s =>
+              s.scorerId === editingOfficialModal.id
+                ? {
+                    ...s,
+                    scorerName: editOfficialName.trim(),
+                    email: editOfficialEmail.trim().toLowerCase(),
+                    phone: editOfficialPhone.trim() || s.phone,
+                    ...(editOfficialPassword.trim() ? { plainPassword: editOfficialPassword.trim() } : {})
+                  }
+                : s
+            )
+          );
+        } else {
+          setUmpires(prev =>
+            prev.map(u =>
+              u.umpireId === editingOfficialModal.id
+                ? {
+                    ...u,
+                    umpireName: editOfficialName.trim(),
+                    email: editOfficialEmail.trim().toLowerCase(),
+                    phone: editOfficialPhone.trim() || u.phone,
+                    ...(editOfficialPassword.trim() ? { plainPassword: editOfficialPassword.trim() } : {})
+                  }
+                : u
+            )
+          );
+        }
+        showNotification(`✓ ${editingOfficialModal.type === 'SCORER' ? 'Scorer' : 'Umpire'} "${editOfficialName.trim()}" updated successfully.`);
+        setEditingOfficialModal(null);
+      } else {
+        setEditOfficialError(res?.message || 'Failed to update official.');
+      }
+    } catch (err: any) {
+      setEditOfficialError(err?.message || 'Failed to update official.');
+    } finally {
+      setIsSavingOfficialEdit(false);
+    }
+  };
 
   const handleOpenEditTeam = (team: any) => {
     setEditingTeamModal(team);
@@ -314,23 +403,36 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     setEditCoachEmail(team.coach?.email || '');
     setEditCoachPhone(team.coach?.phone || team.coach?.mobile || team.coachPhone || team.phone || '');
     setEditTeamTaluk(team.taluk || 'Virudhunagar');
-    setEditTeamPassword('');
-    setShowEditTeamPassword(false);
+    let formattedSubDate = '';
+    if (team.registrationDate) {
+      const d = new Date(team.registrationDate);
+      if (!isNaN(d.getTime())) {
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yyyy = d.getFullYear();
+        formattedSubDate = `${dd}-${mm}-${yyyy}`;
+      } else {
+        formattedSubDate = String(team.registrationDate);
+      }
+    }
+    setEditTeamSubmissionDate(formattedSubDate);
+    setEditTeamPassword(team.plainPassword || '');
+    setShowEditTeamPassword(true);
     setEditTeamError(null);
   };
 
   const handleSaveTeamEdit = async () => {
     if (!editingTeamModal) return;
     if (!editTeamName.trim()) {
-      setEditTeamError('Team name is required.');
+      setEditTeamError('Team username is required.');
       return;
     }
     if (!editCoachName.trim()) {
-      setEditTeamError('Coach name is required.');
+      setEditTeamError('Name is required.');
       return;
     }
     if (!editCoachEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editCoachEmail.trim())) {
-      setEditTeamError('Valid coach email is required.');
+      setEditTeamError('Valid email is required.');
       return;
     }
     if (editTeamPassword.trim().length > 0 && editTeamPassword.trim().length < 6) {
@@ -347,6 +449,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         coachEmail: editCoachEmail.trim().toLowerCase(),
         coachPhone: editCoachPhone.trim(),
         taluk: editTeamTaluk.trim() || 'Virudhunagar',
+        ...(editTeamSubmissionDate.trim() ? { registrationDate: editTeamSubmissionDate.trim() } : {}),
         ...(editTeamPassword.trim() ? { password: editTeamPassword.trim() } : {})
       });
       if (res?.success) {
@@ -357,6 +460,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   ...tm,
                   teamName: editTeamName.trim(),
                   taluk: editTeamTaluk.trim() || tm.taluk,
+                  ...(editTeamSubmissionDate.trim() ? { registrationDate: editTeamSubmissionDate.trim() } : {}),
+                  ...(editTeamPassword.trim() ? { plainPassword: editTeamPassword.trim() } : {}),
                   coach: {
                     ...(tm.coach || {}),
                     name: editCoachName.trim(),
@@ -449,6 +554,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [teams, setTeams] = useState<any[]>([]);
   const [umpires, setUmpires] = useState<any[]>([]);
   const [totalPlayersCount, setTotalPlayersCount] = useState<number>(0);
+  const [approvedPlayersCount, setApprovedPlayersCount] = useState<number>(0);
   const [newsList, setNewsList] = useState<any[]>([]);
 
   // Filters
@@ -534,6 +640,64 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [matchesList, setMatchesList] = useState<any[]>(INITIAL_MATCHES);
   const [matchFilter, setMatchFilter] = useState<MatchFilterStatus>('all');
   const [matchFilterDropdownOpen, setMatchFilterDropdownOpen] = useState<boolean>(false);
+  const [matchTournamentFilter, setMatchTournamentFilter] = useState<string>('ALL');
+  const [matchTeamFilter, setMatchTeamFilter] = useState<string>('ALL');
+  const [showMatchTournamentDropdown, setShowMatchTournamentDropdown] = useState<boolean>(false);
+  const [showMatchTeamDropdown, setShowMatchTeamDropdown] = useState<boolean>(false);
+  const [showMatchReportModal, setShowMatchReportModal] = useState<boolean>(false);
+  const [reportScorecardsMap, setReportScorecardsMap] = useState<Record<string, any>>({});
+  const [isLoadingReportScorecards, setIsLoadingReportScorecards] = useState<boolean>(false);
+
+  const handleOpenMatchReportModal = async () => {
+    setShowMatchReportModal(true);
+    const completed = filteredMatches.filter(m => (m.status || '').toUpperCase() === 'COMPLETED' && m.id);
+    const missing = completed.filter(m => !reportScorecardsMap[m.id]);
+    if (missing.length === 0) return;
+    setIsLoadingReportScorecards(true);
+    try {
+      const results = await Promise.all(
+        missing.map(async (m) => {
+          try {
+            const res = await ScorerApi.getScorecard(m.id);
+            return { id: m.id, data: res?.data || res };
+          } catch (_e) {
+            return { id: m.id, data: null };
+          }
+        })
+      );
+      setReportScorecardsMap(prev => {
+        const next = { ...prev };
+        results.forEach(r => {
+          if (r.data) next[r.id] = r.data;
+        });
+        return next;
+      });
+    } finally {
+      setIsLoadingReportScorecards(false);
+    }
+  };
+  const [matchScorecardModal, setMatchScorecardModal] = useState<{
+    match: any;
+    scorecard: any;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
+
+  const handleOpenMatchScorecardReport = async (m: any) => {
+    setMatchScorecardModal({ match: m, scorecard: null, loading: true, error: null });
+    try {
+      const res = await ScorerApi.getScorecard(m.id);
+      const data = res?.data || res;
+      setMatchScorecardModal({ match: m, scorecard: data, loading: false, error: null });
+    } catch (err: any) {
+      setMatchScorecardModal({
+        match: m,
+        scorecard: null,
+        loading: false,
+        error: err?.message || 'Unable to load match scorecard.'
+      });
+    }
+  };
   const [matchSearchQuery, setMatchSearchQuery] = useState<string>('');
   const [isMatchesLoading, setIsMatchesLoading] = useState<boolean>(false);
   const [venuesList, setVenuesList] = useState<any[]>([]);
@@ -945,6 +1109,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               taluk: r.taluk || r.details?.taluk || 'Virudhunagar',
               status: normStatus,
               adminApprovalStatus: normStatus,
+              plainPassword: r.plain_password || '',
               registrationDate: r.created_at || new Date().toISOString(),
               approvedAt: r.details?.approvedAt || null,
               approvedBy: r.details?.approvedBy || (normStatus === 'Approved' ? 'system-admin' : null),
@@ -970,6 +1135,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               taluk: r.details?.taluk || 'Virudhunagar',
               experienceYears: r.details?.experience_years || 2,
               status: normStatus,
+              plainPassword: r.plain_password || '',
               registrationDate: r.created_at || new Date().toISOString(),
               approvedAt: r.details?.approvedAt || null,
               approvedBy: r.details?.approvedBy || (normStatus === 'Approved' ? 'system-admin' : null),
@@ -991,6 +1157,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               previousOrganization: r.details?.previous_organization || r.details?.previousOrganization || '—',
               additionalInfo: r.details?.additional_info || r.details?.additionalInfo || '',
               status: normStatus,
+              plainPassword: r.plain_password || '',
               registrationDate: r.created_at || new Date().toISOString(),
               approvedAt: r.details?.approvedAt || null,
               approvedBy: r.details?.approvedBy || (normStatus === 'Approved' ? 'system-admin' : null),
@@ -1014,10 +1181,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             backendTeams.push({
               teamId: t.id || t.team_id || t._id || `TEAM-${idx + 201}`,
               teamName: tName,
-              coach: { name: t.coach_name || 'Coach', email: t.coach_email || t.email || '' },
+              coach: { name: t.coach_name || 'Official', email: t.coach_email || t.email || '' },
               taluk: t.taluk || t.city || 'Virudhunagar',
               status: normStatus,
               adminApprovalStatus: normStatus,
+              plainPassword: t.plain_password || '',
               registrationDate: t.created_at || new Date().toISOString(),
               approvedAt: t.approved_at || null,
               approvedBy: t.approved_by || (normStatus === 'Approved' ? 'system-admin' : null),
@@ -1046,13 +1214,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         const dashStats = await adminApi.getDashboardStats();
         if (dashStats?.success && dashStats?.stats?.totalPlayers !== undefined) {
           setTotalPlayersCount(Number(dashStats.stats.totalPlayers) || 0);
+          setApprovedPlayersCount(Number(dashStats.stats.approvedPlayers ?? dashStats.stats.totalPlayers) || 0);
         } else {
           const fallbackPlayers = backendTeams.reduce((acc, t) => acc + (Array.isArray(t.members) ? t.members.length : 0), 0);
           setTotalPlayersCount(fallbackPlayers);
+          setApprovedPlayersCount(fallbackPlayers);
         }
       } catch (_e) {
         const fallbackPlayers = backendTeams.reduce((acc, t) => acc + (Array.isArray(t.members) ? t.members.length : 0), 0);
         setTotalPlayersCount(fallbackPlayers);
+        setApprovedPlayersCount(fallbackPlayers);
       }
 
       // 2. Fetch live news from MongoDB
@@ -2627,17 +2798,79 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     });
   }, [umpires, umpireFilter, umpireSearchQuery]);
 
-  // Filtered Matches
+  // Unique Tournament & Team options for Match Schedule Filters
+  const matchTournamentOptions = useMemo(() => {
+    const names = new Set<string>();
+    matchesList.forEach(m => {
+      if (m.tournament_name && String(m.tournament_name).trim()) {
+        names.add(String(m.tournament_name).trim());
+      }
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [matchesList]);
+
+  const matchTeamOptions = useMemo(() => {
+    const names = new Set<string>();
+    matchesList.forEach(m => {
+      if (m.team_a_name && String(m.team_a_name).trim()) names.add(String(m.team_a_name).trim());
+      if (m.team_b_name && String(m.team_b_name).trim()) names.add(String(m.team_b_name).trim());
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [matchesList]);
+
+  // Helper: determine if a SCHEDULED match is on a future date (UPCOMING) vs today/past date (SCHEDULED)
+  const isMatchUpcomingByDate = (m: any): boolean => {
+    const statusUpper = (m?.status || 'SCHEDULED').toUpperCase();
+    if (statusUpper !== 'SCHEDULED') return false;
+    const rawDate = String(m?.match_date || '').trim();
+    if (!rawDate) return false;
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    let matchStr = '';
+    const datePart = rawDate.split('T')[0];
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+      matchStr = datePart;
+    } else {
+      const dmy = datePart.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+      if (dmy) {
+        matchStr = `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+      } else {
+        const parsed = new Date(rawDate);
+        if (!isNaN(parsed.getTime())) {
+          matchStr = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+        }
+      }
+    }
+    if (!matchStr) return false;
+    return matchStr > todayStr;
+  };
+
+  // Filtered Matches (Only Scheduled / Upcoming & Completed — Live excluded)
   const filteredMatches = useMemo(() => {
     return matchesList.filter(m => {
       const statusUpper = (m.status || 'SCHEDULED').toUpperCase();
-      let matchStatusFilter = true;
-      if (matchFilter === 'SCHEDULED') matchStatusFilter = statusUpper === 'SCHEDULED';
-      else if (matchFilter === 'LIVE') matchStatusFilter = statusUpper === 'LIVE' || statusUpper === 'INNINGS_BREAK';
+      if (statusUpper === 'LIVE' || statusUpper === 'INNINGS_BREAK') return false;
+
+      const isUpcomingMatch = isMatchUpcomingByDate(m);
+      let matchStatusFilter = statusUpper === 'SCHEDULED' || statusUpper === 'COMPLETED';
+      if (matchFilter === 'SCHEDULED') matchStatusFilter = statusUpper === 'SCHEDULED' && !isUpcomingMatch;
+      else if (matchFilter === 'UPCOMING') matchStatusFilter = isUpcomingMatch;
       else if (matchFilter === 'COMPLETED') matchStatusFilter = statusUpper === 'COMPLETED';
       else if (matchFilter === 'CANCELLED') matchStatusFilter = statusUpper === 'CANCELLED' || statusUpper === 'ABANDONED';
       else if (matchFilter === 'POSTPONED') matchStatusFilter = statusUpper === 'POSTPONED' || !!m.postponement?.is_postponed;
       else if (matchFilter === 'REQUESTS') matchStatusFilter = m.umpire_postponement_request?.status === 'PENDING';
+
+      if (matchTournamentFilter !== 'ALL') {
+        const tName = String(m.tournament_name || '').trim();
+        if (tName.toLowerCase() !== matchTournamentFilter.toLowerCase()) return false;
+      }
+
+      if (matchTeamFilter !== 'ALL') {
+        const tA = String(m.team_a_name || m.team_a_id || '').trim().toLowerCase();
+        const tB = String(m.team_b_name || m.team_b_id || '').trim().toLowerCase();
+        const target = matchTeamFilter.toLowerCase();
+        if (tA !== target && tB !== target) return false;
+      }
 
       const q = matchSearchQuery.toLowerCase().trim().replace(/\s+/g, ' ');
       const teamA = (m.team_a_name || m.team_a_id || '').toLowerCase();
@@ -2663,10 +2896,14 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
       return matchStatusFilter && matchSearch;
     });
-  }, [matchesList, matchFilter, matchSearchQuery]);
+  }, [matchesList, matchFilter, matchSearchQuery, matchTournamentFilter, matchTeamFilter]);
 
   const scheduledMatchesCount = useMemo(() => {
-    return matchesList.filter(m => (m.status || '').toUpperCase() === 'SCHEDULED').length;
+    return matchesList.filter(m => (m.status || '').toUpperCase() === 'SCHEDULED' && !isMatchUpcomingByDate(m)).length;
+  }, [matchesList]);
+
+  const upcomingMatchesCount = useMemo(() => {
+    return matchesList.filter(m => isMatchUpcomingByDate(m)).length;
   }, [matchesList]);
 
   const liveMatchesCount = useMemo(() => {
@@ -3425,7 +3662,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       {activeTab === 'scorers' && 'Scorer Management'}
                       {activeTab === 'umpires' && 'Umpires Management'}
                       {activeTab === 'schedules' && 'Match Schedules'}
-                      {activeTab === 'tournaments' && 'Tournament Management & Approvals'}
+                      {activeTab === 'tournaments' && 'Tournament Management'}
                       {activeTab === 'content' && 'News & Content'}
                       {activeTab === 'inquiries' && 'Secretariat Inquiries'}
                       {activeTab === 'settings' && 'Settings & Dynamic Categories'}
@@ -3787,12 +4024,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             {/* Action Buttons */}
                             <View style={[styles.itemActionsRow, { flexWrap: 'wrap' }, !isDesktop && { width: '100%', marginTop: 4 }]}>
                               <TouchableOpacity
-                                style={[styles.btnActionViewViolet, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-                                onPress={() => setSelectedScorerModal(s)}
+                                style={[styles.btnOutlineEdit, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                onPress={() => handleOpenEditOfficial(s, 'SCORER')}
                                 activeOpacity={0.8}
                               >
-                                <Ionicons name="eye-outline" size={12} color="#4338ca" />
-                                <Text style={styles.btnActionViewVioletText}>View</Text>
+                                <Ionicons name="create-outline" size={12} color="#1d4ed8" />
+                                <Text style={styles.btnOutlineEditText}>Edit</Text>
                               </TouchableOpacity>
 
                               {isPending ? (
@@ -4229,12 +4466,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             {/* Action Buttons */}
                             <View style={[styles.itemActionsRow, { flexWrap: 'wrap' }, !isDesktop && { width: '100%', marginTop: 4 }]}>
                               <TouchableOpacity
-                                style={[styles.btnActionViewCyan, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
-                                onPress={() => setSelectedUmpireForView(u)}
+                                style={[styles.btnOutlineEdit, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                onPress={() => handleOpenEditOfficial(u, 'UMPIRE')}
                                 activeOpacity={0.8}
                               >
-                                <Ionicons name="eye-outline" size={12} color="#0369a1" />
-                                <Text style={styles.btnActionViewCyanText}>View</Text>
+                                <Ionicons name="create-outline" size={12} color="#1d4ed8" />
+                                <Text style={styles.btnOutlineEditText}>Edit</Text>
                               </TouchableOpacity>
 
                               {isPending ? (
@@ -4647,11 +4884,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 {/* Colorful Category Badges Row */}
                                 <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginTop: 5 }}>
                                   <View style={styles.badgeCategoryEmerald}>
-                                    <Text style={styles.badgeCategoryEmeraldText}>ID: {t.teamId}</Text>
+                                    <Text style={styles.badgeCategoryEmeraldText}>ID: {String(t.teamId || '').replace(/VRD/gi, 'CFVD')}</Text>
                                   </View>
                                   <View style={[styles.badgeCategoryAmber, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
                                     <Ionicons name="person-outline" size={11} color="#b45309" />
-                                    <Text style={styles.badgeCategoryAmberText}>Coach: {t.coach?.name || 'Head Coach'}</Text>
+                                    <Text style={styles.badgeCategoryAmberText}>{t.coach?.name || 'Official'}</Text>
                                   </View>
                                   {(t.coach?.phone || t.coach?.mobile || t.coachPhone || t.phone) && (
                                     <View style={{ backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#bbf7d0', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -4751,7 +4988,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                           <View style={styles.itemMetaGrid}>
                             <View style={styles.metaCell}>
-                              <Text style={styles.metaLabel}>Head Coach Email</Text>
+                              <Text style={styles.metaLabel}>Official Email</Text>
                               <Text style={styles.metaVal}>{t.coach?.email || 'N/A'}</Text>
                             </View>
                             <View style={styles.metaCell}>
@@ -4868,8 +5105,24 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 )}
 
-                {/* 2. FOUR DISTINCT SECTOR HUB CARDS */}
-                <View style={[styles.overviewHubsGrid, { flexDirection: isDesktop ? 'row' : 'column' }]}>
+                {/* 2. FIVE DISTINCT SECTOR HUB CARDS */}
+                <View style={[styles.overviewHubsGrid, { flexDirection: isDesktop ? 'row' : 'column', flexWrap: isDesktop ? 'wrap' : 'nowrap' }]}>
+                  {/* Hub 0: Player Registrations */}
+                  <TouchableOpacity
+                    style={[styles.overviewHubCard, styles.hubBorderEmerald]}
+                    onPress={() => setActiveTab('users')}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.hubHeaderRow}>
+                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Player Registrations</Text>
+                      <View style={[styles.hubIconBox, { backgroundColor: '#10b981' }]}>
+                        <Ionicons name="person-add" size={18} color="#ffffff" />
+                      </View>
+                    </View>
+                    <Text style={styles.hubCardBigCount}>{approvedPlayersCount}</Text>
+                    <Text style={styles.hubFooterLinkEmerald}>Open Player Registration →</Text>
+                  </TouchableOpacity>
+
                   {/* Hub 1: Teams & Clubs (Emerald) */}
                   <TouchableOpacity
                     style={[styles.overviewHubCard, styles.hubBorderEmerald]}
@@ -4882,7 +5135,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         <Ionicons name="shield-checkmark" size={18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{teamTotal}</Text>
+                    <Text style={styles.hubCardBigCount}>{teamApproved}</Text>
                     <Text style={styles.hubFooterLinkEmerald}>Open Team Registry →</Text>
                   </TouchableOpacity>
 
@@ -4898,7 +5151,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         <Ionicons name="clipboard" size={18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{scorerTotal}</Text>
+                    <Text style={styles.hubCardBigCount}>{scorerApproved}</Text>
                     <Text style={styles.hubFooterLinkViolet}>Manage Scorer Cadre →</Text>
                   </TouchableOpacity>
 
@@ -4914,7 +5167,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         <MaterialCommunityIcons name="scale-balance" size={18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{umpireTotal}</Text>
+                    <Text style={styles.hubCardBigCount}>{umpireApproved}</Text>
                     <Text style={styles.hubFooterLinkCyan}>Accredit Umpires →</Text>
                   </TouchableOpacity>
 
@@ -5254,12 +5507,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         <MaterialCommunityIcons name="cricket" size={16} color="#ea580c" />
                       </View>
                       <View>
-                        <Text style={styles.schedulesStatCardTitle}>Match Schedules & Live Tracking</Text>
+                        <Text style={styles.schedulesStatCardTitle}>Match Schedules & Upcoming Tracking</Text>
                         <Text style={styles.schedulesStatCardTag}>CHAMPIONSHIP OPERATIONS</Text>
                       </View>
                     </View>
                     <Text style={styles.schedulesStatCardSubtitle}>
-                      Real-time championship fixtures, live scoring status, venue allocations, and accredited scorer appointments.
+                      Real-time championship fixtures, upcoming matches, venue allocations, and accredited scorer appointments.
                     </Text>
 
                     {/* Responsive Donut Pie Chart & Legend */}
@@ -5269,7 +5522,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       const circumference = 2 * Math.PI * radius; // ~238.76
 
                       const slices = [
-                        { count: liveMatchesCount, color: '#ef4444', label: 'Live' },
+                        { count: upcomingMatchesCount, color: '#6366f1', label: 'Upcoming' },
                         { count: scheduledMatchesCount, color: '#0284c7', label: 'Scheduled' },
                         { count: completedMatchesCount, color: '#10b981', label: 'Completed' },
                         { count: postponedMatchesCount, color: '#f59e0b', label: 'Postponed' },
@@ -5339,12 +5592,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                           {/* Right: Status Pill Breakdown */}
                           <View style={{ flex: 1, minWidth: 155, gap: 5 }}>
-                            <View style={[styles.statRowPill, styles.schedulesPillLive, { marginVertical: 0, paddingVertical: 5 }]}>
+                            <View style={[styles.statRowPill, { backgroundColor: '#eef2ff', borderColor: '#c7d2fe', borderWidth: 1, marginVertical: 0, paddingVertical: 5 }]}>
                               <View style={styles.pillLeftGroup}>
-                                <View style={[styles.glowingDot, { backgroundColor: '#ef4444' }]} />
-                                <Text style={[styles.statPillLabel, { color: '#991b1b', fontSize: 11 }]}>Live (Active)</Text>
+                                <View style={[styles.glowingDot, { backgroundColor: '#6366f1' }]} />
+                                <Text style={[styles.statPillLabel, { color: '#4338ca', fontSize: 11 }]}>Upcoming</Text>
                               </View>
-                              <Text style={[styles.statPillCount, { color: '#dc2626', fontSize: 12 }]}>{liveMatchesCount}</Text>
+                              <Text style={[styles.statPillCount, { color: '#4f46e5', fontSize: 12 }]}>{upcomingMatchesCount}</Text>
                             </View>
 
                             <View style={[styles.statRowPill, styles.schedulesPillScheduled, { marginVertical: 0, paddingVertical: 5 }]}>
@@ -5470,12 +5723,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     {/* Status Filter Dropdown Selector & Refresh */}
                     {(() => {
                       const matchFilterOptions = [
-                        { key: 'all' as MatchFilterStatus, label: 'All Fixtures', count: matchesList.length, icon: 'clipboard-outline' as const, color: '#0f172a' },
+                        { key: 'all' as MatchFilterStatus, label: 'All Fixtures', count: scheduledMatchesCount + upcomingMatchesCount + completedMatchesCount, icon: 'clipboard-outline' as const, color: '#0f172a' },
                         ...(pendingPostponementCount > 0
                           ? [{ key: 'REQUESTS' as MatchFilterStatus, label: 'Postponement Requests', count: pendingPostponementCount, icon: 'warning-outline' as const, color: '#b91c1c' }]
                           : []),
                         { key: 'SCHEDULED' as MatchFilterStatus, label: 'Scheduled Fixtures', count: scheduledMatchesCount, icon: 'calendar-outline' as const, color: '#2563eb' },
-                        { key: 'LIVE' as MatchFilterStatus, label: 'Live Matches', count: liveMatchesCount, icon: 'radio-button-on' as const, color: '#dc2626' },
+                        { key: 'UPCOMING' as MatchFilterStatus, label: 'Upcoming Fixtures', count: upcomingMatchesCount, icon: 'time-outline' as const, color: '#4f46e5' },
                         { key: 'COMPLETED' as MatchFilterStatus, label: 'Completed Matches', count: completedMatchesCount, icon: 'checkmark-circle-outline' as const, color: '#16a34a' },
                         { key: 'CANCELLED' as MatchFilterStatus, label: 'Cancelled Fixtures', count: cancelledMatchesCount, icon: 'close-circle-outline' as const, color: '#64748b' },
                         { key: 'POSTPONED' as MatchFilterStatus, label: 'Postponed Matches', count: postponedMatchesCount, icon: 'pause-circle-outline' as const, color: '#d97706' },
@@ -5600,6 +5853,162 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       );
                     })()}
                   </View>
+
+                  {/* Tournament & Team Filters + Match Summary Report Row */}
+                  <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10, marginTop: 10, alignItems: isDesktop ? 'center' : 'stretch', zIndex: 900 }}>
+                    {/* Tournament Filter */}
+                    <View style={{ flex: 1, position: 'relative', zIndex: 920 }}>
+                      <TouchableOpacity
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          backgroundColor: '#ffffff',
+                          borderWidth: 1.5,
+                          borderColor: matchTournamentFilter !== 'ALL' ? '#1d4ed8' : '#cbd5e1',
+                          borderRadius: 8,
+                          paddingHorizontal: 12,
+                          height: 40
+                        }}
+                        onPress={() => {
+                          setShowMatchTournamentDropdown(prev => !prev);
+                          setShowMatchTeamDropdown(false);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
+                          <Ionicons name="trophy-outline" size={14} color={matchTournamentFilter !== 'ALL' ? '#1d4ed8' : '#64748b'} />
+                          <Text style={{ fontSize: 12.5, fontWeight: '700', color: matchTournamentFilter !== 'ALL' ? '#1d4ed8' : '#334155' }} numberOfLines={1}>
+                            {matchTournamentFilter === 'ALL' ? 'All Tournaments' : matchTournamentFilter}
+                          </Text>
+                        </View>
+                        <Ionicons name={showMatchTournamentDropdown ? 'chevron-up' : 'chevron-down'} size={13} color="#64748b" />
+                      </TouchableOpacity>
+                      {showMatchTournamentDropdown && (
+                        <View style={{
+                          position: 'absolute',
+                          top: 44,
+                          left: 0,
+                          right: 0,
+                          maxHeight: 220,
+                          backgroundColor: '#ffffff',
+                          borderRadius: 10,
+                          borderWidth: 1.5,
+                          borderColor: '#cbd5e1',
+                          elevation: 25,
+                          zIndex: 9999,
+                          overflow: 'hidden'
+                        }}>
+                          <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }}>
+                            {['ALL', ...matchTournamentOptions].map(opt => {
+                              const isSel = matchTournamentFilter === opt;
+                              return (
+                                <TouchableOpacity
+                                  key={opt}
+                                  style={{ paddingHorizontal: 12, paddingVertical: 10, backgroundColor: isSel ? '#eff6ff' : '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                                  onPress={() => {
+                                    setMatchTournamentFilter(opt);
+                                    setShowMatchTournamentDropdown(false);
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 12.5, fontWeight: isSel ? '800' : '600', color: isSel ? '#1d4ed8' : '#0f172a' }}>
+                                    {opt === 'ALL' ? 'All Tournaments' : opt}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </ScrollView>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Team Filter */}
+                    <View style={{ flex: 1, position: 'relative', zIndex: 910 }}>
+                      <TouchableOpacity
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          backgroundColor: '#ffffff',
+                          borderWidth: 1.5,
+                          borderColor: matchTeamFilter !== 'ALL' ? '#059669' : '#cbd5e1',
+                          borderRadius: 8,
+                          paddingHorizontal: 12,
+                          height: 40
+                        }}
+                        onPress={() => {
+                          setShowMatchTeamDropdown(prev => !prev);
+                          setShowMatchTournamentDropdown(false);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
+                          <Ionicons name="shield-outline" size={14} color={matchTeamFilter !== 'ALL' ? '#059669' : '#64748b'} />
+                          <Text style={{ fontSize: 12.5, fontWeight: '700', color: matchTeamFilter !== 'ALL' ? '#059669' : '#334155' }} numberOfLines={1}>
+                            {matchTeamFilter === 'ALL' ? 'All Teams' : matchTeamFilter}
+                          </Text>
+                        </View>
+                        <Ionicons name={showMatchTeamDropdown ? 'chevron-up' : 'chevron-down'} size={13} color="#64748b" />
+                      </TouchableOpacity>
+                      {showMatchTeamDropdown && (
+                        <View style={{
+                          position: 'absolute',
+                          top: 44,
+                          left: 0,
+                          right: 0,
+                          maxHeight: 220,
+                          backgroundColor: '#ffffff',
+                          borderRadius: 10,
+                          borderWidth: 1.5,
+                          borderColor: '#cbd5e1',
+                          elevation: 25,
+                          zIndex: 9999,
+                          overflow: 'hidden'
+                        }}>
+                          <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }}>
+                            {['ALL', ...matchTeamOptions].map(opt => {
+                              const isSel = matchTeamFilter === opt;
+                              return (
+                                <TouchableOpacity
+                                  key={opt}
+                                  style={{ paddingHorizontal: 12, paddingVertical: 10, backgroundColor: isSel ? '#ecfdf5' : '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                                  onPress={() => {
+                                    setMatchTeamFilter(opt);
+                                    setShowMatchTeamDropdown(false);
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 12.5, fontWeight: isSel ? '800' : '600', color: isSel ? '#059669' : '#0f172a' }}>
+                                    {opt === 'ALL' ? 'All Teams' : opt}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </ScrollView>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Match Summary Report Button */}
+                    <TouchableOpacity
+                      style={{
+                        height: 40,
+                        paddingHorizontal: 16,
+                        borderRadius: 8,
+                        backgroundColor: '#0f2452',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6
+                      }}
+                      onPress={handleOpenMatchReportModal}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="document-text-outline" size={15} color="#ffffff" />
+                      <Text style={{ color: '#ffffff', fontSize: 12.5, fontWeight: '800' }}>
+                        Match Report ({filteredMatches.length})
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
                 {/* FIXTURES LIST CONTAINER */}
@@ -5640,6 +6049,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     filteredMatches.map((m) => {
                       const statusUpper = (m.status || 'SCHEDULED').toUpperCase();
                       const isScheduled = statusUpper === 'SCHEDULED';
+                      const isUpcoming = isScheduled && isMatchUpcomingByDate(m);
                       const isLive = statusUpper === 'LIVE' || statusUpper === 'INNINGS_BREAK';
                       const isCompleted = statusUpper === 'COMPLETED';
                       const isCancelled = statusUpper === 'CANCELLED' || statusUpper === 'ABANDONED';
@@ -5750,10 +6160,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                             {/* Status Badge */}
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: isDesktop ? 'auto' : 'flex-start' }}>
-                              {isScheduled && (
+                              {isScheduled && !isUpcoming && (
                                 <View style={[styles.statusBadge, styles.badgeScheduled, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
                                   <Ionicons name="calendar-outline" size={11} color="#1d4ed8" />
                                   <Text style={styles.badgeScheduledText}>SCHEDULED</Text>
+                                </View>
+                              )}
+                              {isUpcoming && (
+                                <View style={[styles.statusBadge, { backgroundColor: '#eef2ff', borderColor: '#c7d2fe', borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                                  <Ionicons name="time-outline" size={11} color="#4338ca" />
+                                  <Text style={{ color: '#4338ca', fontWeight: '800', fontSize: 11 }}>UPCOMING</Text>
                                 </View>
                               )}
                               {isPostponed && (
@@ -5931,6 +6347,17 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               <Ionicons name="eye-outline" size={13} color="#b45309" />
                               <Text style={styles.btnOutlineGoldText}>View Details</Text>
                             </TouchableOpacity>
+
+                            {isCompleted && (
+                              <TouchableOpacity
+                                style={[styles.btnOutlineEdit, { borderColor: '#059669', backgroundColor: '#ecfdf5', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                onPress={() => handleOpenMatchScorecardReport(m)}
+                                activeOpacity={0.8}
+                              >
+                                <Ionicons name="document-text-outline" size={13} color="#047857" />
+                                <Text style={[styles.btnOutlineEditText, { color: '#047857', fontWeight: '800' }]}>Report</Text>
+                              </TouchableOpacity>
+                            )}
 
                             {isScheduled && (
                               <>
@@ -6198,9 +6625,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 </View>
                 <View style={{ flex: 1, minWidth: 150 }}>
-                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>Head Coach</Text>
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>Official</Text>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>
-                    {selectedSquadModal?.coach?.name || 'Head Coach'}
+                    {selectedSquadModal?.coach?.name || 'Official'}
                   </Text>
                   {Boolean(selectedSquadModal?.coach?.email) && (
                     <Text style={{ fontSize: 11.5, color: '#475569' }}>{selectedSquadModal.coach.email}</Text>
@@ -6775,8 +7202,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                 <Ionicons name="create-outline" size={20} color="#1d4ed8" />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.modalTitle} numberOfLines={1}>Edit Team & Change Password</Text>
-                  <Text style={styles.modalSubtitle}>ID: {editingTeamModal?.teamId}</Text>
+                  <Text style={styles.modalTitle} numberOfLines={1}>Edit Team & Password</Text>
+                  <Text style={styles.modalSubtitle}>ID: {String(editingTeamModal?.teamId || '').replace(/VRD/gi, 'CFVD')}</Text>
                 </View>
               </View>
               <TouchableOpacity
@@ -6796,69 +7223,68 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               ) : null}
 
               <View style={{ marginBottom: 12 }}>
-                <Text style={styles.formFieldLabel}>Team / Club Name *</Text>
-                <TextInput
-                  style={styles.formTextInputCompact}
-                  value={editTeamName}
-                  onChangeText={setEditTeamName}
-                  placeholder="Enter team name"
-                  placeholderTextColor="#94a3b8"
-                />
-              </View>
-
-              <View style={{ marginBottom: 12 }}>
-                <Text style={styles.formFieldLabel}>Coach Name *</Text>
+                <Text style={styles.formFieldLabel}>Name *</Text>
                 <TextInput
                   style={styles.formTextInputCompact}
                   value={editCoachName}
                   onChangeText={setEditCoachName}
-                  placeholder="Enter coach name"
+                  placeholder="Enter name"
                   placeholderTextColor="#94a3b8"
                 />
               </View>
 
               <View style={{ marginBottom: 12 }}>
-                <Text style={styles.formFieldLabel}>Coach Email *</Text>
+                <Text style={styles.formFieldLabel}>Email *</Text>
                 <TextInput
                   style={styles.formTextInputCompact}
                   value={editCoachEmail}
                   onChangeText={setEditCoachEmail}
-                  placeholder="Enter coach email"
+                  placeholder="Enter email"
                   placeholderTextColor="#94a3b8"
                   autoCapitalize="none"
                   keyboardType="email-address"
                 />
               </View>
 
-              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.formFieldLabel}>Coach Mobile</Text>
-                  <TextInput
-                    style={styles.formTextInputCompact}
-                    value={editCoachPhone}
-                    onChangeText={setEditCoachPhone}
-                    placeholder="Phone number"
-                    placeholderTextColor="#94a3b8"
-                    keyboardType="phone-pad"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.formFieldLabel}>Taluk</Text>
-                  <TextInput
-                    style={styles.formTextInputCompact}
-                    value={editTeamTaluk}
-                    onChangeText={setEditTeamTaluk}
-                    placeholder="Taluk"
-                    placeholderTextColor="#94a3b8"
-                  />
-                </View>
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.formFieldLabel}>Mobile</Text>
+                <TextInput
+                  style={styles.formTextInputCompact}
+                  value={editCoachPhone}
+                  onChangeText={setEditCoachPhone}
+                  placeholder="Mobile number"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.formFieldLabel}>Team Username *</Text>
+                <TextInput
+                  style={styles.formTextInputCompact}
+                  value={editTeamName}
+                  onChangeText={setEditTeamName}
+                  placeholder="Enter team username"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.formFieldLabel}>Submission Date (DD-MM-YYYY)</Text>
+                <TextInput
+                  style={styles.formTextInputCompact}
+                  value={editTeamSubmissionDate}
+                  onChangeText={setEditTeamSubmissionDate}
+                  placeholder="DD-MM-YYYY"
+                  placeholderTextColor="#94a3b8"
+                />
               </View>
 
               <View style={{ marginBottom: 8, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 10, padding: 12 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                   <Ionicons name="key-outline" size={14} color="#b45309" />
                   <Text style={[styles.formFieldLabel, { color: '#92400e', marginBottom: 0 }]}>
-                    Change Team / Coach Login Password (Optional)
+                    Password (Optional)
                   </Text>
                 </View>
                 <View style={{ position: 'relative' }}>
@@ -6901,6 +7327,624 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     <Text style={styles.modalApproveBtnText}>Save Changes</Text>
                   </>
                 )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─────────────────────────────────────────────────────────────
+          11C. EDIT SCORER / UMPIRE MODAL (EMAIL & PASSWORD)
+          ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={!!editingOfficialModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { if (!isSavingOfficialEdit) setEditingOfficialModal(null); }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogMedium, { maxWidth: 460 }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <Ionicons name="create-outline" size={20} color="#1d4ed8" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle} numberOfLines={1}>
+                    Edit {editingOfficialModal?.type === 'SCORER' ? 'Scorer' : 'Umpire'}
+                  </Text>
+                  <Text style={styles.modalSubtitle}>ID: {editingOfficialModal?.id}</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => !isSavingOfficialEdit && setEditingOfficialModal(null)}
+                style={styles.modalCloseBtn}
+              >
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 420, padding: 18 }} showsVerticalScrollIndicator={false}>
+              {editOfficialError ? (
+                <View style={{ backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 8, padding: 10, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="warning" size={14} color="#dc2626" />
+                  <Text style={{ color: '#b91c1c', fontSize: 12, fontWeight: '600', flex: 1 }}>{editOfficialError}</Text>
+                </View>
+              ) : null}
+
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.formFieldLabel}>Name *</Text>
+                <TextInput
+                  style={styles.formTextInputCompact}
+                  value={editOfficialName}
+                  onChangeText={setEditOfficialName}
+                  placeholder="Enter name"
+                  placeholderTextColor="#94a3b8"
+                />
+              </View>
+
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.formFieldLabel}>Email *</Text>
+                <TextInput
+                  style={styles.formTextInputCompact}
+                  value={editOfficialEmail}
+                  onChangeText={setEditOfficialEmail}
+                  placeholder="Enter email"
+                  placeholderTextColor="#94a3b8"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                />
+              </View>
+
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.formFieldLabel}>Mobile</Text>
+                <TextInput
+                  style={styles.formTextInputCompact}
+                  value={editOfficialPhone}
+                  onChangeText={setEditOfficialPhone}
+                  placeholder="Mobile number"
+                  placeholderTextColor="#94a3b8"
+                  keyboardType="phone-pad"
+                />
+              </View>
+
+              <View style={{ marginBottom: 8, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 10, padding: 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  <Ionicons name="key-outline" size={14} color="#b45309" />
+                  <Text style={[styles.formFieldLabel, { color: '#92400e', marginBottom: 0 }]}>
+                    Password (Optional)
+                  </Text>
+                </View>
+                <View style={{ position: 'relative' }}>
+                  <TextInput
+                    style={[styles.formTextInputCompact, { paddingRight: 42, backgroundColor: '#ffffff' }]}
+                    value={editOfficialPassword}
+                    onChangeText={setEditOfficialPassword}
+                    placeholder="Leave blank to keep existing password (min 6 chars)"
+                    placeholderTextColor="#94a3b8"
+                    secureTextEntry={!showEditOfficialPassword}
+                    autoCapitalize="none"
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowEditOfficialPassword(prev => !prev)}
+                    style={{ position: 'absolute', right: 10, top: 10, padding: 4 }}
+                  >
+                    <Ionicons name={showEditOfficialPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setEditingOfficialModal(null)}
+                disabled={isSavingOfficialEdit}
+              >
+                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalApproveBtn, { flexDirection: 'row', alignItems: 'center', gap: 6 }, isSavingOfficialEdit && { opacity: 0.6 }]}
+                onPress={handleSaveOfficialEdit}
+                disabled={isSavingOfficialEdit}
+              >
+                {isSavingOfficialEdit ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons name="checkmark" size={15} color="#ffffff" />
+                    <Text style={styles.modalApproveBtnText}>Save Changes</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─────────────────────────────────────────────────────────────
+          11D. MATCH SUMMARY REPORT MODAL (TOURNAMENT / TEAM)
+          ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={showMatchReportModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowMatchReportModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogMedium, { maxWidth: 760, width: '94%' }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <Ionicons name="document-text-outline" size={20} color="#0f2452" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle} numberOfLines={1}>Official Match Summary Report</Text>
+                  <Text style={styles.modalSubtitle} numberOfLines={1}>
+                    Tournament: {matchTournamentFilter === 'ALL' ? 'All Tournaments' : matchTournamentFilter} • Team: {matchTeamFilter === 'ALL' ? 'All Teams' : matchTeamFilter}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => setShowMatchReportModal(false)} style={styles.modalCloseBtn}>
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 10, paddingHorizontal: 18, paddingTop: 12, flexWrap: 'wrap' }}>
+              <View style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0f172a' }}>Total Matches: {filteredMatches.length}</Text>
+              </View>
+              <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#166534' }}>
+                  Completed: {filteredMatches.filter(m => (m.status || '').toUpperCase() === 'COMPLETED').length}
+                </Text>
+              </View>
+              <View style={{ backgroundColor: '#dbeafe', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1d4ed8' }}>
+                  Scheduled: {filteredMatches.filter(m => (m.status || '').toUpperCase() === 'SCHEDULED').length}
+                </Text>
+              </View>
+            </View>
+
+            <ScrollView style={{ maxHeight: 480, padding: 18 }} showsVerticalScrollIndicator={true}>
+              {isLoadingReportScorecards && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10, padding: 8, backgroundColor: '#f8fafc', borderRadius: 8 }}>
+                  <ActivityIndicator size="small" color="#059669" />
+                  <Text style={{ fontSize: 12, color: '#475569', fontWeight: '600' }}>Loading batting & bowling scorecards...</Text>
+                </View>
+              )}
+              {filteredMatches.length === 0 ? (
+                <View style={{ padding: 28, alignItems: 'center' }}>
+                  <Text style={{ color: '#64748b', fontSize: 13, fontWeight: '600' }}>
+                    No matches found for the selected tournament/team filter.
+                  </Text>
+                </View>
+              ) : (
+                <View style={{ gap: 14 }}>
+                  {filteredMatches.map((m, idx) => {
+                    const teamA = m.team_a_name || m.team_a_id || 'Team A';
+                    const teamB = m.team_b_name || m.team_b_id || 'Team B';
+                    const scoreA = m.team_a_score !== undefined && m.team_a_score !== null
+                      ? `${m.team_a_score}/${m.team_a_wickets ?? 0}${m.team_a_overs ? ` (${m.team_a_overs} ov)` : ''}`
+                      : '—';
+                    const scoreB = m.team_b_score !== undefined && m.team_b_score !== null
+                      ? `${m.team_b_score}/${m.team_b_wickets ?? 0}${m.team_b_overs ? ` (${m.team_b_overs} ov)` : ''}`
+                      : '—';
+                    const st = (m.status || 'SCHEDULED').toUpperCase();
+                    const sc = reportScorecardsMap[m.id] || null;
+                    const innings: any[] = Array.isArray(sc?.innings) ? sc.innings : [];
+
+                    return (
+                      <View key={m.id || idx} style={{ backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, padding: 12, gap: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                          <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0f172a' }}>
+                            #{idx + 1} • {teamA} vs {teamB}
+                          </Text>
+                          <View style={{ backgroundColor: st === 'COMPLETED' ? '#dcfce7' : '#dbeafe', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: '800', color: st === 'COMPLETED' ? '#166534' : '#1d4ed8' }}>{st}</Text>
+                          </View>
+                        </View>
+                        <Text style={{ fontSize: 11.5, color: '#475569', fontWeight: '600' }}>
+                          🏆 {m.tournament_name || 'Association Match'} • 📅 {m.match_date || 'TBD'} {m.match_time || ''} • 📍 {m.venue || 'District Stadium'}
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: 14, flexWrap: 'wrap' }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1e293b' }}>{teamA}: {scoreA}</Text>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1e293b' }}>{teamB}: {scoreB}</Text>
+                        </View>
+                        {Boolean(m.toss_winner || m.toss_decision) && (
+                          <Text style={{ fontSize: 11, color: '#64748b' }}>
+                            Toss: {m.toss_winner || '—'} {m.toss_decision ? `(${m.toss_decision})` : ''}
+                          </Text>
+                        )}
+                        {Boolean(sc?.resultSummary || m.result_summary || m.winner_name) && (
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#065f46' }}>
+                            Summary: {sc?.resultSummary || m.result_summary || `${m.winner_name} won`}
+                          </Text>
+                        )}
+
+                        {st === 'COMPLETED' && innings.length > 0 && (
+                          <View style={{ gap: 10, marginTop: 4 }}>
+                            {innings.map((inn: any, iIdx: number) => {
+                              const batters: any[] = Array.isArray(inn.batters) ? inn.batters : [];
+                              const bowlers: any[] = Array.isArray(inn.bowlers) ? inn.bowlers : [];
+                              const teamLabel = inn.battingTeamName || inn.teamName || `Innings ${iIdx + 1}`;
+                              const totalRuns = inn.totalRuns ?? inn.runs ?? 0;
+                              const wickets = inn.wickets ?? 0;
+                              const overs = inn.overs ?? '0.0';
+                              return (
+                                <View key={inn.id || iIdx} style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, overflow: 'hidden', backgroundColor: '#ffffff' }}>
+                                  <View style={{ backgroundColor: '#0f2452', paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <Text style={{ color: '#ffffff', fontSize: 12.5, fontWeight: '800' }}>{teamLabel} (Innings {inn.inningsNumber || iIdx + 1})</Text>
+                                    <Text style={{ color: '#fbbf24', fontSize: 13, fontWeight: '900' }}>{totalRuns}/{wickets} ({overs} ov)</Text>
+                                  </View>
+                                  <View style={{ padding: 10, gap: 4 }}>
+                                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase' }}>Batting</Text>
+                                    <View style={{ flexDirection: 'row', backgroundColor: '#f1f5f9', paddingVertical: 5, paddingHorizontal: 6, borderRadius: 4 }}>
+                                      <Text style={{ flex: 2.2, fontSize: 10.5, fontWeight: '800', color: '#475569' }}>Batter</Text>
+                                      <Text style={{ flex: 2.2, fontSize: 10.5, fontWeight: '800', color: '#475569' }}>Dismissal</Text>
+                                      <Text style={{ flex: 0.7, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>R</Text>
+                                      <Text style={{ flex: 0.7, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>B</Text>
+                                      <Text style={{ flex: 0.6, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>4s</Text>
+                                      <Text style={{ flex: 0.6, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>6s</Text>
+                                      <Text style={{ flex: 0.9, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>SR</Text>
+                                    </View>
+                                    {batters.map((b: any, bIdx: number) => (
+                                      <View key={b.id || bIdx} style={{ flexDirection: 'row', paddingVertical: 4, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
+                                        <Text style={{ flex: 2.2, fontSize: 11, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>{b.name || 'Batter'}</Text>
+                                        <Text style={{ flex: 2.2, fontSize: 10.5, color: '#475569' }} numberOfLines={1}>{b.dismissal || 'not out'}</Text>
+                                        <Text style={{ flex: 0.7, fontSize: 11, fontWeight: '800', color: '#0f172a', textAlign: 'right' }}>{b.runs ?? 0}</Text>
+                                        <Text style={{ flex: 0.7, fontSize: 11, color: '#334155', textAlign: 'right' }}>{b.balls ?? 0}</Text>
+                                        <Text style={{ flex: 0.6, fontSize: 11, color: '#334155', textAlign: 'right' }}>{b.fours ?? 0}</Text>
+                                        <Text style={{ flex: 0.6, fontSize: 11, color: '#334155', textAlign: 'right' }}>{b.sixes ?? 0}</Text>
+                                        <Text style={{ flex: 0.9, fontSize: 11, color: '#334155', textAlign: 'right' }}>{b.strikeRate ?? 0}</Text>
+                                      </View>
+                                    ))}
+                                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase', marginTop: 6 }}>Bowling</Text>
+                                    <View style={{ flexDirection: 'row', backgroundColor: '#f1f5f9', paddingVertical: 5, paddingHorizontal: 6, borderRadius: 4 }}>
+                                      <Text style={{ flex: 2.6, fontSize: 10.5, fontWeight: '800', color: '#475569' }}>Bowler</Text>
+                                      <Text style={{ flex: 0.8, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>O</Text>
+                                      <Text style={{ flex: 0.7, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>M</Text>
+                                      <Text style={{ flex: 0.8, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>R</Text>
+                                      <Text style={{ flex: 0.8, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>W</Text>
+                                      <Text style={{ flex: 1.0, fontSize: 10.5, fontWeight: '800', color: '#475569', textAlign: 'right' }}>Econ</Text>
+                                    </View>
+                                    {bowlers.map((bw: any, bwIdx: number) => (
+                                      <View key={bw.id || bwIdx} style={{ flexDirection: 'row', paddingVertical: 4, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
+                                        <Text style={{ flex: 2.6, fontSize: 11, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>{bw.name || 'Bowler'}</Text>
+                                        <Text style={{ flex: 0.8, fontSize: 11, color: '#334155', textAlign: 'right' }}>{bw.overs ?? '0.0'}</Text>
+                                        <Text style={{ flex: 0.7, fontSize: 11, color: '#334155', textAlign: 'right' }}>{bw.maidens ?? 0}</Text>
+                                        <Text style={{ flex: 0.8, fontSize: 11, color: '#334155', textAlign: 'right' }}>{bw.runs ?? 0}</Text>
+                                        <Text style={{ flex: 0.8, fontSize: 11, fontWeight: '800', color: '#0f172a', textAlign: 'right' }}>{bw.wickets ?? 0}</Text>
+                                        <Text style={{ flex: 1.0, fontSize: 11, color: '#334155', textAlign: 'right' }}>{bw.economy ?? '0.00'}</Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              {Platform.OS === 'web' && typeof window !== 'undefined' && (
+                <TouchableOpacity
+                  style={[styles.modalApproveBtn, { backgroundColor: '#059669', flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+                  onPress={() => {
+                    const esc = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const matchesHtml = filteredMatches.map((m, idx) => {
+                      const teamA = m.team_a_name || m.team_a_id || 'Team A';
+                      const teamB = m.team_b_name || m.team_b_id || 'Team B';
+                      const sc = reportScorecardsMap[m.id] || null;
+                      const innings: any[] = Array.isArray(sc?.innings) ? sc.innings : [];
+                      const inningsHtml = innings.map((inn: any, iIdx: number) => {
+                        const batters = (inn.batters || []).map((b: any) =>
+                          `<tr><td>${esc(b.name)}</td><td>${esc(b.dismissal || 'not out')}</td><td style="text-align:right"><b>${esc(b.runs ?? 0)}</b></td><td style="text-align:right">${esc(b.balls ?? 0)}</td><td style="text-align:right">${esc(b.fours ?? 0)}</td><td style="text-align:right">${esc(b.sixes ?? 0)}</td><td style="text-align:right">${esc(b.strikeRate ?? 0)}</td></tr>`
+                        ).join('');
+                        const bowlers = (inn.bowlers || []).map((bw: any) =>
+                          `<tr><td>${esc(bw.name)}</td><td style="text-align:right">${esc(bw.overs ?? '0.0')}</td><td style="text-align:right">${esc(bw.maidens ?? 0)}</td><td style="text-align:right">${esc(bw.runs ?? 0)}</td><td style="text-align:right"><b>${esc(bw.wickets ?? 0)}</b></td><td style="text-align:right">${esc(bw.economy ?? '0.00')}</td></tr>`
+                        ).join('');
+                        return `
+                          <div style="margin-top:10px;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;">
+                            <div style="background:#0f2452;color:#fff;padding:7px 12px;display:flex;justify-content:space-between;font-weight:700;font-size:12px;">
+                              <span>${esc(inn.battingTeamName || inn.teamName || `Innings ${iIdx + 1}`)}</span>
+                              <span>${esc(inn.totalRuns ?? inn.runs ?? 0)}/${esc(inn.wickets ?? 0)} (${esc(inn.overs ?? '0.0')} ov)</span>
+                            </div>
+                            <div style="padding:10px;">
+                              <div style="font-weight:700;font-size:11px;margin-bottom:4px;">BATTING</div>
+                              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                                <thead><tr style="background:#f1f5f9;"><th style="text-align:left;padding:4px;">Batter</th><th style="text-align:left;padding:4px;">Dismissal</th><th style="text-align:right;padding:4px;">R</th><th style="text-align:right;padding:4px;">B</th><th style="text-align:right;padding:4px;">4s</th><th style="text-align:right;padding:4px;">6s</th><th style="text-align:right;padding:4px;">SR</th></tr></thead>
+                                <tbody>${batters}</tbody>
+                              </table>
+                              <div style="font-weight:700;font-size:11px;margin:8px 0 4px;">BOWLING</div>
+                              <table style="width:100%;border-collapse:collapse;font-size:11px;">
+                                <thead><tr style="background:#f1f5f9;"><th style="text-align:left;padding:4px;">Bowler</th><th style="text-align:right;padding:4px;">O</th><th style="text-align:right;padding:4px;">M</th><th style="text-align:right;padding:4px;">R</th><th style="text-align:right;padding:4px;">W</th><th style="text-align:right;padding:4px;">Econ</th></tr></thead>
+                                <tbody>${bowlers}</tbody>
+                              </table>
+                            </div>
+                          </div>`;
+                      }).join('');
+                      const summaryText = sc?.resultSummary || m.result_summary || (m.winner_name ? `${m.winner_name} won` : '');
+                      return `
+                        <div style="margin-bottom:18px;padding:12px;border:1px solid #94a3b8;border-radius:8px;page-break-inside:avoid;">
+                          <div style="display:flex;justify-content:space-between;align-items:center;">
+                            <strong style="font-size:14px;">#${idx + 1} • ${esc(teamA)} vs ${esc(teamB)}</strong>
+                            <span style="font-size:11px;font-weight:700;">${esc((m.status || 'SCHEDULED').toUpperCase())}</span>
+                          </div>
+                          <div style="font-size:12px;color:#475569;margin:4px 0;">${esc(m.tournament_name || 'Association Match')} | ${esc(m.match_date || 'TBD')} | ${esc(m.venue || 'District Stadium')}</div>
+                          ${summaryText ? `<div style="font-size:12px;font-weight:700;color:#065f46;margin-bottom:4px;">${esc(summaryText)}</div>` : ''}
+                          ${inningsHtml}
+                        </div>`;
+                    }).join('');
+                    const tFilter = matchTournamentFilter === 'ALL' ? 'All Tournaments' : matchTournamentFilter;
+                    const tmFilter = matchTeamFilter === 'ALL' ? 'All Teams' : matchTeamFilter;
+                    const html = `<!DOCTYPE html><html><head><title>CFVD Match & Tournament Report</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;}td{padding:4px;border-bottom:1px solid #e2e8f0;}</style></head><body><h2>CFVD Official Match &amp; Tournament Report</h2><p><b>Tournament:</b> ${esc(tFilter)} | <b>Team:</b> ${esc(tmFilter)} | <b>Total Matches:</b> ${filteredMatches.length}</p>${matchesHtml}</body></html>`;
+                    const iframe = document.createElement('iframe');
+                    iframe.style.position = 'fixed';
+                    iframe.style.right = '0';
+                    iframe.style.bottom = '0';
+                    iframe.style.width = '0';
+                    iframe.style.height = '0';
+                    iframe.style.border = '0';
+                    document.body.appendChild(iframe);
+                    const doc = iframe.contentWindow?.document;
+                    if (doc && iframe.contentWindow) {
+                      doc.open();
+                      doc.write(html);
+                      doc.close();
+                      const cleanup = () => {
+                        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+                      };
+                      iframe.contentWindow.onafterprint = cleanup;
+                      iframe.contentWindow.focus();
+                      iframe.contentWindow.print();
+                      setTimeout(cleanup, 1000);
+                    }
+                  }}
+                >
+                  <Ionicons name="print-outline" size={15} color="#ffffff" />
+                  <Text style={styles.modalApproveBtnText}>Print Report</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setShowMatchReportModal(false)}>
+                <Text style={styles.modalCancelBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─────────────────────────────────────────────────────────────
+          11E. COMPLETED MATCH SCORECARD REPORT MODAL (PRINTABLE)
+          ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={!!matchScorecardModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMatchScorecardModal(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogMedium, { maxWidth: 820, width: '95%' }]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                <Ionicons name="document-text-outline" size={20} color="#047857" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalTitle} numberOfLines={1}>
+                    {matchScorecardModal?.match?.team_a_name || 'Team A'} vs {matchScorecardModal?.match?.team_b_name || 'Team B'} — Match Report
+                  </Text>
+                  <Text style={styles.modalSubtitle} numberOfLines={1}>
+                    {matchScorecardModal?.match?.tournament_name || 'District Championship'} • {matchScorecardModal?.match?.match_date || ''} • {matchScorecardModal?.match?.venue || ''}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity onPress={() => setMatchScorecardModal(null)} style={styles.modalCloseBtn}>
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 500, padding: 18 }} showsVerticalScrollIndicator={true}>
+              {matchScorecardModal?.loading ? (
+                <View style={{ padding: 36, alignItems: 'center', gap: 10 }}>
+                  <ActivityIndicator size="large" color="#059669" />
+                  <Text style={{ color: '#64748b', fontSize: 13, fontWeight: '600' }}>Loading Batting & Bowling Scorecard...</Text>
+                </View>
+              ) : matchScorecardModal?.error ? (
+                <View style={{ padding: 24, alignItems: 'center', gap: 6 }}>
+                  <Ionicons name="alert-circle-outline" size={28} color="#dc2626" />
+                  <Text style={{ color: '#b91c1c', fontSize: 13, fontWeight: '700' }}>{matchScorecardModal.error}</Text>
+                </View>
+              ) : (() => {
+                const m = matchScorecardModal?.match || {};
+                const sc = matchScorecardModal?.scorecard || {};
+                const innings: any[] = Array.isArray(sc.innings) ? sc.innings : [];
+                return (
+                  <View style={{ gap: 16 }}>
+                    {/* Match Summary Banner */}
+                    <View style={{ backgroundColor: '#ecfdf5', borderWidth: 1, borderColor: '#a7f3d0', borderRadius: 10, padding: 12, gap: 4 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#065f46' }}>
+                        {sc.resultSummary || m.result_summary || (m.winner_name ? `${m.winner_name} won` : 'Match Completed')}
+                      </Text>
+                      {Boolean(sc.toss || m.toss_winner) && (
+                        <Text style={{ fontSize: 11.5, color: '#047857' }}>
+                          Toss: {sc.toss || `${m.toss_winner} (${m.toss_decision || ''})`}
+                        </Text>
+                      )}
+                    </View>
+
+                    {innings.length === 0 ? (
+                      <View style={{ padding: 20, backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155', marginBottom: 6 }}>Team Scores</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>
+                          {m.team_a_name || 'Team A'}: {m.team_a_score ?? 0}/{m.team_a_wickets ?? 0} {m.team_a_overs ? `(${m.team_a_overs} ov)` : ''}
+                        </Text>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginTop: 4 }}>
+                          {m.team_b_name || 'Team B'}: {m.team_b_score ?? 0}/{m.team_b_wickets ?? 0} {m.team_b_overs ? `(${m.team_b_overs} ov)` : ''}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#64748b', marginTop: 8 }}>
+                          Detailed ball-by-ball batting & bowling scorecard entries were not recorded for this match.
+                        </Text>
+                      </View>
+                    ) : (
+                      innings.map((inn: any, iIdx: number) => {
+                        const batters: any[] = Array.isArray(inn.batters) ? inn.batters : [];
+                        const bowlers: any[] = Array.isArray(inn.bowlers) ? inn.bowlers : [];
+                        const teamLabel = inn.battingTeamName || inn.teamName || `Innings ${iIdx + 1}`;
+                        const totalRuns = inn.totalRuns ?? inn.runs ?? 0;
+                        const wickets = inn.wickets ?? 0;
+                        const overs = inn.overs ?? '0.0';
+                        return (
+                          <View key={inn.id || iIdx} style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, overflow: 'hidden', backgroundColor: '#ffffff' }}>
+                            {/* Innings Header */}
+                            <View style={{ backgroundColor: '#0f2452', paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <Text style={{ color: '#ffffff', fontSize: 13.5, fontWeight: '800' }}>
+                                {teamLabel} (Innings {inn.inningsNumber || iIdx + 1})
+                              </Text>
+                              <Text style={{ color: '#fbbf24', fontSize: 14, fontWeight: '900' }}>
+                                {totalRuns}/{wickets} ({overs} ov)
+                              </Text>
+                            </View>
+
+                            {/* Batting Table */}
+                            <View style={{ padding: 12, gap: 6 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase' }}>Batting</Text>
+                              <View style={{ flexDirection: 'row', backgroundColor: '#f1f5f9', paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6 }}>
+                                <Text style={{ flex: 2.2, fontSize: 11, fontWeight: '800', color: '#475569' }}>Batter</Text>
+                                <Text style={{ flex: 2.2, fontSize: 11, fontWeight: '800', color: '#475569' }}>Dismissal</Text>
+                                <Text style={{ flex: 0.7, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>R</Text>
+                                <Text style={{ flex: 0.7, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>B</Text>
+                                <Text style={{ flex: 0.6, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>4s</Text>
+                                <Text style={{ flex: 0.6, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>6s</Text>
+                                <Text style={{ flex: 0.9, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>SR</Text>
+                              </View>
+                              {batters.length === 0 ? (
+                                <Text style={{ fontSize: 11.5, color: '#64748b', paddingVertical: 4 }}>No batting records.</Text>
+                              ) : (
+                                batters.map((b: any, bIdx: number) => (
+                                  <View key={b.id || bIdx} style={{ flexDirection: 'row', paddingVertical: 5, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
+                                    <Text style={{ flex: 2.2, fontSize: 11.5, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>{b.name || 'Batter'}</Text>
+                                    <Text style={{ flex: 2.2, fontSize: 11, color: '#475569' }} numberOfLines={1}>{b.dismissal || 'not out'}</Text>
+                                    <Text style={{ flex: 0.7, fontSize: 11.5, fontWeight: '800', color: '#0f172a', textAlign: 'right' }}>{b.runs ?? 0}</Text>
+                                    <Text style={{ flex: 0.7, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{b.balls ?? 0}</Text>
+                                    <Text style={{ flex: 0.6, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{b.fours ?? 0}</Text>
+                                    <Text style={{ flex: 0.6, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{b.sixes ?? 0}</Text>
+                                    <Text style={{ flex: 0.9, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{b.strikeRate ?? 0}</Text>
+                                  </View>
+                                ))
+                              )}
+                              {inn.extras?.breakdown ? (
+                                <Text style={{ fontSize: 11, color: '#475569', marginTop: 4 }}>
+                                  Extras: {inn.extras.total ?? 0} ({inn.extras.breakdown})
+                                </Text>
+                              ) : null}
+                            </View>
+
+                            {/* Bowling Table */}
+                            <View style={{ padding: 12, paddingTop: 4, gap: 6 }}>
+                              <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1e293b', textTransform: 'uppercase' }}>Bowling</Text>
+                              <View style={{ flexDirection: 'row', backgroundColor: '#f1f5f9', paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6 }}>
+                                <Text style={{ flex: 2.6, fontSize: 11, fontWeight: '800', color: '#475569' }}>Bowler</Text>
+                                <Text style={{ flex: 0.8, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>O</Text>
+                                <Text style={{ flex: 0.7, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>M</Text>
+                                <Text style={{ flex: 0.8, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>R</Text>
+                                <Text style={{ flex: 0.8, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>W</Text>
+                                <Text style={{ flex: 1.0, fontSize: 11, fontWeight: '800', color: '#475569', textAlign: 'right' }}>Econ</Text>
+                              </View>
+                              {bowlers.length === 0 ? (
+                                <Text style={{ fontSize: 11.5, color: '#64748b', paddingVertical: 4 }}>No bowling records.</Text>
+                              ) : (
+                                bowlers.map((bw: any, bwIdx: number) => (
+                                  <View key={bw.id || bwIdx} style={{ flexDirection: 'row', paddingVertical: 5, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
+                                    <Text style={{ flex: 2.6, fontSize: 11.5, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>{bw.name || 'Bowler'}</Text>
+                                    <Text style={{ flex: 0.8, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{bw.overs ?? '0.0'}</Text>
+                                    <Text style={{ flex: 0.7, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{bw.maidens ?? 0}</Text>
+                                    <Text style={{ flex: 0.8, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{bw.runs ?? 0}</Text>
+                                    <Text style={{ flex: 0.8, fontSize: 11.5, fontWeight: '800', color: '#0f172a', textAlign: 'right' }}>{bw.wickets ?? 0}</Text>
+                                    <Text style={{ flex: 1.0, fontSize: 11.5, color: '#334155', textAlign: 'right' }}>{bw.economy ?? '0.00'}</Text>
+                                  </View>
+                                ))
+                              )}
+                            </View>
+                          </View>
+                        );
+                      })
+                    )}
+                  </View>
+                );
+              })()}
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              {Platform.OS === 'web' && typeof window !== 'undefined' && !matchScorecardModal?.loading && (
+                <TouchableOpacity
+                  style={[styles.modalApproveBtn, { backgroundColor: '#059669', flexDirection: 'row', alignItems: 'center', gap: 6 }]}
+                  onPress={() => {
+                    const m = matchScorecardModal?.match || {};
+                    const sc = matchScorecardModal?.scorecard || {};
+                    const innings: any[] = Array.isArray(sc.innings) ? sc.innings : [];
+                    const esc = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    const inningsHtml = innings.length === 0
+                      ? `<div style="margin-top:14px;padding:12px;border:1px solid #cbd5e1;border-radius:8px;">
+                           <p><strong>${esc(m.team_a_name || 'Team A')}:</strong> ${esc(m.team_a_score ?? 0)}/${esc(m.team_a_wickets ?? 0)}</p>
+                           <p><strong>${esc(m.team_b_name || 'Team B')}:</strong> ${esc(m.team_b_score ?? 0)}/${esc(m.team_b_wickets ?? 0)}</p>
+                         </div>`
+                      : innings.map((inn: any, idx: number) => {
+                          const batters = (inn.batters || []).map((b: any) =>
+                            `<tr><td>${esc(b.name)}</td><td>${esc(b.dismissal || 'not out')}</td><td style="text-align:right"><b>${esc(b.runs ?? 0)}</b></td><td style="text-align:right">${esc(b.balls ?? 0)}</td><td style="text-align:right">${esc(b.fours ?? 0)}</td><td style="text-align:right">${esc(b.sixes ?? 0)}</td><td style="text-align:right">${esc(b.strikeRate ?? 0)}</td></tr>`
+                          ).join('');
+                          const bowlers = (inn.bowlers || []).map((bw: any) =>
+                            `<tr><td>${esc(bw.name)}</td><td style="text-align:right">${esc(bw.overs ?? '0.0')}</td><td style="text-align:right">${esc(bw.maidens ?? 0)}</td><td style="text-align:right">${esc(bw.runs ?? 0)}</td><td style="text-align:right"><b>${esc(bw.wickets ?? 0)}</b></td><td style="text-align:right">${esc(bw.economy ?? '0.00')}</td></tr>`
+                          ).join('');
+                          return `
+                            <div style="margin-top:16px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;">
+                              <div style="background:#0f2452;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;font-weight:700;">
+                                <span>${esc(inn.battingTeamName || inn.teamName || `Innings ${idx + 1}`)}</span>
+                                <span>${esc(inn.totalRuns ?? inn.runs ?? 0)}/${esc(inn.wickets ?? 0)} (${esc(inn.overs ?? '0.0')} ov)</span>
+                              </div>
+                              <div style="padding:12px;">
+                                <h4 style="margin:0 0 6px;">Batting</h4>
+                                <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                                  <thead><tr style="background:#f1f5f9;"><th style="text-align:left;padding:6px;">Batter</th><th style="text-align:left;padding:6px;">Dismissal</th><th style="text-align:right;padding:6px;">R</th><th style="text-align:right;padding:6px;">B</th><th style="text-align:right;padding:6px;">4s</th><th style="text-align:right;padding:6px;">6s</th><th style="text-align:right;padding:6px;">SR</th></tr></thead>
+                                  <tbody>${batters}</tbody>
+                                </table>
+                                <h4 style="margin:14px 0 6px;">Bowling</h4>
+                                <table style="width:100%;border-collapse:collapse;font-size:12px;">
+                                  <thead><tr style="background:#f1f5f9;"><th style="text-align:left;padding:6px;">Bowler</th><th style="text-align:right;padding:6px;">O</th><th style="text-align:right;padding:6px;">M</th><th style="text-align:right;padding:6px;">R</th><th style="text-align:right;padding:6px;">W</th><th style="text-align:right;padding:6px;">Econ</th></tr></thead>
+                                  <tbody>${bowlers}</tbody>
+                                </table>
+                              </div>
+                            </div>`;
+                        }).join('');
+                    const html = `<!DOCTYPE html><html><head><title>Match Report - ${esc(m.team_a_name)} vs ${esc(m.team_b_name)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;}td{padding:5px 6px;border-bottom:1px solid #e2e8f0;}</style></head><body><h2>CFVD Official Match Scorecard Report</h2><p><b>${esc(m.team_a_name || 'Team A')} vs ${esc(m.team_b_name || 'Team B')}</b> | ${esc(m.tournament_name || '')} | ${esc(m.match_date || '')} | ${esc(m.venue || '')}</p><p style="color:#065f46;font-weight:700;">${esc(sc.resultSummary || m.result_summary || '')}</p>${inningsHtml}</body></html>`;
+                    const iframe = document.createElement('iframe');
+                    iframe.style.position = 'fixed';
+                    iframe.style.right = '0';
+                    iframe.style.bottom = '0';
+                    iframe.style.width = '0';
+                    iframe.style.height = '0';
+                    iframe.style.border = '0';
+                    document.body.appendChild(iframe);
+                    const doc = iframe.contentWindow?.document;
+                    if (doc && iframe.contentWindow) {
+                      doc.open();
+                      doc.write(html);
+                      doc.close();
+                      const cleanup = () => {
+                        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+                      };
+                      iframe.contentWindow.onafterprint = cleanup;
+                      iframe.contentWindow.focus();
+                      iframe.contentWindow.print();
+                      setTimeout(cleanup, 1000);
+                    }
+                  }}
+                >
+                  <Ionicons name="print-outline" size={15} color="#ffffff" />
+                  <Text style={styles.modalApproveBtnText}>Print Report</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => setMatchScorecardModal(null)}>
+                <Text style={styles.modalCancelBtnText}>Close</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -7517,7 +8561,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             setScheduleForm(prev => ({
                               ...prev,
                               team_a_name: val,
-                              team_a_id: prev.team_a_id && prev.team_a_id.startsWith('TEAM-VRD-') ? prev.team_a_id : (val ? val.trim() : '')
+                              team_a_id: prev.team_a_id && (prev.team_a_id.startsWith('TEAM-CFVD-') || prev.team_a_id.startsWith('TEAM-VRD-')) ? prev.team_a_id : (val ? val.trim() : '')
                             }));
                             setTeamSearchQueryA(val);
                             if (!teamADropdownOpen) setTeamADropdownOpen(true);
@@ -7593,7 +8637,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             setScheduleForm(prev => ({
                               ...prev,
                               team_b_name: val,
-                              team_b_id: prev.team_b_id && prev.team_b_id.startsWith('TEAM-VRD-') ? prev.team_b_id : (val ? val.trim() : '')
+                              team_b_id: prev.team_b_id && (prev.team_b_id.startsWith('TEAM-CFVD-') || prev.team_b_id.startsWith('TEAM-VRD-')) ? prev.team_b_id : (val ? val.trim() : '')
                             }));
                             setTeamSearchQueryB(val);
                             if (!teamBDropdownOpen) setTeamBDropdownOpen(true);
@@ -12490,8 +13534,8 @@ const styles: any = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 6,
+    alignItems: 'flex-start',
+    gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
     paddingBottom: 6

@@ -518,7 +518,7 @@ async function mongoQuery(sqlOrModel, params = []) {
       return t ? [[t]] : [[]];
     }
     if (lower.includes('team_id like')) {
-      const teams = await Team.find({ team_id: { $regex: /^TEAM-VRD-/i } }).lean();
+      const teams = await Team.find({ team_id: { $regex: /^TEAM-(CFVD|VRD)-/i } }).lean();
       return [teams];
     }
     if (lower.includes('coach_email) = ?') || lower.includes('coach_email = ?')) {

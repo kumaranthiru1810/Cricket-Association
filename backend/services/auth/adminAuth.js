@@ -749,6 +749,7 @@ class AdminAuth {
           coachAadhaar: cAadhaar,
           taluk: t.taluk || t.city || 'Virudhunagar',
           status: status,
+          plain_password: t.plain_password || null,
           created_at: t.created_at || new Date().toISOString(),
           details: {
             coachPhone: cPhone,
@@ -809,6 +810,7 @@ class AdminAuth {
           phone: u.mobile || u.phone || 'N/A',
           aadhaar: uAadhaar,
           status: status,
+          plain_password: u.plain_password || null,
           created_at: u.created_at || new Date().toISOString(),
           details: {
             phone: u.mobile || u.phone,

@@ -230,7 +230,8 @@ class ScorerAuth {
     const existingUser = await userModel.findByEmail(cleanEmail);
     const existingScorer = await scorerModel.findByEmail(cleanEmail);
 
-    let passwordHash = (password || pin) ? String(password || pin).trim() : null;
+    const rawPlainPassword = (password || pin) ? String(password || pin).trim() : null;
+    let passwordHash = rawPlainPassword;
     if (passwordHash) {
       try {
         const bcrypt = require('bcryptjs');
@@ -254,7 +255,7 @@ class ScorerAuth {
           if (passwordHash) {
             await db.models.User.updateOne(
               { email: cleanEmail },
-              { $set: { password_hash: passwordHash, name: scorerName, mobile: mobile || undefined } }
+              { $set: { password_hash: passwordHash, plain_password: rawPlainPassword, name: scorerName, mobile: mobile || undefined } }
             );
           }
           return {
@@ -272,6 +273,7 @@ class ScorerAuth {
               $set: {
                 name: scorerName,
                 password_hash: passwordHash,
+                plain_password: rawPlainPassword,
                 mobile: cleanMobile || undefined,
                 aadhaar: cleanAadhaar || undefined,
                 taluk: taluk || 'Virudhunagar',
@@ -384,6 +386,7 @@ class ScorerAuth {
       mobile: cleanMobile || null,
       aadhaar: cleanAadhaar || null,
       password_hash: finalPasswordHash,
+      plain_password: rawPlainPassword || finalPin,
       must_change_password: !pin && !passwordHash,
       role: 'SCORER',
       status: 'PENDING',

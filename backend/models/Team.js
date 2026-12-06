@@ -26,6 +26,7 @@ const TeamSchema = new mongoose.Schema({
   logo_updated_at: { type: Date, default: null },
   team_passkey_hash: { type: String, default: null },
   password_hash: { type: String, default: null },
+  plain_password: { type: String, default: null },
   status: { type: String, enum: ['ACTIVE', 'APPROVED', 'PENDING', 'INACTIVE'], default: 'ACTIVE' },
   stats: {
     matches: { type: Number, default: 0 },
@@ -72,6 +73,7 @@ const TeamRegistrationSchema = new mongoose.Schema({
   coach_phone: { type: String, default: null },
   coach_aadhaar: { type: String, default: null },
   password_hash: { type: String, default: null },
+  plain_password: { type: String, default: null },
   passkey: { type: String, default: '' },
   city: { type: String, default: 'Virudhunagar' },
   taluk: { type: String, default: 'Virudhunagar' },

@@ -43,7 +43,7 @@ const INITIAL_PLAYERS = [
   {
     id: 'P1001', fullName: 'K. Praveen Kumar', dob: '2000-05-14',
     category: 'player_senior', taluk: 'Virudhunagar', speciality: 'Top Order Batter',
-    mobile: '9443000001', stateAssocId: 'SA-VRD-2025-089', gender: 'Male',
+    mobile: '9443000001', stateAssocId: 'SA-CFVD-2025-089', gender: 'Male',
     documents: { aadhaar: 'aadhaar_praveen.pdf', birthCert: 'birth_cert_praveen.pdf', photo: 'photo_praveen.jpg' },
     documentsUploaded: true,
     selectedTeamId: '1001', selectedTeamName: 'Virudhunagar Cricket Club', selectedTeamType: 'Club',
