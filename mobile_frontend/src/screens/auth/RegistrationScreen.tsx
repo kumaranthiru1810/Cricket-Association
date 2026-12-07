@@ -2807,10 +2807,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                     <Text style={styles.leftMainSubtitle}>VIRUDHUNAGAR DISTRICT</Text>
                   </View>
 
-                  <View style={styles.leftAffiliationPill}>
-                    <Text style={styles.leftAffiliationText}>AFFILIATED TO TNCA</Text>
-                  </View>
-
                   <View style={styles.leftDivider} />
 
                   <View style={styles.leftInfoBlock}>
@@ -2824,7 +2820,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                         <Text style={styles.leftFeatureIcon}>🏏</Text>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.leftFeatureTitle}>Official District ID</Text>
-                          <Text style={styles.leftFeatureSub}>TNCA league eligibility & player card</Text>
+                          <Text style={styles.leftFeatureSub}>District league eligibility & player card</Text>
                         </View>
                       </View>
 
