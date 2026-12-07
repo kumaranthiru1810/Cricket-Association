@@ -26,11 +26,11 @@ const {
 
 // 1. Email OTP & Google Identity Verification for Registration (cryptographically verified via Google ID Token + nonce)
 router.post('/google/verify', authRateLimiter, validateBody(googleVerifySchema), (req, res) => authController.verifyGoogleAuth(req, res));
-router.post('/send-registration-otp', requireTurnstile, otpRequestRateLimiter, validateBody(otpRequestSchema), (req, res) => authController.requestRegistrationOtp(req, res));
+router.post('/send-registration-otp', otpRequestRateLimiter, validateBody(otpRequestSchema), (req, res) => authController.requestRegistrationOtp(req, res));
 router.post('/verify-registration-otp', otpRateLimiter, validateBody(otpVerifySchema), (req, res) => authController.verifyRegistrationOtp(req, res));
-router.post('/check-registration-exists', requireTurnstile, authRateLimiter, (req, res) => authController.checkRegistrationExists(req, res));
+router.post('/check-registration-exists', authRateLimiter, (req, res) => authController.checkRegistrationExists(req, res));
 router.post('/check-team-exists', authRateLimiter, (req, res) => authController.checkTeamExists(req, res));
-router.post('/check-player-email', requireTurnstile, authRateLimiter, (req, res) => authController.checkPlayerEmail(req, res));
+router.post('/check-player-email', authRateLimiter, (req, res) => authController.checkPlayerEmail(req, res));
 router.get('/search-registered-players', authRateLimiter, (req, res) => authController.searchRegisteredPlayers(req, res));
 router.post('/lookup-session', authRateLimiter, (req, res) => {
   const playerLookupService = require('../services/playerLookupService');
@@ -61,12 +61,12 @@ router.post('/player/verify-otp', otpRateLimiter, (req, res) => authController.v
 router.post('/player/find-team', requireTurnstile, authRateLimiter, (req, res) => authController.findPlayerTeam(req, res));
 
 // 4. Registration Endpoints by Role (With Password)
-router.post('/register', registerRateLimiter, requireTurnstile, (req, res) => authController.register(req, res));
-router.post('/register-player', registerRateLimiter, requireTurnstile, validateBody(playerRegistrationSchema), (req, res) => authController.registerPlayer(req, res));
-router.post('/register-team', registerRateLimiter, requireTurnstile, validateBody(teamRegistrationSchema), (req, res) => authController.registerTeam(req, res));
-router.post('/register-scorer', registerRateLimiter, requireTurnstile, validateBody(scorerRegistrationSchema), (req, res) => authController.registerScorer(req, res));
-router.post('/register-umpire', registerRateLimiter, requireTurnstile, validateBody(umpireRegistrationSchema), (req, res) => authController.registerUmpire(req, res));
-router.post('/register-content', registerRateLimiter, requireTurnstile, (req, res) => authController.registerContentStaff(req, res));
+router.post('/register', registerRateLimiter, (req, res) => authController.register(req, res));
+router.post('/register-player', registerRateLimiter, validateBody(playerRegistrationSchema), (req, res) => authController.registerPlayer(req, res));
+router.post('/register-team', registerRateLimiter, validateBody(teamRegistrationSchema), (req, res) => authController.registerTeam(req, res));
+router.post('/register-scorer', registerRateLimiter, validateBody(scorerRegistrationSchema), (req, res) => authController.registerScorer(req, res));
+router.post('/register-umpire', registerRateLimiter, validateBody(umpireRegistrationSchema), (req, res) => authController.registerUmpire(req, res));
+router.post('/register-content', registerRateLimiter, (req, res) => authController.registerContentStaff(req, res));
 
 // 5. Admin & Management (Strictly Protected with requireAdminAuth)
 router.get('/teams', (req, res) => authController.getTeams(req, res));

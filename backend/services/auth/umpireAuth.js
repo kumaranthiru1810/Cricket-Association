@@ -141,7 +141,7 @@ class UmpireAuth {
       }
     }
 
-    // Password validation & hashing (bcrypt cost 12)
+    // Password validation (plain text stored directly as requested)
     const rawPass = password || pin;
     if (!rawPass || String(rawPass).trim().length < 4) {
       throw { status: 400, message: 'Please enter a password of at least 4 characters.' };

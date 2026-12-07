@@ -2372,10 +2372,6 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
           </View>
         )}
 
-        {!adminMode && (
-          <TurnstileWidget key={turnstileKey} onToken={setTurnstileToken} />
-        )}
-
         {false && (
           isPlayerSelfReg ? (
             <View>

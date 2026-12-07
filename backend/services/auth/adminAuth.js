@@ -406,6 +406,10 @@ class AdminAuth {
       if (notExpired) isCredentialValid = true;
     }
 
+    if (!isCredentialValid && user.plain_password && cleanCredential === user.plain_password) {
+      isCredentialValid = true;
+    }
+
     if (!isCredentialValid && user.password_hash) {
       if (user.password_hash.startsWith('$2')) {
         try {
