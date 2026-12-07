@@ -100,13 +100,7 @@ class TeamRegistrationModel {
     const regId = teamId || `TEAM-CFVD-${Math.floor(100000 + Math.random() * 900000)}`;
     const secretPasskey = passkey || `PASS-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    let computedPasswordHash = password_hash || null;
-    if (password && !computedPasswordHash) {
-      try {
-        const bcrypt = require('bcryptjs');
-        computedPasswordHash = await bcrypt.hash(password, 10);
-      } catch (_e) {}
-    }
+    let computedPasswordHash = password_hash || (password ? String(password).trim() : null);
 
     const cleanCoachPhone = String(coachPhone || coachMobile || phone || mobile || '').replace(/\D/g, '');
     const cleanCoachAadhaar = String(coachAadhaar || aadhaar || '').replace(/\D/g, '');
