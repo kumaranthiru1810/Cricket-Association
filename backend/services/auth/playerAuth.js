@@ -585,8 +585,8 @@ class PlayerAuth {
             password_hash: passwordHash,
             plain_password: rawPlainPassword,
             role: 'PLAYER',
-            status: 'ACTIVE',
-            approval_status: 'APPROVED',
+            status: 'PENDING',
+            approval_status: 'PENDING',
             email_verified: true,
             google_sub: googleProof.sub,
             auth_provider: 'GOOGLE',
@@ -647,7 +647,7 @@ class PlayerAuth {
       status: 'UNREAD'
     });
 
-    console.log(`\n🏏 [PLAYER REGISTERED] ID: ${playerId} | Player: "${cleanPlayerName}" | Auth: ${googleProof ? 'GOOGLE' : 'EMAIL_OTP'} | Role: ${role || 'Player'} | Status: ACTIVE\n`);
+    console.log(`\n🏏 [PLAYER REGISTERED] ID: ${playerId} | Player: "${cleanPlayerName}" | Auth: ${googleProof ? 'GOOGLE' : 'EMAIL_OTP'} | Role: ${role || 'Player'} | Status: PENDING\n`);
 
     return {
       success: true,
