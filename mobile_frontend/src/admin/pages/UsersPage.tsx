@@ -267,7 +267,7 @@ export const UsersPage: React.FC = () => {
     setEditUmpireDistrict(ud.district || '');
     setEditUmpireState(ud.state || 'Tamil Nadu');
     setEditUsername(user.username || user.email || user.id || '');
-    setEditPassword(user.plain_password || '');
+    setEditPassword(user.plain_password || user.plainPassword || (user.password_hash && !String(user.password_hash).startsWith('$2') ? user.password_hash : '') || '');
     setShowEditPassword(true);
     setEditPhoto(user.photo || user.image_path || pd.photo || pd.image_path || '');
     setIsEditMode(true);

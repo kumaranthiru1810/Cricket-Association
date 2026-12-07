@@ -4,6 +4,7 @@
  * registration, and contact endpoints.
  */
 
+const net = require('net');
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 
 function getTurnstileSecret() {
@@ -13,10 +14,21 @@ function getTurnstileSecret() {
 
 function getClientIp(req) {
   const forwarded = req.headers['x-forwarded-for'];
+  let candidate = '';
   if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
+    candidate = forwarded.split(',')[0].trim();
+  } else {
+    candidate = String(req.ip || req.connection?.remoteAddress || '').trim();
   }
-  return req.ip || req.connection?.remoteAddress || undefined;
+  if (!candidate) return undefined;
+  if (candidate.startsWith('::ffff:')) {
+    candidate = candidate.slice(7);
+  }
+  // Strip IPv4 port if present (e.g., 1.2.3.4:5678)
+  if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(candidate)) {
+    candidate = candidate.split(':')[0];
+  }
+  return net.isIP(candidate) ? candidate : undefined;
 }
 
 function isProdMode() {
@@ -57,16 +69,14 @@ async function verifyTurnstileToken(token, remoteIp) {
     body: params.toString()
   });
 
-  if (!response.ok) {
-    return { success: false, error: `Turnstile verification failed (HTTP ${response.status})` };
-  }
-
-  const data = await response.json();
-  if (!data || data.success !== true) {
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || data.success !== true) {
+    const codes = data?.['error-codes'] || [];
+    console.warn('[Turnstile] siteverify failed:', { status: response.status, codes });
     return {
       success: false,
       error: 'Security verification failed. Please complete the challenge and try again.',
-      codes: data?.['error-codes'] || []
+      codes
     };
   }
 

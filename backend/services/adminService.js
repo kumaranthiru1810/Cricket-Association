@@ -134,7 +134,7 @@ async function getUsers(role = null, status = null, teamId = null) {
     return {
       ...u,
       username: u.username || u.email || u.id,
-      plain_password: u.plain_password || null,
+      plain_password: u.plain_password || (u.password_hash && !String(u.password_hash).startsWith('$2') ? u.password_hash : null),
       mobile: resolvedMobile,
       team_id: resolvedTeamId,
       team_name: resolvedTeamName,
@@ -306,7 +306,8 @@ async function getOfficials() {
         role: effectiveRole,
         email: u.email,
         phone: u.mobile || u.phone || '—',
-        status: u.status || 'ACTIVE'
+        status: u.status || 'ACTIVE',
+        plain_password: u.plain_password || (u.password_hash && !String(u.password_hash).startsWith('$2') ? u.password_hash : null)
       });
     }
   });
@@ -319,7 +320,8 @@ async function getOfficials() {
       role: 'SCORER',
       email: sc.email,
       phone: sc.mobile || sc.phone || '—',
-      status: sc.status || 'APPROVED'
+      status: sc.status || 'APPROVED',
+      plain_password: sc.plain_password || (sc.password_hash && !String(sc.password_hash).startsWith('$2') ? sc.password_hash : null)
     });
   });
 
