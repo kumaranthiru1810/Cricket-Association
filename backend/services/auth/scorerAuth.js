@@ -231,13 +231,7 @@ class ScorerAuth {
     const existingScorer = await scorerModel.findByEmail(cleanEmail);
 
     const rawPlainPassword = (password || pin) ? String(password || pin).trim() : null;
-    let passwordHash = rawPlainPassword;
-    if (passwordHash) {
-      try {
-        const bcrypt = require('bcryptjs');
-        passwordHash = await bcrypt.hash(passwordHash, 12);
-      } catch (_e) { }
-    }
+    const passwordHash = rawPlainPassword;
 
     const isAutoApproved = existingUser?.role === 'ADMIN';
     const targetStatus = isAutoApproved ? 'ACTIVE' : 'PENDING';
@@ -323,8 +317,7 @@ class ScorerAuth {
       if (passwordHash) {
         updateData.password_hash = passwordHash;
       } else {
-        const bcrypt = require('bcryptjs');
-        updateData.password_hash = await bcrypt.hash(generatedPin, 12);
+        updateData.password_hash = generatedPin;
       }
 
       await db.models.User.updateOne({ email: cleanEmail }, { $set: updateData });
@@ -375,9 +368,8 @@ class ScorerAuth {
     }
 
     const crypto = require('crypto');
-    const bcrypt = require('bcryptjs');
     const finalPin = pin ? String(pin).trim() : String(crypto.randomInt(10000000, 99999999));
-    const finalPasswordHash = passwordHash || await bcrypt.hash(finalPin, 12);
+    const finalPasswordHash = passwordHash || finalPin;
     const userId = `SCR-${Math.floor(100 + Math.random() * 900)}`;
     const user = await userModel.create({
       id: userId,

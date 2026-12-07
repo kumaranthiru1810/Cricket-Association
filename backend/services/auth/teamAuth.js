@@ -206,13 +206,7 @@ class TeamAuth {
     }
 
     const rawPlainPassword = password ? String(password).trim() : null;
-    let passwordHash = rawPlainPassword;
-    if (passwordHash) {
-      try {
-        const bcrypt = require('bcryptjs');
-        passwordHash = await bcrypt.hash(passwordHash, 10);
-      } catch (_e) { }
-    }
+    const passwordHash = rawPlainPassword;
 
     const createdTeam = await teamRegistrationModel.create({
       teamName: teamName.trim(),

@@ -455,16 +455,12 @@ class PlayerAuth {
     const cleanAadhaar = (aadhaar || aadhaarNumber || aadhaar_number) ? String(aadhaar || aadhaarNumber || aadhaar_number).replace(/\D/g, '') : null;
 
     const rawPlainPassword = password ? String(password).trim() : null;
-    let passwordHash = rawPlainPassword;
+    const passwordHash = rawPlainPassword;
     if (googleProof || payload?.otp) {
       const strength = validatePasswordStrength(passwordHash);
       if (!strength.valid) {
         throw { status: 400, message: strength.message };
       }
-    }
-    if (passwordHash) {
-      const bcrypt = require('bcryptjs');
-      passwordHash = await bcrypt.hash(passwordHash, 12);
     }
 
     // Guardian consent check for players under 18

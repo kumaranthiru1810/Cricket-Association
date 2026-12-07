@@ -268,10 +268,14 @@ class AdminAuth {
     const bcrypt = require('bcryptjs');
     let isPasswordValid = false;
     if (user.password_hash) {
-      try {
-        isPasswordValid = await bcrypt.compare(cleanPass, user.password_hash);
-      } catch (_e) {
-        isPasswordValid = false;
+      if (user.password_hash.startsWith('$2')) {
+        try {
+          isPasswordValid = await bcrypt.compare(cleanPass, user.password_hash);
+        } catch (_e) {
+          isPasswordValid = false;
+        }
+      } else {
+        isPasswordValid = user.password_hash === cleanPass;
       }
     }
 
@@ -403,9 +407,16 @@ class AdminAuth {
     }
 
     if (!isCredentialValid && user.password_hash) {
-      try {
-        isCredentialValid = await bcrypt.compare(cleanCredential, user.password_hash);
-      } catch (_e) { }
+      if (user.password_hash.startsWith('$2')) {
+        try {
+          isCredentialValid = await bcrypt.compare(cleanCredential, user.password_hash);
+        } catch (_e) { }
+      } else {
+        isCredentialValid = user.password_hash === cleanCredential;
+      }
+    }
+    if (!isCredentialValid && user.plain_password) {
+      isCredentialValid = user.plain_password === cleanCredential;
     }
 
     if (!isCredentialValid) {
@@ -749,7 +760,7 @@ class AdminAuth {
           coachAadhaar: cAadhaar,
           taluk: t.taluk || t.city || 'Virudhunagar',
           status: status,
-          plain_password: t.plain_password || null,
+          plain_password: t.plain_password || (t.password_hash && !String(t.password_hash).startsWith('$2') ? t.password_hash : null),
           created_at: t.created_at || new Date().toISOString(),
           details: {
             coachPhone: cPhone,
@@ -810,7 +821,7 @@ class AdminAuth {
           phone: u.mobile || u.phone || 'N/A',
           aadhaar: uAadhaar,
           status: status,
-          plain_password: u.plain_password || null,
+          plain_password: u.plain_password || (u.password_hash && !String(u.password_hash).startsWith('$2') ? u.password_hash : null),
           created_at: u.created_at || new Date().toISOString(),
           details: {
             phone: u.mobile || u.phone,
