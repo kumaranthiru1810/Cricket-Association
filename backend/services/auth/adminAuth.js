@@ -360,7 +360,7 @@ class AdminAuth {
       }
     }
 
-    // Status check
+    // Status check: all roles (PLAYER, SCORER, UMPIRE, TEAM/COACH) require admin approval before login
     if (user.status === 'PENDING') {
       let pendingTeam = null;
       const isPlayerRole = (user.role || '').toUpperCase() === 'PLAYER';
@@ -376,22 +376,14 @@ class AdminAuth {
           }
         } catch (_e) { }
       }
-      if (isPlayerRole && !pendingTeam) {
-        // Individual player accounts do not require admin account approval (only photo review)
-        try {
-          await db.models.User.updateOne({ _id: user._id }, { $set: { status: 'ACTIVE', approval_status: 'APPROVED' } });
-          user.status = 'ACTIVE';
-        } catch (_e) { }
-      } else {
-        throw {
-          status: 403,
-          pendingApproval: true,
-          teamName: pendingTeam,
-          message: pendingTeam
-            ? `⏳ Team "${pendingTeam}" is pending admin approval. Players can only login after the admin approves the team.`
-            : 'Your account registration is PENDING admin approval. Please wait for an administrator to activate your account.'
-        };
-      }
+      throw {
+        status: 403,
+        pendingApproval: true,
+        teamName: pendingTeam,
+        message: pendingTeam
+          ? `⏳ Team "${pendingTeam}" is pending admin approval. Players can only login after the admin approves the team.`
+          : 'Your account registration is PENDING admin approval. Please wait for an administrator to activate your account.'
+      };
     }
     if (user.status === 'REJECTED' || user.status === 'SUSPENDED') {
       throw { status: 403, message: `Your account was ${user.status} by the administrator.` };
