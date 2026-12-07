@@ -270,6 +270,15 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Edit Item Modal State
+  const [editingItem, setEditingItem] = useState<MasterSettingItem | null>(null);
+  const [editName, setEditName] = useState<string>('');
+  const [editCode, setEditCode] = useState<string>('');
+  const [editDescription, setEditDescription] = useState<string>('');
+  const [editIsActive, setEditIsActive] = useState<boolean>(true);
+  const [isUpdating, setIsUpdating] = useState<boolean>(false);
+  const [editFormError, setEditFormError] = useState<string | null>(null);
+
   // Delete Confirmation Dialog State
   const [itemToDelete, setItemToDelete] = useState<MasterSettingItem | null>(null);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
@@ -881,6 +890,87 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       showToast(errMsg, 'error');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Open Edit Modal with selected item's values
+  const openEditModal = (item: MasterSettingItem) => {
+    setEditingItem(item);
+    setEditName(item.name || '');
+    setEditCode(item.code || '');
+    setEditDescription(item.description || '');
+    setEditIsActive(item.is_active !== false);
+    setEditFormError(null);
+  };
+
+  // Handle Edit Item Submit - Updates strictly in database
+  const handleUpdateItem = async () => {
+    if (!editingItem) return;
+    const trimmedName = editName.trim();
+    if (!trimmedName) {
+      setEditFormError('Please enter a valid option name.');
+      return;
+    }
+
+    setIsUpdating(true);
+    setEditFormError(null);
+
+    const finalCode = editCode.trim()
+      ? editCode.trim().toUpperCase()
+      : trimmedName.toUpperCase().replace(/\s+/g, '_').substring(0, 20);
+
+    try {
+      const payload = {
+        category: editingItem.category || activeTab,
+        name: trimmedName,
+        code: finalCode,
+        description: editDescription.trim(),
+        is_active: editIsActive
+      };
+
+      const res = await adminApi.updateMasterSetting(editingItem.id, payload);
+      if (!res || (!res.success && !res.data)) {
+        throw new Error(res?.message || 'Failed to update setting in database.');
+      }
+
+      const updatedItem: MasterSettingItem = {
+        ...editingItem,
+        ...(res.data || {}),
+        name: res.data?.name ?? trimmedName,
+        code: res.data?.code ?? finalCode,
+        description: res.data?.description ?? editDescription.trim(),
+        is_active: res.data?.is_active !== undefined ? res.data.is_active : editIsActive
+      };
+
+      setItems(prev =>
+        prev.map(it =>
+          it.id === editingItem.id || it.id === updatedItem.id ? updatedItem : it
+        )
+      );
+
+      setEditingItem(null);
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('master_settings_updated', {
+            detail: { category: activeTab, item: updatedItem }
+          })
+        );
+        window.dispatchEvent(
+          new CustomEvent('venues_updated', {
+            detail: { venue: updatedItem }
+          })
+        );
+      }
+
+      showToast(res?.message || `Updated "${trimmedName}" in database successfully!`, 'success');
+    } catch (err: any) {
+      console.error('Failed to update master setting in database:', err);
+      const errMsg = err?.message || 'Database error: Failed to update setting. Please check connection.';
+      setEditFormError(errMsg);
+      showToast(errMsg, 'error');
+    } finally {
+      setIsUpdating(false);
     }
   };
 
@@ -3009,9 +3099,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                           </Text>
                         ) : null}
                       </View>
-                      <View style={styles.activePill}>
-                        <View style={styles.activeDot} />
-                        <Text style={styles.activePillText}>Active</Text>
+                      <View style={[styles.activePill, item.is_active === false && styles.inactivePill]}>
+                        <View style={[styles.activeDot, item.is_active === false && styles.inactiveDot]} />
+                        <Text style={[styles.activePillText, item.is_active === false && styles.inactivePillText]}>
+                          {item.is_active === false ? 'Inactive' : 'Active'}
+                        </Text>
                       </View>
                     </View>
 
@@ -3020,15 +3112,27 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         <Text style={styles.codeBadgeText}>CODE: {item.code || '—'}</Text>
                       </View>
 
-                      <TouchableOpacity
-                        style={styles.deleteBtn}
-                        onPress={() => setItemToDelete(item)}
-                        activeOpacity={0.7}
-                        accessibilityLabel={`Delete ${item.name}`}
-                      >
-                        <TrashIcon size={15} color="#ef4444" />
-                        <Text style={styles.deleteBtnText}>Delete</Text>
-                      </TouchableOpacity>
+                      <View style={styles.actionButtonsRow}>
+                        <TouchableOpacity
+                          style={styles.editBtn}
+                          onPress={() => openEditModal(item)}
+                          activeOpacity={0.7}
+                          accessibilityLabel={`Edit ${item.name}`}
+                        >
+                          <Ionicons name="create-outline" size={15} color="#0284c7" />
+                          <Text style={styles.editBtnText}>Edit</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.deleteBtn}
+                          onPress={() => setItemToDelete(item)}
+                          activeOpacity={0.7}
+                          accessibilityLabel={`Delete ${item.name}`}
+                        >
+                          <TrashIcon size={15} color="#ef4444" />
+                          <Text style={styles.deleteBtnText}>Delete</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   </View>
                 ))}
@@ -3070,22 +3174,36 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     </View>
 
                     <View style={[styles.tdCell, styles.thStatus]}>
-                      <View style={styles.activePill}>
-                        <View style={styles.activeDot} />
-                        <Text style={styles.activePillText}>Active</Text>
+                      <View style={[styles.activePill, item.is_active === false && styles.inactivePill]}>
+                        <View style={[styles.activeDot, item.is_active === false && styles.inactiveDot]} />
+                        <Text style={[styles.activePillText, item.is_active === false && styles.inactivePillText]}>
+                          {item.is_active === false ? 'Inactive' : 'Active'}
+                        </Text>
                       </View>
                     </View>
 
                     <View style={[styles.tdCell, styles.thActions]}>
-                      <TouchableOpacity
-                        style={styles.deleteBtn}
-                        onPress={() => setItemToDelete(item)}
-                        activeOpacity={0.7}
-                        accessibilityLabel={`Delete ${item.name}`}
-                      >
-                        <TrashIcon size={16} color="#ef4444" />
-                        <Text style={styles.deleteBtnText}>Delete</Text>
-                      </TouchableOpacity>
+                      <View style={styles.actionButtonsRow}>
+                        <TouchableOpacity
+                          style={styles.editBtn}
+                          onPress={() => openEditModal(item)}
+                          activeOpacity={0.7}
+                          accessibilityLabel={`Edit ${item.name}`}
+                        >
+                          <Ionicons name="create-outline" size={16} color="#0284c7" />
+                          <Text style={styles.editBtnText}>Edit</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={styles.deleteBtn}
+                          onPress={() => setItemToDelete(item)}
+                          activeOpacity={0.7}
+                          accessibilityLabel={`Delete ${item.name}`}
+                        >
+                          <TrashIcon size={16} color="#ef4444" />
+                          <Text style={styles.deleteBtnText}>Delete</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   </View>
                 ))}
@@ -3204,6 +3322,138 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   <>
                     <PlusIcon size={16} color="#ffffff" />
                     <Text style={styles.modalSubmitBtnText}>Add Option</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Edit Item Modal */}
+      <Modal
+        visible={Boolean(editingItem)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isUpdating) setEditingItem(null);
+        }}
+      >
+        <View style={[styles.modalOverlay, isMobile && { padding: 12 }]}>
+          <View style={[styles.modalCard, isMobile && { maxHeight: '92%' }]}>
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderLeft}>
+                {renderCategoryIcon(activeCategoryDef, 20, '#0284c7')}
+                <Text style={styles.modalTitle}>
+                  Edit {activeCategoryDef?.singular || 'Item'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setEditingItem(null)}
+                style={styles.modalCloseBtn}
+                disabled={isUpdating}
+              >
+                <CloseIcon size={18} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+              <View style={styles.modalBody}>
+                <Text style={styles.modalSub}>
+                  Update this option in{' '}
+                  <Text style={{ fontWeight: '700', color: '#0f2452' }}>
+                    {activeCategoryDef?.label}
+                  </Text>
+                  . Changes will be saved directly to the database.
+                </Text>
+
+                {editFormError && (
+                  <View style={styles.errorBanner}>
+                    <Text style={styles.errorBannerText}>{editFormError}</Text>
+                  </View>
+                )}
+
+                <View style={styles.modalField}>
+                  <Text style={styles.modalLabel}>
+                    {activeCategoryDef?.singular || 'Item'} Name <Text style={styles.reqStar}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    placeholder={activeCategoryDef?.placeholder || 'Enter option name'}
+                    placeholderTextColor="#94a3b8"
+                    value={editName}
+                    onChangeText={text => {
+                      setEditName(text);
+                      if (editFormError) setEditFormError(null);
+                    }}
+                    autoFocus
+                  />
+                </View>
+
+                <View style={styles.modalField}>
+                  <Text style={styles.modalLabel}>Code / Abbreviation (Optional)</Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    placeholder="e.g. SVKS, RHB, U19 (Auto-generated if left blank)"
+                    placeholderTextColor="#94a3b8"
+                    value={editCode}
+                    onChangeText={setEditCode}
+                    autoCapitalize="characters"
+                  />
+                </View>
+
+                <View style={styles.modalField}>
+                  <Text style={styles.modalLabel}>Description / Notes (Optional)</Text>
+                  <TextInput
+                    style={[styles.modalInput, styles.modalTextArea]}
+                    placeholder="Additional context or notes for this item"
+                    placeholderTextColor="#94a3b8"
+                    value={editDescription}
+                    onChangeText={setEditDescription}
+                    multiline
+                    numberOfLines={2}
+                  />
+                </View>
+
+                <View style={[styles.modalField, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 }]}>
+                  <View>
+                    <Text style={styles.modalLabel}>Status</Text>
+                    <Text style={{ fontSize: 12, color: '#64748b' }}>
+                      {editIsActive ? 'Active (visible in dropdowns)' : 'Inactive (hidden from dropdowns)'}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={editIsActive}
+                    onValueChange={setEditIsActive}
+                    trackColor={{ false: '#cbd5e1', true: '#10b981' }}
+                    thumbColor="#ffffff"
+                  />
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setEditingItem(null)}
+                disabled={isUpdating}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.modalSubmitBtn, isUpdating && styles.btnDisabled]}
+                onPress={handleUpdateItem}
+                disabled={isUpdating}
+                activeOpacity={0.85}
+              >
+                {isUpdating ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <CheckIcon size={16} color="#ffffff" />
+                    <Text style={styles.modalSubmitBtnText}>Save Changes</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -3544,7 +3794,7 @@ const styles = StyleSheet.create({
     width: 90
   },
   thActions: {
-    width: 90,
+    width: 165,
     textAlign: 'right'
   },
   tableRow: {
@@ -3606,6 +3856,35 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#059669'
+  },
+  inactivePill: {
+    backgroundColor: '#f1f5f9'
+  },
+  inactiveDot: {
+    backgroundColor: '#94a3b8'
+  },
+  inactivePillText: {
+    color: '#64748b'
+  },
+  actionButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8
+  },
+  editBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    backgroundColor: '#e0f2fe',
+    gap: 4
+  },
+  editBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0284c7'
   },
   deleteBtn: {
     flexDirection: 'row',

@@ -801,8 +801,12 @@ export const adminApi = {
   },
 
   // 14. Master Settings & Dynamic Subcategories (Taluk, Playing Role, Batting Style, Age Category, Certification, Umpire, State)
-  getMasterSettings: async (category?: string) => {
-    const query = category ? `?category=${encodeURIComponent(category)}` : '';
+  getMasterSettings: async (category?: string, includeInactive = true) => {
+    const params = new URLSearchParams();
+    if (category) params.set('category', category);
+    if (includeInactive) params.set('includeInactive', 'true');
+    const queryStr = params.toString();
+    const query = queryStr ? `?${queryStr}` : '';
     try {
       const res = await adminRequest(`/admin/master-settings${query}`);
       if (res && res.success && Array.isArray(res.data) && res.data.length > 0) {
@@ -870,7 +874,7 @@ export const adminApi = {
           body: JSON.stringify(data)
         });
         const pubJson = await pubRes.json();
-        if (pubRes.ok && pubJson.success) return pubJson;
+        if (pubRes.ok && (pubJson.success || pubJson.data)) return pubJson;
         if (!pubRes.ok && pubJson?.message) {
           throw new Error(pubJson.message);
         }
@@ -897,7 +901,7 @@ export const adminApi = {
           }
         });
         const pubJson = await pubRes.json();
-        if (pubRes.ok && pubJson.success) return pubJson;
+        if (pubRes.ok && (pubJson.success || pubJson.data)) return pubJson;
         if (!pubRes.ok && pubJson?.message) {
           throw new Error(pubJson.message);
         }

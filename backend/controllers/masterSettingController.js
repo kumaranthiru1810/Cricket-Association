@@ -13,6 +13,7 @@
 const masterSettingModel = require('../models/masterSettingModel');
 const db = require('../config/db');
 const { sendListResponse } = require('../utils/responseHelper');
+const { invalidateCache } = require('../middleware/cacheMiddleware');
 
 class MasterSettingController {
   /**
@@ -86,6 +87,8 @@ class MasterSettingController {
         } catch (_syncErr) {}
       }
 
+      invalidateCache('master-settings');
+
       return res.status(201).json({
         success: true,
         message: `Added "${created.name}" to ${masterSettingModel.categoryMeta[created.category]?.label || created.category}.`,
@@ -122,9 +125,11 @@ class MasterSettingController {
         });
       }
 
+      invalidateCache('master-settings');
+
       return res.status(200).json({
         success: true,
-        message: 'Option updated successfully.',
+        message: `Updated "${updated.name}" successfully.`,
         data: updated
       });
     } catch (err) {
@@ -157,6 +162,8 @@ class MasterSettingController {
           await venueModel.delete(deleted.name);
         } catch (_syncErr) {}
       }
+
+      invalidateCache('master-settings');
 
       return res.status(200).json({
         success: true,

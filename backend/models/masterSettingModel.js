@@ -409,28 +409,133 @@ class MasterSettingModel {
   async update(id, data) {
     await db.initDb();
     const mongoose = require('mongoose');
+    let isMongoReady = Boolean(mongoose.connection && mongoose.connection.readyState === 1);
+    if (!isMongoReady) {
+      try {
+        await db.initDb();
+        isMongoReady = Boolean(mongoose.connection && mongoose.connection.readyState === 1);
+      } catch (_e) {}
+    }
+
+    if (!isMongoReady) {
+      throw new Error('Database connection is not available. Setting could not be updated in database.');
+    }
+
     const isMongoId = mongoose.Types.ObjectId.isValid(id);
     const query = isMongoId ? { $or: [{ id }, { _id: id }] } : { id };
 
     const updateFields = {};
-    if (data.name !== undefined) updateFields.name = String(data.name).trim();
-    if (data.code !== undefined) updateFields.code = String(data.code).trim().toUpperCase();
+    if (data.name !== undefined) {
+      const cleanName = String(data.name).trim();
+      if (!cleanName) {
+        throw new Error('Option name cannot be empty.');
+      }
+      updateFields.name = cleanName;
+    }
+    if (data.code !== undefined) {
+      const cleanCode = String(data.code).trim().toUpperCase();
+      updateFields.code = cleanCode || (updateFields.name ? updateFields.name.toUpperCase().replace(/\s+/g, '_').substring(0, 20) : '');
+    }
     if (data.description !== undefined) updateFields.description = String(data.description).trim();
     if (data.sort_order !== undefined) updateFields.sort_order = Number(data.sort_order);
     if (data.is_active !== undefined) updateFields.is_active = Boolean(data.is_active);
 
-    try {
-      if (this.Model) {
-        const updated = await this.Model.findOneAndUpdate(
+    let updated = null;
+
+    // 1. Primary Mongoose model
+    if (this.Model) {
+      try {
+        updated = await this.Model.findOneAndUpdate(
           query,
           { $set: updateFields },
           { returnDocument: 'after' }
         ).lean();
-        if (updated) return updated;
+      } catch (err) {
+        console.warn('[MasterSettingModel] Primary update error:', err.message);
       }
-    } catch (err) {}
+    }
 
-    return { id, ...updateFields };
+    // 2. Alternate collections fallback
+    if (!updated && mongoose.connection?.db) {
+      const alternateCols = [
+        'master_settings',
+        'master_setting',
+        'mastersetting',
+        'mastersettings',
+        'MasterSetting',
+        'MasterSettings',
+        'settings'
+      ];
+      for (const colName of alternateCols) {
+        try {
+          const col = mongoose.connection.db.collection(colName);
+          const res = await col.findOneAndUpdate(
+            query,
+            { $set: updateFields },
+            { returnDocument: 'after' }
+          );
+          if (res && (res.value || res)) {
+            updated = res.value || res;
+            break;
+          }
+        } catch (_e) {}
+      }
+    }
+
+    // 3. If editing a default option not yet in DB and category is supplied, persist it
+    if (!updated && data.category && updateFields.name && this.Model) {
+      const cleanCategory = String(data.category).trim().toLowerCase().replace(/-/g, '_');
+      if (VALID_CATEGORIES.includes(cleanCategory)) {
+        const docToCreate = {
+          id: String(id),
+          category: cleanCategory,
+          name: updateFields.name,
+          code: updateFields.code || updateFields.name.toUpperCase().replace(/\s+/g, '_').substring(0, 20),
+          description: updateFields.description || '',
+          is_active: updateFields.is_active !== undefined ? updateFields.is_active : true,
+          sort_order: updateFields.sort_order !== undefined ? updateFields.sort_order : 99
+        };
+        const created = await this.Model.create(docToCreate);
+        updated = created.toObject ? created.toObject() : created;
+      }
+    }
+
+    if (!updated) {
+      return null;
+    }
+
+    // 4. Keep local JSON seed file synced
+    try {
+      const fs = require('fs');
+      const path = require('path');
+      const jsonSeedPath = path.join(__dirname, '..', 'data', 'master_settings', 'all_master_settings.json');
+      if (fs.existsSync(jsonSeedPath)) {
+        let allSeeds = JSON.parse(fs.readFileSync(jsonSeedPath, 'utf8'));
+        const idx = allSeeds.findIndex(s => s.id === id || s.id === updated.id || String(s._id) === String(id));
+        if (idx >= 0) {
+          allSeeds[idx] = { ...allSeeds[idx], ...updateFields, ...updated };
+        } else {
+          allSeeds.push(updated);
+        }
+        fs.writeFileSync(jsonSeedPath, JSON.stringify(allSeeds, null, 2), 'utf8');
+      }
+    } catch (_fileErr) {}
+
+    // 5. Sync venueModel if updating a venue/ground
+    if (updated.category === 'district_venue' || updated.category === 'ground') {
+      try {
+        await venueModel.save({
+          id: updated.id,
+          name: updated.name,
+          location: updated.description || 'Virudhunagar',
+          description: updated.description || ''
+        });
+      } catch (venErr) {
+        console.warn('[MasterSettingModel] Error syncing updated venueModel:', venErr.message);
+      }
+    }
+
+    return updated;
   }
 
   /**
