@@ -147,8 +147,7 @@ class UmpireAuth {
       throw { status: 400, message: 'Please enter a password of at least 4 characters.' };
     }
 
-    const bcrypt = require('bcryptjs');
-    const passwordHash = await bcrypt.hash(String(rawPass).trim(), 12);
+    const passwordHash = String(rawPass).trim();
 
     const userId = `UMP-${Math.floor(100 + Math.random() * 900)}`;
     const user = await userModel.create({

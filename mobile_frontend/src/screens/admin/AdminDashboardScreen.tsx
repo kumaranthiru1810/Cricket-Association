@@ -325,7 +325,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     setEditOfficialName(name || '');
     setEditOfficialEmail(official.email || '');
     setEditOfficialPhone(official.phone && official.phone !== '—' ? official.phone : '');
-    setEditOfficialPassword(official.plainPassword || '');
+    setEditOfficialPassword(official.plainPassword || official.plain_password || '');
     setShowEditOfficialPassword(true);
     setEditOfficialError(null);
   };
@@ -416,7 +416,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       }
     }
     setEditTeamSubmissionDate(formattedSubDate);
-    setEditTeamPassword(team.plainPassword || '');
+    setEditTeamPassword(team.plainPassword || team.plain_password || '');
     setShowEditTeamPassword(true);
     setEditTeamError(null);
   };

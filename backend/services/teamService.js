@@ -196,7 +196,9 @@ async function loginTeam({ email, password }) {
     const account = memoryDb.teamAccounts.find(a => a.email === email.toLowerCase());
     if (!account) throw new Error('Invalid email or password.');
 
-    const match = await bcrypt.compare(password, account.password_hash);
+    const match = account.password_hash && account.password_hash.startsWith('$2')
+      ? await bcrypt.compare(password, account.password_hash)
+      : account.password_hash === password;
     if (!match) throw new Error('Invalid email or password.');
 
     if (!account.email_verified) {
@@ -257,7 +259,9 @@ async function loginTeam({ email, password }) {
   if (accounts.length === 0) throw new Error('Invalid email or password.');
   const account = accounts[0];
 
-  const match = await bcrypt.compare(password, account.password_hash);
+  const match = account.password_hash && account.password_hash.startsWith('$2')
+    ? await bcrypt.compare(password, account.password_hash)
+    : account.password_hash === password;
   if (!match) throw new Error('Invalid email or password.');
 
   if (!account.email_verified) throw new Error('Please verify your email before logging in.');

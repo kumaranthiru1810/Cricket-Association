@@ -52,10 +52,14 @@ class AdminDashboardController {
         }
       } else if (adminUser && (adminUser.role === 'ADMIN' || adminUser.role === 'SUPER_ADMIN')) {
         if (adminUser.password_hash) {
-          try {
-            isAuthenticated = await bcrypt.compare(cleanPass, adminUser.password_hash);
-          } catch (e) {
-            isAuthenticated = false;
+          if (adminUser.password_hash.startsWith('$2')) {
+            try {
+              isAuthenticated = await bcrypt.compare(cleanPass, adminUser.password_hash);
+            } catch (e) {
+              isAuthenticated = false;
+            }
+          } else {
+            isAuthenticated = adminUser.password_hash === cleanPass;
           }
         }
       }
@@ -160,10 +164,14 @@ class AdminDashboardController {
           });
         }
         if (adminUser.password_hash) {
-          try {
-            isAuthenticated = await bcrypt.compare(cleanPass, adminUser.password_hash);
-          } catch (_e) {
-            isAuthenticated = false;
+          if (adminUser.password_hash.startsWith('$2')) {
+            try {
+              isAuthenticated = await bcrypt.compare(cleanPass, adminUser.password_hash);
+            } catch (_e) {
+              isAuthenticated = false;
+            }
+          } else {
+            isAuthenticated = adminUser.password_hash === cleanPass;
           }
         }
       }
@@ -491,12 +499,8 @@ class AdminDashboardController {
       const cleanMobile = mobile !== undefined ? String(mobile).replace(/\D/g, '') : undefined;
       const cleanAadhaar = aadhaar !== undefined ? String(aadhaar).replace(/\D/g, '') : undefined;
 
-      let passwordHashUpdate = null;
       const cleanPlainPassword = (password !== undefined && String(password).trim().length >= 6) ? String(password).trim() : null;
-      if (cleanPlainPassword) {
-        const bcrypt = require('bcryptjs');
-        passwordHashUpdate = await bcrypt.hash(cleanPlainPassword, 12);
-      }
+      const passwordHashUpdate = cleanPlainPassword;
 
       const updateFields = {
         ...(name !== undefined && { name: String(name).trim() }),
