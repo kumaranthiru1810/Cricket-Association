@@ -684,11 +684,13 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
     let photoMap = {};
     let idMap = {};
     let assocIdMap = {};
+    let userDetailsMap = {};
+    let directPlayerMap = {};
     if (emailsToFetch.length > 0) {
       try {
         const [directPList, uList] = await Promise.all([
-          db.models.Player.find({ email: { $in: emailsToFetch } }, 'id associationPlayerId email photo image_path').lean(),
-          db.models.User.find({ email: { $in: emailsToFetch } }, 'id associationPlayerId email photo image_path player_details').lean()
+          db.models.Player.find({ email: { $in: emailsToFetch } }, 'id associationPlayerId email photo image_path created_at createdAt').lean(),
+          db.models.User.find({ email: { $in: emailsToFetch } }, 'id associationPlayerId email photo image_path aadhaar aadhaar_number created_at createdAt player_details').lean()
         ]);
         (uList || []).forEach(u => {
           const e = (u.email || '').toLowerCase();
@@ -696,6 +698,7 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
           if (e && img && !photoMap[e]) photoMap[e] = img;
           if (e && u.id) idMap[e] = u.id;
           if (e && u.associationPlayerId) assocIdMap[e] = u.associationPlayerId;
+          if (e) userDetailsMap[e] = u;
         });
         (directPList || []).forEach(dp => {
           const e = (dp.email || '').toLowerCase();
@@ -703,6 +706,7 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
           if (e && img) photoMap[e] = img;
           if (e && dp.id) idMap[e] = dp.id;
           if (e && dp.associationPlayerId && !assocIdMap[e]) assocIdMap[e] = dp.associationPlayerId;
+          if (e) directPlayerMap[e] = dp;
         });
       } catch (_e) { }
     }
@@ -712,10 +716,13 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
 
     const squad = players.map((p, idx) => {
       const pEmail = (p.email || '').toLowerCase().trim();
+      const u = userDetailsMap[pEmail] || null;
+      const dp = directPlayerMap[pEmail] || null;
       const resolvedPhoto = p.photo || p.image_path || photoMap[pEmail] || null;
       const resolvedId = idMap[pEmail] || p.id || (p._id ? String(p._id) : `PL-${idx + 1}`);
       const resolvedAssocId = p.associationPlayerId || assocIdMap[pEmail] || null;
       const pNameLower = String(p.name || '').trim().toLowerCase();
+      const createdAtVal = p.created_at || p.createdAt || dp?.created_at || dp?.createdAt || u?.created_at || u?.createdAt || null;
       return {
         id: resolvedId,
         playerId: resolvedId,
@@ -727,6 +734,9 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
         battingStyle: p.batting_style || p.battingStyle || 'Right Hand Bat',
         bowlingStyle: p.bowling_style || p.bowlingStyle || 'None',
         mobile: p.mobile || p.phone || '',
+        aadhaar: u?.aadhaar || u?.aadhaar_number || u?.player_details?.aadhaar || '',
+        player_details: u?.player_details || {},
+        created_at: createdAtVal,
         photo: resolvedPhoto,
         image_path: resolvedPhoto,
         image: resolvedPhoto,
@@ -736,6 +746,15 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
         stats: p.stats || { runs: 0, balls: 0, wickets: 0 }
       };
     });
+
+    // Show newly added players first
+    squad.sort((a, b) => {
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      if (tb !== ta) return tb - ta;
+      return 0;
+    });
+
     return sendListResponse(res, squad, { squad });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

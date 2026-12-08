@@ -253,6 +253,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   // Player Add/View Modal States
   const [addPlayerModalVisible, setAddPlayerModalVisible] = useState<boolean>(false);
   const [viewingPlayer, setViewingPlayer] = useState<any | null>(null);
+  const [previewPlayerDoc, setPreviewPlayerDoc] = useState<{ title: string; uri: string } | null>(null);
   const [editPlayerModalVisible, setEditPlayerModalVisible] = useState<boolean>(false);
   const [editingPlayer, setEditingPlayer] = useState<any | null>(null);
   const [playerForm, setPlayerForm] = useState<{
@@ -790,14 +791,11 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   ];
 
   const handleOpenEditProfile = () => {
-    if (profile) {
-      setEditCoachName(profile.coachName || profile.coach_name || '');
-      const rawPhone = String(profile.coachPhone || profile.coach_phone || '');
-      const digitsOnly = rawPhone.replace(/\D/g, '');
-      setEditCoachPhone(digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly);
-
-      setEditPhoto(profile.photo || profile.logo || profile.image_path || null);
-    }
+    setEditCoachName(profile?.coachName || profile?.coach_name || user?.name || '');
+    const rawPhone = String(profile?.coachPhone || profile?.coach_phone || user?.mobile || '');
+    const digitsOnly = rawPhone.replace(/\D/g, '');
+    setEditCoachPhone(digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly);
+    setEditPhoto(profile?.photo || profile?.logo || profile?.image_path || null);
     setProfileFeedback(null);
     setIsEditProfileVisible(true);
   };
@@ -4459,6 +4457,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
             onExit={() => setAddPlayerModalVisible(false)}
             onTeamSuccess={async () => {
               setAddPlayerModalVisible(false);
+              setSquadPage(1);
               try {
                 const squadRes = await TeamApi.getSquad();
                 if (squadRes && squadRes.squad) setSquad(squadRes.squad);
@@ -4470,7 +4469,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       </Modal>
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* MODAL: VIEW PLAYER PROFILE DETAILS (ADMIN STYLE)              */}
+      {/* MODAL: VIEW PLAYER OFFICIAL REGISTRATION FORM (ADMIN STYLE)   */}
       {/* ───────────────────────────────────────────────────────────── */}
       {viewingPlayer && (
         <Modal
@@ -4480,88 +4479,307 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
           onRequestClose={() => setViewingPlayer(null)}
         >
           <View style={styles.modalOverlay}>
-            <View style={[styles.modalContainer, { maxWidth: 520, width: '94%', overflow: 'hidden' }]}>
-              <View style={styles.modalHeader}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <CricketBatIcon size={20} color="#f59e0b" />
-                  <Text style={styles.modalHeaderTitle}>Player Profile Details</Text>
-                </View>
+            <View style={[styles.modalContainer, { maxWidth: 820, width: '96%', overflow: 'hidden', backgroundColor: '#ffffff' }]}>
+              <View style={[styles.modalHeader, { backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }]}>
+                <Text style={[styles.modalHeaderTitle, { color: '#0f172a', fontSize: 16 }]}>
+                  Player&apos;s Registration Form (Official Document)
+                </Text>
                 <TouchableOpacity onPress={() => setViewingPlayer(null)} style={styles.modalCloseBtn}>
-                  <Text style={styles.modalCloseBtnText}>✕</Text>
+                  <Text style={[styles.modalCloseBtnText, { color: '#475569' }]}>✕</Text>
                 </TouchableOpacity>
               </View>
 
-              <ScrollView style={{ padding: 20, backgroundColor: '#ffffff', maxHeight: 540 }} showsVerticalScrollIndicator={false}>
-                {/* Profile Header Section */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 }}>
-                  {resolvePhotoUrl(viewingPlayer.photo || viewingPlayer.image || viewingPlayer.image_path) ? (
-                    <Image
-                      source={{ uri: resolvePhotoUrl(viewingPlayer.photo || viewingPlayer.image || viewingPlayer.image_path)! }}
-                      style={{ width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: '#f59e0b' }}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: '#0f172a', borderWidth: 2, borderColor: '#f59e0b', alignItems: 'center', justifyContent: 'center' }}>
-                      <Text style={{ color: '#ffffff', fontSize: 24, fontWeight: '800' }}>
-                        {String(viewingPlayer.name || 'P').charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>{viewingPlayer.name}</Text>
-                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#64748b', marginTop: 2 }}>{teamName}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                      <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
-                        <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803d' }}>
-                          ✓ {viewingPlayer.status || 'Verified'}
-                        </Text>
-                      </View>
-                      {viewingPlayer.associationPlayerId ? (
-                        <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400e' }}>{viewingPlayer.associationPlayerId}</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-                </View>
+              <ScrollView style={{ maxHeight: 580, backgroundColor: '#ffffff' }} contentContainerStyle={{ padding: 14 }} showsVerticalScrollIndicator={true}>
+                {(() => {
+                  const pd = viewingPlayer.player_details || {};
+                  const rawPhotoUri = viewingPlayer.photo || viewingPlayer.image_path || viewingPlayer.image || pd.photo || pd.image_path || '';
+                  const photoUri = rawPhotoUri ? (String(rawPhotoUri).startsWith('data:') ? rawPhotoUri : (resolveImageUrl(rawPhotoUri) || rawPhotoUri)) : '';
+                  const tick = (cond: boolean) => (cond ? '☑' : '☐');
+                  const battingVal = pd.batting_style || viewingPlayer.battingStyle || viewingPlayer.batting_style || '';
+                  const bowlingVal = pd.bowling_style || viewingPlayer.bowlingStyle || viewingPlayer.bowling_style || '';
+                  const batterHand = String(pd.batter_hand || (String(battingVal).toLowerCase().includes('left') ? 'LH' : 'RH')).toUpperCase();
+                  const batterPos = String(pd.batter_position || '').toUpperCase();
+                  const bowlerHand = String(pd.bowler_hand || (String(pd.bowling_arm || bowlingVal).toLowerCase().includes('left') ? 'LH' : (String(pd.bowling_arm || bowlingVal).toLowerCase().includes('right') ? 'RH' : ''))).toUpperCase();
+                  const bowlerType = String(pd.bowler_type || bowlingVal || '').toUpperCase();
+                  const isKeeper = Boolean(pd.is_wicket_keeper || String(pd.role || viewingPlayer.role || '').toLowerCase().includes('keeper'));
+                  const displayId = viewingPlayer.playerId || viewingPlayer.id || viewingPlayer.associationPlayerId || 'PLAYER';
 
-                {/* Detail Grid (Admin Player View Style) */}
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                  {[
-                    { label: 'Discipline', value: String(viewingPlayer.role || 'BATTER').replace(/_/g, ' ') },
-                    { label: 'Jersey Number', value: `#${viewingPlayer.jersey || viewingPlayer.jerseyNumber || viewingPlayer.jersey_number || '-'}` },
-                    { label: 'Batting Style', value: viewingPlayer.battingStyle || viewingPlayer.batting || viewingPlayer.batting_style || 'Right-Handed Batsman' },
-                    { label: 'Bowling Style', value: viewingPlayer.bowlingStyle || viewingPlayer.bowling || viewingPlayer.bowling_style || 'None' },
-                    { label: 'Player ID', value: viewingPlayer.playerId || viewingPlayer.id || '-' },
-                    { label: 'District', value: division || 'Virudhunagar' },
-                    ...(viewingPlayer.email ? [{ label: 'Email', value: viewingPlayer.email }] : []),
-                    ...(viewingPlayer.mobile || viewingPlayer.phone ? [{ label: 'Mobile', value: viewingPlayer.mobile || viewingPlayer.phone }] : []),
-                    { label: 'Affiliation', value: 'District Cricket Association' }
-                  ].map((item) => (
-                    <View
-                      key={item.label}
-                      style={{
-                        width: '48%',
-                        backgroundColor: '#f8fafc',
-                        borderWidth: 1,
-                        borderColor: '#e2e8f0',
-                        borderRadius: 10,
-                        padding: 10
-                      }}
-                    >
-                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>{item.label}</Text>
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginTop: 3 }} numberOfLines={2}>
-                        {item.value}
+                  return (
+                    <View style={{ backgroundColor: '#ffffff', borderWidth: 1.5, borderColor: '#0f172a', padding: 12, borderRadius: 4 }}>
+                      {/* Header */}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1.5, borderBottomColor: '#0f172a', paddingBottom: 8, marginBottom: 8 }}>
+                        <Image source={require('../../../assets/logo_transparent.png')} style={{ width: 52, height: 52 }} resizeMode="contain" />
+                        <View style={{ flex: 1, alignItems: 'center' }}>
+                          <Text style={{ fontSize: 13.5, fontWeight: '900', color: '#0f172a', textAlign: 'center' }}>
+                            CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
+                          </Text>
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#334155', textAlign: 'center' }}>
+                            (Registered under Tamilnadu Societies Act 1975)
+                          </Text>
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#0f172a', textAlign: 'center' }}>
+                            Reg. No: SRG/VIRUDHUNAGAR/84/2026
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Text style={{ fontSize: 12.5, fontWeight: '900', color: '#0f172a', textAlign: 'center', marginBottom: 8, textDecorationLine: 'underline' }}>
+                        PLAYER&apos;S REGISTRATION FORM ({displayId})
                       </Text>
+
+                      {/* Grid Rows */}
+                      <View style={{ borderWidth: 1, borderColor: '#0f172a' }}>
+                        {/* Club / School / College / Academy */}
+                        <View style={{ flexDirection: isMobile ? 'column' : 'row', borderBottomWidth: 1, borderBottomColor: '#0f172a' }}>
+                          <View style={{ flex: 1, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a', backgroundColor: '#f8fafc' }}>
+                            <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#0f172a' }}>NAME OF CLUB / SCHOOL / COLLEGE / ACADEMY:</Text>
+                          </View>
+                          <View style={{ flex: 1.4, padding: 6 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a' }}>{pd.club_choice || teamName || 'Not specified'}</Text>
+                          </View>
+                        </View>
+
+                        {/* Name, Father's Name & Photo */}
+                        <View style={{ flexDirection: isMobile ? 'column' : 'row', borderBottomWidth: 1, borderBottomColor: '#0f172a' }}>
+                          <View style={{ flex: 2.2, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a' }}>
+                            <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#0f172a' }}>
+                              <View style={{ flex: 1, padding: 6, borderRightWidth: 1, borderRightColor: '#0f172a' }}>
+                                <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>NAME OF THE PLAYER</Text>
+                                <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0f172a', marginTop: 2 }}>{viewingPlayer.name}</Text>
+                              </View>
+                              <View style={{ flex: 1, padding: 6 }}>
+                                <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>FATHER&apos;S NAME</Text>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>{pd.father_name || 'Not specified'}</Text>
+                              </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#0f172a' }}>
+                              <View style={{ flex: 1, padding: 6, borderRightWidth: 1, borderRightColor: '#0f172a' }}>
+                                <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>DATE OF BIRTH</Text>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>{pd.date_of_birth || '—'}</Text>
+                              </View>
+                              <View style={{ flex: 0.6, padding: 6, borderRightWidth: 1, borderRightColor: '#0f172a' }}>
+                                <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>AGE</Text>
+                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>{pd.age || '—'}</Text>
+                              </View>
+                              <View style={{ flex: 1.2, padding: 6 }}>
+                                <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>AADHAR NUMBER</Text>
+                                <Text style={{ fontSize: 11, fontWeight: '800', color: '#991b1b', marginTop: 2 }}>{viewingPlayer.aadhaar || pd.aadhaar || 'Not specified'}</Text>
+                              </View>
+                            </View>
+                            <View style={{ padding: 6 }}>
+                              <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>
+                                ADDRESS FOR COMMUNICATION <Text style={{ fontSize: 8, fontWeight: '600' }}>(ADDRESS PROOF REQUIRED AADHAR CARD (OR) PASSPORT COPY MUST BE ATTACHED)</Text>
+                              </Text>
+                              <Text style={{ fontSize: 11, color: '#0f172a', marginTop: 2 }}>{pd.address || 'Not specified'}</Text>
+                            </View>
+                          </View>
+                          {/* Passport Photo Box */}
+                          <View style={{ flex: 0.8, padding: 8, alignItems: 'center', justifyContent: 'center', minHeight: 110 }}>
+                            {photoUri ? (
+                              <Image source={{ uri: photoUri }} style={{ width: 82, height: 98, borderWidth: 1, borderColor: '#0f172a' }} resizeMode="cover" />
+                            ) : (
+                              <View style={{ width: 82, height: 98, borderWidth: 1, borderStyle: 'dashed', borderColor: '#64748b', alignItems: 'center', justifyContent: 'center', padding: 4 }}>
+                                <Text style={{ fontSize: 8.5, textAlign: 'center', color: '#64748b', fontWeight: '700' }}>AFFIX PASSPORT SIZE PHOTO</Text>
+                              </View>
+                            )}
+                          </View>
+                        </View>
+
+                        {/* Working / Place of Birth / Contact */}
+                        <View style={{ flexDirection: isMobile ? 'column' : 'row', borderBottomWidth: 1, borderBottomColor: '#0f172a' }}>
+                          <View style={{ flex: 1.2, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a' }}>
+                            <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#475569' }}>
+                              IF WORKING NAME OF THE INSTITUTION/BANK/ANY GOVT OFFICES <Text style={{ fontSize: 7.5, fontWeight: '600' }}>(TO BE SUBMITTED APPOINTMENT ORDER BY THE HEAD OF THE INSTITUTION / GAZETTED OFFICER IS REQUIRED)</Text>
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>{pd.working_institution || '—'}</Text>
+                          </View>
+                          <View style={{ flex: 1, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a' }}>
+                            <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#475569' }}>
+                              PLACE OF BIRTH <Text style={{ fontSize: 7.5, fontWeight: '600' }}>(BIRTH CERTIFICATE TO BE ATTACHED)</Text>
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>{pd.place_of_birth || '—'}</Text>
+                          </View>
+                          <View style={{ flex: 1, padding: 6 }}>
+                            <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>CONTACT NUMBER</Text>
+                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0f2452', marginTop: 2 }}>{viewingPlayer.mobile || viewingPlayer.phone || pd.phone || 'Not specified'}</Text>
+                          </View>
+                        </View>
+
+                        {/* Studying / College & School Split / Email */}
+                        <View style={{ flexDirection: isMobile ? 'column' : 'row', borderBottomWidth: 1, borderBottomColor: '#0f172a' }}>
+                          <View style={{ flex: 1.2, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a' }}>
+                            <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#475569' }}>
+                              IF STUDYING NAME OF THE SCHOOL/COLLEGE <Text style={{ fontSize: 7.5, fontWeight: '600' }}>(TO BE ATTESTED BY THE HEAD OF THE INSTITUTION OF BONAFIDE CERTIFICATE IS REQUIRED)</Text>
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a', marginTop: 2 }}>{pd.studying_institution || '—'}</Text>
+                          </View>
+                          <View style={{ flex: 1, flexDirection: 'row', borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a' }}>
+                            <View style={{ flex: 1, borderRightWidth: 1, borderRightColor: '#0f172a' }}>
+                              <Text style={{ fontSize: 8.5, fontWeight: '900', color: '#0f172a', textAlign: 'center', borderBottomWidth: 1, borderBottomColor: '#0f172a', paddingVertical: 3, backgroundColor: '#f8fafc' }}>COLLEGE</Text>
+                              <Text style={{ fontSize: 7.5, fontWeight: '800', color: '#475569', textAlign: 'center', borderBottomWidth: 1, borderBottomColor: '#0f172a', paddingVertical: 2 }}>BRANCH &amp; YEAR &amp; SEC</Text>
+                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a', padding: 5, textAlign: 'center' }}>{pd.branch_year_sec || '—'}</Text>
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ fontSize: 8.5, fontWeight: '900', color: '#0f172a', textAlign: 'center', borderBottomWidth: 1, borderBottomColor: '#0f172a', paddingVertical: 3, backgroundColor: '#f8fafc' }}>SCHOOL</Text>
+                              <Text style={{ fontSize: 7.5, fontWeight: '800', color: '#475569', textAlign: 'center', borderBottomWidth: 1, borderBottomColor: '#0f172a', paddingVertical: 2 }}>CLASS &amp; SECTION</Text>
+                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a', padding: 5, textAlign: 'center' }}>{pd.class_section || '—'}</Text>
+                            </View>
+                          </View>
+                          <View style={{ flex: 1, padding: 6 }}>
+                            <Text style={{ fontSize: 9, fontWeight: '800', color: '#475569' }}>E-MAIL ID</Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#0369a1', marginTop: 2 }}>{viewingPlayer.email || '—'}</Text>
+                          </View>
+                        </View>
+
+                        {/* Proficiency */}
+                        <View style={{ flexDirection: isMobile ? 'column' : 'row' }}>
+                          <View style={{ flex: 0.9, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a', justifyContent: 'center' }}>
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: '#0f172a' }}>PROFICIENCY</Text>
+                            <Text style={{ fontSize: 9, color: '#64748b' }}>({pd.role || viewingPlayer.role || 'Player'} • {pd.category || 'Senior'})</Text>
+                          </View>
+                          <View style={{ flex: 1.7, padding: 6, borderRightWidth: isMobile ? 0 : 1, borderRightColor: '#0f172a', gap: 6 }}>
+                            <View style={{ flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 6 }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a' }}>
+                                BATTER: {tick(batterHand === 'RH')} RH  {tick(batterHand === 'LH')} LH
+                              </Text>
+                              <Text style={{ fontSize: 10, color: '#334155', textAlign: isMobile ? 'left' : 'right' }}>
+                                {tick(batterPos === 'OPEN')} OPEN  {tick(batterPos === 'TOP_ORDER')} TOP ORDER  {tick(batterPos === 'MIDDLE_ORDER')} MIDDLE ORDER
+                              </Text>
+                            </View>
+                            <View style={{ flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: 6 }}>
+                              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a' }}>
+                                BOWLER: {tick(bowlerHand === 'RH')} RH  {tick(bowlerHand === 'LH')} LH
+                              </Text>
+                              <Text style={{ fontSize: 10, color: '#334155', textAlign: isMobile ? 'left' : 'right', flexShrink: 1 }}>
+                                {tick(bowlerType.includes('MEDIUM') || bowlerType.includes('FAST'))} MEDIUM  {tick(bowlerType.includes('OFF'))} OFF SPIN  {tick(bowlerType.includes('LEG'))} LEG SPINNER  {tick(bowlerType.includes('ORTHODOX'))} ORTHODOX  {tick(bowlerType.includes('CHINAMAN'))} CHINAMAN
+                              </Text>
+                            </View>
+                          </View>
+                          <View style={{ flex: 0.65, padding: 6, justifyContent: 'center', alignItems: 'center' }}>
+                            <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#0f172a', textAlign: 'center' }}>WICKET KEEPER</Text>
+                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a', marginTop: 4 }}>
+                              {tick(isKeeper)} YES   {tick(!isKeeper)} NO
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+
+                      {/* Declaration */}
+                      <View style={{ marginTop: 10, gap: 4 }}>
+                        <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#0f172a' }}>DECLARATION:</Text>
+                        <Text style={{ fontSize: 9.5, color: '#334155', lineHeight: 14 }}>
+                          THIS IS TO DECLARE THAT Mr/Ms/Mrs. <Text style={{ fontWeight: '800', textDecorationLine: 'underline' }}>{viewingPlayer.name}</Text> IS A BONA FIDE RESIDENT WITHIN THE REVENUE DISTRICT OF VIRUDHUNAGAR. AND THAT THE PARTICULARS FURNISHED ABOVE ARE TRUE TO THE BEST OF MY KNOWLEDGE.
+                        </Text>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, flexWrap: 'wrap', gap: 6 }}>
+                          <Text style={{ fontSize: 10, fontWeight: '700', color: '#0f172a' }}>
+                            PLACE: {pd.declaration_place || pd.taluk || 'Virudhunagar'}   •   DATE: {pd.declaration_date || (viewingPlayer.created_at ? new Date(viewingPlayer.created_at).toLocaleDateString('en-GB') : '—')}
+                          </Text>
+                          <Text style={{ fontSize: 10, fontWeight: '900', color: '#166534' }}>
+                            VERIFIED BY CFVD ({viewingPlayer.status || 'ACTIVE'})
+                          </Text>
+                        </View>
+                      </View>
+
+                      {/* Uploaded Player Documents Gallery */}
+                      {(() => {
+                        const toDisplayUri = (raw: any) => {
+                          if (!raw || typeof raw !== 'string') return '';
+                          return raw.startsWith('data:') ? raw : (resolveImageUrl(raw) || raw);
+                        };
+                        const docs = [
+                          { key: 'passport', label: 'Passport Photo', uri: toDisplayUri(photoUri) },
+                          { key: 'aadhaar', label: 'Aadhaar Card', uri: toDisplayUri(pd.aadhaar_card_image || viewingPlayer.aadhaar_card_image) },
+                          { key: 'bonafide', label: 'Bonafide Certificate', uri: toDisplayUri(pd.bonafide_certificate_image || viewingPlayer.bonafide_certificate_image) },
+                          { key: 'offer', label: 'Offer Letter', uri: toDisplayUri(pd.offer_letter_image || viewingPlayer.offer_letter_image) }
+                        ].filter((d) => Boolean(d.uri));
+
+                        return (
+                          <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#cbd5e1', gap: 8 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0f2452' }}>
+                              🗂️ Uploaded Documents ({docs.length})
+                            </Text>
+                            {docs.length === 0 ? (
+                              <Text style={{ fontSize: 11, color: '#64748b' }}>
+                                No documents uploaded for this player yet.
+                              </Text>
+                            ) : (
+                              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                                {docs.map((doc) => (
+                                  <TouchableOpacity
+                                    key={doc.key}
+                                    activeOpacity={0.8}
+                                    onPress={() => setPreviewPlayerDoc({ title: `${viewingPlayer.name} — ${doc.label}`, uri: doc.uri })}
+                                    style={{
+                                      width: 125,
+                                      backgroundColor: '#f8fafc',
+                                      borderWidth: 1,
+                                      borderColor: '#cbd5e1',
+                                      borderRadius: 8,
+                                      padding: 6,
+                                      alignItems: 'center',
+                                      gap: 4
+                                    }}
+                                  >
+                                    <Image
+                                      source={{ uri: doc.uri }}
+                                      style={{ width: 110, height: 80, borderRadius: 6, backgroundColor: '#e2e8f0' }}
+                                      resizeMode="cover"
+                                    />
+                                    <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#0f172a', textAlign: 'center' }} numberOfLines={1}>
+                                      {doc.label}
+                                    </Text>
+                                    <Text style={{ fontSize: 9.5, fontWeight: '700', color: '#2563eb' }}>Tap to View</Text>
+                                  </TouchableOpacity>
+                                ))}
+                              </View>
+                            )}
+                          </View>
+                        );
+                      })()}
                     </View>
-                  ))}
-                </View>
+                  );
+                })()}
               </ScrollView>
 
-              <View style={{ padding: 14, backgroundColor: '#f8fafc', borderTopWidth: 1, borderTopColor: '#e2e8f0', flexDirection: 'row', justifyContent: 'flex-end' }}>
+              <View style={{ padding: 14, backgroundColor: '#f8fafc', borderTopWidth: 1, borderTopColor: '#e2e8f0', flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
                 <TouchableOpacity
                   style={[styles.modalBtn, styles.modalBtnCancel, { minWidth: 110 }]}
                   onPress={() => setViewingPlayer(null)}
+                >
+                  <Text style={styles.modalBtnCancelText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* Fullscreen Document Preview Modal for Player Registration Form */}
+      {previewPlayerDoc && (
+        <Modal
+          visible={Boolean(previewPlayerDoc)}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setPreviewPlayerDoc(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContainer, { maxWidth: 640, width: '94%', overflow: 'hidden', backgroundColor: '#ffffff' }]}>
+              <View style={[styles.modalHeader, { backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }]}>
+                <Text style={[styles.modalHeaderTitle, { color: '#0f172a' }]}>{previewPlayerDoc.title}</Text>
+                <TouchableOpacity onPress={() => setPreviewPlayerDoc(null)} style={styles.modalCloseBtn}>
+                  <Text style={[styles.modalCloseBtnText, { color: '#475569' }]}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ padding: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: '#f8fafc' }}>
+                <Image
+                  source={{ uri: previewPlayerDoc.uri }}
+                  style={{ width: '100%', height: 420, borderRadius: 8 }}
+                  resizeMode="contain"
+                />
+              </View>
+              <View style={{ padding: 12, backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: '#e2e8f0', alignItems: 'flex-end' }}>
+                <TouchableOpacity
+                  style={[styles.modalBtn, styles.modalBtnCancel, { minWidth: 100 }]}
+                  onPress={() => setPreviewPlayerDoc(null)}
                 >
                   <Text style={styles.modalBtnCancelText}>Close</Text>
                 </TouchableOpacity>
