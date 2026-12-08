@@ -52,7 +52,7 @@ import {
 } from '../../utils/validation';
 import { FontAwesome } from '@expo/vector-icons';
 import { useAppNavigation } from '../../navigation/AppNavigator';
-import { ScorerApi, PlayerApi, getAuthToken, fetchMasterSettings, resolveImageUrl } from '../../services/api';
+import { ScorerApi, PlayerApi, TeamApi, getAuthToken, fetchMasterSettings, resolveImageUrl } from '../../services/api';
 import { TurnstileWidget } from '../../components/common/TurnstileWidget';
 import { CalendarPickerModal } from '../../components/common/CFVDDatePickerModal';
 import { validatePassportPhotoFile, ClientFaceAnalysis } from '../../utils/passportPhotoValidator';
@@ -263,14 +263,28 @@ const FormRow = ({ isMobile, style, children }: { isMobile: boolean; style?: any
 interface RegistrationScreenProps {
   onExit?: () => void;
   adminMode?: boolean;
+  teamMode?: boolean;
+  lockedTeamName?: string;
+  lockedTeamId?: string;
   initialRole?: RegistrationRole;
   onAdminSuccess?: () => void;
+  onTeamSuccess?: () => void;
 }
 
-export default function RegistrationScreen({ onExit, adminMode = false, initialRole, onAdminSuccess }: RegistrationScreenProps = {}) {
+export default function RegistrationScreen({
+  onExit,
+  adminMode = false,
+  teamMode = false,
+  lockedTeamName = '',
+  lockedTeamId = '',
+  initialRole,
+  onAdminSuccess,
+  onTeamSuccess,
+}: RegistrationScreenProps = {}) {
   const { navigate, goBack, params } = useAppNavigation();
 
   const getInitialRole = (): RegistrationRole => {
+    if (teamMode) return 'PLAYER';
     const r = ((initialRole || params?.initialRole) as string)?.toUpperCase();
     if (r === 'PLAYER') return 'PLAYER';
     if (r === 'TEAM' || r === 'COACH') return 'TEAM';
@@ -575,7 +589,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   const [pBowlingCategory, setPBowlingCategory] = useState<string>('Fast Bowler');
   const [pBowlingAction, setPBowlingAction] = useState<string>('Right-Arm Fast');
   const [pKeeperSpec, setPKeeperSpec] = useState<string>('Wicket Keeper Batsman');
-  const [pClub, setPClub] = useState<string>('');
+  const [pClub, setPClub] = useState<string>(lockedTeamName || '');
   const [pAgreed, setPAgreed] = useState<boolean>(true);
   const [pFatherName, setPFatherName] = useState<string>('');
   const [pDob, setPDob] = useState<string>('');
@@ -594,7 +608,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
   const [pBowlerType, setPBowlerType] = useState<'MEDIUM' | 'OFF_SPIN' | 'LEG_SPINNER' | 'ORTHODOX' | 'CHINAMAN' | ''>('MEDIUM');
   const [pIsWicketKeeper, setPIsWicketKeeper] = useState<boolean>(false);
   const [pIsCaptain, setPIsCaptain] = useState<boolean>(false);
-  const [pTeamId, setPTeamId] = useState<string>('');
+  const [pTeamId, setPTeamId] = useState<string>(lockedTeamId || '');
   const [pAadhaarCardImage, setPAadhaarCardImage] = useState<string>('');
   const [pBonafideImage, setPBonafideImage] = useState<string>('');
   const [pOfferLetterImage, setPOfferLetterImage] = useState<string>('');
@@ -1104,13 +1118,17 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
     if (role === 'TEAM') {
       setShowPassword(true);
     }
-    if (!adminMode && Platform.OS === 'web' && typeof window !== 'undefined' && window.history?.replaceState) {
+    if (teamMode) {
+      if (lockedTeamName) setPClub(lockedTeamName);
+      if (lockedTeamId) setPTeamId(lockedTeamId);
+    }
+    if (!adminMode && !teamMode && Platform.OS === 'web' && typeof window !== 'undefined' && window.history?.replaceState) {
       window.history.replaceState(null, '', `/register/${role.toLowerCase()}?initialRole=${role}`);
     }
     setFieldErrors({});
     setOtpSent(false);
     setOtpCode('');
-    if (!adminMode) setIsEmailVerified(false);
+    if (!adminMode && !teamMode) setIsEmailVerified(false);
     setIsOtpModalVisible(false);
     setOtpModalError(null);
     setOtpModalSuccess(null);
@@ -1531,7 +1549,10 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
     const errs: Record<string, string> = {};
     if (nameErr) errs.name = nameErr;
-    if (adminMode && emailErr) errs.email = emailErr;
+    if (adminMode || teamMode) {
+      // keep email check consistent
+    }
+    if ((adminMode || teamMode) && emailErr) errs.email = emailErr;
     if (mobileErr) errs.mobile = mobileErr;
     if (aadhaarErr) errs.aadhaar = aadhaarErr;
     if (Platform.OS === 'web' && !pPhoto) {
@@ -1681,23 +1702,40 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
 
       const resp = adminMode
         ? await adminApi.createUser({ ...playerPayload, role: 'PLAYER', playingRole: pRole, status: 'ACTIVE' })
+        : teamMode
+        ? await TeamApi.registerPlayer({
+            ...playerPayload,
+            teamId: lockedTeamId || pTeamId || undefined,
+            clubChoice: lockedTeamName || playerPayload.clubChoice,
+          })
         : await ScorerApi.registerPlayer(playerPayload);
       setTurnstileToken(null);
       setTurnstileKey((k) => k + 1);
 
       setIsLoading(false);
-      setStatusMessage(resp?.message || (adminMode ? '✓ Player Account Created!' : '✓ Player Account Created! You can now log in.'));
+      setStatusMessage(
+        resp?.message ||
+          (adminMode
+            ? '✓ Player Account Created!'
+            : teamMode
+            ? `✓ Player registered and added to ${lockedTeamName || 'your team'}!`
+            : '✓ Player Account Created! You can now log in.')
+      );
       setStatusType('success');
 
       await showSuccess(
         'Registration Submitted!',
         adminMode
           ? `Player ${name} created successfully.`
+          : teamMode
+          ? `Player ${name} registered and added to ${lockedTeamName || 'your team'} successfully.`
           : `Welcome ${name}! Your player registration has been submitted for Admin approval. Once approved, you will be added to ${pClub || 'your selected team'}.`,
         2600
       );
       if (adminMode) {
         onAdminSuccess?.();
+      } else if (teamMode) {
+        onTeamSuccess?.();
       } else {
         navigate('Login', { initialRole: 'PLAYER' });
       }
@@ -2761,7 +2799,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
             style={styles.cornerExitBtn}
             activeOpacity={0.8}
           >
-            <Text style={styles.cornerExitText}>← Exit to Main</Text>
+            <Text style={styles.cornerExitText}>{teamMode ? '✕ Close' : '← Exit to Main'}</Text>
           </TouchableOpacity>
         )}
 
@@ -2783,13 +2821,13 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
               style={[styles.cornerExitBtn, { position: 'relative', top: 0, left: 0, alignSelf: 'flex-start', marginLeft: 14, marginTop: 10, marginBottom: 4 }]}
               activeOpacity={0.8}
             >
-              <Text style={styles.cornerExitText}>← Exit to Main</Text>
+              <Text style={styles.cornerExitText}>{teamMode ? '✕ Close' : '← Exit to Main'}</Text>
             </TouchableOpacity>
           )}
-          <View style={[styles.layoutSplitWrapper, isDesktop ? styles.layoutSplitDesktop : styles.layoutSplitMobile]}>
+          <View style={[styles.layoutSplitWrapper, (isDesktop && !teamMode) ? styles.layoutSplitDesktop : styles.layoutSplitMobile]}>
 
             {/* LEFT SECTION (Second Image Content: Crest + Federation Title + Association Portal Info) */}
-            {isDesktop ? (
+            {!teamMode && (isDesktop ? (
               <View style={styles.leftBrandingSection}>
                 <View style={styles.leftBrandingCard}>
                   {/* Federation Crest Logo & Title matching Second Image */}
@@ -2854,17 +2892,23 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                 <Text style={styles.mainTitle}>CRICKET FEDERATION OF</Text>
                 <Text style={styles.mainSubtitle}>VIRUDHUNAGAR DISTRICT</Text>
               </View>
-            )}
+            ))}
 
             {/* RIGHT SECTION: Registration Fields Card */}
-            <View style={styles.rightFormSection}>
+            <View style={[styles.rightFormSection, teamMode && { maxWidth: '100%', width: '100%' }]}>
               <View style={styles.card}>
                 {/* Header: Title + Role Dropdown Box (replacing separate tabs) */}
                 <View style={styles.cardTopRow}>
                   <View style={styles.cardTitleBlock}>
-                    <Text style={styles.title}>Register Here</Text>
+                    <Text style={styles.title}>{teamMode ? 'Register & Add New Player' : 'Register Here'}</Text>
+                    {teamMode && lockedTeamName ? (
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#b45309', marginTop: 2 }}>
+                        Adding directly to: {lockedTeamName}
+                      </Text>
+                    ) : null}
                   </View>
 
+                  {!teamMode && (
                   <View style={styles.headerRightActions}>
                     {/* <TouchableOpacity
                       style={styles.demoFillBtn}
@@ -2905,6 +2949,7 @@ export default function RegistrationScreen({ onExit, adminMode = false, initialR
                       </TouchableOpacity>
                     </View>
                   </View>
+                  )}
                 </View>
 
               {/* Status Banner */}

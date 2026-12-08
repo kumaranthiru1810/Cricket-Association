@@ -55,6 +55,7 @@ import {
 } from '../../admin/components/Icons';
 import TeamSidebar, { TeamTabType as TabType, getTeamNavItems } from './TeamSidebar';
 import MatchHighlightsBanner from '../../components/common/MatchHighlightsBanner';
+import RegistrationScreen from '../auth/RegistrationScreen';
 
 // ── Registration-Style Player & Bowling Options ──────────────────────────
 const SQUAD_PLAYER_ROLES = ['Batsman', 'Bowler', 'All-Rounder', 'Wicket Keeper', 'Captain', 'Vice Captain'];
@@ -121,11 +122,11 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
         const q = new URL(window.location.href).searchParams.get('tab') as TabType;
-        if (q && ['overview', 'team', 'squad', 'tournaments', 'schedule', 'matches', 'scorecard', 'statistics', 'notifications', 'profile'].includes(q)) {
+        if (q && ['overview', 'team', 'squad', 'tournaments', 'schedule', 'matches', 'scorecard', 'notifications', 'profile'].includes(q)) {
           return q;
         }
         const saved = localStorage.getItem('cfvd_team_active_tab') as TabType;
-        if (saved && ['overview', 'team', 'squad', 'tournaments', 'schedule', 'matches', 'scorecard', 'statistics', 'notifications', 'profile'].includes(saved)) {
+        if (saved && ['overview', 'team', 'squad', 'tournaments', 'schedule', 'matches', 'scorecard', 'notifications', 'profile'].includes(saved)) {
           return saved;
         }
       } catch (e) {}
@@ -200,6 +201,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
   // Edit Profile Modal State
   const [isEditProfileVisible, setIsEditProfileVisible] = useState<boolean>(false);
+  const [editCoachName, setEditCoachName] = useState<string>('');
   const [editCoachPhone, setEditCoachPhone] = useState<string>('');
   const [editCertification, setEditCertification] = useState<string>('');
   const [certDropdownOpen, setCertDropdownOpen] = useState<boolean>(false);
@@ -248,8 +250,9 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     []
   );
 
-  // Player Add/Edit Modal States (Registration Style)
+  // Player Add/View Modal States
   const [addPlayerModalVisible, setAddPlayerModalVisible] = useState<boolean>(false);
+  const [viewingPlayer, setViewingPlayer] = useState<any | null>(null);
   const [editPlayerModalVisible, setEditPlayerModalVisible] = useState<boolean>(false);
   const [editingPlayer, setEditingPlayer] = useState<any | null>(null);
   const [playerForm, setPlayerForm] = useState<{
@@ -788,22 +791,13 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
   const handleOpenEditProfile = () => {
     if (profile) {
+      setEditCoachName(profile.coachName || profile.coach_name || '');
       const rawPhone = String(profile.coachPhone || profile.coach_phone || '');
       const digitsOnly = rawPhone.replace(/\D/g, '');
       setEditCoachPhone(digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly);
 
-      const currentCert = (profile.certification || profile.coach_certification || 'BCCI / TNCA Level 2 Certified').trim();
-      setEditCertification(currentCert);
-      setIsCustomCert(Boolean(currentCert) && !CERTIFICATION_PRESETS.includes(currentCert));
-
-      setEditHomeGround(profile.homeGround || profile.home_ground || 'Kamarajar Stadium Sports Complex, Virudhunagar');
-      setEditCaptain(profile.captain || '');
-      setEditViceCaptain(profile.viceCaptain || profile.vice_captain || '');
       setEditPhoto(profile.photo || profile.logo || profile.image_path || null);
     }
-    setCertDropdownOpen(false);
-    setCaptainDropdownOpen(false);
-    setViceCaptainDropdownOpen(false);
     setProfileFeedback(null);
     setIsEditProfileVisible(true);
   };
@@ -942,6 +936,12 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   const handleSaveProfile = async () => {
     setProfileFeedback(null);
 
+    const cleanInchargeName = editCoachName.trim();
+    if (!cleanInchargeName || cleanInchargeName.length < 2) {
+      setProfileFeedback({ message: 'Please enter a valid Team Incharge Name (at least 2 characters).', type: 'error' });
+      return;
+    }
+
     const cleanPhone = editCoachPhone.replace(/\D/g, '');
     if (!/^\d{10}$/.test(cleanPhone)) {
       setProfileFeedback({ message: 'Please enter a valid 10-digit mobile number (numbers only).', type: 'error' });
@@ -952,11 +952,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
     try {
       const updates = {
+        coachName: cleanInchargeName,
         coachPhone: cleanPhone,
-        certification: editCertification.trim(),
-        homeGround: editHomeGround.trim(),
-        captain: editCaptain.trim(),
-        viceCaptain: editViceCaptain.trim(),
         photo: editPhoto,
         logo: editPhoto,
         image_path: editPhoto
@@ -967,6 +964,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       setProfile((prev: any) => ({
         ...prev,
         ...savedObj,
+        coachName: savedObj.coachName || savedObj.coach_name || cleanInchargeName,
         photo: editPhoto,
         logo: editPhoto,
         image_path: editPhoto
@@ -2872,18 +2870,11 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
 
                                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
                                                 <TouchableOpacity
-                                                  style={[styles.editPlayerBtn, { paddingHorizontal: 9, paddingVertical: 5 }]}
-                                                  onPress={() => openEditPlayerModal(player)}
+                                                  style={[styles.editPlayerBtn, { paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}
+                                                  onPress={() => setViewingPlayer(player)}
                                                   activeOpacity={0.8}
                                                 >
-                                                  <Text style={[styles.editPlayerBtnText, { fontSize: 11 }]}>✏️ Edit</Text>
-                                                </TouchableOpacity>
-                                                <TouchableOpacity
-                                                  style={[styles.deletePlayerBtn, { paddingHorizontal: 9, paddingVertical: 5 }]}
-                                                  onPress={() => handleDeletePlayer(player)}
-                                                  activeOpacity={0.8}
-                                                >
-                                                  <Text style={[styles.deletePlayerBtnText, { fontSize: 11 }]}>🗑️</Text>
+                                                  <Text style={[styles.editPlayerBtnText, { fontSize: 11, color: '#0f172a' }]}>👁️ View</Text>
                                                 </TouchableOpacity>
                                               </View>
                                             </View>
@@ -3009,18 +3000,11 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                               </View>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                                 <TouchableOpacity
-                                  style={styles.editPlayerBtn}
-                                  onPress={() => openEditPlayerModal(player)}
+                                  style={[styles.editPlayerBtn, { backgroundColor: '#f8fafc', borderColor: '#cbd5e1' }]}
+                                  onPress={() => setViewingPlayer(player)}
                                   activeOpacity={0.8}
                                 >
-                                  <Text style={styles.editPlayerBtnText}>✏️ Edit</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                  style={styles.deletePlayerBtn}
-                                  onPress={() => handleDeletePlayer(player)}
-                                  activeOpacity={0.8}
-                                >
-                                  <Text style={styles.deletePlayerBtnText}>🗑️</Text>
+                                  <Text style={[styles.editPlayerBtnText, { color: '#0f172a' }]}>👁️ View</Text>
                                 </TouchableOpacity>
                               </View>
                             </View>
@@ -3991,13 +3975,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                 <Text style={styles.resultBannerText}>🏆 {m.result}</Text>
                               </View>
                             ) : null}
-
-                            <TouchableOpacity
-                              style={styles.viewScorecardBtn}
-                              onPress={() => handleOpenScorecard(m.id || `M${idx + 1}`)}
-                            >
-                              <Text style={styles.viewScorecardBtnText}>View Official Scorecard →</Text>
-                            </TouchableOpacity>
                           </View>
                         );
                       })
@@ -4417,7 +4394,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                       </View>
 
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Team Manager Name:</Text>
+                        <Text style={styles.detailLabel}>Team Incharge Name:</Text>
                         <Text style={styles.detailValueBold}>{coachName}</Text>
                       </View>
                       <View style={styles.detailRow}>
@@ -4449,30 +4426,11 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                         </Text>
                       </View>
 
-                      {(!captain || !viceCaptain) && (
-                        <View style={{
-                          backgroundColor: '#fffbeb',
-                          borderWidth: 1,
-                          borderColor: '#fde68a',
-                          borderRadius: 10,
-                          padding: 12,
-                          marginTop: 12,
-                          flexDirection: 'row',
-                          alignItems: 'center',
-                          gap: 10
-                        }}>
-                          <Ionicons name="alert-circle-outline" size={18} color="#d97706" />
-                          <Text style={{ flex: 1, fontSize: 12, color: '#92400e', fontWeight: '600', lineHeight: 17 }}>
-                            Reminder: Please choose your Team Captain and Vice-Captain from your squad in Team Login (tap "Update Contact & Captaincy Info" below).
-                          </Text>
-                        </View>
-                      )}
-
                       <TouchableOpacity
                         style={styles.actionBtnFull}
                         onPress={handleOpenEditProfile}
                       >
-                        <Text style={styles.actionBtnFullText}>Update Contact & Captaincy Info</Text>
+                        <Text style={styles.actionBtnFullText}>Update Team Profile</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -4484,46 +4442,134 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       </View>
 
       {/* ───────────────────────────────────────────────────────────── */}
-      {/* MODAL: ADD NEW PLAYER                                            */}
+      {/* MODAL: REGISTER & ADD NEW PLAYER (PLAYER REGISTRATION FLOW)   */}
       {/* ───────────────────────────────────────────────────────────── */}
       <Modal
         visible={addPlayerModalVisible}
         animationType="slide"
-        transparent
+        transparent={false}
         onRequestClose={() => setAddPlayerModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContainer, { maxHeight: '92%', width: '95%', maxWidth: 500 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalHeaderTitle}>➕ Add New Player</Text>
-              <TouchableOpacity onPress={() => setAddPlayerModalVisible(false)} style={styles.modalCloseBtn}>
-                <Text style={styles.modalCloseBtnText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false} style={{ padding: 18, backgroundColor: '#ffffff' }}>
-              {renderPlayerFormFields('add')}
-
-              {/* Feedback */}
-              {playerFormFeedback ? (
-                <View style={[styles.feedbackBanner, playerFormFeedback.type === 'success' ? styles.feedbackSuccess : styles.feedbackError]}>
-                  <Text style={styles.feedbackText}>{playerFormFeedback.message}</Text>
-                </View>
-              ) : null}
-              <TouchableOpacity
-                style={[
-                  styles.playerSaveBtn,
-                  (isSavingPlayer || playerForm.mobile.replace(/\D/g, '').length !== 10) && { opacity: 0.5, backgroundColor: '#94a3b8' }
-                ]}
-                onPress={handleSaveNewPlayer}
-                disabled={isSavingPlayer || playerForm.mobile.replace(/\D/g, '').length !== 10}
-              >
-                <Text style={styles.playerSaveBtnText}>{isSavingPlayer ? 'Adding...' : '➕ Add Player'}</Text>
-              </TouchableOpacity>
-              <View style={{ height: 24 }} />
-            </ScrollView>
-          </View>
+        <View style={{ flex: 1, backgroundColor: '#071026' }}>
+          <RegistrationScreen
+            teamMode={true}
+            initialRole="PLAYER"
+            lockedTeamName={teamName}
+            lockedTeamId={profile?.id || profile?.teamId || ''}
+            onExit={() => setAddPlayerModalVisible(false)}
+            onTeamSuccess={async () => {
+              setAddPlayerModalVisible(false);
+              try {
+                const squadRes = await TeamApi.getSquad();
+                if (squadRes && squadRes.squad) setSquad(squadRes.squad);
+                else if (Array.isArray(squadRes)) setSquad(squadRes);
+              } catch (_e) {}
+            }}
+          />
         </View>
       </Modal>
+
+      {/* ───────────────────────────────────────────────────────────── */}
+      {/* MODAL: VIEW PLAYER PROFILE DETAILS (ADMIN STYLE)              */}
+      {/* ───────────────────────────────────────────────────────────── */}
+      {viewingPlayer && (
+        <Modal
+          visible={Boolean(viewingPlayer)}
+          animationType="fade"
+          transparent
+          onRequestClose={() => setViewingPlayer(null)}
+        >
+          <View style={styles.modalOverlay}>
+            <View style={[styles.modalContainer, { maxWidth: 520, width: '94%', overflow: 'hidden' }]}>
+              <View style={styles.modalHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <CricketBatIcon size={20} color="#f59e0b" />
+                  <Text style={styles.modalHeaderTitle}>Player Profile Details</Text>
+                </View>
+                <TouchableOpacity onPress={() => setViewingPlayer(null)} style={styles.modalCloseBtn}>
+                  <Text style={styles.modalCloseBtnText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ padding: 20, backgroundColor: '#ffffff', maxHeight: 540 }} showsVerticalScrollIndicator={false}>
+                {/* Profile Header Section */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 18 }}>
+                  {resolvePhotoUrl(viewingPlayer.photo || viewingPlayer.image || viewingPlayer.image_path) ? (
+                    <Image
+                      source={{ uri: resolvePhotoUrl(viewingPlayer.photo || viewingPlayer.image || viewingPlayer.image_path)! }}
+                      style={{ width: 68, height: 68, borderRadius: 34, borderWidth: 2, borderColor: '#f59e0b' }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: '#0f172a', borderWidth: 2, borderColor: '#f59e0b', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: '#ffffff', fontSize: 24, fontWeight: '800' }}>
+                        {String(viewingPlayer.name || 'P').charAt(0).toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: '#0f172a' }}>{viewingPlayer.name}</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#64748b', marginTop: 2 }}>{teamName}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                      <View style={{ backgroundColor: '#dcfce7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                        <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803d' }}>
+                          ✓ {viewingPlayer.status || 'Verified'}
+                        </Text>
+                      </View>
+                      {viewingPlayer.associationPlayerId ? (
+                        <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400e' }}>{viewingPlayer.associationPlayerId}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+
+                {/* Detail Grid (Admin Player View Style) */}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                  {[
+                    { label: 'Discipline', value: String(viewingPlayer.role || 'BATTER').replace(/_/g, ' ') },
+                    { label: 'Jersey Number', value: `#${viewingPlayer.jersey || viewingPlayer.jerseyNumber || viewingPlayer.jersey_number || '-'}` },
+                    { label: 'Batting Style', value: viewingPlayer.battingStyle || viewingPlayer.batting || viewingPlayer.batting_style || 'Right-Handed Batsman' },
+                    { label: 'Bowling Style', value: viewingPlayer.bowlingStyle || viewingPlayer.bowling || viewingPlayer.bowling_style || 'None' },
+                    { label: 'Player ID', value: viewingPlayer.playerId || viewingPlayer.id || '-' },
+                    { label: 'District', value: division || 'Virudhunagar' },
+                    ...(viewingPlayer.email ? [{ label: 'Email', value: viewingPlayer.email }] : []),
+                    ...(viewingPlayer.mobile || viewingPlayer.phone ? [{ label: 'Mobile', value: viewingPlayer.mobile || viewingPlayer.phone }] : []),
+                    { label: 'Affiliation', value: 'District Cricket Association' }
+                  ].map((item) => (
+                    <View
+                      key={item.label}
+                      style={{
+                        width: '48%',
+                        backgroundColor: '#f8fafc',
+                        borderWidth: 1,
+                        borderColor: '#e2e8f0',
+                        borderRadius: 10,
+                        padding: 10
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b', textTransform: 'uppercase' }}>{item.label}</Text>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginTop: 3 }} numberOfLines={2}>
+                        {item.value}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
+
+              <View style={{ padding: 14, backgroundColor: '#f8fafc', borderTopWidth: 1, borderTopColor: '#e2e8f0', flexDirection: 'row', justifyContent: 'flex-end' }}>
+                <TouchableOpacity
+                  style={[styles.modalBtn, styles.modalBtnCancel, { minWidth: 110 }]}
+                  onPress={() => setViewingPlayer(null)}
+                >
+                  <Text style={styles.modalBtnCancelText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+      )}
 
       {/* ───────────────────────────────────────────────────────────── */}
       {/* MODAL: EDIT PLAYER                                               */}
@@ -4764,6 +4810,18 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                 />
               </View>
 
+              {/* Editable Field: Team Incharge Name */}
+              <View style={styles.inputGroup}>
+                <Text style={styles.inputLabel}>Team Incharge Name *</Text>
+                <TextInput
+                  style={styles.inputField}
+                  value={editCoachName}
+                  onChangeText={setEditCoachName}
+                  placeholder="Enter Team Incharge Name"
+                  placeholderTextColor="#64748b"
+                />
+              </View>
+
               {/* Editable Field: Coach Mobile (10-digit numbers only) */}
               <View style={styles.inputGroup}>
                 <Text style={styles.inputLabel}>Manager Mobile / Contact Phone * (10 Digits)</Text>
@@ -4776,234 +4834,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                   keyboardType="number-pad"
                   maxLength={10}
                 />
-              </View>
-
-              {/* Editable Field: Certification Dropdown + Custom */}
-              <View style={[styles.inputGroup, { zIndex: 300 }]}>
-                <Text style={styles.inputLabel}>Coaching Certification / License</Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setCertDropdownOpen(prev => !prev);
-                    setCaptainDropdownOpen(false);
-                    setViceCaptainDropdownOpen(false);
-                  }}
-                  activeOpacity={0.8}
-                  style={[styles.inputField, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
-                >
-                  <Text style={{ fontSize: 13.5, color: '#0f172a', fontWeight: '600', flex: 1 }} numberOfLines={1}>
-                    {isCustomCert ? 'Custom (Enter Manually)' : (editCertification || 'Select Certification')}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: '#64748b', marginLeft: 8 }}>
-                    {certDropdownOpen ? '▲' : '▼'}
-                  </Text>
-                </TouchableOpacity>
-                {certDropdownOpen && (
-                  <View style={{
-                    backgroundColor: '#ffffff',
-                    borderWidth: 1,
-                    borderColor: '#cbd5e1',
-                    borderRadius: 10,
-                    marginTop: 4,
-                    paddingVertical: 4,
-                    shadowColor: '#000',
-                    shadowOffset: { width: 0, height: 4 },
-                    shadowOpacity: 0.12,
-                    shadowRadius: 8,
-                    elevation: 6
-                  }}>
-                    {[...CERTIFICATION_PRESETS, 'Custom (Enter Manually)'].map(opt => {
-                      const isCustomOption = opt === 'Custom (Enter Manually)';
-                      const isSelected = isCustomOption ? isCustomCert : (!isCustomCert && editCertification === opt);
-                      return (
-                        <TouchableOpacity
-                          key={opt}
-                          onPress={() => {
-                            if (isCustomOption) {
-                              setIsCustomCert(true);
-                              if (CERTIFICATION_PRESETS.includes(editCertification)) {
-                                setEditCertification('');
-                              }
-                            } else {
-                              setIsCustomCert(false);
-                              setEditCertification(opt);
-                            }
-                            setCertDropdownOpen(false);
-                          }}
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            paddingHorizontal: 12,
-                            paddingVertical: 10,
-                            backgroundColor: isSelected ? '#fef3c7' : 'transparent'
-                          }}
-                        >
-                          <Text style={{ fontSize: 13, fontWeight: isSelected ? '700' : '500', color: isSelected ? '#92400e' : '#334155' }}>
-                            {opt}
-                          </Text>
-                          {isSelected && <Text style={{ color: '#d97706', fontWeight: '800' }}>✓</Text>}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
-                {isCustomCert && (
-                  <TextInput
-                    style={[styles.inputField, { marginTop: 8 }]}
-                    value={editCertification}
-                    onChangeText={setEditCertification}
-                    placeholder="Enter your custom coaching certification"
-                    placeholderTextColor="#64748b"
-                  />
-                )}
-              </View>
-
-              {/* Editable Field: Home Ground */}
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Home Stadium / Ground</Text>
-                <TextInput
-                  style={styles.inputField}
-                  value={editHomeGround}
-                  onChangeText={setEditHomeGround}
-                  placeholder="e.g. Kamarajar Stadium, Virudhunagar"
-                  placeholderTextColor="#64748b"
-                />
-              </View>
-
-              {/* Editable Field: Appointed Captain (Squad Picker + Reminder) */}
-              <View style={[styles.inputGroup, { zIndex: 200 }]}>
-                <Text style={styles.inputLabel}>Appointed Team Captain</Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setCaptainDropdownOpen(prev => !prev);
-                    setViceCaptainDropdownOpen(false);
-                    setCertDropdownOpen(false);
-                  }}
-                  activeOpacity={0.8}
-                  style={[styles.inputField, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
-                >
-                  <Text style={{ fontSize: 13.5, color: editCaptain ? '#0f172a' : '#94a3b8', fontWeight: '600', flex: 1 }} numberOfLines={1}>
-                    {editCaptain || 'Choose Captain from Squad'}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: '#64748b', marginLeft: 8 }}>
-                    {captainDropdownOpen ? '▲' : '▼'}
-                  </Text>
-                </TouchableOpacity>
-                {captainDropdownOpen && (
-                  <View style={{
-                    backgroundColor: '#ffffff',
-                    borderWidth: 1,
-                    borderColor: '#cbd5e1',
-                    borderRadius: 10,
-                    marginTop: 4,
-                    maxHeight: 180,
-                    paddingVertical: 4
-                  }}>
-                    <ScrollView nestedScrollEnabled>
-                      <TouchableOpacity
-                        onPress={() => { setEditCaptain(''); setCaptainDropdownOpen(false); }}
-                        style={{ paddingHorizontal: 12, paddingVertical: 9 }}
-                      >
-                        <Text style={{ fontSize: 12.5, color: '#64748b', fontStyle: 'italic' }}>— Not Assigned —</Text>
-                      </TouchableOpacity>
-                      {squad.length > 0 ? squad.map((p: any, idx: number) => {
-                        const pName = p.name || p.playerName || '';
-                        const isSelected = editCaptain === pName;
-                        return (
-                          <TouchableOpacity
-                            key={p.id || p.playerId || idx}
-                            onPress={() => { setEditCaptain(pName); setCaptainDropdownOpen(false); }}
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              paddingHorizontal: 12,
-                              paddingVertical: 9,
-                              backgroundColor: isSelected ? '#fef3c7' : 'transparent'
-                            }}
-                          >
-                            <Text style={{ fontSize: 13, fontWeight: isSelected ? '700' : '500', color: '#0f172a' }}>
-                              {pName} {p.role ? `(${p.role})` : ''}
-                            </Text>
-                            {isSelected && <Text style={{ color: '#d97706', fontWeight: '800' }}>✓</Text>}
-                          </TouchableOpacity>
-                        );
-                      }) : (
-                        <Text style={{ padding: 12, fontSize: 12, color: '#64748b' }}>
-                          No players in squad yet. Add players first to choose Captain.
-                        </Text>
-                      )}
-                    </ScrollView>
-                  </View>
-                )}
-              </View>
-
-              {/* Editable Field: Appointed Vice-Captain (Squad Picker) */}
-              <View style={[styles.inputGroup, { zIndex: 100 }]}>
-                <Text style={styles.inputLabel}>Appointed Vice-Captain</Text>
-                <TouchableOpacity
-                  onPress={() => {
-                    setViceCaptainDropdownOpen(prev => !prev);
-                    setCaptainDropdownOpen(false);
-                    setCertDropdownOpen(false);
-                  }}
-                  activeOpacity={0.8}
-                  style={[styles.inputField, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
-                >
-                  <Text style={{ fontSize: 13.5, color: editViceCaptain ? '#0f172a' : '#94a3b8', fontWeight: '600', flex: 1 }} numberOfLines={1}>
-                    {editViceCaptain || 'Choose Vice-Captain from Squad'}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: '#64748b', marginLeft: 8 }}>
-                    {viceCaptainDropdownOpen ? '▲' : '▼'}
-                  </Text>
-                </TouchableOpacity>
-                {viceCaptainDropdownOpen && (
-                  <View style={{
-                    backgroundColor: '#ffffff',
-                    borderWidth: 1,
-                    borderColor: '#cbd5e1',
-                    borderRadius: 10,
-                    marginTop: 4,
-                    maxHeight: 180,
-                    paddingVertical: 4
-                  }}>
-                    <ScrollView nestedScrollEnabled>
-                      <TouchableOpacity
-                        onPress={() => { setEditViceCaptain(''); setViceCaptainDropdownOpen(false); }}
-                        style={{ paddingHorizontal: 12, paddingVertical: 9 }}
-                      >
-                        <Text style={{ fontSize: 12.5, color: '#64748b', fontStyle: 'italic' }}>— Not Assigned —</Text>
-                      </TouchableOpacity>
-                      {squad.length > 0 ? squad.map((p: any, idx: number) => {
-                        const pName = p.name || p.playerName || '';
-                        const isSelected = editViceCaptain === pName;
-                        return (
-                          <TouchableOpacity
-                            key={p.id || p.playerId || idx}
-                            onPress={() => { setEditViceCaptain(pName); setViceCaptainDropdownOpen(false); }}
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              paddingHorizontal: 12,
-                              paddingVertical: 9,
-                              backgroundColor: isSelected ? '#fef3c7' : 'transparent'
-                            }}
-                          >
-                            <Text style={{ fontSize: 13, fontWeight: isSelected ? '700' : '500', color: '#0f172a' }}>
-                              {pName} {p.role ? `(${p.role})` : ''}
-                            </Text>
-                            {isSelected && <Text style={{ color: '#d97706', fontWeight: '800' }}>✓</Text>}
-                          </TouchableOpacity>
-                        );
-                      }) : (
-                        <Text style={{ padding: 12, fontSize: 12, color: '#64748b' }}>
-                          No players in squad yet. Add players first to choose Vice-Captain.
-                        </Text>
-                      )}
-                    </ScrollView>
-                  </View>
-                )}
               </View>
 
               {/* Save & Cancel Actions */}

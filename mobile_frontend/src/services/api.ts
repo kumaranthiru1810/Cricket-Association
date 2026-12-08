@@ -2070,6 +2070,7 @@ export const TeamApi = {
   },
 
   updateProfile: async (updates: {
+    coachName?: string;
     coachPhone?: string;
     certification?: string;
     homeGround?: string;
@@ -2137,6 +2138,13 @@ export const TeamApi = {
     aadhaar?: string;
   }) => {
     return request('/team/players', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  },
+
+  registerPlayer: async (payload: Record<string, any>) => {
+    return request('/team/register-player', {
       method: 'POST',
       body: JSON.stringify(payload)
     });

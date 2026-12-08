@@ -260,7 +260,7 @@ class PlayerAuth {
   /**
    * Register Individual Player
    */
-  async registerPlayer(payload) {
+  async registerPlayer(payload, _otpMap = null, options = {}) {
     const {
       name,
       email,
@@ -585,8 +585,8 @@ class PlayerAuth {
             password_hash: passwordHash,
             plain_password: rawPlainPassword,
             role: 'PLAYER',
-            status: 'PENDING',
-            approval_status: 'PENDING',
+            status: options.autoApprove ? 'ACTIVE' : 'PENDING',
+            approval_status: options.autoApprove ? 'APPROVED' : 'PENDING',
             email_verified: true,
             google_sub: googleProof.sub,
             auth_provider: 'GOOGLE',
@@ -618,8 +618,8 @@ class PlayerAuth {
         password_hash: passwordHash,
         plain_password: rawPlainPassword,
         role: 'PLAYER',
-        status: 'PENDING',
-        approval_status: 'PENDING',
+        status: options.autoApprove ? 'ACTIVE' : 'PENDING',
+        approval_status: options.autoApprove ? 'APPROVED' : 'PENDING',
         email_verified: true,
         ...(googleProof ? {
           google_sub: googleProof.sub,
@@ -649,21 +649,28 @@ class PlayerAuth {
 
     console.log(`\n🏏 [PLAYER REGISTERED] ID: ${playerId} | Player: "${cleanPlayerName}" | Auth: ${googleProof ? 'GOOGLE' : 'EMAIL_OTP'} | Role: ${role || 'Player'} | Status: PENDING\n`);
 
+    const finalStatus = options.autoApprove ? 'ACTIVE' : 'PENDING';
     return {
       success: true,
-      status: 'PENDING',
-      message: 'Player registration submitted! Awaiting admin approval to join your selected team.',
+      status: finalStatus,
+      message: options.autoApprove
+        ? 'Player registered and added to your team successfully!'
+        : 'Player registration submitted! Awaiting admin approval to join your selected team.',
       player: {
         id: playerId,
         associationPlayerId: user?.associationPlayerId || associationPlayerId,
         name: user.name,
         email: user.email,
+        mobile: cleanPhone,
         role: role || 'Batter',
+        battingStyle: battingStyle || 'Right-Handed Batsman',
+        bowlingStyle: bowlingStyle || 'None',
+        photo: storedPhoto,
         category: category || 'Senior Men',
         taluk: taluk || 'Virudhunagar',
         teamId: resolvedTeamId,
         teamName: resolvedTeamName,
-        status: 'PENDING',
+        status: finalStatus,
         auth_provider: googleProof ? 'GOOGLE' : 'DIRECT'
       }
     };

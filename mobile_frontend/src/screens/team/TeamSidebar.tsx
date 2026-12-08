@@ -124,13 +124,6 @@ export const getTeamNavItems = (badges?: {
     badgeType: 'gold'
   },
   {
-    key: 'allocation',
-    label: 'Allocation',
-    icon: (c) => <UsersIcon size={18} color={c} />,
-    badge: badges?.allocationPendingCount,
-    badgeType: 'orange'
-  },
-  {
     key: 'schedule',
     label: 'Schedule',
     icon: (c) => <CricketBatIcon size={18} color={c} />,
@@ -155,11 +148,6 @@ export const getTeamNavItems = (badges?: {
     key: 'scorecard',
     label: 'Score',
     icon: (c) => <LiveScoringIcon size={18} color={c} />
-  },
-  {
-    key: 'statistics',
-    label: 'Statistics',
-    icon: (c) => <StatisticsIcon size={18} color={c} />
   },
   {
     key: 'notifications',
