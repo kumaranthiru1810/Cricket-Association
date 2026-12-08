@@ -2822,11 +2822,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                             <View style={{ flex: 1, minWidth: 0, padding: 13, justifyContent: 'space-between', gap: 6 }}>
                                               <View style={{ gap: 4 }}>
                                                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 }}>
-                                                  {player.associationPlayerId ? (
-                                                    <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
-                                                      <Text style={{ fontSize: 10, fontWeight: '800', color: '#92400e' }}>{player.associationPlayerId}</Text>
-                                                    </View>
-                                                  ) : null}
                                                   {(player.playerId || player.id) ? (
                                                     <View style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6 }}>
                                                       <Text style={{ fontSize: 10, fontWeight: '700', color: '#1d4ed8' }} numberOfLines={1}>{player.playerId || player.id}</Text>
@@ -2967,11 +2962,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                               <View style={{ flex: 1, minWidth: 0, marginLeft: 12 }}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                                   <Text style={styles.squadPlayerName} numberOfLines={1}>{player.name}</Text>
-                                  {player.associationPlayerId ? (
-                                    <View style={{ backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#92400e' }}>{player.associationPlayerId}</Text>
-                                    </View>
-                                  ) : null}
                                   {(player.playerId || player.id) ? (
                                     <View style={{ backgroundColor: '#eff6ff', borderWidth: 1, borderColor: '#bfdbfe', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
                                       <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#1d4ed8' }}>{player.playerId || player.id}</Text>
