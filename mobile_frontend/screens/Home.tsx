@@ -1297,13 +1297,10 @@ export default function HomeScreen() {
                     styles.oasoOverlineText,
                     { color: PORTAL_COLORS.yellowDarkText, fontFamily: PORTAL_FONTS.heading, fontWeight: '900' },
                     isMobile && { textAlign: 'center', flexShrink: 1 },
-                    isSmallMobile && { fontSize: 10 }
+                    isSmallMobile && { fontSize: 12 }
                   ]}>
                     CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
                   </Text>
-                  <View style={[styles.oasoAffiliatedBadge, { backgroundColor: PORTAL_COLORS.yellow }]}>
-                    <Text style={[styles.oasoAffiliatedBadgeText, { color: PORTAL_COLORS.ink, fontFamily: PORTAL_FONTS.heading, fontWeight: '900' }, isSmallMobile && { fontSize: 9 }]}>OFFICIAL UNIT</Text>
-                  </View>
                 </View>
 
                 {/* Word-by-word Hero Headline */}
@@ -1528,7 +1525,7 @@ export default function HomeScreen() {
                     { label: 'Total Competitions', raw: portalSummaryStats.totalCompetitions ?? (portalTournaments.length > 0 ? portalTournaments.length : null) },
                     { label: 'Completed Matches', raw: portalSummaryStats.completedMatches ?? (hasLoadedMatchesOnceRef.current ? publicMatches.filter(m => ['completed', 'finished'].includes(String(m.status || m.rawStatus || '').toLowerCase())).length : null) },
                     { label: 'Pending Matches', raw: portalSummaryStats.pendingMatches ?? (hasLoadedMatchesOnceRef.current ? publicMatches.filter(m => ['scheduled', 'upcoming'].includes(String(m.status || m.rawStatus || '').toLowerCase())).length : null) },
-                    { label: 'Registered Clubs', raw: portalSummaryStats.registeredClubs ?? (portalPointsTable.length > 0 ? portalPointsTable.length : null) },
+                    { label: 'Total Teams', raw: portalSummaryStats.registeredClubs ?? (portalPointsTable.length > 0 ? portalPointsTable.length : null) },
                     { label: 'Registered Players', raw: portalSummaryStats.registeredPlayers },
                     { label: 'Scorers', raw: portalSummaryStats.scorers },
                     { label: 'Umpires', raw: portalSummaryStats.umpires },
@@ -2456,17 +2453,17 @@ export default function HomeScreen() {
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1, width: '100%' }}>
                           <View style={styles.tableBox}>
                             <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0 }]}>
-                              <Text style={[styles.tableTh, { width: 55, textAlign: 'center', color: '#ffffff' }]}>POS</Text>
-                              <Text style={[styles.tableTh, { flex: 2.5, minWidth: 230, color: '#ffffff' }]}>TEAM</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>P</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>W</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>L</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>T</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
-                              <Text style={[styles.tableTh, { flex: 1.0, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
-                              <Text style={[styles.tableTh, { flex: 1.0, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
-                              <Text style={[styles.tableTh, { flex: 0.75, minWidth: 72, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
-                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 60, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
+                              <Text style={[styles.tableTh, { flex: 1.8, minWidth: 180, color: '#ffffff' }]}>TEAM</Text>
+                              <Text style={[styles.tableTh, { width: 82, textAlign: 'center', color: '#ffffff' }]}>POSITION</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>P</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>W</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>L</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>T</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
+                              <Text style={[styles.tableTh, { flex: 1.05, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
+                              <Text style={[styles.tableTh, { flex: 1.05, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
+                              <Text style={[styles.tableTh, { flex: 0.85, minWidth: 76, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
+                              <Text style={[styles.tableTh, { flex: 0.75, minWidth: 68, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
                             </View>
 
                             <View style={{ paddingVertical: 8, backgroundColor: '#f8fafc', borderBottomWidth: 1, borderBottomColor: '#e2e8f0', alignItems: 'center' }}>
@@ -2483,8 +2480,7 @@ export default function HomeScreen() {
                                     idx % 2 === 1 && styles.tableRowAlt,
                                   ]}
                                 >
-                                  <Text style={[styles.tableTd, { width: 55, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
-                                  <View style={{ flex: 2.5, minWidth: 230, flexDirection: 'row', alignItems: 'center' }}>
+                                  <View style={{ flex: 1.8, minWidth: 180, flexDirection: 'row', alignItems: 'center' }}>
                                     {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
                                       <Image
                                         source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
@@ -2493,15 +2489,16 @@ export default function HomeScreen() {
                                     ) : null}
                                     <Text style={[styles.pointsTeamName, { textTransform: 'uppercase' }]} numberOfLines={1}>{teamTitle}</Text>
                                   </View>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pPlayed}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pLost}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pTied}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 42, textAlign: 'center' }]}>{pNr}</Text>
-                                  <Text style={[styles.tableTd, { flex: 1.0, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
-                                  <Text style={[styles.tableTd, { flex: 1.0, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.75, minWidth: 72, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 60, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                  <Text style={[styles.tableTd, { width: 82, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pPlayed}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pLost}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pTied}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pNr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 1.05, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 1.05, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.85, minWidth: 76, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.75, minWidth: 68, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
                                 </View>
                               );
                             })}
@@ -2817,7 +2814,7 @@ export default function HomeScreen() {
                               <View style={styles.mobileStandingsCardStatsRow}>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>M / INN</Text>
-                                  <Text style={styles.mobileStatVal}>{p.mat || 5}/{p.inns || 5}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.mat ?? 0}/{p.inns ?? p.mat ?? 0}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>HS</Text>
@@ -2872,7 +2869,7 @@ export default function HomeScreen() {
                               <View style={styles.mobileStandingsCardStatsRow}>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>M / INN</Text>
-                                  <Text style={styles.mobileStatVal}>{p.mat || 5}/{p.inns || 5}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.mat ?? 0}/{p.inns ?? p.mat ?? 0}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>OVERS</Text>
@@ -2927,7 +2924,7 @@ export default function HomeScreen() {
                               <View style={styles.mobileStandingsCardStatsRow}>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>M / INN</Text>
-                                  <Text style={styles.mobileStatVal}>{p.mat || 5}/{p.inns || 5}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.mat ?? 0}/{p.inns ?? p.mat ?? 0}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>CATCHES</Text>
@@ -3102,7 +3099,7 @@ export default function HomeScreen() {
                                 </View>
                                 <Text style={[styles.tableTd, { flex: 1.6, minWidth: 150 }]}>{p.team || 'District Club'}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.mat || 5}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.inns || 5}</Text>
+                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center', fontWeight: '600' }]}>{p.hs || (p.runs ? p.runs + '*' : '50*')}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.average || p.avg || '35.0'}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.strikeRate || p.sr || '135.0'}</Text>
@@ -3164,7 +3161,7 @@ export default function HomeScreen() {
                                 </View>
                                 <Text style={[styles.tableTd, { flex: 1.6, minWidth: 150 }]}>{p.team || 'District Club'}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.mat || 5}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.inns || 5}</Text>
+                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.overs || '20.0'}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.runs_conceded || p.runs || 120}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.economy || p.econ || '6.50'}</Text>
@@ -3224,7 +3221,7 @@ export default function HomeScreen() {
                                 </View>
                                 <Text style={[styles.tableTd, { flex: 1.6, minWidth: 160 }]}>{p.team || 'District Club'}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>{p.mat || 5}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>{p.inns || 5}</Text>
+                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
                                 <Text style={[styles.tableTd, { flex: 0.7, minWidth: 60, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
                                   {p.catches || 0}
                                 </Text>
