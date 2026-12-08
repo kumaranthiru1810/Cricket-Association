@@ -354,7 +354,8 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     await db.initDb();
     const teamId = req.team?.id || req.user?.teamId || 'TM-01';
     const coachEmail = (req.user?.email || req.team?.coachEmail || '').toLowerCase().trim();
-    const { coachPhone, homeGround, captain, viceCaptain, certification, photo, logo, teamLogo, image_path, image } = req.body;
+    const { coachName, inchargeName, coachPhone, homeGround, captain, viceCaptain, certification, photo, logo, teamLogo, image_path, image } = req.body;
+    const rawInchargeName = coachName !== undefined ? coachName : inchargeName;
 
     const img = photo !== undefined ? photo : (logo !== undefined ? logo : (teamLogo !== undefined ? teamLogo : (image_path !== undefined ? image_path : image)));
 
@@ -379,6 +380,9 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     const existingLogoUpdatedAt = existingTeam?.logo_updated_at || existingReg?.logo_updated_at || null;
 
     const updates = {};
+    if (rawInchargeName !== undefined && String(rawInchargeName).trim()) {
+      updates.coach_name = String(rawInchargeName).trim();
+    }
     if (coachPhone !== undefined) updates.phone = coachPhone;
     if (homeGround !== undefined) updates.home_ground = homeGround;
     if (captain !== undefined) updates.captain = captain;
@@ -432,6 +436,7 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
 
     // Also synchronize into TeamRegistration collection
     const regUpdates = {};
+    if (updates.coach_name !== undefined) regUpdates.coach_name = updates.coach_name;
     if (coachPhone !== undefined) regUpdates.phone = coachPhone;
     if (captain !== undefined) regUpdates.captain = captain;
     if (img !== undefined) {
@@ -456,11 +461,20 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     }
 
     // Also synchronize into User collection for coach account
-    if (coachEmail && img !== undefined) {
-      await db.models.User.updateMany(
-        { email: coachEmail },
-        { $set: { photo: updates.photo, image_path: updates.image_path, mobile: coachPhone || undefined } }
-      );
+    if (coachEmail && (img !== undefined || updates.coach_name !== undefined || coachPhone !== undefined)) {
+      const userSet = {};
+      if (img !== undefined) {
+        userSet.photo = updates.photo;
+        userSet.image_path = updates.image_path;
+      }
+      if (coachPhone !== undefined) userSet.mobile = coachPhone || undefined;
+      if (updates.coach_name !== undefined) userSet.name = updates.coach_name;
+      if (Object.keys(userSet).length > 0) {
+        await db.models.User.updateMany(
+          { email: coachEmail },
+          { $set: userSet }
+        );
+      }
     }
 
     const finalLogoUpdatedAt = logoUpdatedNow || updated?.logo_updated_at || existingLogoUpdatedAt || null;
@@ -472,6 +486,7 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
       team: updated,
       profile: {
         ...(updated || {}),
+        coachName: updated?.coach_name || updates.coach_name || existingTeam?.coach_name || existingReg?.coach_name || '',
         photo: updates.photo !== undefined ? updates.photo : existingImg,
         logo: updates.logo !== undefined ? updates.logo : existingImg,
         image_path: updates.image_path !== undefined ? updates.image_path : existingImg,
@@ -1814,6 +1829,122 @@ router.delete('/players/:playerId', requireTeamAuth, async (req, res) => {
   } catch (err) {
     console.error('DELETE /team/players/:id error:', err);
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * POST /api/team/register-player
+ * Register a brand new player directly from the Team portal and add them to this team's squad
+ */
+router.post('/register-player', requireTeamAuth, async (req, res) => {
+  try {
+    const db = require('../config/db');
+    await db.initDb();
+    const { Team, TeamRegistration, Player } = db.models;
+    const playerAuth = require('../services/auth/playerAuth');
+
+    const teamEmail = (req.team?.coachEmail || req.user?.coachEmail || req.user?.email || '').toLowerCase().trim();
+    const teamId = req.team?.id || req.user?.teamId || 'TM-01';
+    const teamDoc = await Team.findOne({ $or: [{ id: teamId }, { team_id: teamId }] }).lean();
+    const teamName = teamDoc?.name || req.team?.name || '';
+
+    let teamReg = await TeamRegistration.findOne({
+      $or: [
+        ...(teamEmail ? [{ coach_email: teamEmail }, { coachEmail: teamEmail }] : []),
+        ...(teamId ? [{ id: teamId }, { team_id: teamId }] : []),
+        ...(teamName ? [{ team_name: new RegExp(`^${teamName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }] : [])
+      ]
+    });
+
+    const resolvedTeamId = teamDoc?.id || teamReg?.id || teamId;
+    const resolvedTeamName = teamName || teamReg?.team_name || '';
+
+    const regPayload = {
+      ...(req.body || {}),
+      teamId: resolvedTeamId,
+      clubChoice: resolvedTeamName || req.body?.clubChoice
+    };
+
+    const regResult = await playerAuth.registerPlayer(regPayload, null, { autoApprove: true });
+    const createdPlayer = regResult.player;
+
+    const schemaRole = normalizeRole(createdPlayer.role);
+    const displayRole = formatDisplayRole(createdPlayer.role);
+    const nextJersey = (teamReg?.players?.length || 0) + 1;
+
+    // 1. Create Player document for this team
+    let playerDoc = await Player.findOne({
+      $or: [{ id: createdPlayer.id }, { email: createdPlayer.email }]
+    });
+    if (!playerDoc) {
+      playerDoc = await Player.create({
+        id: createdPlayer.id,
+        ...(createdPlayer.associationPlayerId ? { associationPlayerId: createdPlayer.associationPlayerId } : {}),
+        team_id: resolvedTeamId,
+        club_choice: resolvedTeamName,
+        name: createdPlayer.name,
+        email: createdPlayer.email,
+        mobile: createdPlayer.mobile || '',
+        phone: createdPlayer.mobile || '',
+        photo: createdPlayer.photo || null,
+        image_path: createdPlayer.photo || null,
+        role: schemaRole,
+        jersey_number: nextJersey,
+        batting_style: createdPlayer.battingStyle || 'Right-Handed Batsman',
+        bowling_style: createdPlayer.bowlingStyle || 'None',
+        status: 'ACTIVE',
+        stats: { runs: 0, balls: 0, wickets: 0 }
+      });
+    } else {
+      playerDoc.team_id = resolvedTeamId;
+      playerDoc.club_choice = resolvedTeamName;
+      playerDoc.status = 'ACTIVE';
+      await playerDoc.save();
+    }
+
+    // 2. Also add to TeamRegistration.players if present
+    if (teamReg) {
+      const existingInReg = (teamReg.players || []).some(
+        (p) => (p.email && p.email.toLowerCase() === createdPlayer.email) || p.id === createdPlayer.id || p.player_id === createdPlayer.id
+      );
+      if (!existingInReg) {
+        teamReg.players = teamReg.players || [];
+        teamReg.players.push({
+          id: createdPlayer.id,
+          player_id: createdPlayer.id,
+          ...(createdPlayer.associationPlayerId ? { associationPlayerId: createdPlayer.associationPlayerId } : {}),
+          name: createdPlayer.name,
+          email: createdPlayer.email,
+          role: displayRole,
+          jersey_number: nextJersey,
+          batting_style: createdPlayer.battingStyle || 'Right-Handed Batsman',
+          bowling_style: createdPlayer.bowlingStyle || 'None',
+          mobile: createdPlayer.mobile || '',
+          photo: createdPlayer.photo || null,
+          image_path: createdPlayer.photo || null,
+          status: 'ACTIVE',
+          stats: { runs: 0, balls: 0, wickets: 0 }
+        });
+        teamReg.squad_count = teamReg.players.length;
+        await teamReg.save();
+      }
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: `Player ${createdPlayer.name} registered and added to ${resolvedTeamName || 'your team'}!`,
+      player: {
+        ...createdPlayer,
+        jerseyNumber: playerDoc.jersey_number || nextJersey
+      }
+    });
+  } catch (err) {
+    const status = err?.status || 500;
+    return res.status(status).json({
+      success: false,
+      message: err?.message || 'Failed to register player for team.',
+      error: err?.message || 'Failed to register player for team.'
+    });
   }
 });
 
