@@ -10,8 +10,10 @@ import {
   ActivityIndicator,
   Platform,
   Modal,
-  useWindowDimensions
+  useWindowDimensions,
+  StatusBar
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppNavigation } from '../../navigation/AppNavigator';
 import { ScorerApi, setAuthToken, setCurrentUser } from '../../services/api';
 import { showSuccess, showError, showWarning } from '../../utils/sweetalert';
@@ -43,6 +45,12 @@ interface LoginScreenProps {
 
 export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
   const { navigate, goBack, params } = useAppNavigation();
+  const insets = useSafeAreaInsets();
+  const { width: winWidth } = useWindowDimensions();
+  const isMobileView = winWidth < 768;
+  const mobileSafeTop = Platform.OS === 'web'
+    ? 16
+    : Math.max(insets.top, StatusBar.currentHeight || 28) + 10;
 
   const [activeRole, setActiveRole] = useState<UserRole>((params?.initialRole as UserRole) || 'PLAYER');
 
@@ -265,21 +273,38 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
 
   return (
     <View style={[styles.container, Platform.OS === 'web' && isDesktop && ({ minHeight: '100vh', width: '100%' } as any)]}>
-      {/* Sleek Minimal Corner Exit Action */}
-      <TouchableOpacity
-        onPress={() => (onExit ? onExit() : navigate('Home'))}
-        style={styles.cornerExitBtn}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.cornerExitText}>← Exit to Main</Text>
-      </TouchableOpacity>
+      {/* Sleek Minimal Corner Exit Action (Desktop floating; Mobile below status bar in scroll flow) */}
+      {!isMobileView && (
+        <TouchableOpacity
+          onPress={() => (onExit ? onExit() : navigate('Home'))}
+          style={styles.cornerExitBtn}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.cornerExitText}>← Exit to Main</Text>
+        </TouchableOpacity>
+      )}
 
       <ScrollView
-        contentContainerStyle={[styles.scroll, isDesktop && { flexGrow: 1, justifyContent: 'center' }]}
+        contentContainerStyle={[
+          styles.scroll,
+          isDesktop && { flexGrow: 1, justifyContent: 'center' },
+          isMobileView && { paddingTop: mobileSafeTop, paddingBottom: Math.max(insets.bottom, 20) }
+        ]}
         scrollEnabled={true}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {isMobileView && (
+          <View style={{ width: '100%', maxWidth: 460, alignSelf: 'center', marginBottom: 10 }}>
+            <TouchableOpacity
+              onPress={() => (onExit ? onExit() : navigate('Home'))}
+              style={[styles.cornerExitBtn, { position: 'relative', top: 0, left: 0, alignSelf: 'flex-start' }]}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.cornerExitText}>← Exit to Main</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.cardContainer}>
 
           {/* Federation Logo & Title */}

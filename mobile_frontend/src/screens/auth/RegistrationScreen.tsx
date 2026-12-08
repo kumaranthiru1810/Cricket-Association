@@ -3964,9 +3964,9 @@ export default function RegistrationScreen({
               {activeRole === 'TEAM' && (
                 <>
                   <View style={styles.sectionHeaderBox}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.sectionHeaderText}>🛡️ TEAM CLUB</Text>
-                      <TouchableOpacity onPress={handleDemoFill}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={[styles.sectionHeaderText, { flex: 1, flexShrink: 1 }]}>🛡️ TEAM CLUB</Text>
+                      <TouchableOpacity onPress={handleDemoFill} style={{ flexShrink: 0 }}>
                         <Text style={styles.demoFillLink}>{isDemoFilled ? '✕ Clear Demo' : '⚡ Demo Fill'}</Text>
                       </TouchableOpacity>
                     </View>
@@ -4683,9 +4683,9 @@ export default function RegistrationScreen({
               {activeRole === 'SCORER' && (
                 <>
                   <View style={styles.sectionHeaderBox}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.sectionHeaderText}>📋 OFFICIAL SCORER ENROLLMENT</Text>
-                      <TouchableOpacity onPress={handleDemoFill}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={[styles.sectionHeaderText, { flex: 1, flexShrink: 1 }]}>📋 OFFICIAL SCORER ENROLLMENT</Text>
+                      <TouchableOpacity onPress={handleDemoFill} style={{ flexShrink: 0 }}>
                         <Text style={styles.demoFillLink}>{isDemoFilled ? '✕ Clear Demo' : '⚡ Demo Fill'}</Text>
                       </TouchableOpacity>
                     </View>
@@ -4945,9 +4945,9 @@ export default function RegistrationScreen({
               {activeRole === 'UMPIRE' && (
                 <>
                   <View style={styles.sectionHeaderBox}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={styles.sectionHeaderText}>⚖️ OFFICIAL UMPIRE REGISTRATION & ACCREDITATION</Text>
-                      <TouchableOpacity onPress={handleDemoFill}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={[styles.sectionHeaderText, { flex: 1, flexShrink: 1 }]}>⚖️ OFFICIAL UMPIRE REGISTRATION & ACCREDITATION</Text>
+                      <TouchableOpacity onPress={handleDemoFill} style={{ flexShrink: 0 }}>
                         <Text style={styles.demoFillLink}>{isDemoFilled ? '✕ Clear Demo' : '⚡ Demo Fill'}</Text>
                       </TouchableOpacity>
                     </View>

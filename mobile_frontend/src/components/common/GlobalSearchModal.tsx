@@ -292,21 +292,6 @@ export default function GlobalSearchModal({
                 <Text style={styles.promptSubtitle}>
                   Type a team name (e.g. Sivakasi, Kings, Strikers) or player name to see real-time match records, run rates, and squads.
                 </Text>
-
-                <View style={styles.quickTagsContainer}>
-                  <Text style={styles.quickTagsLabel}>Popular Teams:</Text>
-                  <View style={styles.quickTagsList}>
-                    {['Virudhunagar Kings', 'Sivakasi Strikers', 'Rajapalayam Royal XI', 'Aruppukottai Strikers'].map((name, i) => (
-                      <TouchableOpacity
-                        key={i}
-                        style={styles.quickTagPill}
-                        onPress={() => setSearchQuery(name)}
-                      >
-                        <Text style={styles.quickTagText}>{name}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                </View>
               </View>
             ) : totalResultsCount === 0 && !loading ? (
               <View style={styles.emptyStateContainer}>
