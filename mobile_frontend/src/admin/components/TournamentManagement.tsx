@@ -4530,7 +4530,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                                     <ScrollView horizontal showsHorizontalScrollIndicator={true}>
                                       <View style={{ minWidth: 620, width: '100%' }}>
                                         <View style={styles.tableHeaderRow}>
-                                          <Text style={[styles.thCell, { width: 44, textAlign: 'center' }]}>POS</Text>
+                                          <Text style={[styles.thCell, { width: 78, textAlign: 'center' }]}>POSITION</Text>
                                           <Text style={[styles.thCell, { flex: 2, minWidth: 140 }]}>TEAM</Text>
                                           <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>P</Text>
                                           <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>W</Text>
@@ -4635,7 +4635,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                                 <ScrollView horizontal showsHorizontalScrollIndicator={true}>
                                   <View style={{ minWidth: 620, width: '100%' }}>
                                     <View style={styles.tableHeaderRow}>
-                                      <Text style={[styles.thCell, { width: 44, textAlign: 'center' }]}>POS</Text>
+                                      <Text style={[styles.thCell, { width: 78, textAlign: 'center' }]}>POSITION</Text>
                                       <Text style={[styles.thCell, { flex: 2, minWidth: 140 }]}>TEAM</Text>
                                       <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>P</Text>
                                       <Text style={[styles.thCell, { width: 38, textAlign: 'center' }]}>W</Text>
@@ -4754,7 +4754,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
 
                         const renderTableHeader = () => (
                           <View style={styles.tableHeaderRow}>
-                            <Text style={[styles.thCell, { width: 44, textAlign: 'center' }]}>POS</Text>
+                            <Text style={[styles.thCell, { width: 78, textAlign: 'center' }]}>POSITION</Text>
                             <Text style={[styles.thCell, { width: 150, minWidth: 150 }]}>TEAM</Text>
                             <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>P</Text>
                             <Text style={[styles.thCell, { width: 40, textAlign: 'center' }]}>W</Text>

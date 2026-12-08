@@ -524,6 +524,30 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         };
       });
 
+    // Precompute real innings counts & dismissals per player from InningsBatter / InningsBowler
+    const batterInnsCountMap = {};
+    const batterDismissalsMap = {};
+    if (Array.isArray(inningsBatters)) {
+      inningsBatters.forEach(ib => {
+        if (!ib.player_id) return;
+        if ((ib.balls || 0) > 0 || (ib.runs || 0) > 0 || ib.is_out) {
+          batterInnsCountMap[ib.player_id] = (batterInnsCountMap[ib.player_id] || 0) + 1;
+        }
+        if (ib.is_out) {
+          batterDismissalsMap[ib.player_id] = (batterDismissalsMap[ib.player_id] || 0) + 1;
+        }
+      });
+    }
+    const bowlerInnsCountMap = {};
+    if (Array.isArray(inningsBowlers)) {
+      inningsBowlers.forEach(ibw => {
+        if (!ibw.player_id) return;
+        if ((ibw.overs || 0) > 0 || (ibw.balls || 0) > 0 || (ibw.wickets || 0) > 0) {
+          bowlerInnsCountMap[ibw.player_id] = (bowlerInnsCountMap[ibw.player_id] || 0) + 1;
+        }
+      });
+    }
+
     // Top Batting Leaders (full list for team/player filtering)
     const topBatsmen = [...players]
       .sort((a, b) => (b.stats?.runs || 0) - (a.stats?.runs || 0))
@@ -531,6 +555,10 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         const photo = resolvePlayerPhoto(p);
         const runs = p.stats?.runs || 0;
         const balls = p.stats?.balls || 0;
+        const matCount = p.stats?.matches || teamMap[p.team_id]?.stats?.matches || 0;
+        const innsCount = batterInnsCountMap[p.id] ?? p.stats?.innings ?? matCount;
+        const dismissals = batterDismissalsMap[p.id] ?? p.stats?.dismissals ?? 0;
+        const batAvg = dismissals > 0 ? (runs / dismissals).toFixed(1) : (runs > 0 ? runs.toFixed(1) : '0.0');
         return {
           stand: idx + 1,
           id: p.id,
@@ -540,10 +568,11 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           image: photo,
           team: teamMap[p.team_id]?.name || 'District Club',
           teamShort: teamMap[p.team_id]?.short_name || 'VND',
-          mat: teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0,
+          mat: matCount,
+          inns: innsCount,
           runs,
           hs: p.stats?.highest_score || runs,
-          average: runs ? ((runs / Math.max(1, balls / 15)).toFixed(1)) : '0.0',
+          average: batAvg,
           strikeRate: balls ? ((runs / balls) * 100).toFixed(1) : '0.0',
           fours: p.stats?.fours || 0,
           sixes: p.stats?.sixes || 0,
