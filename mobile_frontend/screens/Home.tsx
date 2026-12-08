@@ -1296,8 +1296,8 @@ export default function HomeScreen() {
                   <Text style={[
                     styles.oasoOverlineText,
                     { color: PORTAL_COLORS.yellowDarkText, fontFamily: PORTAL_FONTS.heading, fontWeight: '900' },
-                    isMobile && { textAlign: 'center', flexShrink: 1 },
-                    isSmallMobile && { fontSize: 12 }
+                    isMobile && { textAlign: 'center', flexShrink: 1, fontSize: 16, lineHeight: 22 },
+                    isSmallMobile && { fontSize: 14, lineHeight: 20 }
                   ]}>
                     CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
                   </Text>
