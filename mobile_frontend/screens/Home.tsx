@@ -636,8 +636,7 @@ export default function HomeScreen() {
   const [portalAllPlayers, setPortalAllPlayers] = useState<any[]>([]);
   const [portalSummaryStats, setPortalSummaryStats] = useState<{
     totalCompetitions: number | null;
-    completedMatches: number | null;
-    pendingMatches: number | null;
+    totalMatches: number | null;
     registeredClubs: number | null;
     registeredPlayers: number | null;
     scorers: number | null;
@@ -645,8 +644,7 @@ export default function HomeScreen() {
     grounds: number | null;
   }>({
     totalCompetitions: null,
-    completedMatches: null,
-    pendingMatches: null,
+    totalMatches: null,
     registeredClubs: null,
     registeredPlayers: null,
     scorers: null,
@@ -736,8 +734,11 @@ export default function HomeScreen() {
         if (res.data.summaryStats) {
           setPortalSummaryStats({
             totalCompetitions: res.data.summaryStats.totalCompetitions ?? fetchedTournaments.length,
-            completedMatches: res.data.summaryStats.completedMatches ?? 0,
-            pendingMatches: res.data.summaryStats.pendingMatches ?? 0,
+            totalMatches: res.data.summaryStats.totalMatches ?? (
+              (typeof res.data.summaryStats.completedMatches === 'number' || typeof res.data.summaryStats.pendingMatches === 'number')
+                ? (res.data.summaryStats.completedMatches ?? 0) + (res.data.summaryStats.pendingMatches ?? 0)
+                : 0
+            ),
             registeredClubs: res.data.summaryStats.registeredClubs ?? (Array.isArray(res.data.pointsTable) ? res.data.pointsTable.length : 0),
             registeredPlayers: res.data.summaryStats.registeredPlayers ?? 0,
             scorers: res.data.summaryStats.scorers ?? 0,
@@ -1570,8 +1571,7 @@ export default function HomeScreen() {
                 }}>
                   {[
                     { label: 'Total Competitions', raw: portalSummaryStats.totalCompetitions ?? (portalTournaments.length > 0 ? portalTournaments.length : null) },
-                    { label: 'Completed Matches', raw: portalSummaryStats.completedMatches ?? (hasLoadedMatchesOnceRef.current ? publicMatches.filter(m => ['completed', 'finished'].includes(String(m.status || m.rawStatus || '').toLowerCase())).length : null) },
-                    { label: 'Pending Matches', raw: portalSummaryStats.pendingMatches ?? (hasLoadedMatchesOnceRef.current ? publicMatches.filter(m => ['scheduled', 'upcoming'].includes(String(m.status || m.rawStatus || '').toLowerCase())).length : null) },
+                    { label: 'Total Matches', raw: portalSummaryStats.totalMatches ?? (hasLoadedMatchesOnceRef.current ? publicMatches.length : null) },
                     { label: 'Total Teams', raw: portalSummaryStats.registeredClubs ?? (portalPointsTable.length > 0 ? portalPointsTable.length : null) },
                     { label: 'Registered Players', raw: portalSummaryStats.registeredPlayers },
                     { label: 'Scorers', raw: portalSummaryStats.scorers },
