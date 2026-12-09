@@ -190,11 +190,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -208,9 +210,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -235,6 +246,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -284,7 +296,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -344,14 +356,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -377,7 +392,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
 router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
   try {
     const adminService = require('../services/adminService');
-    const { Match, Team, Player, News, Tournament, InningsBatter, InningsBowler, TeamRegistration, User } = db.models;
+    const { Match, Team, Player, News, Tournament, Innings, InningsBatter, InningsBowler, TeamRegistration, User } = db.models;
 
     const [
       matches,
@@ -385,6 +400,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       players,
       newsList,
       tournaments,
+      inningsList,
       inningsBatters,
       inningsBowlers,
       teamRegistrations,
@@ -417,8 +433,9 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         .select('id name short_name description tournament_type category gender ball_type match_format format overs_per_match season venue start_date end_date max_teams teams status')
         .sort({ createdAt: -1 })
         .lean(),
-      InningsBatter ? InningsBatter.find({}).select('player_id runs balls fours sixes innings_id').limit(100).lean() : Promise.resolve([]),
-      InningsBowler ? InningsBowler.find({}).select('player_id wickets runs_conceded runs overs').limit(100).lean() : Promise.resolve([]),
+      Innings ? Innings.find({}).select('id match_id').lean() : Promise.resolve([]),
+      InningsBatter ? InningsBatter.find({}).select('player_id runs balls fours sixes innings_id').lean() : Promise.resolve([]),
+      InningsBowler ? InningsBowler.find({}).select('player_id wickets runs_conceded runs overs innings_id').lean() : Promise.resolve([]),
       TeamRegistration ? TeamRegistration.find({ status: { $ne: 'REJECTED' } }).select('id team_name photo logo image_path players').lean() : Promise.resolve([]),
       User ? User.find({ role: { $in: ['PLAYER', 'TEAM', 'COACH'] } }).select('id name email photo image_path player_details').lean() : Promise.resolve([]),
       Match.countDocuments({ status: { $in: ['COMPLETED', 'FINISHED'] } }),
@@ -659,10 +676,25 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       });
 
     // Innings Batter & Bowler match milestone aggregates
+    const inningsToMatch = {};
+    if (Array.isArray(inningsList)) {
+      inningsList.forEach(i => {
+        if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id;
+      });
+    }
+    const playerMatchIds = {};
+    const trackPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const playerInningsStats = {};
     if (Array.isArray(inningsBatters)) {
       inningsBatters.forEach(ib => {
         if (!ib.player_id) return;
+        trackPlayerMatch(ib.player_id, ib.innings_id);
         if (!playerInningsStats[ib.player_id]) {
           playerInningsStats[ib.player_id] = { maxRuns: 0, balls: 0, fours: 0, sixes: 0, sr: 0, fifties: 0, hundreds: 0, inningsId: ib.innings_id };
         }
@@ -684,6 +716,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
     if (Array.isArray(inningsBowlers)) {
       inningsBowlers.forEach(ibw => {
         if (!ibw.player_id) return;
+        trackPlayerMatch(ibw.player_id, ibw.innings_id);
         if (!playerBowlingStats[ibw.player_id]) {
           playerBowlingStats[ibw.player_id] = { maxWkts: 0, runsConceded: 0, overs: 0, hauls: 0 };
         }
@@ -729,7 +762,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       const wktsCount = Math.max(p.stats?.wickets || 0, innBw?.maxWkts || 0);
       const matchHs = parseMatchHs(p, innB);
       const bestBowling = getBestBowling(p, innBw);
-      const matchesCount = team?.stats?.matches || p.stats?.matches || 1;
+      const matchesCount = (playerMatchIds[p.id]?.size || 0) || p.stats?.matches || team?.stats?.matches || 1;
       const innsCount = p.stats?.balls ? Math.ceil(p.stats.balls / 20) : Math.max(1, matchesCount);
       const avg = runsCount ? (runsCount / Math.max(1, innsCount)).toFixed(2) : '0.00';
       const sr = p.stats?.balls ? ((runsCount / p.stats.balls) * 100).toFixed(1) : (innB?.sr || '0.0');
@@ -879,13 +912,14 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
     if (activeBowlers.length > 0) {
       const topWicketTaker = [...activeBowlers].sort((a, b) => (b.stats?.wickets || 0) - (a.stats?.wickets || 0))[0];
       if ((topWicketTaker.stats?.wickets || 0) > 0) {
+        const topWktOvers = Number(topWicketTaker.stats.overs || 0).toFixed(1);
         milestonePlayers.push(buildMilestoneCard(
           topWicketTaker,
           'top_wicket_taker',
           'Top Wicket-Taker',
-          `${topWicketTaker.stats.wickets} Wickets • ${topWicketTaker.stats.overs || 0} ov`,
-          `${topWicketTaker.stats.wickets}W`,
-          `${topWicketTaker.stats.overs || 0} ov`,
+          `${topWicketTaker.stats.wickets} Wickets • ${topWktOvers} ov`,
+          `${topWicketTaker.stats.wickets} Wkts`,
+          `${topWktOvers} ov`,
           `Best: ${topWicketTaker.stats.best || topWicketTaker.stats.wickets + '/0'}`,
           `Leading wicket-taker with ${topWicketTaker.stats.wickets} wickets.`
         ));
@@ -894,15 +928,17 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       const econCandidates = activeBowlers.filter(p => (p.stats?.overs || 0) > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => ((a.stats.runs_conceded || 0) / a.stats.overs) - ((b.stats.runs_conceded || 0) / b.stats.overs))[0];
-        const econVal = ((bestEcon.stats.runs_conceded || 0) / bestEcon.stats.overs).toFixed(2);
+        const econRuns = bestEcon.stats.runs_conceded || 0;
+        const econOvers = Number(bestEcon.stats.overs || 0).toFixed(1);
+        const econVal = (econRuns / bestEcon.stats.overs).toFixed(2);
         milestonePlayers.push(buildMilestoneCard(
           bestEcon,
           'best_economy',
           'Best Economy Bowler',
-          `Econ: ${econVal} • ${bestEcon.stats.overs} ov`,
+          `Econ: ${econVal} • ${econRuns} runs (${econOvers} ov)`,
           econVal,
           'Economy',
-          `${bestEcon.stats.wickets || 0} Wkts`,
+          `${econRuns} runs (${econOvers} ov)`,
           `Most economical spell with an economy rate of ${econVal}.`
         ));
       }
@@ -1012,11 +1048,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -1030,9 +1068,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -1057,6 +1104,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -1106,7 +1154,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -1166,14 +1214,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -1211,11 +1262,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -1229,9 +1282,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -1256,6 +1318,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -1305,7 +1368,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -1365,14 +1428,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -1549,11 +1615,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -1567,9 +1635,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -1594,6 +1671,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -1643,7 +1721,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -1703,14 +1781,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -1879,11 +1960,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -1897,9 +1980,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -1924,6 +2016,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -1973,7 +2066,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -2033,14 +2126,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -2405,11 +2501,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -2423,9 +2521,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -2450,6 +2557,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -2499,7 +2607,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -2559,14 +2667,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -2814,11 +2925,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -2832,9 +2945,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -2859,6 +2981,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -2908,7 +3031,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -2968,14 +3091,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -3040,11 +3166,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -3058,9 +3186,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -3085,6 +3222,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -3134,7 +3272,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -3194,14 +3332,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -3282,11 +3423,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -3300,9 +3443,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -3327,6 +3479,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -3376,7 +3529,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -3436,14 +3589,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -3583,11 +3739,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -3601,9 +3759,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -3628,6 +3795,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -3677,7 +3845,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -3737,14 +3905,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -3814,11 +3985,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -3832,9 +4005,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -3859,6 +4041,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -3908,7 +4091,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -3968,14 +4151,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -4044,11 +4230,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -4062,9 +4250,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -4089,6 +4286,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -4138,7 +4336,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -4198,14 +4396,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -4293,11 +4494,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -4311,9 +4514,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -4338,6 +4550,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -4387,7 +4600,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -4447,14 +4660,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -4523,11 +4739,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -4541,9 +4759,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -4568,6 +4795,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -4617,7 +4845,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -4677,14 +4905,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -4754,11 +4985,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -4772,9 +5005,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -4799,6 +5041,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -4848,7 +5091,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -4908,14 +5151,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -4971,11 +5217,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -4989,9 +5237,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -5016,6 +5273,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -5065,7 +5323,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -5125,14 +5383,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -5188,11 +5449,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -5206,9 +5469,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -5233,6 +5505,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -5282,7 +5555,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -5342,14 +5615,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
@@ -5405,11 +5681,13 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
 
-    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id').lean() : [];
+    const inningsList = Innings ? await Innings.find({ match_id: { $in: matchIds } }).select('id match_id').lean() : [];
     const inningsIds = inningsList.map(i => i.id).filter(Boolean);
     if (inningsIds.length === 0) {
       return res.json({ success: true, tournamentId, milestones: [] });
     }
+    const inningsToMatch = {};
+    inningsList.forEach(i => { if (i.id && i.match_id) inningsToMatch[i.id] = i.match_id; });
 
     const [batters, bowlers, players, teams] = await Promise.all([
       InningsBatter ? InningsBatter.find({ innings_id: { $in: inningsIds } }).lean() : Promise.resolve([]),
@@ -5423,9 +5701,18 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const teamMap = {};
     teams.forEach(t => { if (t.id) teamMap[t.id] = t; });
 
+    const playerMatchIds = {};
+    const addPlayerMatch = (pid, inningsId) => {
+      if (!pid) return;
+      if (!playerMatchIds[pid]) playerMatchIds[pid] = new Set();
+      const mId = inningsToMatch[inningsId] || inningsId;
+      if (mId) playerMatchIds[pid].add(mId);
+    };
+
     const batAgg = {};
     batters.forEach(b => {
       if (!b.player_id) return;
+      addPlayerMatch(b.player_id, b.innings_id);
       if (!batAgg[b.player_id]) {
         batAgg[b.player_id] = {
           playerId: b.player_id,
@@ -5450,6 +5737,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
     const bowlAgg = {};
     bowlers.forEach(bw => {
       if (!bw.player_id) return;
+      addPlayerMatch(bw.player_id, bw.innings_id);
       if (!bowlAgg[bw.player_id]) {
         bowlAgg[bw.player_id] = {
           playerId: bw.player_id,
@@ -5499,7 +5787,7 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
         milestoneBalls,
         milestoneSubText,
         stats: {
-          mat: Math.max(b.inns || 0, 1),
+          mat: playerMatchIds[pid]?.size || Math.max(b.inns || 0, 1),
           inns: b.inns || 1,
           runs: b.runs || 0,
           hs: `${b.maxRuns || 0}*`,
@@ -5559,14 +5847,17 @@ router.get('/tournaments/:tournamentId/milestones', async (req, res) => {
       const wktCandidates = bowlWithOvers.filter(bw => bw.wickets > 0);
       if (wktCandidates.length > 0) {
         const topWkt = [...wktCandidates].sort((a, b) => b.wickets - a.wickets)[0];
-        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWkt.overs.toFixed(1)} ov)`, `${topWkt.wickets}W`, `${topWkt.overs.toFixed(1)} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
+        const topWktOvers = Number(topWkt.overs || 0).toFixed(1);
+        milestones.push(buildCard(topWkt.playerId, topWkt.name, 'top_wicket_taker', 'Top Wicket-Taker', `${topWkt.wickets} Wkts (${topWktOvers} ov)`, `${topWkt.wickets} Wkts`, `${topWktOvers} ov`, `Best: ${topWkt.maxWkts}/${topWkt.maxWktsRuns === 999 ? 0 : topWkt.maxWktsRuns}`, `Leading wicket-taker with ${topWkt.wickets} wickets.`));
       }
 
       const econCandidates = bowlWithOvers.filter(bw => bw.overs > 0);
       if (econCandidates.length > 0) {
         const bestEcon = [...econCandidates].sort((a, b) => (a.runsConceded / a.overs) - (b.runsConceded / b.overs))[0];
         const econVal = (bestEcon.runsConceded / bestEcon.overs).toFixed(2);
-        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${bestEcon.overs.toFixed(1)} ov)`, econVal, 'Economy', `${bestEcon.wickets} Wkts`, `Best tournament economy rate (${econVal}).`));
+        const econRuns = bestEcon.runsConceded || 0;
+        const econOvers = Number(bestEcon.overs || 0).toFixed(1);
+        milestones.push(buildCard(bestEcon.playerId, bestEcon.name, 'best_economy', 'Best Economy Bowler', `Econ: ${econVal} (${econRuns} runs, ${econOvers} ov)`, econVal, 'Economy', `${econRuns} runs (${econOvers} ov)`, `Best tournament economy rate (${econVal}).`));
       }
 
       const bestBowl = [...bowlWithOvers].sort((a, b) => {
