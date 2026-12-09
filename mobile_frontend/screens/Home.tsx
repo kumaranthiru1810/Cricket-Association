@@ -2657,18 +2657,6 @@ export default function HomeScreen() {
                     ...Array.from(teamSet).sort().map(t => ({ id: t, label: t }))
                   ];
 
-                  const playerSet = new Set<string>();
-                  activeSource
-                    .filter((item: any) => perfTeamFilter === 'all' || String(item.team || '').trim() === perfTeamFilter)
-                    .forEach((item: any) => {
-                      const nm = String(item.playerName || item.name || '').trim();
-                      if (nm) playerSet.add(nm);
-                    });
-                  const playerOpts = [
-                    { id: 'all', label: 'All Players' },
-                    ...Array.from(playerSet).sort().map(nm => ({ id: nm, label: nm }))
-                  ];
-
                   return (
                     <>
                       {renderSelectBox(
@@ -2678,18 +2666,6 @@ export default function HomeScreen() {
                         (id) => {
                           setPerfTeamFilter(id);
                           setPerfPlayerFilter('all');
-                          setPerfBattingPage(1);
-                          setPerfBowlingPage(1);
-                          setPerfFieldingPage(1);
-                        },
-                        180
-                      )}
-                      {renderSelectBox(
-                        'Player',
-                        perfPlayerFilter,
-                        playerOpts,
-                        (id) => {
-                          setPerfPlayerFilter(id);
                           setPerfBattingPage(1);
                           setPerfBowlingPage(1);
                           setPerfFieldingPage(1);
