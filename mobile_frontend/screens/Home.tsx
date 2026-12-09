@@ -2425,7 +2425,66 @@ export default function HomeScreen() {
                 }
 
                 const pPts = row.points ?? row.pts ?? 0;
-                return { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts };
+                const rawForm = Array.isArray(row.recent_form)
+                  ? row.recent_form
+                  : (Array.isArray(row.form) ? row.form : []);
+                const recentForm: string[] = rawForm
+                  .slice(-5)
+                  .map((v: any) => String(v || '').trim().toUpperCase())
+                  .filter(Boolean);
+                return { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts, recentForm };
+              };
+
+              const renderFormBadges = (recentForm: string[], compact = false) => {
+                if (!recentForm || recentForm.length === 0) {
+                  return (
+                    <Text style={{ fontSize: compact ? 11 : 12, color: '#94a3b8', fontWeight: '700' }}>—</Text>
+                  );
+                }
+                const size = compact ? 20 : 22;
+                return (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: compact ? 'flex-end' : 'center', flexWrap: 'wrap', gap: compact ? 4 : 5 }}>
+                    {recentForm.map((resCode, fIdx) => {
+                      const isWin = resCode === 'W' || resCode === 'WIN';
+                      const isLoss = resCode === 'L' || resCode === 'LOSS';
+                      const bgColor = isWin ? '#16a34a' : isLoss ? '#dc2626' : '#94a3b8';
+                      const label = isWin ? 'W' : isLoss ? 'L' : 'T';
+                      const isLatest = fIdx === recentForm.length - 1;
+                      const circle = (
+                        <View
+                          style={{
+                            width: size,
+                            height: size,
+                            borderRadius: size / 2,
+                            backgroundColor: bgColor,
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <Text style={{ color: '#ffffff', fontSize: compact ? 9.5 : 10.5, fontWeight: '900', lineHeight: compact ? 11 : 12 }}>
+                            {label}
+                          </Text>
+                        </View>
+                      );
+                      if (isLatest) {
+                        return (
+                          <View
+                            key={`${label}-${fIdx}`}
+                            style={{
+                              padding: 2,
+                              borderRadius: 999,
+                              borderWidth: 1.5,
+                              borderColor: bgColor
+                            }}
+                          >
+                            {circle}
+                          </View>
+                        );
+                      }
+                      return <React.Fragment key={`${label}-${fIdx}`}>{circle}</React.Fragment>;
+                    })}
+                  </View>
+                );
               };
 
               const rawFallbackList = portalTournaments.length > 0
@@ -2491,7 +2550,7 @@ export default function HomeScreen() {
                               </View>
                               {grp.rows.map((row: any, idx: number) => {
                                 const rowOffset = isMultiGroup ? 0 : (safeStandingsPage - 1) * STANDINGS_ROWS_PER_PAGE;
-                                const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, rowOffset + idx);
+                                const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts, recentForm } = computeRowMetrics(row, rowOffset + idx);
                                 return (
                                   <View key={row.team_id || row.teamId || idx} style={[styles.mobileStandingsCard, standNum <= 2 && styles.mobileStandingsCardQualified]}>
                                     <View style={styles.mobileStandingsCardTop}>
@@ -2519,6 +2578,10 @@ export default function HomeScreen() {
                                       <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>AGAINST: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{againstStr}</Text></Text>
                                       <Text style={{ fontSize: 11, color: '#0284c7', fontWeight: '800' }}>NRR: {pNrr}</Text>
                                     </View>
+                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+                                      <Text style={{ fontSize: 11, color: '#475569', fontWeight: '700' }}>FORM:</Text>
+                                      {renderFormBadges(recentForm, true)}
+                                    </View>
                                   </View>
                                 );
                               })}
@@ -2529,24 +2592,25 @@ export default function HomeScreen() {
                                 <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0e184e', letterSpacing: 1, textAlign: 'center' }}>{grp.name}</Text>
                               </View>
                               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
-                                <View style={[styles.tableBox, { minWidth: 840, width: '100%' }]}>
+                                <View style={[styles.tableBox, { minWidth: 980, width: '100%' }]}>
                                   <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0 }]}>
                                     <Text style={[styles.tableTh, { flex: 2.2, minWidth: 200, paddingRight: 8, color: '#ffffff' }]}>TEAM</Text>
                                     <Text style={[styles.tableTh, { width: 82, textAlign: 'center', color: '#ffffff' }]}>POSITION</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>P</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>W</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>L</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>T</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
-                                    <Text style={[styles.tableTh, { flex: 1.0, minWidth: 90, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
-                                    <Text style={[styles.tableTh, { flex: 1.0, minWidth: 90, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.85, minWidth: 74, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.75, minWidth: 68, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>P</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>W</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>L</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>T</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.95, minWidth: 88, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.95, minWidth: 88, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.8, minWidth: 72, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.7, minWidth: 66, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
+                                    <Text style={[styles.tableTh, { flex: 1.25, minWidth: 142, textAlign: 'center', color: '#ffffff' }]}>FORM</Text>
                                   </View>
 
                                   {grp.rows.map((row: any, idx: number) => {
                                     const rowOffset = isMultiGroup ? 0 : (safeStandingsPage - 1) * STANDINGS_ROWS_PER_PAGE;
-                                    const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, rowOffset + idx);
+                                    const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts, recentForm } = computeRowMetrics(row, rowOffset + idx);
                                     return (
                                       <View
                                         key={row.team_id || row.teamId || idx}
@@ -2565,15 +2629,18 @@ export default function HomeScreen() {
                                           <Text style={[styles.pointsTeamName, { textTransform: 'uppercase', flex: 1 }]} numberOfLines={1}>{teamTitle}</Text>
                                         </View>
                                         <Text style={[styles.tableTd, { width: 82, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pPlayed}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pLost}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pTied}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pNr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 1.0, minWidth: 90, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 1.0, minWidth: 90, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.85, minWidth: 74, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.75, minWidth: 68, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pPlayed}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pLost}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pTied}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pNr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.95, minWidth: 88, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.95, minWidth: 88, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.8, minWidth: 72, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.7, minWidth: 66, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                        <View style={{ flex: 1.25, minWidth: 142, alignItems: 'center', justifyContent: 'center' }}>
+                                          {renderFormBadges(recentForm, false)}
+                                        </View>
                                       </View>
                                     );
                                   })}
