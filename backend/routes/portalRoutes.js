@@ -405,6 +405,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       inningsBowlers,
       teamRegistrations,
       users,
+      totalMatchCount,
       completedMatchCount,
       pendingMatchCount,
       registeredPlayersCount,
@@ -438,6 +439,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       InningsBowler ? InningsBowler.find({}).select('player_id wickets runs_conceded runs overs innings_id').lean() : Promise.resolve([]),
       TeamRegistration ? TeamRegistration.find({ status: { $ne: 'REJECTED' } }).select('id team_name photo logo image_path players').lean() : Promise.resolve([]),
       User ? User.find({ role: { $in: ['PLAYER', 'TEAM', 'COACH'] } }).select('id name email photo image_path player_details').lean() : Promise.resolve([]),
+      Match.countDocuments(),
       Match.countDocuments({ status: { $in: ['COMPLETED', 'FINISHED'] } }),
       Match.countDocuments({ status: { $in: ['SCHEDULED', 'UPCOMING'] } }),
       Player.countDocuments({ status: 'ACTIVE' }),
@@ -989,6 +991,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
 
     const summaryStats = {
       totalCompetitions: tournaments.length,
+      totalMatches: totalMatchCount,
       completedMatches: completedMatchCount,
       pendingMatches: pendingMatchCount,
       registeredClubs: teams.length,
