@@ -434,6 +434,35 @@
           preload="auto"
         ></video>
       </div>
+
+      <!-- Touch to Skip Pill -->
+      <button
+        id="cfvd-skip-btn"
+        type="button"
+        aria-label="Touch to Skip"
+        style="
+          position: absolute;
+          bottom: max(28px, env(safe-area-inset-bottom, 28px));
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 10;
+          background: rgba(2, 6, 18, 0.72);
+          color: #f8fafc;
+          border: 1px solid rgba(251, 191, 36, 0.55);
+          border-radius: 9999px;
+          padding: 9px 20px;
+          font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.8px;
+          text-transform: uppercase;
+          cursor: pointer;
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+          white-space: nowrap;
+        "
+      >Touch to Skip</button>
     </div>
 
     <script>
@@ -661,13 +690,25 @@
           }
         });
 
-        // Safety fallback timeout after 10.5s
-        setTimeout(function() {
+        // Safety fallback timeout: wait for full video duration if metadata loads, otherwise 45s
+        var fallbackTimer = setTimeout(function() {
           if (!transitionTriggered) {
             transitionTriggered = true;
             window.__dismissCfvdPreloader(false);
           }
-        }, 10500);
+        }, 45000);
+
+        video.addEventListener('loadedmetadata', function() {
+          if (video.duration && isFinite(video.duration) && video.duration > 0) {
+            clearTimeout(fallbackTimer);
+            fallbackTimer = setTimeout(function() {
+              if (!transitionTriggered) {
+                transitionTriggered = true;
+                window.__dismissCfvdPreloader(false);
+              }
+            }, Math.ceil(video.duration * 1000) + 2500);
+          }
+        });
       })();
     </script>
 

@@ -1176,6 +1176,20 @@ export const ScorerApi = {
       body: JSON.stringify(data)
     });
   },
+  submitAdminMatchResult: async (
+    matchId: string,
+    payload: {
+      outcome: 'WIN' | 'TIE' | 'ABANDONED' | 'NO_RESULT';
+      winner_id?: string;
+      result_summary?: string;
+      reason?: string;
+    }
+  ) => {
+    return request(`/admin/matches/${matchId}/result`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  },
 
   confirmMatchSchedule: async (matchId: string) => {
     return request(`/admin/matches/${matchId}/confirm-schedule`, {

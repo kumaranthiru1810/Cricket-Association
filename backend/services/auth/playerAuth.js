@@ -307,15 +307,19 @@ class PlayerAuth {
       clientFaceAnalysis,
       googleVerificationToken,
       googleConsent,
-      guardianConsent
+      guardianConsent,
+      teamMode,
+      registeredByTeam
     } = payload || {};
+
+    const isTeamAssistedReg = Boolean(teamMode || registeredByTeam);
 
     let googleProof = null;
     if (googleVerificationToken) {
       googleProof = googleAuth.verifyRegistrationProofToken(googleVerificationToken);
     }
 
-    if (!name || (!email && !googleProof)) {
+    if (!name || (!email && !googleProof && !isTeamAssistedReg)) {
       throw { status: 400, message: 'Player name and email are required.' };
     }
 
@@ -325,14 +329,24 @@ class PlayerAuth {
     }
     const cleanPlayerName = playerNameCheck.normalized;
 
-    const fatherNameCheck = validatePersonName(fatherName, 'Father Name');
-    if (!fatherNameCheck.isValid) {
-      throw { status: 400, message: fatherNameCheck.error };
+    let cleanFatherName = '';
+    if (fatherName && String(fatherName).trim()) {
+      const fatherNameCheck = validatePersonName(fatherName, 'Father Name');
+      if (!fatherNameCheck.isValid) {
+        throw { status: 400, message: fatherNameCheck.error };
+      }
+      cleanFatherName = fatherNameCheck.normalized;
+    } else if (!isTeamAssistedReg) {
+      throw { status: 400, message: 'Father Name is required.' };
     }
-    const cleanFatherName = fatherNameCheck.normalized;
 
     // Never trust client-sent email when Google verified the email
-    const cleanEmail = googleProof ? googleProof.email : email.trim().toLowerCase();
+    const rawCleanPhone = String(mobile || phone || '').replace(/\D/g, '');
+    const cleanEmail = googleProof
+      ? googleProof.email
+      : (email && String(email).trim()
+        ? String(email).trim().toLowerCase()
+        : `player.${rawCleanPhone || Date.now()}.${Math.floor(Math.random() * 1000)}@team-reg.cfvd.org`);
     await db.initDb();
 
     if (googleProof) {
@@ -454,7 +468,7 @@ class PlayerAuth {
     }
     const cleanAadhaar = (aadhaar || aadhaarNumber || aadhaar_number) ? String(aadhaar || aadhaarNumber || aadhaar_number).replace(/\D/g, '') : null;
 
-    const rawPlainPassword = password ? String(password).trim() : null;
+    const rawPlainPassword = password ? String(password).trim() : (isTeamAssistedReg ? `Cfvd@${Date.now().toString(36)}#9` : null);
     const passwordHash = rawPlainPassword;
     if (googleProof || payload?.otp) {
       const strength = validatePasswordStrength(passwordHash);

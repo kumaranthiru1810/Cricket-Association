@@ -1646,6 +1646,68 @@ async function cancelMatch(matchId, reason, adminEmail) {
 }
 
 /**
+ * Admin direct match result / abandon entry (especially for past scheduled matches)
+ */
+async function submitMatchResult(matchId, payload = {}, adminEmail) {
+  await db.initDb();
+
+  const match = await db.models.Match.findOne({ id: matchId });
+  if (!match) throw new Error(`Match with ID '${matchId}' not found.`);
+
+  const outcome = String(payload.outcome || '').toUpperCase();
+  if (!['WIN', 'TIE', 'ABANDONED', 'NO_RESULT'].includes(outcome)) {
+    throw new Error('Valid outcome (WIN, TIE, ABANDONED, NO_RESULT) is required.');
+  }
+
+  if (outcome === 'ABANDONED') {
+    const reason = String(payload.reason || '').trim();
+    if (!reason) {
+      throw new Error('Abandoned reason is required.');
+    }
+    match.status = 'ABANDONED';
+    match.winner_id = 'ABANDONED';
+    match.result_summary = `Abandoned: ${reason}`;
+    match.status_comment = reason;
+  } else if (outcome === 'NO_RESULT') {
+    const reason = String(payload.reason || '').trim();
+    match.status = 'ABANDONED';
+    match.winner_id = 'NO_RESULT';
+    match.result_summary = reason ? `No Result: ${reason}` : 'Match ended in No Result';
+    if (reason) match.status_comment = reason;
+  } else if (outcome === 'TIE') {
+    const summary = String(payload.result_summary || '').trim();
+    match.status = 'COMPLETED';
+    match.winner_id = 'TIE';
+    match.result_summary = summary || 'Match Tied';
+  } else {
+    const winnerId = String(payload.winner_id || '').trim();
+    if (!winnerId || (winnerId !== match.team_a_id && winnerId !== match.team_b_id)) {
+      throw new Error('Please select the winning team (Team A or Team B).');
+    }
+    const winnerName = winnerId === match.team_a_id
+      ? (match.team_a_name || match.team_a_id)
+      : (match.team_b_name || match.team_b_id);
+    const summary = String(payload.result_summary || '').trim();
+    match.status = 'COMPLETED';
+    match.winner_id = winnerId;
+    match.result_summary = summary || `${winnerName} won the match`;
+  }
+
+  match.updated_at = new Date();
+  await match.save();
+
+  await addAuditLog({
+    action: 'ADMIN_SUBMIT_MATCH_RESULT',
+    initiated_by: adminEmail,
+    target_user: matchId,
+    result: `Match ${matchId} marked ${match.status}`,
+    details: match.result_summary
+  });
+
+  return match.toObject();
+}
+
+/**
  * Delete a match fixture
  */
 async function deleteMatch(matchId, adminEmail) {
@@ -2411,6 +2473,7 @@ module.exports = {
   getPostponementRequests,
   confirmMatchSchedule,
   cancelMatch,
+  submitMatchResult,
   deleteMatch,
   initiateAddAdminRequest,
   verifyAddCurrentAdminOtp,

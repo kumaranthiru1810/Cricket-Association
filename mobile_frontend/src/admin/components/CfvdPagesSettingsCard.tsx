@@ -140,6 +140,36 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
     }
   };
 
+  const handleMoveOfficeBearer = async (fromIdx: number, toIdx: number) => {
+    if (toIdx < 0 || toIdx >= pages.officeBearers.members.length || fromIdx === toIdx) return;
+    const reordered = [...pages.officeBearers.members];
+    const [moved] = reordered.splice(fromIdx, 1);
+    reordered.splice(toIdx, 0, moved);
+    const withPositions = reordered.map((member, i) => ({ ...member, position: i + 1 }));
+    const nextPages: CfvdPagesConfig = {
+      ...pages,
+      officeBearers: {
+        ...pages.officeBearers,
+        members: withPositions
+      }
+    };
+    setPages(nextPages);
+    setSaving(true);
+    try {
+      const res = await adminApi.updateCfvdPages(nextPages);
+      if (res?.success) {
+        if (res.pages) setPages(res.pages);
+        showToast(`Office Bearer position updated to #${toIdx + 1} and saved to database.`, 'success');
+      } else {
+        showToast(res?.error || 'Failed to save position to database.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save position to database.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <View style={styles.card}>
       <TouchableOpacity
@@ -213,6 +243,54 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
 
               {pages.officeBearers.members.map((m, idx) => (
                 <View key={`ob-${idx}`} style={styles.itemBox}>
+                  <View style={[styles.rowBetween, { marginBottom: 8, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 }}>
+                        <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>
+                          Position #{idx + 1}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '600' }}>
+                        Change display order (saved to DB)
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity
+                        disabled={idx === 0 || saving}
+                        onPress={() => handleMoveOfficeBearer(idx, idx - 1)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 6,
+                          backgroundColor: idx === 0 ? '#f1f5f9' : '#e0f2fe',
+                          borderWidth: 1,
+                          borderColor: idx === 0 ? '#e2e8f0' : '#7dd3fc',
+                          opacity: idx === 0 ? 0.5 : 1
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '800', color: idx === 0 ? '#94a3b8' : '#0369a1' }}>
+                          ↑ Move Up
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={idx === pages.officeBearers.members.length - 1 || saving}
+                        onPress={() => handleMoveOfficeBearer(idx, idx + 1)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 6,
+                          backgroundColor: idx === pages.officeBearers.members.length - 1 ? '#f1f5f9' : '#e0f2fe',
+                          borderWidth: 1,
+                          borderColor: idx === pages.officeBearers.members.length - 1 ? '#e2e8f0' : '#7dd3fc',
+                          opacity: idx === pages.officeBearers.members.length - 1 ? 0.5 : 1
+                        }}
+                      >
+                        <Text style={{ fontSize: 11.5, fontWeight: '800', color: idx === pages.officeBearers.members.length - 1 ? '#94a3b8' : '#0369a1' }}>
+                          ↓ Move Down
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                   <View style={[styles.flexRow, isMobile && { flexDirection: 'column' }]}>
                     <View style={styles.flex1}>
                       <Text style={styles.label}>Full Name</Text>

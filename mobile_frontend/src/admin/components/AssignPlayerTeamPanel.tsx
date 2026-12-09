@@ -87,6 +87,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
   const [editRemark, setEditRemark] = useState('');
   const [editAcknowledgeLetter, setEditAcknowledgeLetter] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
+  const [showEditTeamDropdown, setShowEditTeamDropdown] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -313,229 +314,6 @@ export const AssignPlayerTeamPanel: React.FC = () => {
         </View>
       </View>
 
-      {/* Transfer Form Card */}
-      <View style={styles.assignCard}>
-        <View style={styles.cardHeader}>
-          <View style={styles.cardHeaderLeft}>
-            <MaterialCommunityIcons name="account-switch" size={22} color="#1e3a8a" />
-            <View>
-              <Text style={styles.cardTitle}>Transfer Player to Team</Text>
-              <Text style={styles.cardSubtitle}>
-                Search target team by name and player by name or number. Existing team members are transferred to the selected team.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        <View style={[styles.pickersGrid, !isDesktop && { flexDirection: 'column' }]}>
-          {/* 1. Team Search & Select */}
-          <View style={styles.pickerCol}>
-            <Text style={styles.fieldLabel}>1. Select Target Team (Search by Team Name)</Text>
-            <View style={styles.searchInputWrap}>
-              <Ionicons name="shield-outline" size={18} color="#64748b" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Type team name to search..."
-                placeholderTextColor="#94a3b8"
-                value={teamSearch}
-                onFocus={() => setShowTeamDropdown(true)}
-                onChangeText={(txt) => {
-                  setTeamSearch(txt);
-                  setShowTeamDropdown(true);
-                  if (selectedTeam && txt !== selectedTeam.name) {
-                    setSelectedTeam(null);
-                  }
-                }}
-              />
-              {teamSearch.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setTeamSearch('');
-                    setSelectedTeam(null);
-                    setShowTeamDropdown(true);
-                  }}
-                >
-                  <Ionicons name="close-circle" size={18} color="#94a3b8" />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {selectedTeam && (
-              <View style={styles.selectedPill}>
-                <Ionicons name="checkmark-circle" size={16} color="#047857" />
-                <Text style={styles.selectedPillText}>
-                  Team: {selectedTeam.name} ({selectedTeam.teamId})
-                </Text>
-              </View>
-            )}
-
-            {showTeamDropdown && (
-              <View style={styles.dropdownBox}>
-                <ScrollView style={styles.dropdownScroll} nestedScrollEnabled>
-                  {filteredTeams.length === 0 ? (
-                    <Text style={styles.emptyDropdownText}>No matching teams found.</Text>
-                  ) : (
-                    filteredTeams.map((t) => {
-                      const isSel = selectedTeam?.id === t.id;
-                      return (
-                        <TouchableOpacity
-                          key={t.id}
-                          style={[styles.dropdownItem, isSel && styles.dropdownItemSelected]}
-                          onPress={() => {
-                            setSelectedTeam(t);
-                            setTeamSearch(t.name);
-                            setShowTeamDropdown(false);
-                          }}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.dropdownItemTitle}>{t.name}</Text>
-                            <Text style={styles.dropdownItemMeta}>
-                              {t.teamId} • {t.taluk || t.city || 'Virudhunagar'}
-                            </Text>
-                          </View>
-                          <View style={styles.statusMiniBadge}>
-                            <Text style={styles.statusMiniText}>{t.status || 'ACTIVE'}</Text>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-
-          {/* 2. Player Search & Select */}
-          <View style={styles.pickerCol}>
-            <Text style={styles.fieldLabel}>2. Select Player (Search by Name or Number)</Text>
-            <View style={styles.searchInputWrap}>
-              <Ionicons name="person-outline" size={18} color="#64748b" />
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Type player name, phone, or ID/jersey number..."
-                placeholderTextColor="#94a3b8"
-                value={playerSearch}
-                onFocus={() => setShowPlayerDropdown(true)}
-                onChangeText={(txt) => {
-                  setPlayerSearch(txt);
-                  setShowPlayerDropdown(true);
-                  if (selectedPlayer && txt !== selectedPlayer.name) {
-                    setSelectedPlayer(null);
-                  }
-                }}
-              />
-              {playerSearch.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => {
-                    setPlayerSearch('');
-                    setSelectedPlayer(null);
-                    setShowPlayerDropdown(true);
-                  }}
-                >
-                  <Ionicons name="close-circle" size={18} color="#94a3b8" />
-                </TouchableOpacity>
-              )}
-            </View>
-
-            {selectedPlayer && (
-              <View style={[styles.selectedPill, { backgroundColor: '#eff6ff', borderColor: '#bfdbfe' }]}>
-                <Ionicons name="person-circle" size={16} color="#1e3a8a" />
-                <Text style={[styles.selectedPillText, { color: '#1e3a8a' }]}>
-                  {selectedPlayer.name} • Current: {selectedPlayer.teamName}
-                </Text>
-              </View>
-            )}
-
-            {showPlayerDropdown && (
-              <View style={styles.dropdownBox}>
-                <ScrollView style={styles.dropdownScroll} nestedScrollEnabled>
-                  {filteredPlayersForSelect.length === 0 ? (
-                    <Text style={styles.emptyDropdownText}>No matching players found.</Text>
-                  ) : (
-                    filteredPlayersForSelect.map((p) => {
-                      const isSel = selectedPlayer?.id === p.id;
-                      const phoneDisplay = p.phone || p.mobile || 'No phone';
-                      return (
-                        <TouchableOpacity
-                          key={p.id}
-                          style={[styles.dropdownItem, isSel && styles.dropdownItemSelected]}
-                          onPress={() => {
-                            setSelectedPlayer(p);
-                            setPlayerSearch(p.name);
-                            setShowPlayerDropdown(false);
-                          }}
-                        >
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.dropdownItemTitle}>{p.name}</Text>
-                            <Text style={styles.dropdownItemMeta}>
-                              {phoneDisplay}
-                              {p.associationPlayerId ? ` • ${p.associationPlayerId}` : ''}
-                              {p.jerseyNumber ? ` • #${p.jerseyNumber}` : ''}
-                            </Text>
-                          </View>
-                          <View
-                            style={[
-                              styles.teamTag,
-                              !p.teamId && { backgroundColor: '#fef3c7', borderColor: '#fde68a' }
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.teamTagText,
-                                !p.teamId && { color: '#92400e' }
-                              ]}
-                              numberOfLines={1}
-                            >
-                              {p.teamName}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })
-                  )}
-                </ScrollView>
-              </View>
-            )}
-          </View>
-        </View>
-
-        {/* Transfer Preview & Action */}
-        <View style={styles.actionFooter}>
-          <View style={{ flex: 1 }}>
-            {selectedPlayer && selectedTeam ? (
-              <Text style={styles.shiftPreviewText}>
-                {selectedPlayer.teamId
-                  ? `Transfer "${selectedPlayer.name}" from "${selectedPlayer.teamName}" → "${selectedTeam.name}"`
-                  : `Transfer "${selectedPlayer.name}" → "${selectedTeam.name}"`}
-              </Text>
-            ) : (
-              <Text style={styles.shiftHintText}>
-                Select both a target team and a player above, then click Transfer.
-              </Text>
-            )}
-          </View>
-          <TouchableOpacity
-            style={[
-              styles.assignBtn,
-              (!selectedTeam || !selectedPlayer || submitting) && styles.assignBtnDisabled
-            ]}
-            disabled={!selectedTeam || !selectedPlayer || submitting}
-            onPress={handleAssignSubmit}
-          >
-            {submitting ? (
-              <ActivityIndicator size="small" color="#ffffff" />
-            ) : (
-              <>
-                <MaterialCommunityIcons name="check-decagram" size={18} color="#ffffff" />
-                <Text style={styles.assignBtnText}>
-                  {selectedPlayer?.teamId ? 'Transfer Player' : 'Transfer to Team'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
       {/* Existing Players & Current Teams Directory */}
       <View style={styles.directoryCard}>
         <View style={styles.directoryHeader}>
@@ -556,7 +334,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
             <Ionicons name="search-outline" size={18} color="#64748b" />
             <TextInput
               style={styles.searchInput}
-              placeholder="Filter by player name, number, or current team..."
+              placeholder="Filter by player name, Player ID, or current team..."
               placeholderTextColor="#94a3b8"
               value={directorySearch}
               onChangeText={setDirectorySearch}
@@ -648,15 +426,13 @@ export const AssignPlayerTeamPanel: React.FC = () => {
         ) : (
           <View style={styles.listContainer}>
             {filteredDirectory.map((p) => {
-              const phoneDisplay = p.phone || p.mobile || '—';
+              const playerIdDisplay = p.associationPlayerId || p.playerId || p.id || '—';
               return (
                 <View key={p.id} style={styles.playerRow}>
                   <View style={styles.playerInfoCol}>
                     <Text style={styles.playerName}>{p.name}</Text>
                     <Text style={styles.playerMeta}>
-                      Phone: {phoneDisplay}
-                      {p.associationPlayerId ? `  •  ID: ${p.associationPlayerId}` : ''}
-                      {p.jerseyNumber ? `  •  #${p.jerseyNumber}` : ''}
+                      Player ID: {playerIdDisplay}
                       {p.role ? `  •  ${p.role}` : ''}
                     </Text>
                   </View>
@@ -721,46 +497,72 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                   </Text>
                 </View>
 
-                <Text style={styles.fieldLabel}>Search & Select New Team</Text>
-                <View style={styles.searchInputWrap}>
-                  <Ionicons name="search-outline" size={18} color="#64748b" />
-                  <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search team by name..."
-                    placeholderTextColor="#94a3b8"
-                    value={editTeamSearch}
-                    onChangeText={(txt) => {
-                      setEditTeamSearch(txt);
-                      if (editSelectedTeam && txt !== editSelectedTeam.name) {
-                        setEditSelectedTeam(null);
-                      }
-                    }}
+                <Text style={styles.fieldLabel}>Select New Team *</Text>
+                <TouchableOpacity
+                  style={[styles.searchInputWrap, { justifyContent: 'space-between', paddingVertical: 10 }]}
+                  onPress={() => setShowEditTeamDropdown((prev) => !prev)}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                    <Ionicons name="shield-outline" size={18} color="#1e3a8a" />
+                    <Text
+                      style={{
+                        fontSize: 13.5,
+                        fontWeight: editSelectedTeam ? '700' : '500',
+                        color: editSelectedTeam ? '#0f172a' : '#94a3b8'
+                      }}
+                      numberOfLines={1}
+                    >
+                      {editSelectedTeam
+                        ? `${editSelectedTeam.name} (${editSelectedTeam.teamId})`
+                        : 'Select target team...'}
+                    </Text>
+                  </View>
+                  <Ionicons
+                    name={showEditTeamDropdown ? 'chevron-up' : 'chevron-down'}
+                    size={16}
+                    color="#64748b"
                   />
-                </View>
+                </TouchableOpacity>
 
-                <ScrollView style={styles.modalTeamList} nestedScrollEnabled>
-                  {editFilteredTeams.map((t) => {
-                    const isSel = editSelectedTeam?.id === t.id;
-                    return (
-                      <TouchableOpacity
-                        key={t.id}
-                        style={[styles.dropdownItem, isSel && styles.dropdownItemSelected]}
-                        onPress={() => {
-                          setEditSelectedTeam(t);
-                          setEditTeamSearch(t.name);
-                        }}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.dropdownItemTitle}>{t.name}</Text>
-                          <Text style={styles.dropdownItemMeta}>
-                            {t.teamId} • {t.taluk || t.city || 'Virudhunagar'}
-                          </Text>
-                        </View>
-                        {isSel && <Ionicons name="checkmark-circle" size={18} color="#1e3a8a" />}
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
+                {showEditTeamDropdown && (
+                  <View style={[styles.dropdownBox, { marginTop: 6 }]}>
+                    <View style={[styles.searchInputWrap, { margin: 8, marginBottom: 4 }]}>
+                      <Ionicons name="search-outline" size={16} color="#64748b" />
+                      <TextInput
+                        style={styles.searchInput}
+                        placeholder="Filter teams..."
+                        placeholderTextColor="#94a3b8"
+                        value={editTeamSearch}
+                        onChangeText={setEditTeamSearch}
+                      />
+                    </View>
+                    <ScrollView style={styles.modalTeamList} nestedScrollEnabled>
+                      {editFilteredTeams.map((t) => {
+                        const isSel = editSelectedTeam?.id === t.id;
+                        return (
+                          <TouchableOpacity
+                            key={t.id}
+                            style={[styles.dropdownItem, isSel && styles.dropdownItemSelected]}
+                            onPress={() => {
+                              setEditSelectedTeam(t);
+                              setEditTeamSearch(t.name);
+                              setShowEditTeamDropdown(false);
+                            }}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.dropdownItemTitle}>{t.name}</Text>
+                              <Text style={styles.dropdownItemMeta}>
+                                {t.teamId} • {t.taluk || t.city || 'Virudhunagar'}
+                              </Text>
+                            </View>
+                            {isSel && <Ionicons name="checkmark-circle" size={18} color="#1e3a8a" />}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
 
                 <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Remark</Text>
                 <View style={[styles.searchInputWrap, { minHeight: 58, alignItems: 'flex-start', paddingVertical: 8 }]}>

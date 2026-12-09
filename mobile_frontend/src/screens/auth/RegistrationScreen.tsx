@@ -283,10 +283,15 @@ export default function RegistrationScreen({
 }: RegistrationScreenProps = {}) {
   const { navigate, goBack, params } = useAppNavigation();
 
+  const availableRoles = React.useMemo(
+    () => (teamMode || adminMode ? REGISTRATION_ROLES : REGISTRATION_ROLES.filter((r) => r.key !== 'PLAYER')),
+    [teamMode, adminMode]
+  );
+
   const getInitialRole = (): RegistrationRole => {
     if (teamMode) return 'PLAYER';
     const r = ((initialRole || params?.initialRole) as string)?.toUpperCase();
-    if (r === 'PLAYER') return 'PLAYER';
+    if (r === 'PLAYER' && adminMode) return 'PLAYER';
     if (r === 'TEAM' || r === 'COACH') return 'TEAM';
     if (r === 'SCORER') return 'SCORER';
     if (r === 'UMPIRE') return 'UMPIRE';
@@ -300,7 +305,7 @@ export default function RegistrationScreen({
   const [activeRole, setActiveRole] = useState<RegistrationRole>(getInitialRole());
   const [isDemoFilled, setIsDemoFilled] = useState<boolean>(false);
   const [isSampleSquadFilled, setIsSampleSquadFilled] = useState<boolean>(false);
-  const activeRoleObj = REGISTRATION_ROLES.find((r) => r.key === activeRole) || REGISTRATION_ROLES[0];
+  const activeRoleObj = availableRoles.find((r) => r.key === activeRole) || availableRoles[0];
 
   const openPicker = (title: string, options: string[], selectedValue: string, onSelect: (val: string) => void) => {
     setPickerState({
@@ -1549,18 +1554,17 @@ export default function RegistrationScreen({
 
     const errs: Record<string, string> = {};
     if (nameErr) errs.name = nameErr;
-    if (adminMode || teamMode) {
-      // keep email check consistent
-    }
-    if ((adminMode || teamMode) && emailErr) errs.email = emailErr;
+    if (adminMode && emailErr) errs.email = emailErr;
     if (mobileErr) errs.mobile = mobileErr;
     if (aadhaarErr) errs.aadhaar = aadhaarErr;
     if (Platform.OS === 'web' && !pPhoto) {
       errs.photo = 'Please upload a valid solo human passport photo in Section 2.';
     }
     if (talukErr) errs.taluk = talukErr;
-    const fatherNameRes = validateName(pFatherName, 'Father Name');
-    if (!fatherNameRes.isValid) errs.fatherName = fatherNameRes.error || 'Father Name is required.';
+    if (!teamMode) {
+      const fatherNameRes = validateName(pFatherName, 'Father Name');
+      if (!fatherNameRes.isValid) errs.fatherName = fatherNameRes.error || 'Father Name is required.';
+    }
     if (!pDob.trim()) errs.dob = 'Date of Birth is required.';
     else if (!pAge || Number(pAge) < 5) errs.dob = 'Player must be at least 5 years old.';
     if (!pPlaceOfBirth.trim()) errs.placeOfBirth = 'Place of Birth is required.';
@@ -1600,7 +1604,7 @@ export default function RegistrationScreen({
       return;
     }
 
-    if (emailErr) {
+    if (!teamMode && emailErr) {
       setFieldErrors((prev) => ({ ...prev, email: emailErr }));
       warnAndScroll('Validation Error', emailErr, 'email');
       return;
@@ -1613,16 +1617,18 @@ export default function RegistrationScreen({
       return;
     }
 
-    const passResult = validatePassword(password);
-    if (!passResult.isValid) {
-      setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
-      warnAndScroll('Password Error', passResult.error || 'Please enter a valid password.', 'password');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
-      warnAndScroll('Password Error', 'Passwords do not match. Please verify your confirm password.', 'confirmPassword');
-      return;
+    if (!teamMode) {
+      const passResult = validatePassword(password);
+      if (!passResult.isValid) {
+        setFieldErrors((prev) => ({ ...prev, password: passResult.error }));
+        warnAndScroll('Password Error', passResult.error || 'Please enter a valid password.', 'password');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setFieldErrors((prev) => ({ ...prev, confirmPassword: 'Passwords do not match.' }));
+        warnAndScroll('Password Error', 'Passwords do not match. Please verify your confirm password.', 'confirmPassword');
+        return;
+      }
     }
     if (!pAgreed) {
       setFieldErrors((prev) => ({ ...prev, agree: 'Please accept the declaration to submit player registration.' }));
@@ -1652,8 +1658,10 @@ export default function RegistrationScreen({
 
       const playerPayload = {
         name,
-        email,
-        password,
+        email: teamMode ? (email || '') : email,
+        password: teamMode ? (password || undefined) : password,
+        teamMode: teamMode || undefined,
+        registeredByTeam: teamMode || undefined,
         mobile: cleanPhone,
         phone: cleanPhone,
         aadhaar: cleanAadhaar,
@@ -2895,11 +2903,17 @@ export default function RegistrationScreen({
             ))}
 
             {/* RIGHT SECTION: Registration Fields Card */}
-            <View style={[styles.rightFormSection, teamMode && { maxWidth: '100%', width: '100%' }]}>
-              <View style={styles.card}>
+            <View
+              style={[
+                styles.rightFormSection,
+                (!isDesktop || teamMode) && { flex: undefined, width: '100%' },
+                teamMode && { maxWidth: '100%' }
+              ]}
+            >
+              <View style={[styles.card, isMobile && { padding: 12 }]}>
                 {/* Header: Title + Role Dropdown Box (replacing separate tabs) */}
-                <View style={styles.cardTopRow}>
-                  <View style={styles.cardTitleBlock}>
+                <View style={[styles.cardTopRow, isMobile && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
+                  <View style={[styles.cardTitleBlock, isMobile && { marginRight: 0, minWidth: 0 }]}>
                     <Text style={styles.title}>{teamMode ? 'Register & Add New Player' : 'Register Here'}</Text>
                     {teamMode && lockedTeamName ? (
                       <Text style={{ fontSize: 12, fontWeight: '700', color: '#b45309', marginTop: 2 }}>
@@ -2909,7 +2923,7 @@ export default function RegistrationScreen({
                   </View>
 
                   {!teamMode && (
-                  <View style={styles.headerRightActions}>
+                  <View style={[styles.headerRightActions, isMobile && { width: '100%' }]}>
                     {/* <TouchableOpacity
                       style={styles.demoFillBtn}
                       activeOpacity={0.8}
@@ -2919,7 +2933,7 @@ export default function RegistrationScreen({
                     </TouchableOpacity> */}
 
                     {/* Dropdown Box for Selecting Role */}
-                    <View style={styles.roleDropdownWrapper}>
+                    <View style={[styles.roleDropdownWrapper, isMobile && { maxWidth: '100%', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.roleDropdownLabel}>Registration Category *</Text>
                       <TouchableOpacity
                         style={styles.roleDropdownBtn}
@@ -2928,10 +2942,10 @@ export default function RegistrationScreen({
                           setPickerState({
                             visible: true,
                             title: 'Select Registration Category',
-                            options: REGISTRATION_ROLES.map((r) => `${r.icon} ${r.label}`),
+                            options: availableRoles.map((r) => `${r.icon} ${r.label}`),
                             selectedValue: `${activeRoleObj.icon} ${activeRoleObj.label}`,
                             onSelect: (selectedStr) => {
-                              const match = REGISTRATION_ROLES.find(
+                              const match = availableRoles.find(
                                 (r) => `${r.icon} ${r.label}` === selectedStr
                               );
                               if (match) switchRole(match.key);
@@ -3011,7 +3025,7 @@ export default function RegistrationScreen({
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
                       {/* Optional Captain & Wicket Keeper selection */}
-                      {(activeRole as string) === 'PLAYER' && (
+                      {!teamMode && (activeRole as string) === 'PLAYER' && (
                         <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                           <TouchableOpacity
                             onPress={() => setPIsCaptain(prev => !prev)}
@@ -3371,7 +3385,13 @@ export default function RegistrationScreen({
                     <DropdownField
                       label="Playing Role"
                       value={pRole}
-                      options={dynamicPlayerRoles}
+                      options={
+                        teamMode
+                          ? dynamicPlayerRoles.filter(
+                              (r) => !['wicket keeper', 'captain', 'vice captain'].includes(r.toLowerCase())
+                            )
+                          : dynamicPlayerRoles
+                      }
                       onSelect={handleRoleChange}
                     />
                     <DropdownField
@@ -3553,6 +3573,7 @@ export default function RegistrationScreen({
                         ))}
                       </View>
 
+                      {!teamMode && (
                       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                         <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>Wicket Keeper:</Text>
                         {[true, false].map((wk) => (
@@ -3567,6 +3588,7 @@ export default function RegistrationScreen({
                           </TouchableOpacity>
                         ))}
                       </View>
+                      )}
                     </View>
 
                   {/* Dynamic Cricketing Profile Summary Pill */}
@@ -3578,6 +3600,7 @@ export default function RegistrationScreen({
                     <Text style={styles.sectionHeaderText}>🏫 4. EDUCATION &amp; ADDRESS</Text>
                   </View>
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 12, marginBottom: 10 }}>
+                    {!teamMode && (
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
                       <View ref={setFieldRef('fatherName')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Father&apos;s Name *</Text>
@@ -3603,6 +3626,7 @@ export default function RegistrationScreen({
                         {fieldErrors.fatherName ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.fatherName}</Text> : null}
                       </View>
                     </View>
+                    )}
 
                     {/* Studying / Working Section */}
                     <View style={{ gap: 8 }}>
@@ -3902,7 +3926,7 @@ export default function RegistrationScreen({
                   </View>
 
                   {/* 6. EMAIL VERIFICATION & PASSWORD SETUP */}
-                  {renderVerificationAndPasswordBlock()}
+                  {!teamMode && renderVerificationAndPasswordBlock()}
 
 
                   {/* 7. FINAL SUBMIT */}
@@ -4029,7 +4053,7 @@ export default function RegistrationScreen({
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
                       {/* Optional Captain & Wicket Keeper selection */}
-                      {(activeRole as string) === 'PLAYER' && (
+                      {!teamMode && (activeRole as string) === 'PLAYER' && (
                         <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                           <TouchableOpacity
                             onPress={() => setPIsCaptain(prev => !prev)}
@@ -4637,7 +4661,7 @@ export default function RegistrationScreen({
                   )}
 
                   {/* Verification & Password Setup */}
-                  {renderVerificationAndPasswordBlock()}
+                  {!teamMode && renderVerificationAndPasswordBlock()}
 
                   <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
@@ -4718,7 +4742,7 @@ export default function RegistrationScreen({
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
                       {/* Optional Captain & Wicket Keeper selection */}
-                      {(activeRole as string) === 'PLAYER' && (
+                      {!teamMode && (activeRole as string) === 'PLAYER' && (
                         <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                           <TouchableOpacity
                             onPress={() => setPIsCaptain(prev => !prev)}
@@ -4899,7 +4923,7 @@ export default function RegistrationScreen({
                   )}
 
                   {/* Verification & Password Setup */}
-                  {renderVerificationAndPasswordBlock()}
+                  {!teamMode && renderVerificationAndPasswordBlock()}
 
                   <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
@@ -4980,7 +5004,7 @@ export default function RegistrationScreen({
                         <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.name}</Text>
                       )}
                       {/* Optional Captain & Wicket Keeper selection */}
-                      {(activeRole as string) === 'PLAYER' && (
+                      {!teamMode && (activeRole as string) === 'PLAYER' && (
                         <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
                           <TouchableOpacity
                             onPress={() => setPIsCaptain(prev => !prev)}
@@ -5279,7 +5303,7 @@ export default function RegistrationScreen({
                   )}
 
                   {/* Verification & Password Setup */}
-                  {renderVerificationAndPasswordBlock()}
+                  {!teamMode && renderVerificationAndPasswordBlock()}
 
                   <View ref={setFieldRef('agree')}>
                   <TouchableOpacity
@@ -6499,6 +6523,7 @@ const styles = StyleSheet.create({
   },
   dynamicInputCore: {
     flex: 1,
+    minWidth: 0,
     height: '100%',
     paddingHorizontal: 8,
     paddingVertical: 0,

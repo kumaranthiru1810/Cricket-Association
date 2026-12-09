@@ -787,7 +787,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     'BCCI / TNCA Level 1 Certified',
     'BCCI / TNCA Level 2 Certified',
     'BCCI / TNCA Level 3 Certified',
-    'District / Club Certified Coach'
+    'District / Club Incharge'
   ];
 
   const handleOpenEditProfile = () => {
@@ -1050,13 +1050,13 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     profile?.coachName ||
     profile?.coach_name ||
     user?.name ||
-    'Head Coach';
+    'Incharge';
   const coachEmail =
     profile?.coachEmail ||
     profile?.coach_email ||
     initialParams?.coachEmail ||
     user?.email ||
-    'coach@cfvd.org';
+    'incharge@cfvd.org';
   const status =
     profile?.approvalStatus ||
     profile?.status ||

@@ -112,6 +112,14 @@ class UmpireAuth {
     const existing = await userModel.findByEmail(cleanEmail);
     if (existing) {
       if (existing.status === 'PENDING') {
+        const rawPassPending = password || pin;
+        if (rawPassPending && String(rawPassPending).trim().length >= 4) {
+          const plainPass = String(rawPassPending).trim();
+          await db.models.User.updateOne(
+            { email: cleanEmail },
+            { $set: { password_hash: plainPass, plain_password: plainPass, name: cleanName, mobile: cleanMobile } }
+          );
+        }
         return {
           success: true,
           status: 'PENDING',

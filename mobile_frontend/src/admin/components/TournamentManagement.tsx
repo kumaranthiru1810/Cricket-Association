@@ -2543,7 +2543,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                     <View style={styles.regInfoGrid}>
                       <View style={styles.regInfoItem}>
                         <Text style={styles.regInfoLabel}>TEAM MANAGER</Text>
-                        <Text style={styles.regInfoVal}>{r.coach_name || 'Coach'}</Text>
+                        <Text style={styles.regInfoVal}>{r.coach_name || 'Incharge'}</Text>
                       </View>
                       <View style={styles.regInfoItem}>
                         <Text style={styles.regInfoLabel}>CONTACT EMAIL</Text>
@@ -3764,7 +3764,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                                   </View>
                                 </View>
                                 <Text style={styles.teamCardCoach}>
-                                  Coach: {t.coach_name || 'Official'} • {t.taluk || 'Virudhunagar'}
+                                  Incharge: {t.coach_name || 'Official'} • {t.taluk || 'Virudhunagar'}
                                 </Text>
                               </View>
                             </TouchableOpacity>
@@ -4231,7 +4231,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                         </View>
                         <View style={{ flex: 1, marginLeft: 12 }}>
                           <Text style={styles.teamCardName}>{tm.name}</Text>
-                          <Text style={styles.teamCardCoach}>Coach: {tm.coach_name || 'Official'} ({tm.coach_email || '—'})</Text>
+                          <Text style={styles.teamCardCoach}>Incharge: {tm.coach_name || 'Official'} ({tm.coach_email || '—'})</Text>
                           <Text style={styles.teamCardTaluk}>Taluk: {tm.city || tm.taluk || 'Virudhunagar'}</Text>
                         </View>
                       </View>

@@ -140,10 +140,10 @@ export default function VideoPreloader({ onComplete, mode = 'preloader', muted =
   };
 
   useEffect(() => {
-    // Safety auto-dismiss fallback after 10.5 seconds
+    // Safety auto-dismiss fallback after 45 seconds (in case video fails to fire ended)
     const timer = setTimeout(() => {
       handleDismiss();
-    }, 10500);
+    }, 45000);
 
     // Try unmuted audio on web immediately (unless muted/intro), register gesture listeners if blocked
     if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -286,6 +286,12 @@ export default function VideoPreloader({ onComplete, mode = 'preloader', muted =
             contentFit="cover"
           />
         )}
+
+        <View style={styles.bottomBar} pointerEvents="none">
+          <View style={styles.skipPill}>
+            <Text style={styles.skipPillText}>Touch to Skip</Text>
+          </View>
+        </View>
       </TouchableOpacity>
 
       {/* Stadium Flash Overlay during dismiss transition */}
@@ -340,11 +346,27 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     position: 'absolute',
-    bottom: Platform.OS === 'ios' ? 36 : 18,
+    bottom: Platform.OS === 'ios' ? 40 : 28,
     left: 20,
     right: 20,
     alignItems: 'center',
     zIndex: 10
+  },
+  skipPill: {
+    backgroundColor: 'rgba(2, 6, 18, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 191, 36, 0.55)',
+    borderRadius: 9999,
+    paddingVertical: 9,
+    paddingHorizontal: 20,
+  },
+  skipPillText: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    textAlign: 'center',
   },
   bottomSubtitle: {
     fontSize: 11,
