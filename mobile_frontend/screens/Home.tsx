@@ -1877,10 +1877,64 @@ export default function HomeScreen() {
                     const raw = (m.rawStatus || '').toUpperCase();
                     const isPostponed = s === 'postponed' || raw === 'POSTPONED' || !!m.isPostponed || !!m.postponement?.is_postponed;
                     const isCompleted = !isPostponed && (s === 'completed' || raw === 'COMPLETED');
-                    const isCancelled = !isPostponed && (s === 'cancelled' || raw === 'CANCELLED' || raw === 'ABANDONED');
-                    const isFinished = !isPostponed && !isCompleted && !isCancelled && (s === 'finished' || raw === 'FINISHED');
-                    const isLive = !isPostponed && !isFinished && !isCompleted && !isCancelled && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
-                    const isUpcoming = !isPostponed && !isFinished && !isCompleted && !isCancelled && !isLive && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || raw === 'UPCOMING');
+                    const isAbandoned = !isPostponed && (s === 'abandoned' || raw === 'ABANDONED' || m.winner_id === 'ABANDONED' || (m.result && /\babandoned\b/i.test(String(m.result))));
+                    const isCancelled = !isPostponed && !isAbandoned && (s === 'cancelled' || raw === 'CANCELLED');
+                    const isFinished = !isPostponed && !isCompleted && !isAbandoned && !isCancelled && (s === 'finished' || raw === 'FINISHED');
+                    const isLive = !isPostponed && !isFinished && !isCompleted && !isAbandoned && !isCancelled && (s === 'live' || raw === 'LIVE' || raw === 'INNINGS_BREAK');
+                    const isUpcoming = !isPostponed && !isFinished && !isCompleted && !isAbandoned && !isCancelled && !isLive && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || raw === 'UPCOMING');
+
+                    // Dynamic result builder fallback for finished/completed/DLS/abandoned matches
+                    const parseScoreTuple = (scoreText: any) => {
+                      if (!scoreText || typeof scoreText !== 'string') return null;
+                      const match = scoreText.match(/^(\d+)\/(\d+)/);
+                      if (!match) return null;
+                      return { runs: Number(match[1]), wickets: Number(match[2]) };
+                    };
+                    const isDlsMatch = Boolean(
+                      m.isDlsApplied ||
+                      m.dls_applied ||
+                      m.dls?.is_dls_applied ||
+                      m.dls?.approved ||
+                      m.dls?.revised_target ||
+                      (m.result && /\bdls\b/i.test(String(m.result)))
+                    );
+                    let resolvedResult = m.result && !(isLive && /^postponed:/i.test(String(m.result).trim())) ? String(m.result).trim() : '';
+                    if (isAbandoned) {
+                      resolvedResult = resolvedResult && /abandon/i.test(resolvedResult) ? resolvedResult : (resolvedResult ? `Match Abandoned • ${resolvedResult}` : 'Match Abandoned');
+                    } else if ((isCompleted || isFinished) && !resolvedResult) {
+                      const sA = parseScoreTuple(m.scoreA);
+                      const sB = parseScoreTuple(m.scoreB);
+                      if (sA && sB) {
+                        const dlsTag = isDlsMatch ? ' (DLS method)' : '';
+                        const maxWkts = Math.max(1, Number(m.playersPerSide || 11) - 1);
+                        const chasingSide = (m.currentInningsNumber === 2 && m.battingTeamId === m.teamAId) ? 'A' : 'B';
+                        if (chasingSide === 'B') {
+                          const target = Number(m.dls?.revised_target || m.target || (sA.runs + 1));
+                          if (sB.runs >= target) {
+                            const wktsLeft = Math.max(1, maxWkts - sB.wickets);
+                            resolvedResult = `${m.teamB} won by ${wktsLeft} wicket${wktsLeft === 1 ? '' : 's'}${dlsTag}`;
+                          } else if (sA.runs > sB.runs) {
+                            const diff = sA.runs - sB.runs;
+                            resolvedResult = `${m.teamA} won by ${diff} run${diff === 1 ? '' : 's'}${dlsTag}`;
+                          } else {
+                            resolvedResult = `Match Tied${dlsTag}`;
+                          }
+                        } else {
+                          const target = Number(m.dls?.revised_target || m.target || (sB.runs + 1));
+                          if (sA.runs >= target) {
+                            const wktsLeft = Math.max(1, maxWkts - sA.wickets);
+                            resolvedResult = `${m.teamA} won by ${wktsLeft} wicket${wktsLeft === 1 ? '' : 's'}${dlsTag}`;
+                          } else if (sB.runs > sA.runs) {
+                            const diff = sB.runs - sA.runs;
+                            resolvedResult = `${m.teamB} won by ${diff} run${diff === 1 ? '' : 's'}${dlsTag}`;
+                          } else {
+                            resolvedResult = `Match Tied${dlsTag}`;
+                          }
+                        }
+                      }
+                    } else if (resolvedResult && isDlsMatch && !/\bdls\b/i.test(resolvedResult)) {
+                      resolvedResult = `${resolvedResult} (DLS method)`;
+                    }
 
                     const teamAShort = m.teamAShort || (m.teamA ? m.teamA.slice(0, 3).toUpperCase() : 'TMA');
                     const teamBShort = m.teamBShort || (m.teamB ? m.teamB.slice(0, 3).toUpperCase() : 'TMB');
@@ -1903,6 +1957,7 @@ export default function HomeScreen() {
                           isLive && styles.matchCardLive,
                           isUpcoming && styles.matchCardUpcoming,
                           (isCompleted || isFinished) && styles.matchCardResult,
+                          isAbandoned && { borderColor: '#cbd5e1', backgroundColor: '#f8fafc' },
                           isPostponed && { borderColor: '#f59e0b', backgroundColor: '#fffdf5' },
                           !isMobile && { flex: 1 },
                           isMobile && { width: '100%', minWidth: '100%', maxWidth: '100%' },
@@ -1936,6 +1991,18 @@ export default function HomeScreen() {
                               <View style={[styles.resultIndicatorPill, isSmallMobile && { paddingHorizontal: 7, paddingVertical: 2.5 }, { flexDirection: 'row', alignItems: 'center' }]}>
                                 <Ionicons name="checkmark-done-outline" size={11} color="#059669" style={{ marginRight: 3 }} />
                                 <Text style={[styles.resultIndicatorText, isSmallMobile && { fontSize: 9.5 }]}>FINISHED</Text>
+                              </View>
+                            ) : isAbandoned ? (
+                              <View
+                                style={[
+                                  styles.upcomingIndicatorPill,
+                                  { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
+                                  isSmallMobile && { paddingHorizontal: 7, paddingVertical: 2.5 },
+                                  { flexDirection: 'row', alignItems: 'center' }
+                                ]}
+                              >
+                                <Ionicons name="rainy-outline" size={11} color="#b91c1c" style={{ marginRight: 3 }} />
+                                <Text style={[styles.upcomingIndicatorText, { color: '#b91c1c' }, isSmallMobile && { fontSize: 9.5 }]}>ABANDONED</Text>
                               </View>
                             ) : (
                               <View
@@ -2159,10 +2226,19 @@ export default function HomeScreen() {
                               POSTPONED{m.postponement?.reason ? ` • ${m.postponement.reason}` : (m.postponementReason ? ` • ${m.postponementReason}` : (m.result ? ` • ${m.result}` : ' • Fixture Rescheduling in Progress'))}
                             </Text>
                           </View>
-                        ) : m.result && !(isLive && /^postponed:/i.test(String(m.result).trim())) ? (
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Ionicons name="trophy" size={12} color="#f5c43d" style={{ marginRight: 5 }} />
-                            <Text style={[styles.matchStatusNoteGold, isSmallMobile && { fontSize: 11 }]}>{m.result}</Text>
+                        ) : isAbandoned ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 }}>
+                            <Ionicons name="alert-circle-outline" size={13} color="#b91c1c" style={{ marginRight: 5, marginTop: 1, flexShrink: 0 }} />
+                            <Text style={[styles.matchStatusNote, { color: '#b91c1c', fontWeight: '700', fontStyle: 'normal', marginBottom: 0, flex: 1, flexShrink: 1 }, isSmallMobile && { fontSize: 11 }]}>
+                              {resolvedResult || 'Match Abandoned'}
+                            </Text>
+                          </View>
+                        ) : resolvedResult ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 }}>
+                            <Ionicons name="trophy" size={13} color="#059669" style={{ marginRight: 5, marginTop: 1, flexShrink: 0 }} />
+                            <Text style={[styles.matchStatusNoteGold, { color: '#047857', marginBottom: 0, flex: 1, flexShrink: 1 }, isSmallMobile && { fontSize: 11 }]}>
+                              {resolvedResult}
+                            </Text>
                           </View>
                         ) : isRain ? (
                           <View style={[styles.cardRainBanner, { flexDirection: 'row', alignItems: 'center' }, isSmallMobile && { paddingVertical: 6, paddingHorizontal: 8 }]}>
@@ -2193,10 +2269,10 @@ export default function HomeScreen() {
                             </Text>
                           </View>
                         ) : isFinished ? (
-                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                            <Ionicons name="checkmark-done-outline" size={12} color="#059669" style={{ marginRight: 4 }} />
-                            <Text style={[styles.matchStatusNote, { color: '#059669' }, isSmallMobile && { fontSize: 11 }]}>
-                              Match Finished • Scheduled date ({cleanDate}) ended
+                          <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 }}>
+                            <Ionicons name="checkmark-done-outline" size={13} color="#059669" style={{ marginRight: 5, marginTop: 1, flexShrink: 0 }} />
+                            <Text style={[styles.matchStatusNote, { color: '#059669', marginBottom: 0, flex: 1, flexShrink: 1 }, isSmallMobile && { fontSize: 11 }]}>
+                              Match Finished • No Result Recorded
                             </Text>
                           </View>
                         ) : isCancelled ? (

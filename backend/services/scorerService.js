@@ -557,8 +557,90 @@ class ScorerService {
       const isLive = statusUpper === 'LIVE' || statusUpper === 'INNINGS_BREAK';
       const isCompleted = statusUpper === 'COMPLETED';
       const isFinished = statusUpper === 'FINISHED';
-      const isCancelled = statusUpper === 'CANCELLED' || statusUpper === 'ABANDONED';
+      const isAbandoned = rawStatusUpper === 'ABANDONED' || statusUpper === 'ABANDONED' || m.winner_id === 'ABANDONED';
+      const isCancelled = !isAbandoned && (statusUpper === 'CANCELLED' || rawStatusUpper === 'CANCELLED');
       const isPostponed = statusUpper === 'POSTPONED';
+
+      const dlsState = m.dls || m.dls_info || {};
+      const isDlsApplied = Boolean(
+        m.dls_applied ||
+        dlsState.is_dls_applied ||
+        dlsState.approved ||
+        dlsState.revised_target ||
+        m.revised_target ||
+        m.dls_target ||
+        (m.result_summary && /\bdls\b/i.test(m.result_summary))
+      );
+
+      let computedResult = (m.result_summary && String(m.result_summary).trim()) ? String(m.result_summary).trim() : '';
+      if (isAbandoned) {
+        if (!computedResult || !/abandon/i.test(computedResult)) {
+          computedResult = computedResult ? `Match Abandoned • ${computedResult}` : 'Match Abandoned';
+        }
+      } else if (isCancelled) {
+        computedResult = computedResult || 'Match Cancelled';
+      } else if (isCompleted || isFinished) {
+        if (computedResult) {
+          if (isDlsApplied && !/\bdls\b/i.test(computedResult)) {
+            computedResult = `${computedResult} (DLS method)`;
+          }
+        } else if (inns && inns.length >= 2) {
+          const sortedInns = [...inns].sort((a, b) => (a.innings_number || 0) - (b.innings_number || 0));
+          const inn1 = sortedInns[0];
+          const inn2 = sortedInns[1];
+          const firstBatName = teamAIdSet.has(String(inn1.batting_team_id))
+            ? (teamA.name || m.team_a_name || m.team_a_id)
+            : (teamB.name || m.team_b_name || m.team_b_id);
+          const secondBatName = teamAIdSet.has(String(inn2.batting_team_id))
+            ? (teamA.name || m.team_a_name || m.team_a_id)
+            : (teamB.name || m.team_b_name || m.team_b_id);
+
+          const runs1 = Number(inn1.total_runs || 0);
+          const runs2 = Number(inn2.total_runs || 0);
+          const dlsSuffix = isDlsApplied ? ' (DLS method)' : '';
+
+          if (isDlsApplied) {
+            const revTarget = Number(dlsState.revised_target || m.revised_target || m.dls_target || inn2.target || (runs1 + 1));
+            const parScore = Number(dlsState.par_score ?? dlsState.current_par_score ?? (revTarget - 1));
+            if (runs2 >= revTarget) {
+              const maxWkts = Math.max(1, Number(m.players_per_side || 11) - 1);
+              const wktsLeft = Math.max(1, maxWkts - Number(inn2.wickets || 0));
+              computedResult = `${secondBatName} won by ${wktsLeft} wicket${wktsLeft === 1 ? '' : 's'} (DLS method)`;
+            } else if (runs2 > parScore) {
+              const margin = runs2 - parScore;
+              computedResult = `${secondBatName} won by ${margin} run${margin === 1 ? '' : 's'} (DLS method)`;
+            } else if (runs2 < parScore) {
+              const margin = parScore - runs2;
+              computedResult = `${firstBatName} won by ${margin} run${margin === 1 ? '' : 's'} (DLS method)`;
+            } else {
+              computedResult = 'Match Tied (DLS method)';
+            }
+          } else {
+            const target = Number(inn2.target || (runs1 + 1));
+            if (runs2 >= target) {
+              const maxWkts = Math.max(1, Number(m.players_per_side || 11) - 1);
+              const wktsLeft = Math.max(1, maxWkts - Number(inn2.wickets || 0));
+              computedResult = `${secondBatName} won by ${wktsLeft} wicket${wktsLeft === 1 ? '' : 's'}`;
+            } else if (runs1 > runs2) {
+              const margin = runs1 - runs2;
+              computedResult = `${firstBatName} won by ${margin} run${margin === 1 ? '' : 's'}`;
+            } else {
+              computedResult = 'Match Tied';
+            }
+          }
+        } else if (m.winner_id) {
+          if (m.winner_id === 'TIE' || m.winner_id === 'MATCH_TIED') {
+            computedResult = isDlsApplied ? 'Match Tied (DLS method)' : 'Match Tied';
+          } else if (m.winner_id === 'NO_RESULT') {
+            computedResult = 'No Result';
+          } else {
+            const winName = teamAIdSet.has(String(m.winner_id))
+              ? (teamA.name || m.team_a_name || m.team_a_id)
+              : (teamBIdSet.has(String(m.winner_id)) ? (teamB.name || m.team_b_name || m.team_b_id) : m.winner_id);
+            computedResult = `${winName} won${isDlsApplied ? ' (DLS method)' : ''}`;
+          }
+        }
+      }
 
       // Fetch latest delivery & live crease (current batters & bowler) for live match telemetry
       let lastDelivery = null;
@@ -656,8 +738,11 @@ class ScorerService {
         venue_maps_url: m.venue_maps_url || (m.venue ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.venue + (m.venue.toLowerCase().includes('virudhunagar') ? '' : ', Virudhunagar'))}` : 'https://www.google.com/maps/search/?api=1&query=Kamarajar+District+Stadium+Virudhunagar'),
         format: m.match_type || 'T20',
         overs: tournamentOversMap[m.tournament_id] || tournamentOversMap[String(m.tournament_name || '').toLowerCase().trim()] || m.overs_per_side || 20,
-        rawStatus: statusUpper,
-        status: isLive ? 'Live' : (isCompleted ? 'Completed' : (isFinished ? 'Finished' : (isCancelled ? 'Cancelled' : (isPostponed ? 'Postponed' : 'Upcoming')))),
+        rawStatus: isAbandoned ? 'ABANDONED' : statusUpper,
+        status: isLive ? 'Live' : (isCompleted ? 'Completed' : (isFinished ? 'Finished' : (isAbandoned ? 'Abandoned' : (isCancelled ? 'Cancelled' : (isPostponed ? 'Postponed' : 'Upcoming'))))),
+        isDlsApplied,
+        dls: m.dls || m.dls_info || null,
+        playersPerSide: m.players_per_side || 11,
         isPostponed,
         postponement: m.postponement || null,
         postponementReason: m.postponement?.reason || null,
@@ -676,7 +761,7 @@ class ScorerService {
         currentBatters,
         currentBowler,
         currentInningsNumber,
-        result: m.result_summary,
+        result: computedResult || m.result_summary || null,
         playerOfTheMatch: m.potm_player_name || m.player_of_match || m.man_of_the_match || null,
         player_of_match: m.potm_player_name || m.player_of_match || m.man_of_match || null,
         assigned_scorer_id: m.assigned_scorer_id || '',
