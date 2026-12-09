@@ -1850,50 +1850,39 @@ class AdminDashboardController {
       const [teams, teamRegs] = await Promise.all([
         db.models.Team.find({})
           .select('id team_id name team_name short_name city taluk coach_name status')
-          .sort({ name: 1 })
           .lean(),
-        db.models.TeamRegistration.find({ status: { $ne: 'REJECTED' } })
+        db.models.TeamRegistration.find({ status: { $in: ['APPROVED', 'ACTIVE', 'Approved', 'Active'] } })
           .select('id team_name city taluk coach_name status players')
           .sort({ team_name: 1 })
           .lean()
       ]);
 
+      // Use TeamRegistration as the single source of truth so Player Registration & Assign Team
+      // always match the exact teams in Team Registrations (no orphan/stale Team records).
+      const teamMetaByName = new Map();
+      (teams || []).forEach((t) => {
+        const name = (t.name || t.team_name || '').trim().toLowerCase();
+        if (name) teamMetaByName.set(name, t);
+      });
+
       const teamById = new Map();
       const seenNames = new Set();
 
-      (teams || []).forEach((t) => {
-        const name = (t.name || t.team_name || '').trim();
-        if (!name) return;
-        const key = String(t.id || t.team_id);
-        teamById.set(key, {
-          id: t.id,
-          teamId: t.team_id || t.id,
-          name,
-          shortName: t.short_name || name.slice(0, 3).toUpperCase(),
-          city: t.city || 'Virudhunagar',
-          taluk: t.taluk || t.city || 'Virudhunagar',
-          coachName: t.coach_name || '',
-          status: (t.status || 'ACTIVE').toUpperCase()
-        });
-        seenNames.add(name.toLowerCase());
-      });
-
       (teamRegs || []).forEach((tr) => {
         const name = (tr.team_name || '').trim();
-        if (!name) return;
-        if (!teamById.has(String(tr.id)) && !seenNames.has(name.toLowerCase())) {
-          teamById.set(String(tr.id), {
-            id: tr.id,
-            teamId: tr.id,
-            name,
-            shortName: name.slice(0, 3).toUpperCase(),
-            city: tr.city || 'Virudhunagar',
-            taluk: tr.taluk || tr.city || 'Virudhunagar',
-            coachName: tr.coach_name || '',
-            status: (tr.status || 'PENDING').toUpperCase()
-          });
-          seenNames.add(name.toLowerCase());
-        }
+        if (!name || seenNames.has(name.toLowerCase())) return;
+        const meta = teamMetaByName.get(name.toLowerCase());
+        teamById.set(String(tr.id), {
+          id: tr.id,
+          teamId: tr.id,
+          name,
+          shortName: meta?.short_name || name.slice(0, 3).toUpperCase(),
+          city: tr.city || meta?.city || 'Virudhunagar',
+          taluk: tr.taluk || tr.city || meta?.taluk || 'Virudhunagar',
+          coachName: tr.coach_name || meta?.coach_name || '',
+          status: (tr.status || 'PENDING').toUpperCase()
+        });
+        seenNames.add(name.toLowerCase());
       });
 
       let list = Array.from(teamById.values());
