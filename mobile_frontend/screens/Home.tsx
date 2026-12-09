@@ -2440,6 +2440,30 @@ export default function HomeScreen() {
                     ? [{ key: 'overall', name: 'STANDINGS', rows: rawFallbackList.filter(matchesTeamQuery) }]
                     : []);
 
+              // Dynamic pagination: 1 group per page when multi-group, else 8 teams per page
+              const STANDINGS_ROWS_PER_PAGE = 8;
+              const isMultiGroup = groupsToRender.length > 1;
+              const totalStandingsPages = isMultiGroup
+                ? groupsToRender.length
+                : Math.max(1, Math.ceil((groupsToRender[0]?.rows.length || 0) / STANDINGS_ROWS_PER_PAGE));
+              const safeStandingsPage = Math.min(Math.max(1, standingsPage), totalStandingsPages);
+
+              const pagedGroups = isMultiGroup
+                ? [groupsToRender[safeStandingsPage - 1]].filter(Boolean)
+                : groupsToRender.map((g) => ({
+                    ...g,
+                    rows: g.rows.slice(
+                      (safeStandingsPage - 1) * STANDINGS_ROWS_PER_PAGE,
+                      safeStandingsPage * STANDINGS_ROWS_PER_PAGE
+                    )
+                  }));
+
+              const paginationTotalItems = isMultiGroup
+                ? groupsToRender.length
+                : (groupsToRender[0]?.rows.length || 0);
+              const paginationPageSize = isMultiGroup ? 1 : STANDINGS_ROWS_PER_PAGE;
+              const paginationItemLabel = isMultiGroup ? 'groups' : 'teams';
+
               return (
                 <View style={{ width: '100%', gap: 18 }}>
                   {isLoadingPointsTable ? (
@@ -2456,105 +2480,121 @@ export default function HomeScreen() {
                         Points table will update automatically once teams and matches are recorded in this tournament.
                       </Text>
                     </View>
-                  ) : groupsToRender.map((grp) => (
-                    <View key={grp.key} style={{ width: '100%' }}>
-                      {isMobile ? (
-                        <View style={styles.mobileStandingsBox}>
-                          <View style={{ backgroundColor: '#0e184e', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, marginBottom: 8 }}>
-                            <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 12.5, textAlign: 'center', letterSpacing: 0.8 }}>{grp.name}</Text>
-                          </View>
-                          {grp.rows.map((row: any, idx: number) => {
-                            const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, idx);
-                            return (
-                              <View key={row.team_id || row.teamId || idx} style={[styles.mobileStandingsCard, standNum <= 2 && styles.mobileStandingsCardQualified]}>
-                                <View style={styles.mobileStandingsCardTop}>
-                                  <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
-                                    <View style={[styles.rankBadge, standNum === 1 ? styles.rankBadgeGold : standNum === 2 ? styles.rankBadgeSilver : standNum === 3 ? styles.rankBadgeBronze : null, { marginRight: 8, width: 24, height: 24, borderRadius: 12 }]}>
-                                      <Text style={styles.rankBadgeText}>{standNum}</Text>
-                                    </View>
-                                    <Text style={styles.pointsTeamName} numberOfLines={2}>{teamTitle}</Text>
-                                  </View>
-                                  <View style={styles.mobilePtsBadge}>
-                                    <Text style={styles.mobilePtsBadgeNum}>{pPts}</Text>
-                                    <Text style={styles.mobilePtsBadgeLabel}>PTS</Text>
-                                  </View>
-                                </View>
-                                <View style={styles.mobileStandingsCardDivider} />
-                                <View style={[styles.mobileStandingsCardStatsRow, { flexWrap: 'wrap', gap: 8 }]}>
-                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>P</Text><Text style={styles.mobileStatVal}>{pPlayed}</Text></View>
-                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>W</Text><Text style={[styles.mobileStatVal, { color: '#16a34a', fontWeight: '800' }]}>{pWon}</Text></View>
-                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>L</Text><Text style={[styles.mobileStatVal, { color: '#dc2626' }]}>{pLost}</Text></View>
-                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>T</Text><Text style={styles.mobileStatVal}>{pTied}</Text></View>
-                                  <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>NR</Text><Text style={styles.mobileStatVal}>{pNr}</Text></View>
-                                </View>
-                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
-                                  <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>FOR: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{forStr}</Text></Text>
-                                  <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>AGAINST: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{againstStr}</Text></Text>
-                                  <Text style={{ fontSize: 11, color: '#0284c7', fontWeight: '800' }}>NRR: {pNrr}</Text>
-                                </View>
+                  ) : (
+                    <>
+                      {pagedGroups.map((grp) => (
+                        <View key={grp.key} style={{ width: '100%' }}>
+                          {isMobile ? (
+                            <View style={styles.mobileStandingsBox}>
+                              <View style={{ backgroundColor: '#0e184e', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, marginBottom: 8 }}>
+                                <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 12.5, textAlign: 'center', letterSpacing: 0.8 }}>{grp.name}</Text>
                               </View>
-                            );
-                          })}
-                        </View>
-                      ) : (
-                        <View style={{ width: '100%' }}>
-                          <View style={{ marginBottom: 8, paddingHorizontal: 4, alignItems: 'center' }}>
-                            <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0e184e', letterSpacing: 1, textAlign: 'center' }}>{grp.name}</Text>
-                          </View>
-                          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1, width: '100%' }}>
-                            <View style={styles.tableBox}>
-                              <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0 }]}>
-                                <Text style={[styles.tableTh, { flex: 1.8, minWidth: 180, color: '#ffffff' }]}>TEAM</Text>
-                                <Text style={[styles.tableTh, { width: 82, textAlign: 'center', color: '#ffffff' }]}>POSITION</Text>
-                                <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>P</Text>
-                                <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>W</Text>
-                                <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>L</Text>
-                                <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>T</Text>
-                                <Text style={[styles.tableTh, { flex: 0.65, minWidth: 46, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
-                                <Text style={[styles.tableTh, { flex: 1.05, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
-                                <Text style={[styles.tableTh, { flex: 1.05, minWidth: 95, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
-                                <Text style={[styles.tableTh, { flex: 0.85, minWidth: 76, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
-                                <Text style={[styles.tableTh, { flex: 0.75, minWidth: 68, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
-                              </View>
-
                               {grp.rows.map((row: any, idx: number) => {
-                                const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, idx);
+                                const rowOffset = isMultiGroup ? 0 : (safeStandingsPage - 1) * STANDINGS_ROWS_PER_PAGE;
+                                const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, rowOffset + idx);
                                 return (
-                                  <View
-                                    key={row.team_id || row.teamId || idx}
-                                    style={[
-                                      styles.tableRow,
-                                      idx % 2 === 1 && styles.tableRowAlt,
-                                    ]}
-                                  >
-                                    <View style={{ flex: 1.8, minWidth: 180, flexDirection: 'row', alignItems: 'center' }}>
-                                      {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
-                                        <Image
-                                          source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
-                                          style={{ width: 22, height: 22, borderRadius: 4, marginRight: 8, resizeMode: 'cover' }}
-                                        />
-                                      ) : null}
-                                      <Text style={[styles.pointsTeamName, { textTransform: 'uppercase' }]} numberOfLines={1}>{teamTitle}</Text>
+                                  <View key={row.team_id || row.teamId || idx} style={[styles.mobileStandingsCard, standNum <= 2 && styles.mobileStandingsCardQualified]}>
+                                    <View style={styles.mobileStandingsCardTop}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
+                                        <View style={[styles.rankBadge, standNum === 1 ? styles.rankBadgeGold : standNum === 2 ? styles.rankBadgeSilver : standNum === 3 ? styles.rankBadgeBronze : null, { marginRight: 8, width: 24, height: 24, borderRadius: 12 }]}>
+                                          <Text style={styles.rankBadgeText}>{standNum}</Text>
+                                        </View>
+                                        <Text style={styles.pointsTeamName} numberOfLines={2}>{teamTitle}</Text>
+                                      </View>
+                                      <View style={styles.mobilePtsBadge}>
+                                        <Text style={styles.mobilePtsBadgeNum}>{pPts}</Text>
+                                        <Text style={styles.mobilePtsBadgeLabel}>PTS</Text>
+                                      </View>
                                     </View>
-                                    <Text style={[styles.tableTd, { width: 82, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
-                                    <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pPlayed}</Text>
-                                    <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
-                                    <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pLost}</Text>
-                                    <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pTied}</Text>
-                                    <Text style={[styles.tableTd, { flex: 0.65, minWidth: 46, textAlign: 'center' }]}>{pNr}</Text>
-                                    <Text style={[styles.tableTd, { flex: 1.05, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
-                                    <Text style={[styles.tableTd, { flex: 1.05, minWidth: 95, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
-                                    <Text style={[styles.tableTd, { flex: 0.85, minWidth: 76, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
-                                    <Text style={[styles.tableTd, { flex: 0.75, minWidth: 68, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                    <View style={styles.mobileStandingsCardDivider} />
+                                    <View style={[styles.mobileStandingsCardStatsRow, { flexWrap: 'wrap', gap: 8 }]}>
+                                      <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>P</Text><Text style={styles.mobileStatVal}>{pPlayed}</Text></View>
+                                      <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>W</Text><Text style={[styles.mobileStatVal, { color: '#16a34a', fontWeight: '800' }]}>{pWon}</Text></View>
+                                      <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>L</Text><Text style={[styles.mobileStatVal, { color: '#dc2626' }]}>{pLost}</Text></View>
+                                      <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>T</Text><Text style={styles.mobileStatVal}>{pTied}</Text></View>
+                                      <View style={styles.mobileStandingsStatItem}><Text style={styles.mobileStatLabel}>NR</Text><Text style={styles.mobileStatVal}>{pNr}</Text></View>
+                                    </View>
+                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+                                      <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>FOR: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{forStr}</Text></Text>
+                                      <Text style={{ fontSize: 11, color: '#475569', fontWeight: '600' }}>AGAINST: <Text style={{ color: '#0f172a', fontWeight: '700' }}>{againstStr}</Text></Text>
+                                      <Text style={{ fontSize: 11, color: '#0284c7', fontWeight: '800' }}>NRR: {pNrr}</Text>
+                                    </View>
                                   </View>
                                 );
                               })}
                             </View>
-                          </ScrollView>
+                          ) : (
+                            <View style={{ width: '100%' }}>
+                              <View style={{ marginBottom: 8, paddingHorizontal: 4, alignItems: 'center' }}>
+                                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0e184e', letterSpacing: 1, textAlign: 'center' }}>{grp.name}</Text>
+                              </View>
+                              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                                <View style={[styles.tableBox, { minWidth: 840, width: '100%' }]}>
+                                  <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0 }]}>
+                                    <Text style={[styles.tableTh, { flex: 2.2, minWidth: 200, paddingRight: 8, color: '#ffffff' }]}>TEAM</Text>
+                                    <Text style={[styles.tableTh, { width: 82, textAlign: 'center', color: '#ffffff' }]}>POSITION</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>P</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>W</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>L</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>T</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 44, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
+                                    <Text style={[styles.tableTh, { flex: 1.0, minWidth: 90, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
+                                    <Text style={[styles.tableTh, { flex: 1.0, minWidth: 90, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.85, minWidth: 74, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.75, minWidth: 68, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
+                                  </View>
+
+                                  {grp.rows.map((row: any, idx: number) => {
+                                    const rowOffset = isMultiGroup ? 0 : (safeStandingsPage - 1) * STANDINGS_ROWS_PER_PAGE;
+                                    const { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts } = computeRowMetrics(row, rowOffset + idx);
+                                    return (
+                                      <View
+                                        key={row.team_id || row.teamId || idx}
+                                        style={[
+                                          styles.tableRow,
+                                          idx % 2 === 1 && styles.tableRowAlt,
+                                        ]}
+                                      >
+                                        <View style={{ flex: 2.2, minWidth: 200, paddingRight: 8, flexDirection: 'row', alignItems: 'center' }}>
+                                          {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
+                                            <Image
+                                              source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
+                                              style={{ width: 22, height: 22, borderRadius: 4, marginRight: 8, resizeMode: 'cover' }}
+                                            />
+                                          ) : null}
+                                          <Text style={[styles.pointsTeamName, { textTransform: 'uppercase', flex: 1 }]} numberOfLines={1}>{teamTitle}</Text>
+                                        </View>
+                                        <Text style={[styles.tableTd, { width: 82, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pPlayed}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pLost}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pTied}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 44, textAlign: 'center' }]}>{pNr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 1.0, minWidth: 90, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 1.0, minWidth: 90, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.85, minWidth: 74, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.75, minWidth: 68, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                      </View>
+                                    );
+                                  })}
+                                </View>
+                              </ScrollView>
+                            </View>
+                          )}
                         </View>
-                      )}
-                    </View>
-                  ))}
+                      ))}
+
+                      <BootstrapPagination
+                        currentPage={safeStandingsPage}
+                        totalPages={totalStandingsPages}
+                        onPageChange={(page) => setStandingsPage(page)}
+                        totalItems={paginationTotalItems}
+                        pageSize={paginationPageSize}
+                        itemLabel={paginationItemLabel}
+                        style={{ marginTop: 4 }}
+                      />
+                    </>
+                  )}
                 </View>
               );
             })()}
