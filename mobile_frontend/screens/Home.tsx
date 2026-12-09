@@ -324,8 +324,14 @@ export default function HomeScreen() {
   const [contactInfo, setContactInfo] = useState<{ address: string; phone: string; email: string }>({
     address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
     phone: '+91 94430 12345 / 04562 245678',
-    email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+    email: 'secretary@cfvd-cricket.org'
   });
+  const [highlightsAds, setHighlightsAds] = useState<Array<{ id: string; lang: 'TA' | 'EN'; text: string; expiresAt?: string | null }>>([
+    { id: 'ad-ta-1', lang: 'TA', text: '📢 விருதுநகர் மாவட்ட கிரிக்கெட் சம்மேளனம் (CFVD) — 2026 மாவட்ட கிரிக்கெட் லீக் அணிகள் & வீரர்கள் பதிவு நடைபெறுகிறது! விளம்பரம் & ஸ்பான்சர்ஷிப் தொடர்புக்கு CFVD அலுவலகத்தை அணுகவும்' },
+    { id: 'ad-en-1', lang: 'EN', text: '📢 CFVD Official District Cricket League 2026 — Team & Player Registrations Open! Contact CFVD Office for Match Sponsorship & Advertising' },
+    { id: 'ad-ta-2', lang: 'TA', text: '🏏 CFVD நேரடி ஸ்கோர்கார்டு & போட்டி ஒளிபரப்பில் உங்கள் நிறுவனத்தை விளம்பரப்படுத்துங்கள் • அங்கீகரிக்கப்பட்ட ஸ்கோரர்கள், நடுவர்கள் & மைதானங்கள்' },
+    { id: 'ad-en-2', lang: 'EN', text: '🏏 Promote Your Brand on CFVD Live Scorecards & Match Broadcasts • Accredited Scorers, Umpires & Official Grounds Available' },
+  ]);
 
   // Contact Secretariat / Inquiry Form State
   const [inquiryFullName, setInquiryFullName] = useState('');
@@ -427,8 +433,19 @@ export default function HomeScreen() {
           setContactInfo({
             address: data.config.address || 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
             phone: data.config.phone || '+91 94430 12345 / 04562 245678',
-            email: data.config.email || 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+            email: (data.config.email || 'secretary@cfvd-cricket.org')
+              .replace(/info@cfvd-cricket\.org\s*\/\s*/gi, '')
+              .trim() || 'secretary@cfvd-cricket.org'
           });
+        }
+      })
+      .catch(() => {});
+
+    fetch(`${API_URL}/portal/highlights-ads`)
+      .then(r => r.json())
+      .then(data => {
+        if (mounted && data?.success && Array.isArray(data.ads) && data.ads.length > 0) {
+          setHighlightsAds(data.ads);
         }
       })
       .catch(() => {});
@@ -533,7 +550,7 @@ export default function HomeScreen() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // State: Match Centre Filter & Pagination
-  const [matchFilter, setMatchFilter] = useState<'all' | 'live' | 'upcoming' | 'postponed' | 'results'>('all');
+  const [matchFilter, setMatchFilter] = useState<'all' | 'results'>('all');
   const [matchCompetitionFilter, setMatchCompetitionFilter] = useState<string>('all');
   const [matchTeamFilter, setMatchTeamFilter] = useState<string>('all');
   const [matchPage, setMatchPage] = useState<number>(1);
@@ -560,6 +577,7 @@ export default function HomeScreen() {
     selectedId: string;
     onSelect: (id: string) => void;
   } | null>(null);
+  const [dropdownSearch, setDropdownSearch] = useState<string>('');
   const PERF_PER_PAGE = 8;
 
   const renderSelectBox = (
@@ -573,7 +591,10 @@ export default function HomeScreen() {
     return (
       <TouchableOpacity
         activeOpacity={0.8}
-        onPress={() => setActiveDropdown({ title: prefix, options, selectedId, onSelect })}
+        onPress={() => {
+          setDropdownSearch('');
+          setActiveDropdown({ title: prefix, options, selectedId, onSelect });
+        }}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
@@ -1076,12 +1097,12 @@ export default function HomeScreen() {
   const milestoneTypeOrder: Record<string, number> = {
     century: 1,
     five_wkts: 2,
-    top_scorer: 3,
-    top_wicket_taker: 4,
-    highest_sr: 5,
-    best_economy: 6,
-    highest_score: 7,
-    best_bowler: 8,
+    best_bowler: 3,
+    highest_score: 4,
+    top_scorer: 5,
+    top_wicket_taker: 6,
+    highest_sr: 7,
+    best_economy: 8,
   };
 
   const getMilestoneSortKey = (p: any) => {
@@ -1119,7 +1140,7 @@ export default function HomeScreen() {
 
       let matchesCategory = true;
       if (playerFilter === 'century') {
-        matchesCategory = p.milestoneType === 'century' || hundreds > 0 || hs >= 100;
+        matchesCategory = p.milestoneType === 'century' || (!p.milestoneType && (hundreds > 0 || hs >= 100));
       } else if (playerFilter !== 'all') {
         matchesCategory = p.milestoneType === playerFilter;
       }
@@ -1164,7 +1185,7 @@ export default function HomeScreen() {
           if (category === 'tournaments') {
             scrollToSection('tournaments');
           } else if (category === 'fixtures') {
-            setMatchFilter('upcoming');
+            setMatchFilter('all');
             setMatchPage(1);
             scrollToSection('matchCentre');
           } else if (category === 'results') {
@@ -1269,38 +1290,113 @@ export default function HomeScreen() {
                 <Text style={styles.liveTickerBadgeText}>{liveM ? 'LIVE' : 'HIGHLIGHTS'}</Text>
               </View>
 
-              {/* Marquee Updates Content */}
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={styles.liveTickerScrollView}
-                contentContainerStyle={styles.liveTickerScrollContent}
-              >
-                <TouchableOpacity
-                  onPress={() => {
-                    if (liveM) handleOpenScorecard(liveM);
-                    else if (lastCompletedMatch) handleOpenScorecard(lastCompletedMatch);
-                    else if (publicMatches[0]) handleOpenScorecard(publicMatches[0]);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.liveTickerText}>
-                    {liveM ? (
-                      <Text style={styles.tickerMatchHighlight}>
-                        {`LIVE: ${liveM.teamA} ${liveM.scoreA || ''} vs ${liveM.teamB}${liveM.scoreB && liveM.scoreB !== 'Yet to bat' ? ' ' + liveM.scoreB : ' (Yet to bat)'} — ${liveM.current_innings_number === 2 ? '2nd Innings in Progress' : '1st Innings in Progress'}`}
+              {/* Marquee Updates Content (Match Highlight + Bilingual Tamil & English Advertisements) */}
+              {(() => {
+                const nowMs = Date.now();
+                const bilingualAds = highlightsAds.filter(ad => {
+                  if (!ad.expiresAt) return true;
+                  const expMs = new Date(ad.expiresAt).getTime();
+                  return Number.isNaN(expMs) || expMs > nowMs;
+                });
+
+                const renderTickerSegment = (copyKey: string) => (
+                  <View key={copyKey} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, paddingRight: 36 }}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        if (liveM) handleOpenScorecard(liveM);
+                        else if (lastCompletedMatch) handleOpenScorecard(lastCompletedMatch);
+                        else if (publicMatches[0]) handleOpenScorecard(publicMatches[0]);
+                      }}
+                      activeOpacity={0.8}
+                      style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}
+                    >
+                      <Text numberOfLines={1} style={[styles.liveTickerText, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}>
+                        {liveM ? (
+                          <Text style={styles.tickerMatchHighlight}>
+                            {`LIVE: ${liveM.teamA} ${liveM.scoreA || ''} vs ${liveM.teamB}${liveM.scoreB && liveM.scoreB !== 'Yet to bat' ? ' ' + liveM.scoreB : ' (Yet to bat)'} — ${liveM.current_innings_number === 2 ? '2nd Innings in Progress' : '1st Innings in Progress'}`}
+                          </Text>
+                        ) : lastCompletedMatch ? (
+                          <>
+                            <Text style={styles.tickerPrefix}>{lastCompletedMatch.teamA} vs {lastCompletedMatch.teamB}:</Text>
+                            <Text style={styles.tickerMatchHighlight}>{` ${lastCompletedMatch.scoreA || ''} vs ${lastCompletedMatch.scoreB || ''}`}</Text>
+                            {` — ${lastCompletedMatch.result || lastCompletedMatch.result_summary || 'Match Concluded'}`}
+                          </>
+                        ) : (
+                          <Text style={styles.tickerPrefix}>Official Match Highlights • Cricket Federation of Virudhunagar District</Text>
+                        )}
                       </Text>
-                    ) : lastCompletedMatch ? (
-                      <>
-                        <Text style={styles.tickerPrefix}>{lastCompletedMatch.teamA} vs {lastCompletedMatch.teamB}:</Text>
-                        <Text style={styles.tickerMatchHighlight}>{` ${lastCompletedMatch.scoreA || ''} vs ${lastCompletedMatch.scoreB || ''}`}</Text>
-                        {` — ${lastCompletedMatch.result || lastCompletedMatch.result_summary || 'Match Concluded'}`}
-                      </>
-                    ) : (
-                      <Text style={styles.tickerPrefix}>Official Match Highlights • Cricket Federation of Virudhunagar District</Text>
-                    )}
-                  </Text>
-                </TouchableOpacity>
-              </ScrollView>
+                    </TouchableOpacity>
+
+                    {bilingualAds.map((ad, adIdx) => (
+                      <View key={`${copyKey}-ad-${adIdx}`} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0 }}>
+                        <Text style={{ color: '#D97706', marginHorizontal: 14, fontWeight: '900', fontSize: 12 }}>•</Text>
+                        <View style={{
+                          backgroundColor: ad.lang === 'TA' ? '#FEF3C7' : '#EFF6FF',
+                          borderColor: ad.lang === 'TA' ? '#FDE68A' : '#BFDBFE',
+                          borderWidth: 1,
+                          borderRadius: 4,
+                          paddingHorizontal: 5,
+                          paddingVertical: 1,
+                          marginRight: 6,
+                          flexShrink: 0,
+                        }}>
+                          <Text style={{
+                            fontSize: 9.5,
+                            fontWeight: '800',
+                            color: ad.lang === 'TA' ? '#92400E' : '#1E40AF',
+                            ...(Platform.OS === 'web' && ad.lang === 'TA' ? { fontFamily: '"Noto Sans Tamil", "Lohit Tamil", sans-serif' } : {}),
+                          }}>
+                            {ad.lang === 'TA' ? 'தமிழ்' : 'EN AD'}
+                          </Text>
+                        </View>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.liveTickerText,
+                            { color: '#1E293B', fontWeight: '600' },
+                            Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any),
+                            Platform.OS === 'web' && ad.lang === 'TA' && ({ fontFamily: '"Noto Sans Tamil", "Lohit Tamil", sans-serif' } as any),
+                          ]}
+                        >
+                          {ad.text}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                );
+
+                if (Platform.OS === 'web') {
+                  return (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      style={styles.liveTickerScrollView}
+                      contentContainerStyle={{ flexDirection: 'row', alignItems: 'center' }}
+                    >
+                      <View
+                        style={{ flexDirection: 'row', alignItems: 'center', width: 'max-content' as any }}
+                        {...({
+                          className: `cfvd-ticker-track${tickerPaused || reducedMotion ? ' cfvd-ticker-paused' : ''}`,
+                        } as any)}
+                      >
+                        {renderTickerSegment('copy-a')}
+                        {!reducedMotion && renderTickerSegment('copy-b')}
+                      </View>
+                    </ScrollView>
+                  );
+                }
+
+                return (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.liveTickerScrollView}
+                    contentContainerStyle={styles.liveTickerScrollContent}
+                  >
+                    {renderTickerSegment('native')}
+                  </ScrollView>
+                );
+              })()}
 
             </View>
           </View>
@@ -1329,27 +1425,34 @@ export default function HomeScreen() {
           />
 
           <View style={[styles.container, containerResponsiveStyle, styles.oasoHeroContainer]}>
+            {/* Overline Badge — full-width container so it stays single-line with a large bold font */}
+            <View style={[
+              styles.oasoOverlineBadge,
+              { backgroundColor: PORTAL_COLORS.yellowSoft, borderColor: PORTAL_COLORS.border, alignSelf: isMobile ? 'center' : 'flex-start', maxWidth: '100%' },
+              isMobile && { justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, gap: 6 }
+            ]}>
+              <View style={[styles.oasoPulseGoldDot, { backgroundColor: PORTAL_COLORS.yellow, flexShrink: 0 }]} />
+              <Text
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={[
+                  styles.oasoOverlineText,
+                  { color: PORTAL_COLORS.yellowDarkText, fontFamily: PORTAL_FONTS.heading, fontWeight: '900', flexShrink: 1 },
+                  Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any),
+                  isTablet && { fontSize: 19, lineHeight: 24, letterSpacing: 0.9 },
+                  isMobile && { textAlign: 'center', fontSize: 14, lineHeight: 20, letterSpacing: 0.6 },
+                  isSmallMobile && { fontSize: 11.5, lineHeight: 16, letterSpacing: 0.4 },
+                  isTinyMobile && { fontSize: 10, lineHeight: 15, letterSpacing: 0.3 },
+                ]}
+              >
+                CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
+              </Text>
+            </View>
+
             <View style={[styles.oasoHeroRow, isMobile && styles.oasoHeroRowMobile]}>
               
               {/* Left Column: Bold Headline & Actions */}
               <View style={[styles.oasoHeroContentCol, isMobile && styles.oasoHeroContentColMobile]}>
-                
-                {/* Overline Badge */}
-                <View style={[
-                  styles.oasoOverlineBadge,
-                  { backgroundColor: PORTAL_COLORS.yellowSoft, borderColor: PORTAL_COLORS.border },
-                  isMobile && { alignSelf: 'center', flexWrap: 'wrap', justifyContent: 'center', maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 6, gap: 6 }
-                ]}>
-                  <View style={[styles.oasoPulseGoldDot, { backgroundColor: PORTAL_COLORS.yellow }]} />
-                  <Text style={[
-                    styles.oasoOverlineText,
-                    { color: PORTAL_COLORS.yellowDarkText, fontFamily: PORTAL_FONTS.heading, fontWeight: '900' },
-                    isMobile && { textAlign: 'center', flexShrink: 1, fontSize: 16, lineHeight: 22 },
-                    isSmallMobile && { fontSize: 14, lineHeight: 20 }
-                  ]}>
-                    CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
-                  </Text>
-                </View>
 
                 {/* Word-by-word Hero Headline */}
                 <View style={{ marginBottom: 14 }}>
@@ -1699,8 +1802,6 @@ export default function HomeScreen() {
                   <View style={[styles.filterTabsRow, isSmallMobile && { gap: 6, marginBottom: 10 }, { marginBottom: 10 }]}>
                     {[
                       { id: 'all', short: `All (${baseFilteredMatches.length})`, full: `All Matches (${baseFilteredMatches.length})`, icon: 'grid-outline' },
-                      { id: 'live', short: `Live (${liveCount})`, full: `Live Matches (${liveCount})`, icon: 'ellipse', iconColor: '#ef4444' },
-                      { id: 'upcoming', short: `Upcoming (${upcomingCount})`, full: `Upcoming Fixtures (${upcomingCount})`, icon: 'calendar-outline' },
                       { id: 'results', short: `Results (${resultsCount})`, full: `Recent Results (${resultsCount})`, icon: 'flag-outline' }
                     ].map(f => (
                       <TouchableOpacity
@@ -1719,8 +1820,8 @@ export default function HomeScreen() {
                           {f.icon && (
                             <Ionicons
                               name={f.icon as any}
-                              size={f.id === 'live' ? 8 : 12}
-                              color={matchFilter === f.id ? '#ffffff' : (f.iconColor || '#64748b')}
+                              size={12}
+                              color={matchFilter === f.id ? '#ffffff' : '#64748b'}
                               style={{ marginRight: 5 }}
                             />
                           )}
@@ -1830,9 +1931,6 @@ export default function HomeScreen() {
                 const isFinished = !isPostponed && !isCompleted && !isCancelled && !isLive && (s === 'finished' || raw === 'FINISHED');
                 const isUpcoming = !isPostponed && !isCompleted && !isCancelled && !isLive && !isFinished && (s === 'upcoming' || s === 'scheduled' || raw === 'SCHEDULED' || raw === 'UPCOMING');
 
-                if (matchFilter === 'live') return isLive;
-                if (matchFilter === 'upcoming') return isUpcoming;
-                if (matchFilter === 'postponed') return isPostponed;
                 if (matchFilter === 'results') return isCompleted || isCancelled || isFinished;
                 return true;
               });
@@ -1930,6 +2028,15 @@ export default function HomeScreen() {
                           } else {
                             resolvedResult = `Match Tied${dlsTag}`;
                           }
+                        }
+                      } else if (m.winner_id) {
+                        if (m.winner_id === 'TIE' || m.winner_id === 'MATCH_TIED') {
+                          resolvedResult = `Match Tied${isDlsMatch ? ' (DLS method)' : ''}`;
+                        } else if (m.winner_id === 'NO_RESULT') {
+                          resolvedResult = 'No Result';
+                        } else {
+                          const winTeam = m.winner_id === m.teamAId ? m.teamA : (m.winner_id === m.teamBId ? m.teamB : m.winner_id);
+                          resolvedResult = `${winTeam} won${m.is_walkover ? ' (Walkover)' : ''}${isDlsMatch ? ' (DLS method)' : ''}`;
                         }
                       }
                     } else if (resolvedResult && isDlsMatch && !/\bdls\b/i.test(resolvedResult)) {
@@ -2272,7 +2379,7 @@ export default function HomeScreen() {
                           <View style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 10 }}>
                             <Ionicons name="checkmark-done-outline" size={13} color="#059669" style={{ marginRight: 5, marginTop: 1, flexShrink: 0 }} />
                             <Text style={[styles.matchStatusNote, { color: '#059669', marginBottom: 0, flex: 1, flexShrink: 1 }, isSmallMobile && { fontSize: 11 }]}>
-                              Match Finished • No Result Recorded
+                              {m.scoreA || m.scoreB ? 'Match Concluded • No Result Recorded' : 'Match Not Played • Abandoned / No Result'}
                             </Text>
                           </View>
                         ) : isCancelled ? (
@@ -2504,10 +2611,18 @@ export default function HomeScreen() {
                 const rawForm = Array.isArray(row.recent_form)
                   ? row.recent_form
                   : (Array.isArray(row.form) ? row.form : []);
-                const recentForm: string[] = rawForm
+                let recentForm: string[] = rawForm
                   .slice(-5)
                   .map((v: any) => String(v || '').trim().toUpperCase())
                   .filter(Boolean);
+                if (recentForm.length === 0 && (pWon > 0 || pLost > 0 || pTied > 0)) {
+                  const fallbackForm: string[] = [
+                    ...Array(Math.min(5, pWon)).fill('W'),
+                    ...Array(Math.min(5, pLost)).fill('L'),
+                    ...Array(Math.min(5, pTied)).fill('T'),
+                  ];
+                  recentForm = fallbackForm.slice(0, 5);
+                }
                 return { standNum, teamTitle, pPlayed, pWon, pLost, pTied, pNr, forStr, againstStr, pNrr, pPts, recentForm };
               };
 
@@ -2668,20 +2783,20 @@ export default function HomeScreen() {
                                 <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0e184e', letterSpacing: 1, textAlign: 'center' }}>{grp.name}</Text>
                               </View>
                               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
-                                <View style={[styles.tableBox, { minWidth: 980, width: '100%' }]}>
-                                  <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0 }]}>
-                                    <Text style={[styles.tableTh, { flex: 2.2, minWidth: 200, paddingRight: 8, color: '#ffffff' }]}>TEAM</Text>
-                                    <Text style={[styles.tableTh, { width: 82, textAlign: 'center', color: '#ffffff' }]}>POSITION</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>P</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>W</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>L</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>T</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.55, minWidth: 42, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.95, minWidth: 88, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.95, minWidth: 88, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.8, minWidth: 72, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.7, minWidth: 66, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>POINTS</Text>
-                                    <Text style={[styles.tableTh, { flex: 1.25, minWidth: 142, textAlign: 'center', color: '#ffffff' }]}>FORM</Text>
+                                <View style={[styles.tableBox, { minWidth: 740, width: '100%' }]}>
+                                  <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0, paddingHorizontal: 10 }]}>
+                                    <Text style={[styles.tableTh, { flex: 1.8, minWidth: 140, paddingRight: 6, color: '#ffffff' }]}>TEAM</Text>
+                                    <Text style={[styles.tableTh, { width: 44, textAlign: 'center', color: '#ffffff' }]}>POS</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>P</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>W</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>L</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>T</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.85, minWidth: 68, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.85, minWidth: 68, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.7, minWidth: 56, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 48, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>PTS</Text>
+                                    <Text style={[styles.tableTh, { flex: 1.25, minWidth: 124, textAlign: 'center', color: '#ffffff' }]}>FORM</Text>
                                   </View>
 
                                   {grp.rows.map((row: any, idx: number) => {
@@ -2692,10 +2807,11 @@ export default function HomeScreen() {
                                         key={row.team_id || row.teamId || idx}
                                         style={[
                                           styles.tableRow,
+                                          { paddingHorizontal: 10 },
                                           idx % 2 === 1 && styles.tableRowAlt,
                                         ]}
                                       >
-                                        <View style={{ flex: 2.2, minWidth: 200, paddingRight: 8, flexDirection: 'row', alignItems: 'center' }}>
+                                        <View style={{ flex: 1.8, minWidth: 140, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
                                           {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
                                             <Image
                                               source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
@@ -2704,17 +2820,17 @@ export default function HomeScreen() {
                                           ) : null}
                                           <Text style={[styles.pointsTeamName, { textTransform: 'uppercase', flex: 1 }]} numberOfLines={1}>{teamTitle}</Text>
                                         </View>
-                                        <Text style={[styles.tableTd, { width: 82, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pPlayed}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pLost}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pTied}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.55, minWidth: 42, textAlign: 'center' }]}>{pNr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.95, minWidth: 88, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.95, minWidth: 88, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.8, minWidth: 72, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.7, minWidth: 66, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
-                                        <View style={{ flex: 1.25, minWidth: 142, alignItems: 'center', justifyContent: 'center' }}>
+                                        <Text style={[styles.tableTd, { width: 44, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pPlayed}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pLost}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pTied}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pNr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.85, minWidth: 68, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.85, minWidth: 68, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.7, minWidth: 56, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 48, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                        <View style={{ flex: 1.25, minWidth: 124, alignItems: 'center', justifyContent: 'center' }}>
                                           {renderFormBadges(recentForm, false)}
                                         </View>
                                       </View>
@@ -3264,187 +3380,198 @@ export default function HomeScreen() {
                       )}
 
                       {perfTab === 'batting' && (
-                        <View style={{ width: '100%' }}>
-                          <View style={styles.tableHeaderRow}>
-                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Rank</Text>
-                            <Text style={[styles.tableTh, { flex: 1.8, minWidth: 170 }]}>Player / Role</Text>
-                            <Text style={[styles.tableTh, { flex: 1.6, minWidth: 150 }]}>Team</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>Mat</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>Inns</Text>
-                            <Text style={[styles.tableTh, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>HS</Text>
-                            <Text style={[styles.tableTh, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>Avg</Text>
-                            <Text style={[styles.tableTh, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>SR</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>50s</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>100s</Text>
-                            <Text style={[styles.tableTh, { flex: 0.7, minWidth: 65, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Runs</Text>
-                          </View>
-                          {paginatedBatting.map((p: any, idx: number) => {
-                            const globalIdx = (safeBattingPage - 1) * PERF_PER_PAGE + idx;
-                            return (
-                              <View
-                                key={p.id || idx}
-                                style={[
-                                  styles.tableRow,
-                                  idx % 2 === 1 && styles.tableRowAlt,
-                                  globalIdx < 3 && styles.tableRowQualified
-                                ]}
-                              >
-                                <Text style={[styles.tableTd, { width: 55, textAlign: 'center', fontWeight: '700' }]}>
-                                  {p.stand || (globalIdx + 1)}
-                                </Text>
-                                <View style={{ flex: 1.8, minWidth: 170, flexDirection: 'row', alignItems: 'center' }}>
-                                  {resolveImageUrl(p.photo || p.image || p.image_path) ? (
-                                    <Image
-                                      source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
-                                      style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8, resizeMode: 'cover' }}
-                                    />
-                                  ) : null}
-                                  <View style={{ flex: 1 }}>
-                                    <Text style={styles.pointsTeamName}>{p.name}</Text>
-                                    <Text style={styles.playerSubRole}>{p.role || 'Batter'}</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                          <View style={{ minWidth: 680, width: '100%' }}>
+                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 10 }]}>
+                              <Text style={[styles.tableTh, { width: 40, textAlign: 'center' }]}>Rank</Text>
+                              <Text style={[styles.tableTh, { flex: 1.5, minWidth: 130, paddingRight: 6 }]}>Player / Role</Text>
+                              <Text style={[styles.tableTh, { flex: 1.2, minWidth: 105, paddingRight: 6 }]}>Team</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Mat</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Inns</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>Best</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>Avg</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>SR</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>50s</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 38, textAlign: 'center' }]}>100s</Text>
+                              <Text style={[styles.tableTh, { flex: 0.6, minWidth: 48, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Runs</Text>
+                            </View>
+                            {paginatedBatting.map((p: any, idx: number) => {
+                              const globalIdx = (safeBattingPage - 1) * PERF_PER_PAGE + idx;
+                              return (
+                                <View
+                                  key={p.id || idx}
+                                  style={[
+                                    styles.tableRow,
+                                    { paddingHorizontal: 10 },
+                                    idx % 2 === 1 && styles.tableRowAlt,
+                                    globalIdx < 3 && styles.tableRowQualified
+                                  ]}
+                                >
+                                  <Text style={[styles.tableTd, { width: 40, textAlign: 'center', fontWeight: '700' }]}>
+                                    {p.stand || (globalIdx + 1)}
+                                  </Text>
+                                  <View style={{ flex: 1.5, minWidth: 130, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
+                                    {resolveImageUrl(p.photo || p.image || p.image_path) ? (
+                                      <Image
+                                        source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
+                                        style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8, resizeMode: 'cover' }}
+                                      />
+                                    ) : null}
+                                    <View style={{ flex: 1, minWidth: 0 }}>
+                                      <Text style={styles.pointsTeamName} numberOfLines={1}>{p.name}</Text>
+                                      <Text style={styles.playerSubRole} numberOfLines={1}>{p.role || 'Batter'}</Text>
+                                    </View>
                                   </View>
+                                  <Text style={[styles.tableTd, { flex: 1.2, minWidth: 105, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.mat || 5}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center', fontWeight: '700', color: '#b45309' }]}>{p.hs || (p.runs ? p.runs + '*' : '50*')}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.average || p.avg || '35.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.strikeRate || p.sr || '135.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                    {p.fifties ?? (p.runs >= 100 ? 1 : 0)}
+                                  </Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 38, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                    {p.hundreds ?? 0}
+                                  </Text>
+                                  <Text style={[styles.tableTd, { flex: 0.6, minWidth: 48, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
+                                    {p.runs || 0}
+                                  </Text>
                                 </View>
-                                <Text style={[styles.tableTd, { flex: 1.6, minWidth: 150 }]}>{p.team || 'District Club'}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.mat || 5}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center', fontWeight: '600' }]}>{p.hs || (p.runs ? p.runs + '*' : '50*')}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.average || p.avg || '35.0'}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.strikeRate || p.sr || '135.0'}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
-                                  {p.fifties ?? (p.runs >= 100 ? 1 : 0)}
-                                </Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
-                                  {p.hundreds ?? 0}
-                                </Text>
-                                <Text style={[styles.tableTd, { flex: 0.7, minWidth: 65, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
-                                  {p.runs || 0}
-                                </Text>
-                              </View>
-                            );
-                          })}
-                        </View>
+                              );
+                            })}
+                          </View>
+                        </ScrollView>
                       )}
 
                       {perfTab === 'bowling' && (
-                        <View style={{ width: '100%' }}>
-                          <View style={styles.tableHeaderRow}>
-                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Rank</Text>
-                            <Text style={[styles.tableTh, { flex: 1.8, minWidth: 170 }]}>Bowler / Style</Text>
-                            <Text style={[styles.tableTh, { flex: 1.6, minWidth: 150 }]}>Team</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>Mat</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>Inns</Text>
-                            <Text style={[styles.tableTh, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>Overs</Text>
-                            <Text style={[styles.tableTh, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>Runs</Text>
-                            <Text style={[styles.tableTh, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>Econ</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>3w</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>5w</Text>
-                            <Text style={[styles.tableTh, { flex: 0.7, minWidth: 65, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Wkts</Text>
-                          </View>
-                          {paginatedBowling.map((p: any, idx: number) => {
-                            const globalIdx = (safeBowlingPage - 1) * PERF_PER_PAGE + idx;
-                            return (
-                              <View
-                                key={p.id || idx}
-                                style={[
-                                  styles.tableRow,
-                                  idx % 2 === 1 && styles.tableRowAlt,
-                                  globalIdx < 3 && styles.tableRowQualified
-                                ]}
-                              >
-                                <Text style={[styles.tableTd, { width: 55, textAlign: 'center', fontWeight: '700' }]}>
-                                  {p.stand || (globalIdx + 1)}
-                                </Text>
-                                <View style={{ flex: 1.8, minWidth: 170, flexDirection: 'row', alignItems: 'center' }}>
-                                  {resolveImageUrl(p.photo || p.image || p.image_path) ? (
-                                    <Image
-                                      source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
-                                      style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8, resizeMode: 'cover' }}
-                                    />
-                                  ) : null}
-                                  <View style={{ flex: 1 }}>
-                                    <Text style={styles.pointsTeamName}>{p.name}</Text>
-                                    <Text style={styles.playerSubRole}>{p.role || 'Bowler'}</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                          <View style={{ minWidth: 700, width: '100%' }}>
+                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 10 }]}>
+                              <Text style={[styles.tableTh, { width: 40, textAlign: 'center' }]}>Rank</Text>
+                              <Text style={[styles.tableTh, { flex: 1.5, minWidth: 130, paddingRight: 6 }]}>Bowler / Style</Text>
+                              <Text style={[styles.tableTh, { flex: 1.2, minWidth: 105, paddingRight: 6 }]}>Team</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Mat</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Inns</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>Overs</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>Runs</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>Econ</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 48, textAlign: 'center' }]}>Best</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 34, textAlign: 'center' }]}>3w</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 34, textAlign: 'center' }]}>5w</Text>
+                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Wkts</Text>
+                            </View>
+                            {paginatedBowling.map((p: any, idx: number) => {
+                              const globalIdx = (safeBowlingPage - 1) * PERF_PER_PAGE + idx;
+                              return (
+                                <View
+                                  key={p.id || idx}
+                                  style={[
+                                    styles.tableRow,
+                                    { paddingHorizontal: 10 },
+                                    idx % 2 === 1 && styles.tableRowAlt,
+                                    globalIdx < 3 && styles.tableRowQualified
+                                  ]}
+                                >
+                                  <Text style={[styles.tableTd, { width: 40, textAlign: 'center', fontWeight: '700' }]}>
+                                    {p.stand || (globalIdx + 1)}
+                                  </Text>
+                                  <View style={{ flex: 1.5, minWidth: 130, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
+                                    {resolveImageUrl(p.photo || p.image || p.image_path) ? (
+                                      <Image
+                                        source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
+                                        style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8, resizeMode: 'cover' }}
+                                      />
+                                    ) : null}
+                                    <View style={{ flex: 1, minWidth: 0 }}>
+                                      <Text style={styles.pointsTeamName} numberOfLines={1}>{p.name}</Text>
+                                      <Text style={styles.playerSubRole} numberOfLines={1}>{p.role || 'Bowler'}</Text>
+                                    </View>
                                   </View>
+                                  <Text style={[styles.tableTd, { flex: 1.2, minWidth: 105, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.mat || 5}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>{p.overs || '20.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>{p.runs_conceded ?? p.runs ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.economy || p.econ || '0.00'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 48, textAlign: 'center', fontWeight: '700', color: '#047857' }]}>{p.best || `${p.wickets || 0}/0`}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 34, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                    {p.threeW ?? p.threeWkts ?? (p.wickets >= 3 ? 1 : 0)}
+                                  </Text>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 34, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                    {p.fiveW ?? p.fiveWkts ?? (p.wickets >= 5 ? 1 : 0)}
+                                  </Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
+                                    {p.wickets || 0}
+                                  </Text>
                                 </View>
-                                <Text style={[styles.tableTd, { flex: 1.6, minWidth: 150 }]}>{p.team || 'District Club'}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.mat || 5}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 45, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.overs || '20.0'}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.runs_conceded || p.runs || 120}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.6, minWidth: 55, textAlign: 'center' }]}>{p.economy || p.econ || '6.50'}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 50, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
-                                  {p.threeWkts ?? (p.wickets >= 3 ? 1 : 0)}
-                                </Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 50, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
-                                  {p.fiveWkts ?? (p.wickets >= 5 ? 1 : 0)}
-                                </Text>
-                                <Text style={[styles.tableTd, { flex: 0.7, minWidth: 65, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
-                                  {p.wickets || 0}
-                                </Text>
-                              </View>
-                            );
-                          })}
-                        </View>
+                              );
+                            })}
+                          </View>
+                        </ScrollView>
                       )}
 
                       {perfTab === 'fielding' && (
-                        <View style={{ width: '100%' }}>
-                          <View style={styles.tableHeaderRow}>
-                            <Text style={[styles.tableTh, { width: 55, textAlign: 'center' }]}>Rank</Text>
-                            <Text style={[styles.tableTh, { flex: 1.8, minWidth: 180 }]}>Player / Role</Text>
-                            <Text style={[styles.tableTh, { flex: 1.6, minWidth: 160 }]}>Team</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>Mat</Text>
-                            <Text style={[styles.tableTh, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>Inns</Text>
-                            <Text style={[styles.tableTh, { flex: 0.7, minWidth: 60, textAlign: 'center' }]}>Catches</Text>
-                            <Text style={[styles.tableTh, { flex: 0.8, minWidth: 70, textAlign: 'center' }]}>Stumpings</Text>
-                            <Text style={[styles.tableTh, { flex: 0.8, minWidth: 70, textAlign: 'center' }]}>Run Outs</Text>
-                            <Text style={[styles.tableTh, { flex: 0.8, minWidth: 70, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Total</Text>
-                          </View>
-                          {paginatedFielding.map((p: any, idx: number) => {
-                            const globalIdx = (safeFieldingPage - 1) * PERF_PER_PAGE + idx;
-                            return (
-                              <View
-                                key={p.id || idx}
-                                style={[
-                                  styles.tableRow,
-                                  idx % 2 === 1 && styles.tableRowAlt,
-                                  globalIdx < 3 && styles.tableRowQualified
-                                ]}
-                              >
-                                <Text style={[styles.tableTd, { width: 55, textAlign: 'center', fontWeight: '700' }]}>
-                                  {p.stand || (globalIdx + 1)}
-                                </Text>
-                                <View style={{ flex: 1.8, minWidth: 180, flexDirection: 'row', alignItems: 'center' }}>
-                                  {resolveImageUrl(p.photo || p.image || p.image_path) ? (
-                                    <Image
-                                      source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
-                                      style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8, resizeMode: 'cover' }}
-                                    />
-                                  ) : null}
-                                  <View style={{ flex: 1 }}>
-                                    <Text style={styles.pointsTeamName}>{p.name}</Text>
-                                    <Text style={styles.playerSubRole}>{p.role || 'Fielder'}</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                          <View style={{ minWidth: 640, width: '100%' }}>
+                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 10 }]}>
+                              <Text style={[styles.tableTh, { width: 40, textAlign: 'center' }]}>Rank</Text>
+                              <Text style={[styles.tableTh, { flex: 1.5, minWidth: 135, paddingRight: 6 }]}>Player / Role</Text>
+                              <Text style={[styles.tableTh, { flex: 1.2, minWidth: 110, paddingRight: 6 }]}>Team</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 38, textAlign: 'center' }]}>Mat</Text>
+                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 38, textAlign: 'center' }]}>Inns</Text>
+                              <Text style={[styles.tableTh, { flex: 0.6, minWidth: 52, textAlign: 'center' }]}>Catches</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 60, textAlign: 'center' }]}>Stumpings</Text>
+                              <Text style={[styles.tableTh, { flex: 0.65, minWidth: 58, textAlign: 'center' }]}>Run Outs</Text>
+                              <Text style={[styles.tableTh, { flex: 0.6, minWidth: 50, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Total</Text>
+                            </View>
+                            {paginatedFielding.map((p: any, idx: number) => {
+                              const globalIdx = (safeFieldingPage - 1) * PERF_PER_PAGE + idx;
+                              return (
+                                <View
+                                  key={p.id || idx}
+                                  style={[
+                                    styles.tableRow,
+                                    { paddingHorizontal: 10 },
+                                    idx % 2 === 1 && styles.tableRowAlt,
+                                    globalIdx < 3 && styles.tableRowQualified
+                                  ]}
+                                >
+                                  <Text style={[styles.tableTd, { width: 40, textAlign: 'center', fontWeight: '700' }]}>
+                                    {p.stand || (globalIdx + 1)}
+                                  </Text>
+                                  <View style={{ flex: 1.5, minWidth: 135, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
+                                    {resolveImageUrl(p.photo || p.image || p.image_path) ? (
+                                      <Image
+                                        source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
+                                        style={{ width: 24, height: 24, borderRadius: 12, marginRight: 8, resizeMode: 'cover' }}
+                                      />
+                                    ) : null}
+                                    <View style={{ flex: 1, minWidth: 0 }}>
+                                      <Text style={styles.pointsTeamName} numberOfLines={1}>{p.name}</Text>
+                                      <Text style={styles.playerSubRole} numberOfLines={1}>{p.role || 'Fielder'}</Text>
+                                    </View>
                                   </View>
+                                  <Text style={[styles.tableTd, { flex: 1.2, minWidth: 110, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 38, textAlign: 'center' }]}>{p.mat || 5}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 38, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.6, minWidth: 52, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                    {p.catches || 0}
+                                  </Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 60, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                    {p.stumpings || 0}
+                                  </Text>
+                                  <Text style={[styles.tableTd, { flex: 0.65, minWidth: 58, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                    {p.runOuts || 0}
+                                  </Text>
+                                  <Text style={[styles.tableTd, { flex: 0.6, minWidth: 50, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
+                                    {p.dismissals || (p.catches || 0) + (p.stumpings || 0)}
+                                  </Text>
                                 </View>
-                                <Text style={[styles.tableTd, { flex: 1.6, minWidth: 160 }]}>{p.team || 'District Club'}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>{p.mat || 5}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.5, minWidth: 50, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
-                                <Text style={[styles.tableTd, { flex: 0.7, minWidth: 60, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
-                                  {p.catches || 0}
-                                </Text>
-                                <Text style={[styles.tableTd, { flex: 0.8, minWidth: 70, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
-                                  {p.stumpings || 0}
-                                </Text>
-                                <Text style={[styles.tableTd, { flex: 0.8, minWidth: 70, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
-                                  {p.runOuts || 0}
-                                </Text>
-                                <Text style={[styles.tableTd, { flex: 0.8, minWidth: 70, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
-                                  {p.dismissals || (p.catches || 0) + (p.stumpings || 0)}
-                                </Text>
-                              </View>
-                            );
-                          })}
-                        </View>
+                              );
+                            })}
+                          </View>
+                        </ScrollView>
                       )}
                     </View>
                   </ScrollView>
@@ -3828,10 +3955,22 @@ export default function HomeScreen() {
                 <View style={styles.aboutCrestCard}>
                   <Image source={IMG_LOGO} style={styles.aboutCrestImg} resizeMode="contain" />
                   <Text style={styles.aboutCrestTitle}>CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</Text>
-                  <Text style={styles.aboutCrestMotto}>"Enjoy the game and chase your dreams"</Text>
-                  <View style={styles.aboutCrestBadge}>
-                    <Ionicons name="shield-checkmark" size={13} color="#b45309" style={{ marginRight: 4 }} />
-                    <Text style={styles.aboutCrestBadgeText}>Recognized District Cricket Governing Body</Text>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={[styles.aboutCrestMotto, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}
+                  >
+                    "Enjoy the game and chase your dreams"
+                  </Text>
+                  <View style={[styles.aboutCrestBadge, { maxWidth: '100%' }]}>
+                    <Ionicons name="shield-checkmark" size={13} color="#b45309" style={{ marginRight: 4, flexShrink: 0 }} />
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[styles.aboutCrestBadgeText, { flexShrink: 1 }, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}
+                    >
+                      Recognized District Cricket Governing Body
+                    </Text>
                   </View>
                 </View>
               )}
@@ -4189,15 +4328,27 @@ export default function HomeScreen() {
                   <Image source={IMG_LOGO} style={styles.footerLogo} resizeMode="contain" />
                   <View style={{ flex: 1, marginLeft: 10 }}>
                     <Text style={styles.footerBrandTitle}>Cricket Federation of Virudhunagar District</Text>
-                    <Text style={styles.footerMotto}>&quot;Enjoy the game and chase your dreams&quot;</Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[styles.footerMotto, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}
+                    >
+                      &quot;Enjoy the game and chase your dreams&quot;
+                    </Text>
                   </View>
                 </View>
                 <Text style={[styles.footerDesc, { fontSize: 11.5, lineHeight: 16 }]}>
                   The recognized governing cricket administration for Virudhunagar district, dedicated to competitive excellence and player development.
                 </Text>
-                <View style={styles.footerAffilBadge}>
-                  <Ionicons name="shield-checkmark" size={13} color="#b45309" style={{ marginRight: 5 }} />
-                  <Text style={styles.footerAffilText}>Recognized District Cricket Governing Body</Text>
+                <View style={[styles.footerAffilBadge, { alignSelf: 'flex-start', maxWidth: '100%' }]}>
+                  <Ionicons name="shield-checkmark" size={13} color="#b45309" style={{ marginRight: 5, flexShrink: 0 }} />
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={[styles.footerAffilText, { flexShrink: 1 }, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}
+                  >
+                    Recognized District Cricket Governing Body
+                  </Text>
                 </View>
               </View>
 
@@ -5174,11 +5325,17 @@ export default function HomeScreen() {
         visible={!!activeDropdown}
         transparent
         animationType="fade"
-        onRequestClose={() => setActiveDropdown(null)}
+        onRequestClose={() => {
+          setDropdownSearch('');
+          setActiveDropdown(null);
+        }}
       >
         <TouchableOpacity
           activeOpacity={1}
-          onPress={() => setActiveDropdown(null)}
+          onPress={() => {
+            setDropdownSearch('');
+            setActiveDropdown(null);
+          }}
           style={{
             flex: 1,
             backgroundColor: 'rgba(15, 23, 42, 0.45)',
@@ -5187,7 +5344,9 @@ export default function HomeScreen() {
             padding: 20
           }}
         >
-          <View
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => {}}
             style={{
               width: '100%',
               maxWidth: 360,
@@ -5216,46 +5375,97 @@ export default function HomeScreen() {
               <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0e184e' }}>
                 Select {activeDropdown?.title}
               </Text>
-              <TouchableOpacity onPress={() => setActiveDropdown(null)}>
+              <TouchableOpacity
+                onPress={() => {
+                  setDropdownSearch('');
+                  setActiveDropdown(null);
+                }}
+              >
                 <Ionicons name="close" size={18} color="#64748b" />
               </TouchableOpacity>
             </View>
-            <ScrollView style={{ maxHeight: 320 }}>
-              {(activeDropdown?.options || []).map((opt) => {
-                const isSelected = opt.id === activeDropdown?.selectedId;
-                return (
-                  <TouchableOpacity
-                    key={opt.id}
-                    onPress={() => {
-                      const cb = activeDropdown?.onSelect;
-                      setActiveDropdown(null);
-                      if (cb) cb(opt.id);
-                    }}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      paddingHorizontal: 16,
-                      paddingVertical: 12,
-                      borderBottomWidth: 1,
-                      borderBottomColor: '#f1f5f9',
-                      backgroundColor: isSelected ? '#fffbeb' : '#ffffff'
-                    }}
-                  >
-                    <Text style={{
-                      fontSize: 13,
-                      fontWeight: isSelected ? '800' : '600',
-                      color: isSelected ? '#b45309' : '#1e293b',
-                      flex: 1
-                    }}>
-                      {opt.label}
-                    </Text>
-                    {isSelected && <Ionicons name="checkmark-circle" size={17} color="#d97706" />}
-                  </TouchableOpacity>
+            <View style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderBottomWidth: 1,
+              borderBottomColor: '#e2e8f0',
+              backgroundColor: '#ffffff'
+            }}>
+              <Ionicons name="search" size={15} color="#64748b" style={{ marginRight: 8 }} />
+              <TextInput
+                value={dropdownSearch}
+                onChangeText={setDropdownSearch}
+                placeholder={`Search ${activeDropdown?.title || 'options'}...`}
+                placeholderTextColor="#94a3b8"
+                autoFocus={Platform.OS === 'web'}
+                style={{
+                  flex: 1,
+                  fontSize: 13,
+                  color: '#0f172a',
+                  paddingVertical: 4,
+                  ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
+                }}
+              />
+              {dropdownSearch.length > 0 && (
+                <TouchableOpacity onPress={() => setDropdownSearch('')}>
+                  <Ionicons name="close-circle" size={16} color="#94a3b8" />
+                </TouchableOpacity>
+              )}
+            </View>
+            <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
+              {(() => {
+                const q = dropdownSearch.trim().toLowerCase();
+                const filteredOpts = (activeDropdown?.options || []).filter(opt =>
+                  !q || opt.label.toLowerCase().includes(q)
                 );
-              })}
+                if (filteredOpts.length === 0) {
+                  return (
+                    <View style={{ paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center' }}>
+                      <Text style={{ fontSize: 13, color: '#64748b', fontWeight: '600' }}>
+                        No matching {activeDropdown?.title?.toLowerCase() || 'options'} found
+                      </Text>
+                    </View>
+                  );
+                }
+                return filteredOpts.map((opt) => {
+                  const isSelected = opt.id === activeDropdown?.selectedId;
+                  return (
+                    <TouchableOpacity
+                      key={opt.id}
+                      onPress={() => {
+                        const cb = activeDropdown?.onSelect;
+                        setDropdownSearch('');
+                        setActiveDropdown(null);
+                        if (cb) cb(opt.id);
+                      }}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingHorizontal: 16,
+                        paddingVertical: 12,
+                        borderBottomWidth: 1,
+                        borderBottomColor: '#f1f5f9',
+                        backgroundColor: isSelected ? '#fffbeb' : '#ffffff'
+                      }}
+                    >
+                      <Text style={{
+                        fontSize: 13,
+                        fontWeight: isSelected ? '800' : '600',
+                        color: isSelected ? '#b45309' : '#1e293b',
+                        flex: 1
+                      }}>
+                        {opt.label}
+                      </Text>
+                      {isSelected && <Ionicons name="checkmark-circle" size={17} color="#d97706" />}
+                    </TouchableOpacity>
+                  );
+                });
+              })()}
             </ScrollView>
-          </View>
+          </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
     </View>

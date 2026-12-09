@@ -31,6 +31,38 @@ export function usePortalWebStyles(): void {
       document.head.appendChild(link);
     }
 
+    if (!document.getElementById('cfvd-tamil-font')) {
+      const tamilLink = document.createElement('link');
+      tamilLink.id = 'cfvd-tamil-font';
+      tamilLink.rel = 'stylesheet';
+      tamilLink.href =
+        'https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@500;600;700;800&display=swap';
+      document.head.appendChild(tamilLink);
+    }
+
+    if (!document.getElementById('cfvd-ticker-marquee-style')) {
+      const tickerStyle = document.createElement('style');
+      tickerStyle.id = 'cfvd-ticker-marquee-style';
+      tickerStyle.textContent = `
+        @keyframes cfvdTickerMarquee {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
+        }
+        .cfvd-ticker-track {
+          display: flex !important;
+          flex-direction: row !important;
+          align-items: center !important;
+          width: max-content !important;
+          animation: cfvdTickerMarquee 42s linear infinite;
+          will-change: transform;
+        }
+        .cfvd-ticker-track.cfvd-ticker-paused {
+          animation-play-state: paused !important;
+        }
+      `;
+      document.head.appendChild(tickerStyle);
+    }
+
     if (!document.getElementById('cfvd-motion-keyframes')) {
       const style = document.createElement('style');
       style.id = 'cfvd-motion-keyframes';
@@ -42,6 +74,10 @@ export function usePortalWebStyles(): void {
         @keyframes cfvdLivePulse {
           0%, 100% { opacity: 1; }
           50% { opacity: 0.42; }
+        }
+        @keyframes cfvdTickerMarquee {
+          0% { transform: translateX(0%); }
+          100% { transform: translateX(-50%); }
         }
         .cfvd-shimmer-bar {
           position: relative;
@@ -58,13 +94,25 @@ export function usePortalWebStyles(): void {
         .cfvd-live-pulse {
           animation: cfvdLivePulse 1.6s ease-in-out infinite;
         }
+        .cfvd-ticker-track {
+          display: flex;
+          flex-direction: row;
+          align-items: center;
+          width: max-content;
+          animation: cfvdTickerMarquee 42s linear infinite;
+          will-change: transform;
+        }
+        .cfvd-ticker-track.cfvd-ticker-paused {
+          animation-play-state: paused;
+        }
         .cfvd-focus-ring:focus-visible {
           outline: 2px solid #8A6400 !important;
           outline-offset: 2px !important;
         }
         @media (prefers-reduced-motion: reduce) {
           .cfvd-shimmer-bar::after,
-          .cfvd-live-pulse {
+          .cfvd-live-pulse,
+          .cfvd-ticker-track {
             animation: none !important;
           }
         }

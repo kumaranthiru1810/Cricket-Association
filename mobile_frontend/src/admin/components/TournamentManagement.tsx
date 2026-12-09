@@ -147,6 +147,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
   // Approved Teams Tab State
   const [approvedTabTournamentId, setApprovedTabTournamentId] = useState<string>('');
   const [approvedTourDropdownOpen, setApprovedTourDropdownOpen] = useState<boolean>(false);
+  const [approvedTourSearch, setApprovedTourSearch] = useState<string>('');
   const [approvedTeamsList, setApprovedTeamsList] = useState<any[]>([]);
   const [approvedTeamsLoading, setApprovedTeamsLoading] = useState<boolean>(false);
 
@@ -1827,6 +1828,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
             {[
               {
                 key: 'total',
+                filterValue: 'ALL' as TournamentFilterStatus,
                 cardStyle: styles.kpiCardTotal,
                 iconWrapStyle: styles.kpiIconWrapTotal,
                 icon: '🏆',
@@ -1836,6 +1838,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
               },
               {
                 key: 'ongoing',
+                filterValue: 'ONGOING' as TournamentFilterStatus,
                 cardStyle: styles.kpiCardOngoing,
                 iconWrapStyle: styles.kpiIconWrapOngoing,
                 icon: '⚡',
@@ -1845,6 +1848,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
               },
               {
                 key: 'upcoming',
+                filterValue: 'UPCOMING' as TournamentFilterStatus,
                 cardStyle: styles.kpiCardUpcoming,
                 iconWrapStyle: styles.kpiIconWrapUpcoming,
                 icon: '📅',
@@ -1854,6 +1858,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
               },
               {
                 key: 'completed',
+                filterValue: 'COMPLETED' as TournamentFilterStatus,
                 cardStyle: styles.kpiCardCompleted,
                 iconWrapStyle: styles.kpiIconWrapCompleted,
                 icon: '🎖️',
@@ -1861,34 +1866,44 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                 valueColor: '#7c3aed',
                 label: 'Completed Seasons'
               }
-            ].map((item) => (
-              <View
-                key={item.key}
-                style={[
-                  styles.kpiCard,
-                  item.cardStyle,
-                  isTwoColKpi && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0 },
-                  isMobile && { padding: 10, gap: 8, borderRadius: 10 }
-                ]}
-              >
-                <View
+            ].map((item) => {
+              const isActiveCard = statusFilter === item.filterValue;
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  activeOpacity={0.8}
+                  onPress={() => setStatusFilter(item.filterValue)}
                   style={[
-                    item.iconWrapStyle,
-                    isMobile && { width: 34, height: 34, borderRadius: 8 }
+                    styles.kpiCard,
+                    item.cardStyle,
+                    isActiveCard && {
+                      borderWidth: 2,
+                      borderColor: item.valueColor,
+                      backgroundColor: '#f8fafc',
+                    },
+                    isTwoColKpi && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0 },
+                    isMobile && { padding: 10, gap: 8, borderRadius: 10 }
                   ]}
                 >
-                  <Text style={{ fontSize: isMobile ? 16 : 20 }}>{item.icon}</Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={[styles.kpiVal, { color: item.valueColor }, isMobile && { fontSize: 18, lineHeight: 22 }]}>
-                    {item.value}
-                  </Text>
-                  <Text style={[styles.kpiLabel, isMobile && { fontSize: 11, lineHeight: 14 }]}>
-                    {item.label}
-                  </Text>
-                </View>
-              </View>
-            ))}
+                  <View
+                    style={[
+                      item.iconWrapStyle,
+                      isMobile && { width: 34, height: 34, borderRadius: 8 }
+                    ]}
+                  >
+                    <Text style={{ fontSize: isMobile ? 16 : 20 }}>{item.icon}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.kpiVal, { color: item.valueColor }, isMobile && { fontSize: 18, lineHeight: 22 }]}>
+                      {item.value}
+                    </Text>
+                    <Text style={[styles.kpiLabel, isMobile && { fontSize: 11, lineHeight: 14 }]}>
+                      {item.label}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* ── SEARCH & FILTER TOOLBAR ───────────────────────────────────────── */}
@@ -2654,7 +2669,10 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                     paddingVertical: 9,
                     gap: 8
                   }}
-                  onPress={() => setApprovedTourDropdownOpen(prev => !prev)}
+                  onPress={() => {
+                    setApprovedTourSearch('');
+                    setApprovedTourDropdownOpen(prev => !prev);
+                  }}
                   activeOpacity={0.8}
                 >
                   <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', flex: 1 }} numberOfLines={1}>
@@ -2670,7 +2688,7 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       top: 44,
                       left: 0,
                       right: 0,
-                      maxHeight: 250,
+                      maxHeight: 290,
                       backgroundColor: '#ffffff',
                       borderWidth: 1,
                       borderColor: '#cbd5e1',
@@ -2684,35 +2702,87 @@ export const TournamentManagement: React.FC<TournamentManagementProps> = ({
                       overflow: 'hidden'
                     }}
                   >
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 250 }}>
-                      {uniqueTournaments.map(t => {
-                        const isSelected = (approvedTabTournamentId || uniqueTournaments[0]?.id) === t.id;
-                        return (
-                          <TouchableOpacity
-                            key={t.id}
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              paddingHorizontal: 12,
-                              paddingVertical: 10,
-                              backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                              borderBottomWidth: 1,
-                              borderBottomColor: '#f1f5f9'
-                            }}
-                            onPress={() => {
-                              setApprovedTabTournamentId(t.id);
-                              setApprovedTourDropdownOpen(false);
-                              loadApprovedTeams(t.id);
-                            }}
-                          >
-                            <Text style={{ fontSize: 12.5, fontWeight: isSelected ? '800' : '600', color: isSelected ? '#1d4ed8' : '#334155', flex: 1 }} numberOfLines={1}>
-                              🏆 {t.name || t.short_name}
-                            </Text>
-                            {isSelected && <Text style={{ fontSize: 12, fontWeight: '800', color: '#1d4ed8', marginLeft: 6 }}>✓</Text>}
-                          </TouchableOpacity>
-                        );
-                      })}
+                    <View style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      borderBottomWidth: 1,
+                      borderBottomColor: '#e2e8f0',
+                      backgroundColor: '#f8fafc',
+                      gap: 6,
+                    }}>
+                      <Text style={{ fontSize: 12, color: '#64748b' }}>🔍</Text>
+                      <TextInput
+                        value={approvedTourSearch}
+                        onChangeText={setApprovedTourSearch}
+                        placeholder="Search championship..."
+                        placeholderTextColor="#94a3b8"
+                        autoFocus={Platform.OS === 'web'}
+                        style={{
+                          flex: 1,
+                          fontSize: 12.5,
+                          color: '#0f172a',
+                          paddingVertical: 2,
+                          ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
+                        }}
+                      />
+                      {approvedTourSearch.length > 0 && (
+                        <TouchableOpacity onPress={() => setApprovedTourSearch('')}>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#94a3b8' }}>✕</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 230 }} keyboardShouldPersistTaps="handled">
+                      {(() => {
+                        const q = approvedTourSearch.trim().toLowerCase();
+                        const filteredTours = uniqueTournaments.filter(t => {
+                          if (!q) return true;
+                          return (
+                            (t.name || '').toLowerCase().includes(q) ||
+                            (t.short_name || '').toLowerCase().includes(q) ||
+                            (t.season || '').toLowerCase().includes(q)
+                          );
+                        });
+                        if (filteredTours.length === 0) {
+                          return (
+                            <View style={{ paddingVertical: 18, paddingHorizontal: 12, alignItems: 'center' }}>
+                              <Text style={{ fontSize: 12.5, color: '#64748b', fontWeight: '600' }}>
+                                No matching championships found
+                              </Text>
+                            </View>
+                          );
+                        }
+                        return filteredTours.map(t => {
+                          const isSelected = (approvedTabTournamentId || uniqueTournaments[0]?.id) === t.id;
+                          return (
+                            <TouchableOpacity
+                              key={t.id}
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                paddingHorizontal: 12,
+                                paddingVertical: 10,
+                                backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
+                                borderBottomWidth: 1,
+                                borderBottomColor: '#f1f5f9'
+                              }}
+                              onPress={() => {
+                                setApprovedTabTournamentId(t.id);
+                                setApprovedTourSearch('');
+                                setApprovedTourDropdownOpen(false);
+                                loadApprovedTeams(t.id);
+                              }}
+                            >
+                              <Text style={{ fontSize: 12.5, fontWeight: isSelected ? '800' : '600', color: isSelected ? '#1d4ed8' : '#334155', flex: 1 }} numberOfLines={1}>
+                                🏆 {t.name || t.short_name}
+                              </Text>
+                              {isSelected && <Text style={{ fontSize: 12, fontWeight: '800', color: '#1d4ed8', marginLeft: 6 }}>✓</Text>}
+                            </TouchableOpacity>
+                          );
+                        });
+                      })()}
                     </ScrollView>
                   </View>
                 )}

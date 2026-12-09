@@ -70,7 +70,7 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
     'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu'
   );
   const [contactPhone, setContactPhone] = useState<string>('+91 94430 12345 / 04562 245678');
-  const [contactEmail, setContactEmail] = useState<string>('info@cfvd-cricket.org / secretary@cfvd-cricket.org');
+  const [contactEmail, setContactEmail] = useState<string>('secretary@cfvd-cricket.org');
   const [contactSaving, setContactSaving] = useState<boolean>(false);
   const [contactFeedback, setContactFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -448,7 +448,7 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
                 <TextInput
                   value={contactEmail}
                   onChangeText={setContactEmail}
-                  placeholder="info@cfvd-cricket.org / secretary@cfvd-cricket.org"
+                  placeholder="secretary@cfvd-cricket.org"
                   autoCapitalize="none"
                   keyboardType="email-address"
                   style={{

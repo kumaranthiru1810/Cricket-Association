@@ -2449,7 +2449,7 @@ router.delete('/inquiries/:id', requireAdminAuth, async (req, res) => {
 const DEFAULT_CONTACT_INFO = {
   address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
   phone: '+91 94430 12345 / 04562 245678',
-  email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+  email: 'secretary@cfvd-cricket.org'
 };
 
 router.get('/contact-info', requireAdminAuth, async (req, res) => {
@@ -2511,6 +2511,81 @@ router.put('/contact-info', requireAdminAuth, async (req, res) => {
       success: true,
       config: payload,
       message: 'Administrative Office contact details updated.'
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// HOME TOP HIGHLIGHTS TICKER ADVERTISEMENTS (TAMIL & ENGLISH)
+// ─────────────────────────────────────────────────────────────────────────────
+const DEFAULT_HIGHLIGHTS_ADS = [
+  { id: 'ad-ta-1', lang: 'TA', text: '📢 விருதுநகர் மாவட்ட கிரிக்கெட் சம்மேளனம் (CFVD) — 2026 மாவட்ட கிரிக்கெட் லீக் அணிகள் & வீரர்கள் பதிவு நடைபெறுகிறது! விளம்பரம் & ஸ்பான்சர்ஷிப் தொடர்புக்கு CFVD அலுவலகத்தை அணுகவும்', active: true },
+  { id: 'ad-en-1', lang: 'EN', text: '📢 CFVD Official District Cricket League 2026 — Team & Player Registrations Open! Contact CFVD Office for Match Sponsorship & Advertising', active: true },
+  { id: 'ad-ta-2', lang: 'TA', text: '🏏 CFVD நேரடி ஸ்கோர்கார்டு & போட்டி ஒளிபரப்பில் உங்கள் நிறுவனத்தை விளம்பரப்படுத்துங்கள் • அங்கீகரிக்கப்பட்ட ஸ்கோரர்கள், நடுவர்கள் & மைதானங்கள்', active: true },
+  { id: 'ad-en-2', lang: 'EN', text: '🏏 Promote Your Brand on CFVD Live Scorecards & Match Broadcasts • Accredited Scorers, Umpires & Official Grounds Available', active: true }
+];
+
+router.get('/highlights-ads', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const record = await db.models.MasterSetting.findOne({ id: 'HOME_HIGHLIGHTS_ADS' }).lean();
+    let ads = DEFAULT_HIGHLIGHTS_ADS;
+    if (record?.description) {
+      try {
+        const parsed = JSON.parse(record.description);
+        if (Array.isArray(parsed)) {
+          ads = parsed.map((item, idx) => ({
+            id: String(item.id || `ad-${idx}`),
+            lang: String(item.lang || 'EN').toUpperCase() === 'TA' ? 'TA' : 'EN',
+            text: String(item.text || '').trim(),
+            expiresAt: item.expiresAt || null,
+            active: item.active !== false
+          })).filter(item => item.text.length > 0);
+        }
+      } catch (_e) {}
+    }
+    return res.json({ success: true, ads });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put('/highlights-ads', requireAdminAuth, async (req, res) => {
+  try {
+    await db.initDb();
+    const rawAds = Array.isArray(req.body?.ads) ? req.body.ads : [];
+    const cleaned = rawAds
+      .map((item, idx) => ({
+        id: String(item?.id || `ad-${Date.now()}-${idx}`),
+        lang: String(item?.lang || 'EN').toUpperCase() === 'TA' ? 'TA' : 'EN',
+        text: String(item?.text || '').trim(),
+        expiresAt: item?.expiresAt ? String(item.expiresAt) : null,
+        active: item?.active !== false
+      }))
+      .filter(item => item.text.length > 0);
+
+    await db.models.MasterSetting.findOneAndUpdate(
+      { id: 'HOME_HIGHLIGHTS_ADS' },
+      {
+        $set: {
+          id: 'HOME_HIGHLIGHTS_ADS',
+          category: 'home_highlights_ads',
+          name: 'Home Highlights Ticker Advertisements (Tamil & English)',
+          code: 'HOME_HIGHLIGHTS_ADS',
+          description: JSON.stringify(cleaned),
+          is_active: true,
+          updated_at: new Date()
+        }
+      },
+      { upsert: true, new: true }
+    );
+
+    return res.json({
+      success: true,
+      ads: cleaned,
+      message: 'Top Highlights ticker advertisements saved.'
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
