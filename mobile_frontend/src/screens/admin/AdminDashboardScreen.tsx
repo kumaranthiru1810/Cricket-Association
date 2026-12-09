@@ -58,6 +58,7 @@ import {
   getTodayKolkata,
   getFutureDateKolkata,
   getDefaultScheduleDateTime,
+  parseScheduleDate,
   parseTimeString,
   validateScheduleDate,
   validateScheduleTime,
@@ -793,6 +794,45 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const currentDateTimeVal = useMemo(() => {
     return validateScheduleDateTime(scheduleForm.match_date, scheduleForm.match_time);
   }, [scheduleForm.match_date, scheduleForm.match_time]);
+
+  // Detect whether another active/scheduled/completed match already occupies this ground at the exact same date & time
+  const step3VenueConflict = useMemo(() => {
+    const targetVenue = (scheduleForm.venue || '').trim().toLowerCase();
+    if (!targetVenue) return null;
+
+    const parsedDate = parseScheduleDate(scheduleForm.match_date);
+    const targetDate = parsedDate
+      ? parsedDate.cleanDate
+      : String(scheduleForm.match_date || '').split('T')[0].trim();
+    if (!targetDate) return null;
+
+    const targetTimeRaw = (scheduleForm.match_time || '').trim();
+    if (!targetTimeRaw) return null;
+    const parsedTargetTime = parseTimeString(targetTimeRaw);
+
+    return matchesList.find((m: any) => {
+      if (editingMatch && (m.id === editingMatch.id || m._id === editingMatch._id)) return false;
+      const statusUpper = String(m.status || '').toUpperCase();
+      if (statusUpper === 'CANCELLED' || statusUpper === 'POSTPONED' || statusUpper === 'ABANDONED') {
+        return false;
+      }
+
+      const mVenue = String(m.venue || m.venue_name || '').trim().toLowerCase();
+      if (!mVenue || mVenue !== targetVenue) return false;
+
+      const mRawDate = String(m.match_date || m.date || '').trim();
+      const mParsedDate = parseScheduleDate(mRawDate);
+      const mDate = mParsedDate ? mParsedDate.cleanDate : mRawDate.split('T')[0].trim();
+      if (!mDate || mDate !== targetDate) return false;
+
+      const mTimeRaw = String(m.match_time || m.time || '').trim();
+      const mParsedTime = parseTimeString(mTimeRaw);
+      if (parsedTargetTime && mParsedTime) {
+        return parsedTargetTime.totalMinutes === mParsedTime.totalMinutes;
+      }
+      return mTimeRaw.toLowerCase() === targetTimeRaw.toLowerCase();
+    }) || null;
+  }, [matchesList, editingMatch, scheduleForm.venue, scheduleForm.match_date, scheduleForm.match_time]);
 
   const manualTimingsVal = useMemo(() => {
     if (scheduleForm.timing_mode !== 'MANUAL') {
@@ -1699,13 +1739,21 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     }
   };
 
-  // Comprehensive tournaments list with season & format info
+  // Comprehensive tournaments list with season & format info (excludes tournaments whose end date has passed)
   const availableTournaments = useMemo(() => {
     const list: any[] = [];
     const seenNames = new Set<string>();
+    const todayStr = getTodayKolkata();
 
     if (Array.isArray(tournamentsList) && tournamentsList.length > 0) {
       tournamentsList.forEach((t: any) => {
+        const rawEndDate = t.end_date || t.endDate || '';
+        const parsedEnd = parseScheduleDate(rawEndDate);
+        const endDateStr = parsedEnd ? parsedEnd.cleanDate : '';
+        if (endDateStr && endDateStr < todayStr) {
+          return;
+        }
+
         const id = t.id || t.tournament_id || t._id;
         const rawName = t.name || t.tournament_name || (typeof id === 'string' && !id.startsWith('T-') ? id : '');
         const name = (rawName || '').trim();
@@ -1720,50 +1768,50 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             season: t.season || '2026 Season',
             format: fmt,
             overs,
+            start_date: t.start_date || t.startDate || '',
+            end_date: endDateStr || rawEndDate || '',
             clubsCount: t.teamsCount || t.clubsCount || (Array.isArray(t.teams) ? t.teams.length : 12),
             status: t.status || 'Active'
           });
         }
       });
+
+      return list;
     }
 
-    if (list.length === 0) {
-      return [
-        {
-          id: 'T-2026-VPL',
-          name: 'Virudhunagar Premier League 2026',
-          season: '2026',
-          format: 'T20',
-          overs: 20,
-          clubsCount: 16,
-          status: 'Active'
-        },
-        {
-          id: 'T-2026-U19',
-          name: 'District Under-19 Championship',
-          season: '2026',
-          format: 'ODI',
-          overs: 50,
-          clubsCount: 12,
-          status: 'Active'
-        },
-        {
-          id: 'T-2026-SUPER8',
-          name: 'Kamarajar Memorial Knockout Trophy 2026',
-          season: '2026',
-          format: 'T20',
-          overs: 20,
-          clubsCount: 8,
-          status: 'Active'
-        }
-      ];
-    }
-
-    return list;
+    return [
+      {
+        id: 'T-2026-VPL',
+        name: 'Virudhunagar Premier League 2026',
+        season: '2026',
+        format: 'T20',
+        overs: 20,
+        clubsCount: 16,
+        status: 'Active'
+      },
+      {
+        id: 'T-2026-U19',
+        name: 'District Under-19 Championship',
+        season: '2026',
+        format: 'ODI',
+        overs: 50,
+        clubsCount: 12,
+        status: 'Active'
+      },
+      {
+        id: 'T-2026-SUPER8',
+        name: 'Kamarajar Memorial Knockout Trophy 2026',
+        season: '2026',
+        format: 'T20',
+        overs: 20,
+        clubsCount: 8,
+        status: 'Active'
+      }
+    ];
   }, [tournamentsList]);
 
   const handleOpenScheduleModal = (matchToEdit: any | null = null) => {
-    // Dynamically fetch and refresh latest tournaments from database
+    // Dynamically fetch and refresh latest tournaments, venues, and matches from database
     ScorerApi.getTournaments().then((res: any) => {
       const list = Array.isArray(res)
         ? res
@@ -1778,6 +1826,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       const vList = Array.isArray(res) ? res : (Array.isArray(res?.venues) ? res.venues : []);
       if (vList && vList.length > 0) {
         setVenuesList(vList);
+      }
+    }).catch(() => { });
+    ScorerApi.getAdminMatches().then((res: any) => {
+      if (res && Array.isArray(res.matches)) {
+        setMatchesList(res.matches);
       }
     }).catch(() => { });
 
@@ -1845,8 +1898,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       const defaultTeamAName = firstTeam?.name || '';
       const defaultTeamBId = secondTeam?.id || '';
       const defaultTeamBName = secondTeam?.name || '';
-      const defaultTour = tournamentsList[0]?.name || '';
-      const defaultTourId = tournamentsList[0]?.id || '';
+      const defaultTour = availableTournaments[0]?.name || '';
+      const defaultTourId = availableTournaments[0]?.id || '';
       const defaultScorerObj = availableScorers[0] || null;
       const defaultScorer = defaultScorerObj?.id || '';
       const defaultScorerName = defaultScorerObj?.name || '';
@@ -2071,31 +2124,33 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       }
     }
 
-    // 3. Scheduling Conflict Warnings (Requirement 3.D)
-    // A) Venue conflict: Another match already booked at this exact stadium & time
-    const venueConflict = matchesList.find(m => {
+    // 3. Scheduling Conflict Checks (Requirement 3.D)
+    // A) Venue conflict: Strictly disallow scheduling another match at the same ground, date, and time
+    const venueConflict = step3VenueConflict || matchesList.find(m => {
       if (editingMatch && (m.id === editingMatch.id || m._id === editingMatch._id)) return false;
       const statusUpper = (m.status || '').toUpperCase();
-      if (statusUpper === 'CANCELLED') return false;
-      const mDate = normalizeDate(m.match_date || m.date);
-      const mVenue = (m.venue || '').toLowerCase().trim();
+      if (statusUpper === 'CANCELLED' || statusUpper === 'POSTPONED' || statusUpper === 'ABANDONED') return false;
+      const mParsedDate = parseScheduleDate(m.match_date || m.date);
+      const mDate = mParsedDate ? mParsedDate.cleanDate : normalizeDate(m.match_date || m.date);
+      const mVenue = (m.venue || m.venue_name || '').toLowerCase().trim();
       const targetVenue = (venue || '').toLowerCase().trim();
-      const mTime = (m.match_time || m.time || '').toLowerCase().trim();
-      return mDate === cleanDate && mVenue === targetVenue && mTime === match_time.trim().toLowerCase();
+      const mTimeRaw = String(m.match_time || m.time || '').trim();
+      const mParsedTime = parseTimeString(mTimeRaw);
+      const targetParsedTime = dtValidation.parsedTime || parseTimeString(match_time);
+      const sameTime = (mParsedTime && targetParsedTime)
+        ? mParsedTime.totalMinutes === targetParsedTime.totalMinutes
+        : mTimeRaw.toLowerCase() === match_time.trim().toLowerCase();
+      return mDate === cleanDate && mVenue === targetVenue && sameTime;
     });
 
     if (venueConflict) {
-      const proceedVenue = await showConfirm(
-        'Scheduling Conflict — Venue Booked ⚠️',
-        `The venue "${venue}" is already booked on ${cleanDate} at ${match_time.trim()} for ${venueConflict.team_a_name || 'Team A'} vs ${venueConflict.team_b_name || 'Team B'}.\n\nWould you like to proceed anyway, or change the venue / time?`,
-        'Proceed Anyway',
-        'Change Venue / Time',
-        'warning'
-      );
-      if (!proceedVenue) {
-        setScheduleStep(2);
-        return;
-      }
+      const conflictTeamA = venueConflict.team_a_name || venueConflict.teamAName || 'Team A';
+      const conflictTeamB = venueConflict.team_b_name || venueConflict.teamBName || 'Team B';
+      const conflictErr = `Cannot create match: "${venue}" is already scheduled on ${cleanDate} at ${cleanTime} for ${conflictTeamA} vs ${conflictTeamB}. Please choose a different date, time, or ground.`;
+      setScheduleStep(3);
+      setScheduleFormError(conflictErr);
+      await showError('Ground / Stadium Already Booked', conflictErr);
+      return;
     }
 
     // B) Team conflict: One of the teams already booked for another match on this day
@@ -8146,12 +8201,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         }}
                         onFocus={() => {
                           setTournamentDropdownOpen(true);
-                          setTournamentSearchQuery(scheduleForm.tournament_name || '');
+                          setTournamentSearchQuery('');
                         }}
                       />
                       <TouchableOpacity
                         style={styles.fieldDropdownIconBtn}
-                        onPress={() => setTournamentDropdownOpen(!tournamentDropdownOpen)}
+                        onPress={() => {
+                          const nextOpen = !tournamentDropdownOpen;
+                          if (nextOpen) setTournamentSearchQuery('');
+                          setTournamentDropdownOpen(nextOpen);
+                        }}
                         activeOpacity={0.7}
                       >
                         <Text style={{ fontSize: 13, color: '#64748b' }}>{tournamentDropdownOpen ? '▲' : '▼'}</Text>
@@ -8192,7 +8251,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                     <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>{t.name}</Text>
                                   </View>
                                   <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
-                                    {t.format} ({t.overs || 20} Overs) • {t.season}
+                                    {t.format} ({t.overs || 20} Overs) • {t.season}{t.end_date ? ` • Ends ${t.end_date}` : ''}
                                   </Text>
                                 </View>
                                 {scheduleForm.tournament_name === t.name && (
@@ -8205,7 +8264,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             ))}
                           {availableTournaments.filter(t => !tournamentSearchQuery.trim() || t.name.toLowerCase().includes(tournamentSearchQuery.trim().toLowerCase())).length === 0 && (
                             <View style={{ padding: 12, alignItems: 'center' }}>
-                              <Text style={{ fontSize: 12, color: '#94a3b8' }}>No tournaments match your search.</Text>
+                              <Text style={{ fontSize: 12, color: '#94a3b8' }}>
+                                {availableTournaments.length === 0
+                                  ? 'No active or upcoming tournaments available.'
+                                  : 'No tournaments match your search.'}
+                              </Text>
                             </View>
                           )}
                         </ScrollView>
@@ -8883,7 +8946,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           style={{
                             width: '100%',
                             height: 38,
-                            border: currentDateTimeVal.dateError ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                            border: (currentDateTimeVal.dateError || step3VenueConflict) ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
                             borderRadius: 8,
                             padding: '0 10px',
                             fontSize: 13,
@@ -8898,7 +8961,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         <TextInput
                           style={[
                             styles.formTextInputCompact,
-                            currentDateTimeVal.dateError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                            (currentDateTimeVal.dateError || step3VenueConflict) ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
                           ]}
                           placeholder="YYYY-MM-DD"
                           placeholderTextColor="#94a3b8"
@@ -8923,7 +8986,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           style={[
                             styles.formTextInputCompact,
                             { paddingRight: 80 },
-                            currentDateTimeVal.timeError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                            (currentDateTimeVal.timeError || step3VenueConflict) ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
                           ]}
                           placeholder="09:30 AM"
                           placeholderTextColor="#94a3b8"
@@ -8952,6 +9015,32 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       ) : null}
                     </View>
                   </View>
+
+                  {Boolean(step3VenueConflict) && (
+                    <View
+                      style={{
+                        backgroundColor: '#fef2f2',
+                        borderWidth: 1.5,
+                        borderColor: '#fca5a5',
+                        borderRadius: 8,
+                        padding: 10,
+                        marginTop: 10,
+                        flexDirection: 'row',
+                        alignItems: 'flex-start',
+                        gap: 8
+                      }}
+                    >
+                      <Ionicons name="alert-circle" size={18} color="#dc2626" style={{ marginTop: 1 }} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#991b1b' }}>
+                          Ground / Stadium Already Scheduled — Cannot Create Match
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#b91c1c', marginTop: 2, lineHeight: 16 }}>
+                          {`Another match (${step3VenueConflict.team_a_name || step3VenueConflict.teamAName || 'Team A'} vs ${step3VenueConflict.team_b_name || step3VenueConflict.teamBName || 'Team B'}) is already scheduled at "${scheduleForm.venue}" on ${currentDateTimeVal.cleanDate || scheduleForm.match_date} at ${currentDateTimeVal.parsedTime?.formatted12 || scheduleForm.match_time}. Please select a different date, time, or ground.`}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
 
                   {/* Weather / Rain Delay Adjustments (Shown in Reschedule Mode) */}
                   {editingMatch && (
@@ -9777,13 +9866,13 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   <TouchableOpacity
                     style={[
                       styles.btnPrimaryGreenCompact,
-                      (!currentDateTimeVal.isValid || !manualTimingsVal.isValid || isSubmittingSchedule) && {
+                      (!currentDateTimeVal.isValid || !manualTimingsVal.isValid || Boolean(step3VenueConflict) || isSubmittingSchedule) && {
                         backgroundColor: '#94a3b8',
                         opacity: 0.6
                       }
                     ]}
                     onPress={handleSaveSchedule}
-                    disabled={isSubmittingSchedule || !currentDateTimeVal.isValid || !manualTimingsVal.isValid}
+                    disabled={isSubmittingSchedule || !currentDateTimeVal.isValid || !manualTimingsVal.isValid || Boolean(step3VenueConflict)}
                     activeOpacity={0.85}
                   >
                     {isSubmittingSchedule ? (
