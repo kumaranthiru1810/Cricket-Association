@@ -288,14 +288,35 @@ export default function AdminReportsPanel() {
     }
   };
 
+  const scrollRef = React.useRef<any>(null);
+  const sectionYRef = React.useRef<{ tournaments: number; matches: number; postponed: number }>({
+    tournaments: 0,
+    matches: 0,
+    postponed: 0
+  });
+  const [reportMatchFilter, setReportMatchFilter] = useState<'ALL' | 'COMPLETED' | 'LIVE_SCHEDULED'>('ALL');
+  const [activeKpi, setActiveKpi] = useState<'TOURNAMENTS' | 'ALL_MATCHES' | 'COMPLETED' | 'LIVE_SCHEDULED' | 'POSTPONED' | null>(null);
+
   const tournaments = report?.tournaments || [];
   const matches = report?.matches || [];
+  const filteredReportMatches = matches.filter((m: any) => {
+    const st = String(m.status || '').toUpperCase();
+    if (reportMatchFilter === 'COMPLETED') return st === 'COMPLETED' || st === 'FINISHED';
+    if (reportMatchFilter === 'LIVE_SCHEDULED') return st === 'LIVE' || st === 'INNINGS_BREAK' || st === 'SCHEDULED' || st === 'UPCOMING';
+    return true;
+  });
   const postponedList = matches.filter((m: any) => String(m.status || '').toUpperCase() === 'POSTPONED' || Boolean(m.is_postponed));
   const summary = report?.summary || { totalTournaments: 0, totalMatches: 0, completedMatches: 0, liveMatches: 0, scheduledMatches: 0, postponedMatches: 0 };
   const postponedMatchesCount = summary.postponedMatches ?? postponedList.length;
 
+  const scrollToSectionY = (y: number) => {
+    try {
+      scrollRef.current?.scrollTo({ y: Math.max(0, y - 10), animated: true });
+    } catch (_e) {}
+  };
+
   return (
-    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView ref={scrollRef} style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Header & Controls */}
       <View style={s.card}>
         <View style={s.headerRow}>
@@ -385,34 +406,75 @@ export default function AdminReportsPanel() {
         </View>
       ) : (
         <>
-          {/* Summary KPI Row */}
+          {/* Summary KPI Row (Clickable to jump & filter) */}
           <View style={s.kpiGrid}>
-            <View style={[s.kpiCard, { borderLeftColor: '#0e184e' }]}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setActiveKpi('TOURNAMENTS');
+                scrollToSectionY(sectionYRef.current.tournaments);
+              }}
+              style={[s.kpiCard, { borderLeftColor: '#0e184e' }, activeKpi === 'TOURNAMENTS' && { borderWidth: 1.5, borderColor: '#0e184e', backgroundColor: '#f8fafc' }]}
+            >
               <Text style={s.kpiLabel}>TOURNAMENTS</Text>
               <Text style={s.kpiValue}>{summary.totalTournaments}</Text>
-            </View>
-            <View style={[s.kpiCard, { borderLeftColor: '#0284c7' }]}>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setActiveKpi('ALL_MATCHES');
+                setReportMatchFilter('ALL');
+                scrollToSectionY(sectionYRef.current.matches);
+              }}
+              style={[s.kpiCard, { borderLeftColor: '#0284c7' }, activeKpi === 'ALL_MATCHES' && { borderWidth: 1.5, borderColor: '#0284c7', backgroundColor: '#f0f9ff' }]}
+            >
               <Text style={s.kpiLabel}>TOTAL MATCHES</Text>
               <Text style={s.kpiValue}>{summary.totalMatches}</Text>
-            </View>
-            <View style={[s.kpiCard, { borderLeftColor: '#16a34a' }]}>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setActiveKpi('COMPLETED');
+                setReportMatchFilter('COMPLETED');
+                scrollToSectionY(sectionYRef.current.matches);
+              }}
+              style={[s.kpiCard, { borderLeftColor: '#16a34a' }, activeKpi === 'COMPLETED' && { borderWidth: 1.5, borderColor: '#16a34a', backgroundColor: '#f0fdf4' }]}
+            >
               <Text style={s.kpiLabel}>COMPLETED</Text>
               <Text style={[s.kpiValue, { color: '#15803d' }]}>{summary.completedMatches}</Text>
-            </View>
-            <View style={[s.kpiCard, { borderLeftColor: '#d97706' }]}>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setActiveKpi('LIVE_SCHEDULED');
+                setReportMatchFilter('LIVE_SCHEDULED');
+                scrollToSectionY(sectionYRef.current.matches);
+              }}
+              style={[s.kpiCard, { borderLeftColor: '#d97706' }, activeKpi === 'LIVE_SCHEDULED' && { borderWidth: 1.5, borderColor: '#d97706', backgroundColor: '#fffbeb' }]}
+            >
               <Text style={s.kpiLabel}>LIVE / SCHEDULED</Text>
               <Text style={[s.kpiValue, { color: '#b45309' }]}>
                 {(summary.liveMatches || 0) + (summary.scheduledMatches || 0)}
               </Text>
-            </View>
-            <View style={[s.kpiCard, { borderLeftColor: '#dc2626' }]}>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => {
+                setActiveKpi('POSTPONED');
+                scrollToSectionY(sectionYRef.current.postponed);
+              }}
+              style={[s.kpiCard, { borderLeftColor: '#dc2626' }, activeKpi === 'POSTPONED' && { borderWidth: 1.5, borderColor: '#dc2626', backgroundColor: '#fef2f2' }]}
+            >
               <Text style={s.kpiLabel}>POSTPONED MATCHES</Text>
               <Text style={[s.kpiValue, { color: '#dc2626' }]}>{postponedMatchesCount}</Text>
-            </View>
+            </TouchableOpacity>
           </View>
 
           {/* Tournaments Section */}
-          <View style={s.card}>
+          <View
+            style={s.card}
+            onLayout={(e) => { sectionYRef.current.tournaments = e.nativeEvent.layout.y; }}
+          >
             <Text style={s.sectionTitle}>🏆 Tournaments Conducted ({tournaments.length})</Text>
             {tournaments.length === 0 ? (
               <Text style={s.emptyText}>Data not found for {dateValue}.</Text>
@@ -445,9 +507,27 @@ export default function AdminReportsPanel() {
           </View>
 
           {/* Matches Section */}
-          <View style={s.card}>
-            <Text style={s.sectionTitle}>🏏 Matches Conducted ({matches.length})</Text>
-            {matches.length === 0 ? (
+          <View
+            style={s.card}
+            onLayout={(e) => { sectionYRef.current.matches = e.nativeEvent.layout.y; }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 4 }}>
+              <Text style={[s.sectionTitle, { marginBottom: 0 }]}>
+                🏏 Matches Conducted ({filteredReportMatches.length}{reportMatchFilter !== 'ALL' ? ` • ${reportMatchFilter === 'COMPLETED' ? 'Completed' : 'Live / Scheduled'}` : ''})
+              </Text>
+              {reportMatchFilter !== 'ALL' && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setReportMatchFilter('ALL');
+                    setActiveKpi('ALL_MATCHES');
+                  }}
+                  style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: '#e2e8f0' }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#0f172a' }}>Show All ({matches.length})</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            {filteredReportMatches.length === 0 ? (
               <Text style={s.emptyText}>Data not found for {dateValue}.</Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator>
@@ -461,7 +541,7 @@ export default function AdminReportsPanel() {
                     <Text style={[s.th, { width: 195 }]}>🏆 Points</Text>
                     <Text style={[s.th, { width: 90 }]}>Status</Text>
                   </View>
-                  {matches.map((m: any, idx: number) => (
+                  {filteredReportMatches.map((m: any, idx: number) => (
                     <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
                       <View style={{ width: 105 }}>
                         <Text style={s.tdBold}>{m.match_date}</Text>
@@ -487,7 +567,10 @@ export default function AdminReportsPanel() {
             )}
           </View>
           {/* Postponed Matches Section */}
-          <View style={s.card}>
+          <View
+            style={s.card}
+            onLayout={(e) => { sectionYRef.current.postponed = e.nativeEvent.layout.y; }}
+          >
             <Text style={s.sectionTitle}>⏸️ Postponed Matches ({postponedList.length})</Text>
             {postponedList.length === 0 ? (
               <Text style={s.emptyText}>No postponed matches recorded for {dateValue}.</Text>

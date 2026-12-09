@@ -923,6 +923,17 @@ export const adminApi = {
     });
   },
 
+  getHighlightsAds: async () => {
+    return adminRequest('/admin/highlights-ads');
+  },
+
+  updateHighlightsAds: async (ads: Array<{ id: string; lang: 'TA' | 'EN'; text: string; active: boolean; expiresAt?: string | null }>) => {
+    return adminRequest('/admin/highlights-ads', {
+      method: 'PUT',
+      body: JSON.stringify({ ads })
+    });
+  },
+
   getEmblemSequence: async () => {
     return adminRequest('/admin/emblem-sequence');
   },

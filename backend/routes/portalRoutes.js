@@ -848,7 +848,7 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
 
       const isFiveWkts = bestWkts >= 5 || (innBw && innBw.maxWkts >= 5) || (p.stats?.five_wickets && p.stats.five_wickets > 0);
       if (isFiveWkts) {
-        const fig = bestBowling || `${bestWkts}/18`;
+        const fig = bestBowling || `${bestWkts}/0`;
         const econ = p.stats?.overs ? ((p.stats.runs_conceded || 0) / p.stats.overs).toFixed(2) : '4.50';
         milestonePlayers.push(buildMilestoneCard(
           p,
@@ -897,15 +897,16 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       const highestScoreHitter = [...activeBatters].sort((a, b) => parseMatchHs(b, playerInningsStats[b.id]) - parseMatchHs(a, playerInningsStats[a.id]))[0];
       const hsVal = parseMatchHs(highestScoreHitter, playerInningsStats[highestScoreHitter.id]);
       if (hsVal > 0) {
+        const hsBalls = playerInningsStats[highestScoreHitter.id]?.balls || highestScoreHitter.stats?.balls || Math.round(hsVal * 0.6);
         milestonePlayers.push(buildMilestoneCard(
           highestScoreHitter,
           'highest_score',
           'Highest Score Hitter',
-          `${hsVal}* High Score`,
+          `${hsVal}* (${hsBalls}b)`,
           `${hsVal}*`,
-          'High Score',
+          `(${hsBalls}b)`,
           `${highestScoreHitter.stats?.sixes || 0}x6, ${highestScoreHitter.stats?.fours || 0}x4`,
-          `Recorded the highest individual innings score (${hsVal}*) in the district.`
+          `Recorded the highest individual innings score (${hsVal}* off ${hsBalls} balls) in the district.`
         ));
       }
     }
@@ -969,16 +970,22 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       const typeRank = {
         century: 1,
         five_wkts: 2,
-        top_scorer: 3,
-        top_wicket_taker: 4,
-        highest_sr: 5,
-        best_economy: 6,
-        highest_score: 7,
-        best_bowler: 8
+        best_bowler: 3,
+        highest_score: 4,
+        top_scorer: 5,
+        top_wicket_taker: 6,
+        highest_sr: 7,
+        best_economy: 8
       };
       const rankA = typeRank[a.milestoneType] || 9;
       const rankB = typeRank[b.milestoneType] || 9;
       if (rankA !== rankB) return rankA - rankB;
+      if (a.milestoneType === 'five_wkts' || a.milestoneType === 'best_bowler') {
+        const [wA, rA] = String(a.milestoneScore || '0/0').split('/').map(Number);
+        const [wB, rB] = String(b.milestoneScore || '0/0').split('/').map(Number);
+        if ((wB || 0) !== (wA || 0)) return (wB || 0) - (wA || 0);
+        return (rA || 0) - (rB || 0);
+      }
       return (b.stats?.runs || 0) - (a.stats?.runs || 0);
     });
 
@@ -4701,7 +4708,7 @@ router.get('/contact-info', async (req, res) => {
     const defaults = {
       address: 'District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu',
       phone: '+91 94430 12345 / 04562 245678',
-      email: 'info@cfvd-cricket.org / secretary@cfvd-cricket.org'
+      email: 'secretary@cfvd-cricket.org'
     };
     const record = await db.models.MasterSetting.findOne({ id: 'ADMIN_CONTACT_INFO' }).lean();
     let config = { ...defaults };
@@ -4716,6 +4723,51 @@ router.get('/contact-info', async (req, res) => {
       } catch (_e) {}
     }
     res.json({ success: true, config });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
+ * GET /api/portal/highlights-ads
+ * Public endpoint returning active Tamil & English advertisements for the Home top Highlights ticker
+ */
+router.get('/highlights-ads', async (req, res) => {
+  try {
+    await db.initDb();
+    const defaults = [
+      { id: 'ad-ta-1', lang: 'TA', text: '📢 விருதுநகர் மாவட்ட கிரிக்கெட் சம்மேளனம் (CFVD) — 2026 மாவட்ட கிரிக்கெட் லீக் அணிகள் & வீரர்கள் பதிவு நடைபெறுகிறது! விளம்பரம் & ஸ்பான்சர்ஷிப் தொடர்புக்கு CFVD அலுவலகத்தை அணுகவும்', active: true },
+      { id: 'ad-en-1', lang: 'EN', text: '📢 CFVD Official District Cricket League 2026 — Team & Player Registrations Open! Contact CFVD Office for Match Sponsorship & Advertising', active: true },
+      { id: 'ad-ta-2', lang: 'TA', text: '🏏 CFVD நேரடி ஸ்கோர்கார்டு & போட்டி ஒளிபரப்பில் உங்கள் நிறுவனத்தை விளம்பரப்படுத்துங்கள் • அங்கீகரிக்கப்பட்ட ஸ்கோரர்கள், நடுவர்கள் & மைதானங்கள்', active: true },
+      { id: 'ad-en-2', lang: 'EN', text: '🏏 Promote Your Brand on CFVD Live Scorecards & Match Broadcasts • Accredited Scorers, Umpires & Official Grounds Available', active: true }
+    ];
+    const record = await db.models.MasterSetting.findOne({ id: 'HOME_HIGHLIGHTS_ADS' }).lean();
+    let ads = defaults;
+    if (record?.description) {
+      try {
+        const parsed = JSON.parse(record.description);
+        if (Array.isArray(parsed)) {
+          const nowMs = Date.now();
+          ads = parsed
+            .filter(item => {
+              if (!item || !item.text || item.active === false) return false;
+              if (item.expiresAt) {
+                const expMs = new Date(item.expiresAt).getTime();
+                if (!Number.isNaN(expMs) && expMs <= nowMs) return false;
+              }
+              return true;
+            })
+            .map((item, idx) => ({
+              id: String(item.id || `ad-${idx}`),
+              lang: String(item.lang || 'EN').toUpperCase() === 'TA' ? 'TA' : 'EN',
+              text: String(item.text).trim(),
+              expiresAt: item.expiresAt || null,
+              active: true
+            }));
+        }
+      } catch (_e) {}
+    }
+    res.json({ success: true, ads });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

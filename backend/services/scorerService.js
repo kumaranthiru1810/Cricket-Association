@@ -637,8 +637,11 @@ class ScorerService {
             const winName = teamAIdSet.has(String(m.winner_id))
               ? (teamA.name || m.team_a_name || m.team_a_id)
               : (teamBIdSet.has(String(m.winner_id)) ? (teamB.name || m.team_b_name || m.team_b_id) : m.winner_id);
-            computedResult = `${winName} won${isDlsApplied ? ' (DLS method)' : ''}`;
+            const walkoverTag = m.is_walkover ? ' (Walkover)' : '';
+            computedResult = `${winName} won${walkoverTag}${isDlsApplied ? ' (DLS method)' : ''}`;
           }
+        } else if (inns && inns.length === 1) {
+          computedResult = 'Match Abandoned • No Result (1st Innings Only)';
         }
       }
 
@@ -762,6 +765,9 @@ class ScorerService {
         currentBowler,
         currentInningsNumber,
         result: computedResult || m.result_summary || null,
+        winner_id: m.winner_id || null,
+        loser_id: m.loser_id || null,
+        is_walkover: Boolean(m.is_walkover),
         playerOfTheMatch: m.potm_player_name || m.player_of_match || m.man_of_the_match || null,
         player_of_match: m.potm_player_name || m.player_of_match || m.man_of_match || null,
         assigned_scorer_id: m.assigned_scorer_id || '',

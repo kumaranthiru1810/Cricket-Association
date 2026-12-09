@@ -1059,6 +1059,34 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [newNewsCategory, setNewNewsCategory] = useState<string>('ANNOUNCEMENT');
   const [newNewsAuthor, setNewNewsAuthor] = useState<string>('CFVD Secretariat');
 
+  // Top Highlights Ticker Advertisements (Tamil & English)
+  const DEFAULT_ADMIN_HIGHLIGHTS_ADS: Array<{ id: string; lang: 'TA' | 'EN'; text: string; active: boolean; expiresAt?: string | null }> = [
+    { id: 'ad-ta-1', lang: 'TA', text: '📢 விருதுநகர் மாவட்ட கிரிக்கெட் சம்மேளனம் (CFVD) — 2026 மாவட்ட கிரிக்கெட் லீக் அணிகள் & வீரர்கள் பதிவு நடைபெறுகிறது! விளம்பரம் & ஸ்பான்சர்ஷிப் தொடர்புக்கு CFVD அலுவலகத்தை அணுகவும்', active: true, expiresAt: null },
+    { id: 'ad-en-1', lang: 'EN', text: '📢 CFVD Official District Cricket League 2026 — Team & Player Registrations Open! Contact CFVD Office for Match Sponsorship & Advertising', active: true, expiresAt: null },
+    { id: 'ad-ta-2', lang: 'TA', text: '🏏 CFVD நேரடி ஸ்கோர்கார்டு & போட்டி ஒளிபரப்பில் உங்கள் நிறுவனத்தை விளம்பரப்படுத்துங்கள் • அங்கீகரிக்கப்பட்ட ஸ்கோரர்கள், நடுவர்கள் & மைதானங்கள்', active: true, expiresAt: null },
+    { id: 'ad-en-2', lang: 'EN', text: '🏏 Promote Your Brand on CFVD Live Scorecards & Match Broadcasts • Accredited Scorers, Umpires & Official Grounds Available', active: true, expiresAt: null },
+  ];
+  const [highlightsAds, setHighlightsAds] = useState<Array<{ id: string; lang: 'TA' | 'EN'; text: string; active: boolean; expiresAt?: string | null }>>(DEFAULT_ADMIN_HIGHLIGHTS_ADS);
+  const [newHighlightAdLang, setNewHighlightAdLang] = useState<'TA' | 'EN'>('TA');
+  const [newHighlightAdText, setNewHighlightAdText] = useState<string>('');
+  const [editingHighlightAdId, setEditingHighlightAdId] = useState<string | null>(null);
+  const [newHighlightExpiresDate, setNewHighlightExpiresDate] = useState<string>('');
+  const [newHighlightExpiresTime, setNewHighlightExpiresTime] = useState<string>('');
+  const [isSavingHighlightsAds, setIsSavingHighlightsAds] = useState<boolean>(false);
+  const [highlightsAdError, setHighlightsAdError] = useState<string | null>(null);
+  const [highlightsAdSuccess, setHighlightsAdSuccess] = useState<string | null>(null);
+  const [showTamilKeyboard, setShowTamilKeyboard] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (activeTab === 'content') {
+      adminApi.getHighlightsAds().then((res: any) => {
+        if (res?.success && Array.isArray(res.ads)) {
+          setHighlightsAds(res.ads);
+        }
+      }).catch(() => {});
+    }
+  }, [activeTab]);
+
   // Dynamic Sidebar State
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
@@ -5139,75 +5167,95 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 )}
 
-                {/* 2. FIVE DISTINCT SECTOR HUB CARDS */}
-                <View style={[styles.overviewHubsGrid, { flexDirection: isDesktop ? 'row' : 'column', flexWrap: isDesktop ? 'wrap' : 'nowrap' }]}>
+                {/* 2. FIVE DISTINCT SECTOR HUB CARDS (2-column compact grid on mobile) */}
+                <View style={[styles.overviewHubsGrid, { flexDirection: 'row', flexWrap: 'wrap', gap: isDesktop ? 16 : 10 }]}>
                   {/* Hub 0: Player Registrations */}
                   <TouchableOpacity
-                    style={[styles.overviewHubCard, styles.hubBorderEmerald]}
+                    style={[
+                      styles.overviewHubCard,
+                      styles.hubBorderEmerald,
+                      !isDesktop && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0, padding: 12 }
+                    ]}
                     onPress={() => setActiveTab('users')}
                     activeOpacity={0.85}
                   >
                     <View style={styles.hubHeaderRow}>
-                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Player Registrations</Text>
-                      <View style={[styles.hubIconBox, { backgroundColor: '#10b981' }]}>
-                        <Ionicons name="person-add" size={18} color="#ffffff" />
+                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }, !isDesktop && { fontSize: 12 }]} numberOfLines={2}>Player Registrations</Text>
+                      <View style={[styles.hubIconBox, { backgroundColor: '#10b981' }, !isDesktop && { width: 30, height: 30, borderRadius: 8 }]}>
+                        <Ionicons name="person-add" size={!isDesktop ? 15 : 18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{approvedPlayersCount}</Text>
-                    <Text style={styles.hubFooterLinkEmerald}>Open Player Registration →</Text>
+                    <Text style={[styles.hubCardBigCount, !isDesktop && { fontSize: 22, marginVertical: 4 }]}>{approvedPlayersCount}</Text>
+                    <Text style={[styles.hubFooterLinkEmerald, !isDesktop && { fontSize: 10.5 }]} numberOfLines={1}>Open Player Registration →</Text>
                   </TouchableOpacity>
 
                   {/* Hub 1: Teams & Clubs (Emerald) */}
                   <TouchableOpacity
-                    style={[styles.overviewHubCard, styles.hubBorderEmerald]}
+                    style={[
+                      styles.overviewHubCard,
+                      styles.hubBorderEmerald,
+                      !isDesktop && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0, padding: 12 }
+                    ]}
                     onPress={() => setActiveTab('teams')}
                     activeOpacity={0.85}
                   >
                     <View style={styles.hubHeaderRow}>
-                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Registered Clubs</Text>
-                      <View style={[styles.hubIconBox, { backgroundColor: '#059669' }]}>
-                        <Ionicons name="shield-checkmark" size={18} color="#ffffff" />
+                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }, !isDesktop && { fontSize: 12 }]} numberOfLines={2}>Registered Clubs</Text>
+                      <View style={[styles.hubIconBox, { backgroundColor: '#059669' }, !isDesktop && { width: 30, height: 30, borderRadius: 8 }]}>
+                        <Ionicons name="shield-checkmark" size={!isDesktop ? 15 : 18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{teamApproved}</Text>
-                    <Text style={styles.hubFooterLinkEmerald}>Open Team Registry →</Text>
+                    <Text style={[styles.hubCardBigCount, !isDesktop && { fontSize: 22, marginVertical: 4 }]}>{teamApproved}</Text>
+                    <Text style={[styles.hubFooterLinkEmerald, !isDesktop && { fontSize: 10.5 }]} numberOfLines={1}>Open Team Registry →</Text>
                   </TouchableOpacity>
 
                   {/* Hub 2: Match Scorers (Royal Violet) */}
                   <TouchableOpacity
-                    style={[styles.overviewHubCard, styles.hubBorderViolet]}
+                    style={[
+                      styles.overviewHubCard,
+                      styles.hubBorderViolet,
+                      !isDesktop && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0, padding: 12 }
+                    ]}
                     onPress={() => setActiveTab('scorers')}
                     activeOpacity={0.85}
                   >
                     <View style={styles.hubHeaderRow}>
-                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Scorer Guild</Text>
-                      <View style={[styles.hubIconBox, { backgroundColor: '#4f46e5' }]}>
-                        <Ionicons name="clipboard" size={18} color="#ffffff" />
+                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }, !isDesktop && { fontSize: 12 }]} numberOfLines={2}>Scorer Guild</Text>
+                      <View style={[styles.hubIconBox, { backgroundColor: '#4f46e5' }, !isDesktop && { width: 30, height: 30, borderRadius: 8 }]}>
+                        <Ionicons name="clipboard" size={!isDesktop ? 15 : 18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{scorerApproved}</Text>
-                    <Text style={styles.hubFooterLinkViolet}>Manage Scorer Cadre →</Text>
+                    <Text style={[styles.hubCardBigCount, !isDesktop && { fontSize: 22, marginVertical: 4 }]}>{scorerApproved}</Text>
+                    <Text style={[styles.hubFooterLinkViolet, !isDesktop && { fontSize: 10.5 }]} numberOfLines={1}>Manage Scorer Cadre →</Text>
                   </TouchableOpacity>
 
                   {/* Hub 3: Umpires (Ocean Sapphire Cyan) */}
                   <TouchableOpacity
-                    style={[styles.overviewHubCard, styles.hubBorderCyan]}
+                    style={[
+                      styles.overviewHubCard,
+                      styles.hubBorderCyan,
+                      !isDesktop && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0, padding: 12 }
+                    ]}
                     onPress={() => setActiveTab('umpires')}
                     activeOpacity={0.85}
                   >
                     <View style={styles.hubHeaderRow}>
-                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Umpire Cadre</Text>
-                      <View style={[styles.hubIconBox, { backgroundColor: '#0284c7' }]}>
-                        <MaterialCommunityIcons name="scale-balance" size={18} color="#ffffff" />
+                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }, !isDesktop && { fontSize: 12 }]} numberOfLines={2}>Umpire Cadre</Text>
+                      <View style={[styles.hubIconBox, { backgroundColor: '#0284c7' }, !isDesktop && { width: 30, height: 30, borderRadius: 8 }]}>
+                        <MaterialCommunityIcons name="scale-balance" size={!isDesktop ? 15 : 18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{umpireApproved}</Text>
-                    <Text style={styles.hubFooterLinkCyan}>Accredit Umpires →</Text>
+                    <Text style={[styles.hubCardBigCount, !isDesktop && { fontSize: 22, marginVertical: 4 }]}>{umpireApproved}</Text>
+                    <Text style={[styles.hubFooterLinkCyan, !isDesktop && { fontSize: 10.5 }]} numberOfLines={1}>Accredit Umpires →</Text>
                   </TouchableOpacity>
 
                   {/* Hub 4: Completed Matches (Flame Orange) */}
                   <TouchableOpacity
-                    style={[styles.overviewHubCard, styles.hubBorderOrange]}
+                    style={[
+                      styles.overviewHubCard,
+                      styles.hubBorderOrange,
+                      !isDesktop && { flexGrow: 1, flexShrink: 0, flexBasis: '47%', minWidth: 0, padding: 12 }
+                    ]}
                     onPress={() => {
                       setMatchFilter('COMPLETED');
                       setActiveTab('schedules');
@@ -5215,13 +5263,13 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     activeOpacity={0.85}
                   >
                     <View style={styles.hubHeaderRow}>
-                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }]}>Completed Matches</Text>
-                      <View style={[styles.hubIconBox, { backgroundColor: '#ea580c' }]}>
-                        <Ionicons name="checkmark-done" size={18} color="#ffffff" />
+                      <Text style={[styles.hubCardTitle, { marginTop: 0, flex: 1 }, !isDesktop && { fontSize: 12 }]} numberOfLines={2}>Completed Matches</Text>
+                      <View style={[styles.hubIconBox, { backgroundColor: '#ea580c' }, !isDesktop && { width: 30, height: 30, borderRadius: 8 }]}>
+                        <Ionicons name="checkmark-done" size={!isDesktop ? 15 : 18} color="#ffffff" />
                       </View>
                     </View>
-                    <Text style={styles.hubCardBigCount}>{completedMatchesCount}</Text>
-                    <Text style={styles.hubFooterLinkOrange}>View Completed Matches →</Text>
+                    <Text style={[styles.hubCardBigCount, !isDesktop && { fontSize: 22, marginVertical: 4 }]}>{completedMatchesCount}</Text>
+                    <Text style={[styles.hubFooterLinkOrange, !isDesktop && { fontSize: 10.5 }]} numberOfLines={1}>View Completed Matches →</Text>
                   </TouchableOpacity>
                 </View>
 
@@ -5441,6 +5489,476 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   onClose={() => setShowHomePopupModal(false)}
                 />
 
+                {/* Top Highlights Ticker Advertisements (Tamil & English) */}
+                <View style={[styles.newsFormCard, { marginBottom: 18 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={[styles.goldIconBox, { backgroundColor: '#fef3c7' }]}>
+                        <Ionicons name="megaphone-outline" size={16} color="#b45309" />
+                      </View>
+                      <View>
+                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                          Top Highlights Advertisements (Tamil &amp; English)
+                        </Text>
+                        <Text style={{ fontSize: 12, color: '#64748b' }}>
+                          Running marquee ads displayed in the top Highlights bar on the Home page.
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setNewHighlightAdLang('TA');
+                          setHighlightsAdError(null);
+                          setHighlightsAdSuccess(null);
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: newHighlightAdLang === 'TA' ? '#d97706' : '#cbd5e1',
+                          backgroundColor: newHighlightAdLang === 'TA' ? '#fef3c7' : '#ffffff',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: newHighlightAdLang === 'TA' ? '#92400e' : '#475569' }}>
+                          தமிழ் (Tamil)
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setNewHighlightAdLang('EN');
+                          setHighlightsAdError(null);
+                          setHighlightsAdSuccess(null);
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: newHighlightAdLang === 'EN' ? '#2563eb' : '#cbd5e1',
+                          backgroundColor: newHighlightAdLang === 'EN' ? '#eff6ff' : '#ffffff',
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: newHighlightAdLang === 'EN' ? '#1e40af' : '#475569' }}>
+                          English (EN)
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    {newHighlightAdLang === 'TA' && (
+                      <TouchableOpacity
+                        onPress={() => setShowTamilKeyboard(prev => !prev)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                          borderRadius: 6,
+                          backgroundColor: showTamilKeyboard ? '#fef3c7' : '#f1f5f9',
+                          borderWidth: 1,
+                          borderColor: showTamilKeyboard ? '#f59e0b' : '#cbd5e1',
+                        }}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400e' }}>
+                          ⌨️ {showTamilKeyboard ? 'Hide Tamil Keyboard' : 'Show Tamil Keyboard'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10, marginBottom: 10 }}>
+                    <TextInput
+                      value={newHighlightAdText}
+                      onChangeText={(txt) => {
+                        setNewHighlightAdText(txt);
+                        if (highlightsAdError) setHighlightsAdError(null);
+                        if (highlightsAdSuccess) setHighlightsAdSuccess(null);
+                      }}
+                      placeholder={newHighlightAdLang === 'TA' ? 'தமிழில் விளம்பர வாசகத்தை உள்ளிடவும்...' : 'Enter English advertisement text...'}
+                      placeholderTextColor="#94a3b8"
+                      {...(Platform.OS === 'web' ? ({ lang: newHighlightAdLang === 'TA' ? 'ta' : 'en' } as any) : {})}
+                      style={{
+                        flex: 1,
+                        borderWidth: 1,
+                        borderColor: highlightsAdError ? '#ef4444' : '#cbd5e1',
+                        borderRadius: 8,
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                        fontSize: 13,
+                        color: '#0f172a',
+                        backgroundColor: '#ffffff',
+                      }}
+                    />
+                    <TouchableOpacity
+                      disabled={isSavingHighlightsAds || !newHighlightAdText.trim()}
+                      onPress={async () => {
+                        const txt = newHighlightAdText.trim();
+                        if (!txt) return;
+                        setHighlightsAdError(null);
+                        setHighlightsAdSuccess(null);
+
+                        const hasTamil = /[\u0B80-\u0BFF]/.test(txt);
+                        const hasEnglish = /[A-Za-z]/.test(txt);
+                        if (newHighlightAdLang === 'TA' && !hasTamil) {
+                          setHighlightsAdError('Tamil mode requires Tamil script characters (தமிழ் எழுத்துக்கள் தேவை). Use the Tamil Keyboard below or switch to English (EN).');
+                          return;
+                        }
+                        if (newHighlightAdLang === 'EN' && (hasTamil || !hasEnglish)) {
+                          setHighlightsAdError('English mode only accepts English text (no Tamil characters). Switch to தமிழ் (Tamil) for Tamil ads.');
+                          return;
+                        }
+
+                        let computedExpiresAt: string | null = null;
+                        if (newHighlightExpiresDate.trim()) {
+                          const timePart = newHighlightExpiresTime.trim() || '23:59';
+                          const candidate = new Date(`${newHighlightExpiresDate.trim()}T${timePart}:00`);
+                          if (Number.isNaN(candidate.getTime())) {
+                            setHighlightsAdError('Invalid expiry date or time.');
+                            return;
+                          }
+                          if (candidate.getTime() <= Date.now()) {
+                            setHighlightsAdError('Please select a future date & time (previous date/time is not allowed).');
+                            return;
+                          }
+                          computedExpiresAt = candidate.toISOString();
+                        }
+
+                        const next = editingHighlightAdId
+                          ? highlightsAds.map(item =>
+                              item.id === editingHighlightAdId
+                                ? { ...item, lang: newHighlightAdLang, text: txt, expiresAt: computedExpiresAt }
+                                : item
+                            )
+                          : [
+                              ...highlightsAds,
+                              { id: `ad-${Date.now()}`, lang: newHighlightAdLang, text: txt, active: true, expiresAt: computedExpiresAt },
+                            ];
+                        setIsSavingHighlightsAds(true);
+                        try {
+                          const res = await adminApi.updateHighlightsAds(next);
+                          if (res?.success) {
+                            setHighlightsAds(res.ads || next);
+                            setNewHighlightAdText('');
+                            setEditingHighlightAdId(null);
+                            setNewHighlightExpiresDate('');
+                            setNewHighlightExpiresTime('');
+                            setHighlightsAdSuccess(editingHighlightAdId ? 'Advertisement updated and saved.' : 'Advertisement added and saved to database.');
+                          } else {
+                            setHighlightsAdError(res?.error || res?.message || 'Failed to save advertisement.');
+                          }
+                        } catch (err: any) {
+                          setHighlightsAdError(err?.message || 'Failed to save advertisement. Please ensure the backend server is restarted.');
+                        } finally {
+                          setIsSavingHighlightsAds(false);
+                        }
+                      }}
+                      style={{
+                        backgroundColor: !newHighlightAdText.trim() ? '#cbd5e1' : '#0e184e',
+                        paddingHorizontal: 16,
+                        paddingVertical: 10,
+                        borderRadius: 8,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>
+                        {isSavingHighlightsAds ? 'Saving...' : editingHighlightAdId ? 'Save Changes' : '+ Add & Save'}
+                      </Text>
+                    </TouchableOpacity>
+                    {editingHighlightAdId && (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setEditingHighlightAdId(null);
+                          setNewHighlightAdText('');
+                          setNewHighlightExpiresDate('');
+                          setNewHighlightExpiresTime('');
+                          setHighlightsAdError(null);
+                        }}
+                        style={{
+                          backgroundColor: '#e2e8f0',
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                          borderRadius: 8,
+                          justifyContent: 'center',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <Text style={{ color: '#334155', fontWeight: '700', fontSize: 12.5 }}>Cancel</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
+                  {/* Duration / Expiry Date & Time Picker (Future only) */}
+                  {(() => {
+                    const nowObj = new Date();
+                    const todayIso = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, '0')}-${String(nowObj.getDate()).padStart(2, '0')}`;
+                    const nowTimeStr = `${String(nowObj.getHours()).padStart(2, '0')}:${String(nowObj.getMinutes()).padStart(2, '0')}`;
+                    const minTimeForToday = newHighlightExpiresDate === todayIso ? nowTimeStr : undefined;
+                    return (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 10, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
+                          ⏱️ Display Duration Until:
+                        </Text>
+                        {Platform.OS === 'web' ? (
+                          <>
+                            <input
+                              type="date"
+                              min={todayIso}
+                              value={newHighlightExpiresDate}
+                              onChange={(e: any) => {
+                                setNewHighlightExpiresDate(e.target.value);
+                                if (highlightsAdError) setHighlightsAdError(null);
+                              }}
+                              style={{
+                                height: 32,
+                                padding: '0 8px',
+                                borderRadius: 6,
+                                border: '1px solid #cbd5e1',
+                                fontSize: 12,
+                                color: '#0f172a',
+                                backgroundColor: '#ffffff'
+                              }}
+                            />
+                            <input
+                              type="time"
+                              min={minTimeForToday}
+                              value={newHighlightExpiresTime}
+                              onChange={(e: any) => {
+                                setNewHighlightExpiresTime(e.target.value);
+                                if (highlightsAdError) setHighlightsAdError(null);
+                              }}
+                              style={{
+                                height: 32,
+                                padding: '0 8px',
+                                borderRadius: 6,
+                                border: '1px solid #cbd5e1',
+                                fontSize: 12,
+                                color: '#0f172a',
+                                backgroundColor: '#ffffff'
+                              }}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <TextInput
+                              value={newHighlightExpiresDate}
+                              onChangeText={setNewHighlightExpiresDate}
+                              placeholder="YYYY-MM-DD"
+                              placeholderTextColor="#94a3b8"
+                              style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 12, width: 110, backgroundColor: '#ffffff' }}
+                            />
+                            <TextInput
+                              value={newHighlightExpiresTime}
+                              onChangeText={setNewHighlightExpiresTime}
+                              placeholder="HH:MM"
+                              placeholderTextColor="#94a3b8"
+                              style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4, fontSize: 12, width: 80, backgroundColor: '#ffffff' }}
+                            />
+                          </>
+                        )}
+                        {(newHighlightExpiresDate || newHighlightExpiresTime) ? (
+                          <TouchableOpacity
+                            onPress={() => {
+                              setNewHighlightExpiresDate('');
+                              setNewHighlightExpiresTime('');
+                            }}
+                            style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#e2e8f0' }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Clear (Always Active)</Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <Text style={{ fontSize: 11.5, color: '#64748b' }}>Always Active (leave blank for no expiry)</Text>
+                        )}
+                      </View>
+                    );
+                  })()}
+
+                  {highlightsAdError && (
+                    <View style={{ backgroundColor: '#fef2f2', borderColor: '#fecaca', borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#b91c1c' }}>⚠️ {highlightsAdError}</Text>
+                    </View>
+                  )}
+                  {highlightsAdSuccess && (
+                    <View style={{ backgroundColor: '#f0fdf4', borderColor: '#bbf7d0', borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#15803d' }}>✓ {highlightsAdSuccess}</Text>
+                    </View>
+                  )}
+
+                  {newHighlightAdLang === 'TA' && showTamilKeyboard && (
+                    <View style={{ backgroundColor: '#fffbeb', borderColor: '#fde68a', borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400e', marginBottom: 6 }}>
+                        தமிழ் விசைப்பலகை (On-Screen Tamil Keyboard)
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
+                        {[
+                          'அ','ஆ','இ','ஈ','உ','ஊ','எ','ஏ','ஐ','ஒ','ஓ','ஔ','ஃ',
+                          'க','ங','ச','ஞ','ட','ண','த','ந','ப','ம','ய','ர','ல','வ','ழ','ள','ற','ன',
+                          'ா','ி','ீ','ு','ூ','ெ','ே','ை','ொ','ோ','ௌ','்'
+                        ].map((ch) => (
+                          <TouchableOpacity
+                            key={ch}
+                            onPress={() => {
+                              setNewHighlightAdText(prev => prev + ch);
+                              if (highlightsAdError) setHighlightsAdError(null);
+                            }}
+                            style={{
+                              minWidth: 28,
+                              height: 28,
+                              paddingHorizontal: 6,
+                              borderRadius: 5,
+                              backgroundColor: '#ffffff',
+                              borderWidth: 1,
+                              borderColor: '#fcd34d',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>{ch}</Text>
+                          </TouchableOpacity>
+                        ))}
+                        <TouchableOpacity
+                          onPress={() => setNewHighlightAdText(prev => prev + ' ')}
+                          style={{
+                            paddingHorizontal: 10,
+                            height: 28,
+                            borderRadius: 5,
+                            backgroundColor: '#fef3c7',
+                            borderWidth: 1,
+                            borderColor: '#f59e0b',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400e' }}>Space</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => setNewHighlightAdText(prev => prev.slice(0, -1))}
+                          style={{
+                            paddingHorizontal: 10,
+                            height: 28,
+                            borderRadius: 5,
+                            backgroundColor: '#fee2e2',
+                            borderWidth: 1,
+                            borderColor: '#fca5a5',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#b91c1c' }}>⌫ Back</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  {highlightsAds.map((ad) => {
+                    const expDate = ad.expiresAt ? new Date(ad.expiresAt) : null;
+                    const isExpired = expDate ? expDate.getTime() <= Date.now() : false;
+                    return (
+                      <View
+                        key={ad.id}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                          paddingVertical: 8,
+                          paddingHorizontal: 10,
+                          borderRadius: 8,
+                          borderWidth: 1,
+                          borderColor: editingHighlightAdId === ad.id ? '#0284c7' : '#e2e8f0',
+                          backgroundColor: editingHighlightAdId === ad.id ? '#f0f9ff' : ad.active ? '#ffffff' : '#f8fafc',
+                          marginBottom: 8,
+                        }}
+                      >
+                        <View style={{
+                          backgroundColor: ad.lang === 'TA' ? '#fef3c7' : '#eff6ff',
+                          borderColor: ad.lang === 'TA' ? '#fde68a' : '#bfdbfe',
+                          borderWidth: 1,
+                          borderRadius: 5,
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                        }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: ad.lang === 'TA' ? '#92400e' : '#1e40af' }}>
+                            {ad.lang === 'TA' ? 'தமிழ்' : 'EN'}
+                          </Text>
+                        </View>
+                        <View style={{ flex: 1, minWidth: 180 }}>
+                          <Text style={{ fontSize: 12.5, color: ad.active && !isExpired ? '#0f172a' : '#94a3b8', fontWeight: '600' }}>
+                            {ad.text}
+                          </Text>
+                          <Text style={{ fontSize: 10.5, color: isExpired ? '#dc2626' : '#64748b', marginTop: 2 }}>
+                            {expDate
+                              ? (isExpired ? `Expired (${expDate.toLocaleString()})` : `Until: ${expDate.toLocaleString()}`)
+                              : 'Always Active'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setEditingHighlightAdId(ad.id);
+                            setNewHighlightAdLang(ad.lang);
+                            setNewHighlightAdText(ad.text);
+                            setHighlightsAdError(null);
+                            setHighlightsAdSuccess(null);
+                            if (ad.expiresAt) {
+                              const d = new Date(ad.expiresAt);
+                              if (!Number.isNaN(d.getTime())) {
+                                setNewHighlightExpiresDate(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+                                setNewHighlightExpiresTime(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+                              }
+                            } else {
+                              setNewHighlightExpiresDate('');
+                              setNewHighlightExpiresTime('');
+                            }
+                          }}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 6,
+                            backgroundColor: '#e0f2fe',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#0369a1' }}>Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={async () => {
+                            const next = highlightsAds.map(item =>
+                              item.id === ad.id ? { ...item, active: !item.active } : item
+                            );
+                            setHighlightsAds(next);
+                            await adminApi.updateHighlightsAds(next).catch(() => {});
+                          }}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 6,
+                            backgroundColor: ad.active ? '#dcfce7' : '#e2e8f0',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: ad.active ? '#166534' : '#475569' }}>
+                            {ad.active ? 'Active' : 'Paused'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={async () => {
+                            const next = highlightsAds.filter(item => item.id !== ad.id);
+                            setHighlightsAds(next);
+                            if (editingHighlightAdId === ad.id) {
+                              setEditingHighlightAdId(null);
+                              setNewHighlightAdText('');
+                            }
+                            await adminApi.updateHighlightsAds(next).catch(() => {});
+                          }}
+                          style={{ padding: 6 }}
+                        >
+                          <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+                </View>
+
                 {/* Publish Form Box */}
                 <View style={styles.newsFormCard}>
                   <View style={styles.newsFormHeader}>
@@ -5624,39 +6142,71 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             </Svg>
                           </View>
 
-                          {/* Right: Status Pill Breakdown */}
+                          {/* Right: Status Pill Breakdown (Clickable Filters) */}
                           <View style={{ flex: 1, minWidth: 155, gap: 5 }}>
-                            <View style={[styles.statRowPill, { backgroundColor: '#eef2ff', borderColor: '#c7d2fe', borderWidth: 1, marginVertical: 0, paddingVertical: 5 }]}>
+                            <TouchableOpacity
+                              activeOpacity={0.75}
+                              onPress={() => setMatchFilter(prev => prev === 'UPCOMING' ? 'all' : 'UPCOMING')}
+                              style={[
+                                styles.statRowPill,
+                                { backgroundColor: '#eef2ff', borderColor: matchFilter === 'UPCOMING' ? '#4f46e5' : '#c7d2fe', borderWidth: matchFilter === 'UPCOMING' ? 2 : 1, marginVertical: 0, paddingVertical: 5 }
+                              ]}
+                            >
                               <View style={styles.pillLeftGroup}>
                                 <View style={[styles.glowingDot, { backgroundColor: '#6366f1' }]} />
                                 <Text style={[styles.statPillLabel, { color: '#4338ca', fontSize: 11 }]}>Upcoming</Text>
                               </View>
                               <Text style={[styles.statPillCount, { color: '#4f46e5', fontSize: 12 }]}>{upcomingMatchesCount}</Text>
-                            </View>
+                            </TouchableOpacity>
 
-                            <View style={[styles.statRowPill, styles.schedulesPillScheduled, { marginVertical: 0, paddingVertical: 5 }]}>
+                            <TouchableOpacity
+                              activeOpacity={0.75}
+                              onPress={() => setMatchFilter(prev => prev === 'SCHEDULED' ? 'all' : 'SCHEDULED')}
+                              style={[
+                                styles.statRowPill,
+                                styles.schedulesPillScheduled,
+                                { marginVertical: 0, paddingVertical: 5 },
+                                matchFilter === 'SCHEDULED' && { borderWidth: 2, borderColor: '#0284c7' }
+                              ]}
+                            >
                               <View style={styles.pillLeftGroup}>
                                 <View style={[styles.glowingDot, { backgroundColor: '#0284c7' }]} />
                                 <Text style={[styles.statPillLabel, { color: '#0369a1', fontSize: 11 }]}>Scheduled</Text>
                               </View>
                               <Text style={[styles.statPillCount, { color: '#0284c7', fontSize: 12 }]}>{scheduledMatchesCount}</Text>
-                            </View>
+                            </TouchableOpacity>
 
-                            <View style={[styles.statRowPill, styles.schedulesPillCompleted, { marginVertical: 0, paddingVertical: 5 }]}>
+                            <TouchableOpacity
+                              activeOpacity={0.75}
+                              onPress={() => setMatchFilter(prev => prev === 'COMPLETED' ? 'all' : 'COMPLETED')}
+                              style={[
+                                styles.statRowPill,
+                                styles.schedulesPillCompleted,
+                                { marginVertical: 0, paddingVertical: 5 },
+                                matchFilter === 'COMPLETED' && { borderWidth: 2, borderColor: '#059669' }
+                              ]}
+                            >
                               <View style={styles.pillLeftGroup}>
                                 <View style={[styles.glowingDot, { backgroundColor: '#059669' }]} />
                                 <Text style={[styles.statPillLabel, { color: '#065f46', fontSize: 11 }]}>Completed</Text>
                               </View>
                               <Text style={[styles.statPillCount, { color: '#059669', fontSize: 12 }]}>{completedMatchesCount}</Text>
-                            </View>
+                            </TouchableOpacity>
 
-                            <View style={[styles.statRowPill, { backgroundColor: '#fef3c7', borderColor: '#f59e0b', borderWidth: 1, marginVertical: 0, paddingVertical: 5 }]}>
+                            <TouchableOpacity
+                              activeOpacity={0.75}
+                              onPress={() => setMatchFilter(prev => prev === 'POSTPONED' ? 'all' : 'POSTPONED')}
+                              style={[
+                                styles.statRowPill,
+                                { backgroundColor: '#fef3c7', borderColor: matchFilter === 'POSTPONED' ? '#b45309' : '#f59e0b', borderWidth: matchFilter === 'POSTPONED' ? 2 : 1, marginVertical: 0, paddingVertical: 5 }
+                              ]}
+                            >
                               <View style={styles.pillLeftGroup}>
                                 <View style={[styles.glowingDot, { backgroundColor: '#f59e0b' }]} />
                                 <Text style={[styles.statPillLabel, { color: '#b45309', fontSize: 11 }]}>Postponed</Text>
                               </View>
                               <Text style={[styles.statPillCount, { color: '#b45309', fontSize: 12 }]}>{postponedMatchesCount}</Text>
-                            </View>
+                            </TouchableOpacity>
                           </View>
                         </View>
                       );

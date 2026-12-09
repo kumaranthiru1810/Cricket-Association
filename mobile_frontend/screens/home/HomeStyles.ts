@@ -472,10 +472,10 @@ export const styles = StyleSheet.create({
   },
   oasoOverlineText: {
     color: '#92400e',
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 24,
+    lineHeight: 30,
     fontWeight: '900',
-    letterSpacing: 1.2,
+    letterSpacing: 1.1,
   },
   oasoAffiliatedBadge: {
     backgroundColor: '#fef3c7',
