@@ -1140,7 +1140,9 @@ export default function HomeScreen() {
 
       let matchesCategory = true;
       if (playerFilter === 'century') {
-        matchesCategory = p.milestoneType === 'century' || (!p.milestoneType && (hundreds > 0 || hs >= 100));
+        matchesCategory = p.milestoneType
+          ? p.milestoneType === 'century'
+          : (hundreds > 0 || hs >= 100);
       } else if (playerFilter !== 'all') {
         matchesCategory = p.milestoneType === playerFilter;
       }

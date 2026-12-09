@@ -21,6 +21,7 @@ export interface CfvdMember {
   name: string;
   designation: string;
   photoUrl?: string;
+  position?: number;
 }
 
 export interface CfvdPillar {

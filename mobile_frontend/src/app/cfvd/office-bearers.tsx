@@ -54,7 +54,10 @@ export default function CfvdOfficeBearersPage() {
         <CricketPreloader visible={true} fullscreen={false} loop={true} />
       ) : (
         <View style={styles.tncaGrid}>
-          {data.members.map((member, idx) => {
+          {data.members
+            .slice()
+            .sort((a, b) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER))
+            .map((member, idx) => {
             const photoUri = member.photoUrl ? resolveImageUrl(member.photoUrl) : null;
             return (
               <View

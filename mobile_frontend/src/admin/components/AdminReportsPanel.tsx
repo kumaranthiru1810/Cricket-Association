@@ -40,6 +40,9 @@ export default function AdminReportsPanel() {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<any>(null);
   const [printModalVisible, setPrintModalVisible] = useState<boolean>(false);
+  const [selectedTeamName, setSelectedTeamName] = useState<string>('ALL');
+  const [teamDropdownOpen, setTeamDropdownOpen] = useState<boolean>(false);
+  const [teamPrintModalVisible, setTeamPrintModalVisible] = useState<boolean>(false);
 
   const loadReport = useCallback(async (p: PeriodType, d: string) => {
     setLoading(true);
@@ -315,6 +318,170 @@ export default function AdminReportsPanel() {
     } catch (_e) {}
   };
 
+  const uniqueTeamNames: string[] = React.useMemo(() => {
+    const set = new Set<string>();
+    (matches || []).forEach((m: any) => {
+      if (m.team_a_name) set.add(String(m.team_a_name).trim());
+      if (m.team_b_name) set.add(String(m.team_b_name).trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [matches]);
+
+  const teamWiseGroups = React.useMemo(() => {
+    const targetTeams = selectedTeamName === 'ALL' ? uniqueTeamNames : uniqueTeamNames.filter((t) => t === selectedTeamName);
+    return targetTeams.map((teamName) => {
+      const teamMatches = (matches || []).filter(
+        (m: any) => String(m.team_a_name || '').trim() === teamName || String(m.team_b_name || '').trim() === teamName
+      );
+      let won = 0;
+      let lost = 0;
+      let other = 0;
+      teamMatches.forEach((m: any) => {
+        const st = String(m.status || '').toUpperCase();
+        const resLower = String(m.result_summary || '').toLowerCase();
+        const teamLower = teamName.toLowerCase();
+        if (st === 'COMPLETED') {
+          if (resLower.includes(`${teamLower} won`) || (m.winner_name && String(m.winner_name).toLowerCase() === teamLower)) {
+            won++;
+          } else if (resLower.includes('tie') || resLower.includes('no result') || resLower.includes('abandoned')) {
+            other++;
+          } else if (resLower.includes('won')) {
+            lost++;
+          } else {
+            other++;
+          }
+        } else if (st === 'ABANDONED' || st === 'CANCELLED') {
+          other++;
+        }
+      });
+      return {
+        teamName,
+        matches: teamMatches,
+        total: teamMatches.length,
+        won,
+        lost,
+        other
+      };
+    });
+  }, [matches, uniqueTeamNames, selectedTeamName]);
+
+  const handleExecuteTeamWisePrint = async () => {
+    if (!report) return;
+    if (Platform.OS !== 'web') {
+      const lines = teamWiseGroups.map(
+        (g) => `${g.teamName}: ${g.total} Matches (Won: ${g.won}, Lost: ${g.lost}, Tie/NR/Abn: ${g.other})`
+      );
+      await Share.share({
+        message: `CFVD Team-Wise Match Result Report (${period.toUpperCase()} - ${dateValue})\n\n${lines.join('\n')}`,
+        title: `CFVD Team-Wise Results ${dateValue}`
+      }).catch(() => {});
+      return;
+    }
+
+    const sectionsHtml = teamWiseGroups.length > 0
+      ? teamWiseGroups.map((g) => `
+          <div style="margin-top:18px;page-break-inside:avoid;">
+            <div style="display:flex;justify-content:space-between;align-items:center;background:#0e184e;color:#fff;padding:8px 12px;border-radius:6px 6px 0 0;">
+              <strong style="font-size:13px;">${escapeHtml(g.teamName)}</strong>
+              <span style="font-size:11px;font-weight:700;">Played: ${g.total} | Won: ${g.won} | Lost: ${g.lost} | Tie/Abn/NR: ${g.other}</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:36px;text-align:center">S.No</th>
+                  <th>Date</th>
+                  <th>Tournament</th>
+                  <th>Opponent</th>
+                  <th>Score</th>
+                  <th>Match Result</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${g.matches.map((m: any, idx: number) => {
+                  const isTeamA = String(m.team_a_name || '').trim() === g.teamName;
+                  const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
+                  return `
+                    <tr>
+                      <td style="text-align:center;font-weight:700;color:#64748b">${idx + 1}</td>
+                      <td><strong>${escapeHtml(m.match_date)}</strong><br/><small style="color:#64748b">${escapeHtml(m.match_time || '')}</small></td>
+                      <td>${escapeHtml(m.tournament_name || '—')}</td>
+                      <td><strong>vs ${escapeHtml(opponent)}</strong></td>
+                      <td><small>${escapeHtml(m.score_a || '—')} | ${escapeHtml(m.score_b || '—')}</small></td>
+                      <td>${escapeHtml(m.result_summary || '—')}</td>
+                      <td><strong>${escapeHtml(m.status || '—')}</strong></td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        `).join('')
+      : `<p style="text-align:center;color:#64748b;padding:20px;">No team match results found for this period.</p>`;
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>CFVD Team-Wise Match Result Report - ${escapeHtml(dateValue)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; padding: 24px; background: #fff; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0e184e; padding-bottom: 12px; margin-bottom: 16px; }
+    .title { font-size: 18px; font-weight: 900; color: #0e184e; margin: 0; }
+    .subtitle { font-size: 12px; color: #475569; margin-top: 2px; }
+    .badge { background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; color: #0f172a; font-weight: 800; }
+    .footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
+    @media print { @page { size: A4 landscape; margin: 12mm; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</div>
+      <div class="subtitle">Team-Wise Match Result Report • ${selectedTeamName === 'ALL' ? 'All Teams' : escapeHtml(selectedTeamName)}</div>
+    </div>
+    <div style="text-align:right">
+      <span class="badge">${escapeHtml(period.toUpperCase())} • ${escapeHtml(dateValue)}</span>
+      <div style="font-size:10.5px;color:#64748b;margin-top:4px;">Generated: ${new Date().toLocaleDateString()}</div>
+    </div>
+  </div>
+  ${sectionsHtml}
+  <div class="footer">
+    <div>CFVD Official Digital Records • Virudhunagar District</div>
+    <div>Authorized Signatory / District Secretary</div>
+  </div>
+</body>
+</html>`;
+
+    if (typeof document !== 'undefined') {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      document.body.appendChild(iframe);
+      const doc = iframe.contentWindow?.document;
+      if (doc) {
+        doc.open();
+        doc.write(html);
+        doc.close();
+        setTimeout(() => {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+          setTimeout(() => {
+            try { document.body.removeChild(iframe); } catch (_e) {}
+          }, 1500);
+        }, 250);
+      }
+    }
+  };
+
   return (
     <ScrollView ref={scrollRef} style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Header & Controls */}
@@ -506,6 +673,132 @@ export default function AdminReportsPanel() {
             )}
           </View>
 
+          {/* Team-Wise Match Result Printout Section */}
+          <View style={s.card}>
+            <View style={[s.headerRow, { marginBottom: 12 }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.sectionTitle}>🛡️ Team-Wise Match Result Printout</Text>
+                <Text style={s.subtitle}>
+                  Select a team (or All Teams) to view and print team-wise match results for this period.
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={[s.printBtn, (!report || loading || teamWiseGroups.length === 0) && { opacity: 0.5 }]}
+                onPress={() => setTeamPrintModalVisible(true)}
+                disabled={!report || loading || teamWiseGroups.length === 0}
+              >
+                <Text style={s.printBtnText}>🖨️ Print Team-Wise Results</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Team Selector Dropdown */}
+            <View style={{ marginBottom: 12, position: 'relative', zIndex: 30, maxWidth: 360 }}>
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: '#f8fafc',
+                  borderWidth: 1,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 9
+                }}
+                onPress={() => setTeamDropdownOpen((prev) => !prev)}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }} numberOfLines={1}>
+                  {selectedTeamName === 'ALL' ? `All Teams (${uniqueTeamNames.length})` : selectedTeamName}
+                </Text>
+                <Text style={{ fontSize: 12, color: '#64748b' }}>{teamDropdownOpen ? '▲' : '▼'}</Text>
+              </TouchableOpacity>
+              {teamDropdownOpen && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 42,
+                    left: 0,
+                    right: 0,
+                    backgroundColor: '#ffffff',
+                    borderWidth: 1,
+                    borderColor: '#cbd5e1',
+                    borderRadius: 8,
+                    maxHeight: 220,
+                    zIndex: 50,
+                    elevation: 6
+                  }}
+                >
+                  <ScrollView nestedScrollEnabled>
+                    <TouchableOpacity
+                      style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', backgroundColor: selectedTeamName === 'ALL' ? '#eff6ff' : '#fff' }}
+                      onPress={() => {
+                        setSelectedTeamName('ALL');
+                        setTeamDropdownOpen(false);
+                      }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0f172a' }}>All Teams ({uniqueTeamNames.length})</Text>
+                    </TouchableOpacity>
+                    {uniqueTeamNames.map((tName) => (
+                      <TouchableOpacity
+                        key={tName}
+                        style={{ padding: 10, borderBottomWidth: 1, borderBottomColor: '#f1f5f9', backgroundColor: selectedTeamName === tName ? '#eff6ff' : '#fff' }}
+                        onPress={() => {
+                          setSelectedTeamName(tName);
+                          setTeamDropdownOpen(false);
+                        }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#0f172a' }}>{tName}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+
+            {teamWiseGroups.length === 0 ? (
+              <Text style={s.emptyText}>No team match results found for {dateValue}.</Text>
+            ) : (
+              <View style={{ gap: 12 }}>
+                {teamWiseGroups.map((g) => (
+                  <View key={g.teamName} style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 10, overflow: 'hidden' }}>
+                    <View style={{ backgroundColor: '#0e184e', paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>{g.teamName}</Text>
+                      <Text style={{ color: '#fcd34d', fontWeight: '700', fontSize: 11.5 }}>
+                        Played: {g.total} • Won: {g.won} • Lost: {g.lost} • Tie/Abn/NR: {g.other}
+                      </Text>
+                    </View>
+                    <ScrollView horizontal showsHorizontalScrollIndicator>
+                      <View style={{ minWidth: 740 }}>
+                        <View style={s.thRow}>
+                          <Text style={[s.th, { width: 100 }]}>Date</Text>
+                          <Text style={[s.th, { width: 150 }]}>Tournament</Text>
+                          <Text style={[s.th, { width: 170 }]}>Opponent</Text>
+                          <Text style={[s.th, { width: 140 }]}>Score</Text>
+                          <Text style={[s.th, { width: 180 }]}>Match Result</Text>
+                          <Text style={[s.th, { width: 90 }]}>Status</Text>
+                        </View>
+                        {g.matches.map((m: any, idx: number) => {
+                          const isTeamA = String(m.team_a_name || '').trim() === g.teamName;
+                          const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
+                          return (
+                            <View key={`${g.teamName}-${m.id || idx}`} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                              <Text style={[s.tdBold, { width: 100 }]}>{m.match_date}</Text>
+                              <Text style={[s.td, { width: 150 }]} numberOfLines={2}>{m.tournament_name || '—'}</Text>
+                              <Text style={[s.tdBold, { width: 170 }]} numberOfLines={2}>vs {opponent}</Text>
+                              <Text style={[s.tdSub, { width: 140 }]}>{m.score_a || '—'} | {m.score_b || '—'}</Text>
+                              <Text style={[s.td, { width: 180 }]} numberOfLines={2}>{m.result_summary || '—'}</Text>
+                              <Text style={[s.tdBold, { width: 90 }]}>{m.status || '—'}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </ScrollView>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+
           {/* Matches Section */}
           <View
             style={s.card}
@@ -611,6 +904,93 @@ export default function AdminReportsPanel() {
           </View>
         </>
       )}
+
+      {/* Team-Wise Match Result Print Preview Modal */}
+      <Modal
+        visible={teamPrintModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTeamPrintModalVisible(false)}
+      >
+        <View style={s.printModalOverlay}>
+          <View style={s.printModalSheet}>
+            <View style={s.printModalToolbar}>
+              <View>
+                <Text style={s.printModalToolbarTitle}>Team-Wise Match Result Printout</Text>
+                <Text style={s.printModalToolbarSub}>
+                  {selectedTeamName === 'ALL' ? 'All Teams' : selectedTeamName} • {period.toUpperCase()} ({dateValue})
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity style={s.printActionBtn} onPress={handleExecuteTeamWisePrint}>
+                  <Text style={s.printActionBtnText}>🖨️ Print / Save PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.printCloseBtn}
+                  onPress={() => setTeamPrintModalVisible(false)}
+                >
+                  <Text style={s.printCloseBtnText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
+              <View style={s.sheetHeader}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+                  <View style={s.sheetCrest}>
+                    <Text style={s.sheetCrestText}>CFVD</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.sheetOrgTitle}>CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</Text>
+                    <Text style={s.sheetOrgSub}>
+                      Team-Wise Match Result Report • {selectedTeamName === 'ALL' ? 'All Teams' : selectedTeamName}
+                    </Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <View style={s.sheetPeriodBadge}>
+                    <Text style={s.sheetPeriodBadgeText}>{period.toUpperCase()} • {dateValue}</Text>
+                  </View>
+                  <Text style={{ fontSize: 10.5, color: '#64748b', marginTop: 4 }}>
+                    Generated: {new Date().toLocaleDateString()}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={{ gap: 16, marginTop: 16 }}>
+                {teamWiseGroups.map((g) => (
+                  <View key={`print-${g.teamName}`} style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
+                    <View style={{ backgroundColor: '#0e184e', paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>{g.teamName}</Text>
+                      <Text style={{ color: '#fcd34d', fontWeight: '700', fontSize: 11.5 }}>
+                        Played: {g.total} | Won: {g.won} | Lost: {g.lost} | Tie/Abn/NR: {g.other}
+                      </Text>
+                    </View>
+                    {g.matches.map((m: any, idx: number) => {
+                      const isTeamA = String(m.team_a_name || '').trim() === g.teamName;
+                      const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
+                      return (
+                        <View key={`pm-${g.teamName}-${idx}`} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt, { paddingHorizontal: 10 }]}>
+                          <Text style={[s.tdBold, { width: 95 }]}>{m.match_date}</Text>
+                          <Text style={[s.tdBold, { flex: 1 }]}>vs {opponent}</Text>
+                          <Text style={[s.tdSub, { width: 130 }]}>{m.score_a || '—'} | {m.score_b || '—'}</Text>
+                          <Text style={[s.td, { flex: 1 }]}>{m.result_summary || '—'}</Text>
+                          <Text style={[s.tdBold, { width: 85 }]}>{m.status || '—'}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+
+              <View style={s.sheetFooter}>
+                <Text style={{ fontSize: 11, color: '#64748b' }}>CFVD Official Digital Records • Virudhunagar District</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f172a' }}>Authorized Signatory / District Secretary</Text>
+              </View>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* Dedicated Print Preview Modal */}
       <Modal

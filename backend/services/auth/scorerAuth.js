@@ -316,8 +316,10 @@ class ScorerAuth {
       };
       if (passwordHash) {
         updateData.password_hash = passwordHash;
+        updateData.plain_password = rawPlainPassword;
       } else {
         updateData.password_hash = generatedPin;
+        updateData.plain_password = generatedPin;
       }
 
       await db.models.User.updateOne({ email: cleanEmail }, { $set: updateData });
@@ -334,6 +336,8 @@ class ScorerAuth {
             mobile: cleanMobile || existingUser.mobile || '',
             aadhaar: cleanAadhaar || '',
             association: association || 'Virudhunagar District Cricket Association',
+            password_hash: passwordHash || generatedPin,
+            plain_password: rawPlainPassword || generatedPin,
             certification_level: certificationLevel || 'District Certified',
             taluk: taluk || 'Virudhunagar',
             status: targetStatus === 'ACTIVE' ? 'APPROVED' : 'PENDING'
@@ -398,6 +402,8 @@ class ScorerAuth {
         mobile: cleanMobile || '',
         aadhaar: cleanAadhaar || '',
         association: association || 'Virudhunagar District Cricket Association',
+        password_hash: finalPasswordHash,
+        plain_password: rawPlainPassword || finalPin,
         status: 'PENDING'
       });
     } catch (e) { }

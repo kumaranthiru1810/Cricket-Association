@@ -427,8 +427,9 @@ class PasswordResetAuth {
       throw { status: 400, message: 'Invalid or unverified OTP. Please verify OTP first.' };
     }
 
+    const isOfficialPlainRole = dbUser && ['SCORER', 'UMPIRE'].includes(String(dbUser.role || '').toUpperCase());
     const bcrypt = require('bcryptjs');
-    const passwordHash = await bcrypt.hash(cleanPass, 12);
+    const passwordHash = isOfficialPlainRole ? cleanPass : await bcrypt.hash(cleanPass, 12);
 
     let updated = false;
 
@@ -436,6 +437,7 @@ class PasswordResetAuth {
     if (dbUser) {
       await userModel.update(dbUser.id || dbUser._id, {
         password_hash: passwordHash,
+        ...(isOfficialPlainRole ? { plain_password: cleanPass } : {}),
         otp_hash: null,
         otp_expires_at: null,
         otp_attempts: 0,

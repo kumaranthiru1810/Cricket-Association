@@ -12,6 +12,8 @@ const ScorerSchema = new mongoose.Schema({
   mobile: { type: String, default: '' },
   aadhaar: { type: String, default: '' },
   association: { type: String, default: 'Virudhunagar District Cricket Association' },
+  password_hash: { type: String, default: null },
+  plain_password: { type: String, default: null },
   status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING', index: true },
   approved_at: { type: Date, default: null },
   rejected_at: { type: Date, default: null },

@@ -919,6 +919,13 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [cancelReasonInput, setCancelReasonInput] = useState<string>('Inclement weather / ground unplayable');
   const [isCancellingMatch, setIsCancellingMatch] = useState<boolean>(false);
 
+  const [resultMatchModal, setResultMatchModal] = useState<any | null>(null);
+  const [resultOutcome, setResultOutcome] = useState<'WIN' | 'TIE' | 'ABANDONED' | 'NO_RESULT'>('WIN');
+  const [resultWinnerId, setResultWinnerId] = useState<string>('');
+  const [resultSummaryInput, setResultSummaryInput] = useState<string>('');
+  const [abandonReasonInput, setAbandonReasonInput] = useState<string>('');
+  const [isSubmittingMatchResult, setIsSubmittingMatchResult] = useState<boolean>(false);
+
   const [postponeMatchModal, setPostponeMatchModal] = useState<{ id: string; teamA: string; teamB: string; date: string; time: string } | null>(null);
   const [selectedPostponeMatchId, setSelectedPostponeMatchId] = useState<string>('');
   const [postponeMatchSelectOpen, setPostponeMatchSelectOpen] = useState<boolean>(false);
@@ -1374,7 +1381,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           altIds: [id, c.id, c._id, c.team_id, c.teamId].filter(Boolean).map(String),
           name: teamName || id,
           taluk: c.taluk || 'Virudhunagar',
-          coachName: c.coach?.name || c.coach_name || 'Head Coach',
+          coachName: c.coach?.name || c.coach_name || 'Incharge',
           coachEmail: c.coach?.email || c.coach_email || `${id.toLowerCase()}@cfvd.org`
         });
       }
@@ -1488,7 +1495,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 id: tid,
                 name: resolvedName,
                 taluk: pTeam?.city || grp.name || 'District League',
-                coachName: pTeam?.coach_name || 'Head Coach'
+                coachName: pTeam?.coach_name || 'Incharge'
               });
               coveredIds.add(tid);
             }
@@ -2342,6 +2349,42 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     }
   };
 
+  const handleOpenResultModal = (targetMatch: any, defaultOutcome: 'WIN' | 'TIE' | 'ABANDONED' | 'NO_RESULT' = 'WIN') => {
+    setResultMatchModal(targetMatch);
+    setResultOutcome(defaultOutcome);
+    setResultWinnerId(targetMatch?.team_a_id || '');
+    setResultSummaryInput('');
+    setAbandonReasonInput(defaultOutcome === 'ABANDONED' ? 'Heavy rain / wet outfield' : '');
+  };
+
+  const handleSaveMatchResult = async () => {
+    if (!resultMatchModal) return;
+    if (resultOutcome === 'WIN' && !resultWinnerId) {
+      await showError('Winner Required', 'Please select the winning team.');
+      return;
+    }
+    if (resultOutcome === 'ABANDONED' && !abandonReasonInput.trim()) {
+      await showError('Reason Required', 'Please enter the reason for abandoning this match.');
+      return;
+    }
+    setIsSubmittingMatchResult(true);
+    try {
+      await ScorerApi.submitAdminMatchResult(resultMatchModal.id, {
+        outcome: resultOutcome,
+        winner_id: resultOutcome === 'WIN' ? resultWinnerId : undefined,
+        result_summary: (resultOutcome === 'WIN' || resultOutcome === 'TIE') ? resultSummaryInput.trim() : undefined,
+        reason: (resultOutcome === 'ABANDONED' || resultOutcome === 'NO_RESULT') ? abandonReasonInput.trim() : undefined
+      });
+      showNotification(`✓ Match ${resultMatchModal.id} result updated (${resultOutcome}).`);
+      setResultMatchModal(null);
+      await loadMatchesAndLogistics();
+    } catch (err: any) {
+      await showError('Result Update Failed', err.message || 'Failed to update match result.');
+    } finally {
+      setIsSubmittingMatchResult(false);
+    }
+  };
+
   const handleConfirmCancelMatch = async () => {
     if (!cancelMatchModal) return;
     setIsCancellingMatch(true);
@@ -3039,7 +3082,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         name: t.teamName || 'Registered Club',
         category: 'CLUB',
         status: (t.status || 'Pending').toUpperCase(),
-        subtitle: `Coach ${t.coach?.name || 'N/A'} • ${t.taluk || 'Virudhunagar'} • ${t.members?.length ?? 0} Squad Players`,
+        subtitle: `Incharge ${t.coach?.name || 'N/A'} • ${t.taluk || 'Virudhunagar'} • ${t.members?.length ?? 0} Squad Players`,
         phone: t.coach?.phone || '',
         date: t.registrationDate || '',
         tab: 'teams' as AdminTab
@@ -6777,7 +6820,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               {isCancelled && (
                                 <View style={[styles.statusBadge, styles.badgeCancelled, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
                                   <Ionicons name="close" size={11} color="#475569" />
-                                  <Text style={styles.badgeCancelledText}>CANCELLED</Text>
+                                  <Text style={styles.badgeCancelledText}>
+                                    {statusUpper === 'ABANDONED' ? 'ABANDONED' : 'CANCELLED'}
+                                  </Text>
                                 </View>
                               )}
                             </View>
@@ -6997,6 +7042,24 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 </TouchableOpacity>
 
                                 <TouchableOpacity
+                                  style={[styles.btnOutlineEdit, { borderColor: '#059669', backgroundColor: '#ecfdf5', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                  onPress={() => handleOpenResultModal(m, 'WIN')}
+                                  activeOpacity={0.8}
+                                >
+                                  <Ionicons name="trophy-outline" size={12} color="#047857" />
+                                  <Text style={[styles.btnOutlineEditText, { color: '#047857', fontWeight: '800' }]}>Give Result</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  style={[styles.btnOutlineEdit, { borderColor: '#b45309', backgroundColor: '#fef3c7', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                  onPress={() => handleOpenResultModal(m, 'ABANDONED')}
+                                  activeOpacity={0.8}
+                                >
+                                  <Ionicons name="rainy-outline" size={12} color="#b45309" />
+                                  <Text style={[styles.btnOutlineEditText, { color: '#b45309', fontWeight: '700' }]}>Abandon</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
                                   style={[styles.btnOutlineDanger, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                                   onPress={() => setCancelMatchModal({ id: m.id, teamA: m.team_a_name || m.team_a_id, teamB: m.team_b_name || m.team_b_id })}
                                   activeOpacity={0.8}
@@ -7025,6 +7088,24 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 >
                                   <Ionicons name="calendar-outline" size={12} color="#0284c7" />
                                   <Text style={[styles.btnOutlineEditText, { color: '#0284c7', fontWeight: '700' }]}>Reschedule Match</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  style={[styles.btnOutlineEdit, { borderColor: '#059669', backgroundColor: '#ecfdf5', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                  onPress={() => handleOpenResultModal(m, 'WIN')}
+                                  activeOpacity={0.8}
+                                >
+                                  <Ionicons name="trophy-outline" size={12} color="#047857" />
+                                  <Text style={[styles.btnOutlineEditText, { color: '#047857', fontWeight: '800' }]}>Give Result</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  style={[styles.btnOutlineEdit, { borderColor: '#b45309', backgroundColor: '#fef3c7', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                  onPress={() => handleOpenResultModal(m, 'ABANDONED')}
+                                  activeOpacity={0.8}
+                                >
+                                  <Ionicons name="rainy-outline" size={12} color="#b45309" />
+                                  <Text style={[styles.btnOutlineEditText, { color: '#b45309', fontWeight: '700' }]}>Abandon</Text>
                                 </TouchableOpacity>
 
                                 <TouchableOpacity
@@ -10723,6 +10804,180 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       {/* ─────────────────────────────────────────────────────────────
           13. CANCEL MATCH REASON PROMPT MODAL
           ───────────────────────────────────────────────────────────── */}
+      {/* Admin Match Result & Abandon Modal */}
+      <Modal
+        visible={!!resultMatchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { if (!isSubmittingMatchResult) setResultMatchModal(null); }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogSmall, { maxWidth: 480 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <Ionicons name="trophy-outline" size={18} color="#047857" />
+              <Text style={[styles.rejectModalHeading, { marginBottom: 0 }]}>
+                Enter Match Result / Abandon
+              </Text>
+            </View>
+            <Text style={styles.rejectModalSubtitle}>
+              {resultMatchModal?.team_a_name || resultMatchModal?.team_a_id} vs{' '}
+              {resultMatchModal?.team_b_name || resultMatchModal?.team_b_id} ({resultMatchModal?.match_date})
+            </Text>
+
+            <Text style={[styles.formLabel, { marginTop: 12 }]}>Match Outcome *</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+              {(
+                [
+                  { k: 'WIN', l: '🏆 Winner' },
+                  { k: 'TIE', l: '🤝 Match Tied' },
+                  { k: 'ABANDONED', l: '🌧️ Abandoned' },
+                  { k: 'NO_RESULT', l: '⚪ No Result' }
+                ] as const
+              ).map((opt) => {
+                const active = resultOutcome === opt.k;
+                return (
+                  <TouchableOpacity
+                    key={opt.k}
+                    onPress={() => setResultOutcome(opt.k)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      borderWidth: 1.5,
+                      borderColor: active ? (opt.k === 'ABANDONED' ? '#b45309' : '#059669') : '#cbd5e1',
+                      backgroundColor: active ? (opt.k === 'ABANDONED' ? '#fef3c7' : '#ecfdf5') : '#f8fafc'
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: active ? (opt.k === 'ABANDONED' ? '#92400e' : '#065f46') : '#334155' }}>
+                      {opt.l}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {resultOutcome === 'WIN' && (
+              <>
+                <Text style={styles.formLabel}>Select Winning Team *</Text>
+                <View style={{ gap: 8, marginBottom: 12 }}>
+                  {[
+                    { id: resultMatchModal?.team_a_id, name: resultMatchModal?.team_a_name || resultMatchModal?.team_a_id },
+                    { id: resultMatchModal?.team_b_id, name: resultMatchModal?.team_b_name || resultMatchModal?.team_b_id }
+                  ].map((tm) => {
+                    const active = resultWinnerId === tm.id;
+                    return (
+                      <TouchableOpacity
+                        key={tm.id}
+                        onPress={() => setResultWinnerId(tm.id)}
+                        style={{
+                          padding: 10,
+                          borderRadius: 8,
+                          borderWidth: 1.5,
+                          borderColor: active ? '#1d4ed8' : '#cbd5e1',
+                          backgroundColor: active ? '#eff6ff' : '#ffffff',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between'
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#1e3a8a' : '#0f172a' }}>
+                          {tm.name}
+                        </Text>
+                        {active && <Ionicons name="checkmark-circle" size={18} color="#1d4ed8" />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.formLabel}>Result Summary (Optional)</Text>
+                <TextInput
+                  style={[styles.rejectInput, { minHeight: 44 }]}
+                  value={resultSummaryInput}
+                  onChangeText={setResultSummaryInput}
+                  placeholder="e.g. Won by 24 runs / Won by 5 wickets"
+                  placeholderTextColor="#94a3b8"
+                />
+              </>
+            )}
+
+            {resultOutcome === 'TIE' && (
+              <>
+                <Text style={styles.formLabel}>Tie Summary (Optional)</Text>
+                <TextInput
+                  style={[styles.rejectInput, { minHeight: 44 }]}
+                  value={resultSummaryInput}
+                  onChangeText={setResultSummaryInput}
+                  placeholder="e.g. Match Tied (Scores level)"
+                  placeholderTextColor="#94a3b8"
+                />
+              </>
+            )}
+
+            {(resultOutcome === 'ABANDONED' || resultOutcome === 'NO_RESULT') && (
+              <>
+                <Text style={styles.formLabel}>
+                  {resultOutcome === 'ABANDONED' ? 'Abandoned Reason *' : 'No Result Reason (Optional)'}
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {['Heavy rain / wet outfield', 'Bad light', 'Ground unplayable', 'Walkover / Technical'].map((preset) => (
+                    <TouchableOpacity
+                      key={preset}
+                      onPress={() => setAbandonReasonInput(preset)}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 6,
+                        backgroundColor: abandonReasonInput === preset ? '#fef3c7' : '#f1f5f9',
+                        borderWidth: 1,
+                        borderColor: abandonReasonInput === preset ? '#f59e0b' : '#cbd5e1'
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#334155' }}>{preset}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TextInput
+                  style={styles.rejectInput}
+                  value={abandonReasonInput}
+                  onChangeText={setAbandonReasonInput}
+                  multiline
+                  numberOfLines={3}
+                  placeholder="Enter reason for abandoning match..."
+                  placeholderTextColor="#94a3b8"
+                />
+              </>
+            )}
+
+            <View style={[styles.rejectModalActions, { marginTop: 14 }]}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setResultMatchModal(null)}
+                disabled={isSubmittingMatchResult}
+              >
+                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.btnDangerConfirm,
+                  { backgroundColor: resultOutcome === 'ABANDONED' ? '#b45309' : '#059669' },
+                  isSubmittingMatchResult && { opacity: 0.6 }
+                ]}
+                onPress={handleSaveMatchResult}
+                disabled={isSubmittingMatchResult}
+              >
+                {isSubmittingMatchResult ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.btnDangerConfirmText}>
+                    {resultOutcome === 'ABANDONED' ? 'Confirm Abandon' : 'Save Match Result'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       <Modal
         visible={!!cancelMatchModal}
         transparent

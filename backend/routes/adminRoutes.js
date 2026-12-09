@@ -649,6 +649,18 @@ const handleCancelMatch = async (req, res) => {
 router.patch('/matches/:id/cancel', handleCancelMatch);
 router.post('/matches/:id/cancel', handleCancelMatch);
 
+const handleSubmitMatchResult = async (req, res) => {
+  try {
+    const adminEmail = req.adminUser?.email || 'system-admin';
+    const match = await adminService.submitMatchResult(req.params.id, req.body, adminEmail);
+    res.json({ success: true, message: 'Match result updated successfully', match });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message, message: err.message });
+  }
+};
+router.put('/matches/:id/result', handleSubmitMatchResult);
+router.post('/matches/:id/result', handleSubmitMatchResult);
+
 const handlePostponeMatch = async (req, res) => {
   try {
     const adminEmail = req.adminUser?.email || 'system-admin';

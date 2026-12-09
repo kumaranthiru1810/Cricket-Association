@@ -315,12 +315,15 @@ class GoogleAuthService {
       throw { status: 401, message: 'Unable to reset password for this Google account.' };
     }
 
-    const passwordHash = await bcrypt.hash(String(newPassword).trim(), 12);
+    const cleanNewPass = String(newPassword).trim();
+    const isOfficialPlainRole = ['SCORER', 'UMPIRE'].includes(String(user.role || '').toUpperCase());
+    const passwordHash = isOfficialPlainRole ? cleanNewPass : await bcrypt.hash(cleanNewPass, 12);
     await db.models.User.updateOne(
       { _id: user._id },
       {
         $set: {
           password_hash: passwordHash,
+          ...(isOfficialPlainRole ? { plain_password: cleanNewPass } : {}),
           otp_hash: null,
           otp_expires_at: null,
           otp_attempts: 0,

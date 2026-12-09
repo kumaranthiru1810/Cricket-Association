@@ -868,6 +868,7 @@ class AdminAuth {
             phone: sc.mobile || sc.phone || 'N/A',
             aadhaar: scAadhaar,
             status: status,
+            plain_password: sc.plain_password || (sc.password_hash && !String(sc.password_hash).startsWith('$2') ? sc.password_hash : null),
             created_at: sc.created_at || new Date().toISOString(),
             details: {
               phone: sc.mobile || sc.phone,
