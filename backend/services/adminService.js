@@ -14,7 +14,12 @@ const otpService = require('./otpService');
 const { sendOtpEmail } = require('../config/mailer');
 const contentModel = require('../models/contentModel');
 const venueModel = require('../models/venueModel');
-const { validateScheduleDateTime, calculateOfficialMatchTimings } = require('../utils/dateTimeValidation');
+const {
+  validateScheduleDateTime,
+  calculateOfficialMatchTimings,
+  parseTimeString,
+  parseScheduleDate
+} = require('../utils/dateTimeValidation');
 
 /**
  * Creates an audit log entry in MongoDB
@@ -648,20 +653,40 @@ async function checkVenueScheduleConflict({ venue, matchDate, matchTime, exclude
   const cleanVenue = (venue && String(venue).trim()) || '';
   if (!cleanVenue || !matchDate || !matchTime) return;
 
+  const parsedDate = parseScheduleDate(String(matchDate));
+  const targetDate = parsedDate ? parsedDate.cleanDate : String(matchDate).split('T')[0].trim();
+  const targetTimeRaw = String(matchTime).trim();
+  const parsedTargetTime = parseTimeString(targetTimeRaw);
+
   const escapedVenue = cleanVenue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const query = {
     status: { $nin: ['CANCELLED', 'POSTPONED', 'ABANDONED'] },
-    venue: { $regex: new RegExp(`^${escapedVenue}$`, 'i') },
-    match_date: matchDate,
-    match_time: matchTime
+    venue: { $regex: new RegExp(`^${escapedVenue}$`, 'i') }
   };
   if (excludeMatchId) {
     query.id = { $ne: excludeMatchId };
   }
 
-  const venueConflict = await db.models.Match.findOne(query).lean();
+  const candidates = await db.models.Match.find(query)
+    .select('id venue match_date match_time team_a_name team_b_name')
+    .lean();
+
+  const venueConflict = (candidates || []).find((m) => {
+    const mDateParsed = parseScheduleDate(String(m.match_date || ''));
+    const mDate = mDateParsed ? mDateParsed.cleanDate : String(m.match_date || '').split('T')[0].trim();
+    if (!mDate || mDate !== targetDate) return false;
+
+    const mTimeRaw = String(m.match_time || '').trim();
+    const mParsedTime = parseTimeString(mTimeRaw);
+    if (parsedTargetTime && mParsedTime) {
+      return parsedTargetTime.totalMinutes === mParsedTime.totalMinutes;
+    }
+    return mTimeRaw.toLowerCase() === targetTimeRaw.toLowerCase();
+  });
+
   if (venueConflict) {
-    throw new Error(`Venue '${cleanVenue}' is already booked on ${matchDate} at ${matchTime} for fixture #${venueConflict.id} (${venueConflict.team_a_name || 'Team A'} vs ${venueConflict.team_b_name || 'Team B'}).`);
+    const displayTime = parsedTargetTime ? parsedTargetTime.formatted12 : targetTimeRaw;
+    throw new Error(`Venue '${cleanVenue}' is already booked on ${targetDate} at ${displayTime} for fixture #${venueConflict.id} (${venueConflict.team_a_name || 'Team A'} vs ${venueConflict.team_b_name || 'Team B'}). Cannot schedule another match at the same ground, date, and time.`);
   }
 }
 
@@ -999,6 +1024,15 @@ async function updateMatch(matchId, fixtureData, adminEmail) {
     match.match_notes = match.notes;
   }
   if (fixtureData.status && !isLive) match.status = fixtureData.status;
+
+  if (!['CANCELLED', 'POSTPONED', 'ABANDONED'].includes(String(match.status || '').toUpperCase())) {
+    await checkVenueScheduleConflict({
+      venue: match.venue,
+      matchDate: match.match_date,
+      matchTime: match.match_time,
+      excludeMatchId: matchId
+    });
+  }
 
   match.updated_at = new Date();
   await match.save();
