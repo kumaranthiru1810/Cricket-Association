@@ -2256,21 +2256,35 @@ router.get('/reports', async (req, res) => {
       if (m.tournament_id) matchCountByTour[m.tournament_id] = (matchCountByTour[m.tournament_id] || 0) + 1;
     });
 
-    const reportTournaments = filteredTournaments.map(t => ({
-      id: t.id,
-      name: t.name,
-      short_name: t.short_name || '',
-      format: t.tournament_type || t.format || 'LEAGUE',
-      status: t.status || 'ACTIVE',
-      start_date: t.start_date || '—',
-      end_date: t.end_date || '—',
-      venue: t.venue || '—',
-      teams_count: Array.isArray(t.teams) ? t.teams.length : 0,
-      matches_in_period: matchCountByTour[t.id] || 0,
-      champion: t.champion_team_name || t.winner_team_name || '—',
-      points_win: t.points_win ?? 4,
-      points_bonus_win: t.points_bonus_win ?? 1
-    }));
+    const totalMatchesByTour = {};
+    (allMatches || []).forEach(m => {
+      if (m.tournament_id) totalMatchesByTour[m.tournament_id] = (totalMatchesByTour[m.tournament_id] || 0) + 1;
+    });
+
+    const reportTeamSet = new Set();
+    const reportTournaments = filteredTournaments.map(t => {
+      const tourTeams = Array.isArray(t.teams)
+        ? t.teams.map(tid => teamNameMap[tid] || (typeof tid === 'string' && !tid.startsWith('TM-') ? tid : '')).filter(Boolean)
+        : [];
+      tourTeams.forEach(nm => reportTeamSet.add(nm));
+      return {
+        id: t.id,
+        name: t.name,
+        short_name: t.short_name || '',
+        format: t.tournament_type || t.format || 'LEAGUE',
+        status: t.status || 'ACTIVE',
+        start_date: t.start_date || '—',
+        end_date: t.end_date || '—',
+        venue: t.venue || '—',
+        teams_count: Array.isArray(t.teams) ? t.teams.length : 0,
+        teams: tourTeams,
+        matches_in_period: matchCountByTour[t.id] || 0,
+        total_matches: totalMatchesByTour[t.id] || matchCountByTour[t.id] || 0,
+        champion: t.champion_team_name || t.winner_team_name || '—',
+        points_win: t.points_win ?? 4,
+        points_bonus_win: t.points_bonus_win ?? 1
+      };
+    });
 
     const reportMatches = filteredMatches.map(m => {
       const tr = (m.tournament_id && tourMap[m.tournament_id])
@@ -2357,7 +2371,11 @@ router.get('/reports', async (req, res) => {
         postponedMatches: reportMatches.filter(m => m.status === 'POSTPONED' || m.is_postponed).length
       },
       tournaments: reportTournaments,
-      matches: reportMatches
+      matches: reportMatches,
+      teams: Array.from(new Set([
+        ...Array.from(reportTeamSet),
+        ...reportMatches.flatMap(m => [m.team_a_name, m.team_b_name].filter(Boolean))
+      ])).sort((a, b) => a.localeCompare(b))
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });
