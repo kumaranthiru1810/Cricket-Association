@@ -125,14 +125,14 @@ export default function AdminReportsPanel() {
             <td style="text-align:center;font-weight:700;color:#64748b">${i + 1}</td>
             <td><strong>${escapeHtml(t.name)}</strong></td>
             <td>${escapeHtml(t.format)}</td>
-            <td>${escapeHtml(t.start_date)} &rarr; ${escapeHtml(t.end_date)}</td>
+            <td style="white-space:nowrap">${escapeHtml(t.start_date)} &rarr; ${escapeHtml(t.end_date)}</td>
             <td style="text-align:center;font-weight:700">${t.teams_count}</td>
-            <td style="text-align:center;font-weight:700">${t.matches_in_period}</td>
+            <td style="text-align:center;font-weight:700;white-space:nowrap">${t.matches_in_period ?? 0} <small style="color:#64748b;font-weight:600">(${t.total_matches ?? t.matches_in_period ?? 0} Total)</small></td>
             <td>${getStatusBadgeHtml(t.status)}</td>
             <td><strong style="color:#b45309">${escapeHtml(t.champion || '—')}</strong></td>
           </tr>
         `).join('')
-      : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:14px;">No tournaments recorded in this period.</td></tr>`;
+      : `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:16px;">No tournaments recorded in this period.</td></tr>`;
 
     const matchesHtml = (report.matches || []).length > 0
       ? (report.matches || []).map((m: any, i: number) => `
@@ -198,12 +198,12 @@ export default function AdminReportsPanel() {
     .kpi.amber { border-left-color: #d97706; }
     .kpi-lbl { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px; }
     .kpi-val { font-size: 22px; font-weight: 900; color: #0e184e; margin-top: 4px; }
-    h2 { font-size: 13.5px; font-weight: 800; color: #0e184e; margin: 18px 0 8px; border-left: 4px solid #f59e0b; padding-left: 8px; text-transform: uppercase; letter-spacing: 0.3px; }
-    table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 18px; border: 1px solid #cbd5e1; }
+    h2 { font-size: 14px; font-weight: 800; color: #0e184e; margin: 22px 0 10px; border-left: 4px solid #f59e0b; padding-left: 10px; text-transform: uppercase; letter-spacing: 0.3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.45; margin-bottom: 20px; border: 1.5px solid #94a3b8; }
     thead { display: table-header-group; }
     tr { page-break-inside: avoid; break-inside: avoid; }
-    th { background: #0e184e; color: #ffffff; text-align: left; padding: 8px 9px; font-weight: 700; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.3px; }
-    td { border-bottom: 1px solid #e2e8f0; border-right: 1px solid #f1f5f9; padding: 7px 9px; vertical-align: top; }
+    th { background: #0e184e; color: #ffffff; text-align: left; padding: 10px 12px; font-weight: 800; font-size: 11px; text-transform: uppercase; letter-spacing: 0.35px; border-right: 1px solid rgba(255,255,255,0.18); }
+    td { border-bottom: 1.5px solid #cbd5e1; border-right: 1px solid #e2e8f0; padding: 10px 12px; vertical-align: middle; }
     tr:nth-child(even) td { background: #f8fafc; }
     .status-pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 9.5px; font-weight: 800; text-transform: uppercase; white-space: nowrap; }
     .footer { margin-top: 22px; padding-top: 12px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; align-items: flex-end; font-size: 11px; color: #64748b; }
@@ -323,12 +323,20 @@ export default function AdminReportsPanel() {
 
   const uniqueTeamNames: string[] = React.useMemo(() => {
     const set = new Set<string>();
+    (report?.teams || []).forEach((tName: any) => {
+      if (tName) set.add(String(tName).trim());
+    });
+    (tournaments || []).forEach((t: any) => {
+      (t.teams || []).forEach((tName: any) => {
+        if (tName) set.add(String(tName).trim());
+      });
+    });
     (matches || []).forEach((m: any) => {
       if (m.team_a_name) set.add(String(m.team_a_name).trim());
       if (m.team_b_name) set.add(String(m.team_b_name).trim());
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [matches]);
+  }, [report, tournaments, matches]);
 
   const teamWiseGroups = React.useMemo(() => {
     const targetTeams = selectedTeamName === 'ALL' ? uniqueTeamNames : uniqueTeamNames.filter((t) => t === selectedTeamName);
@@ -434,8 +442,8 @@ export default function AdminReportsPanel() {
     .title { font-size: 18px; font-weight: 900; color: #0e184e; margin: 0; }
     .subtitle { font-size: 12px; color: #475569; margin-top: 2px; }
     .badge { background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; }
-    table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 1.45; border: 1.5px solid #94a3b8; }
+    th, td { border: 1.5px solid #cbd5e1; padding: 9px 11px; text-align: left; vertical-align: middle; }
     th { background: #f1f5f9; color: #0f172a; font-weight: 800; }
     .footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
     @media print { @page { size: A4 landscape; margin: 12mm; } }
@@ -677,16 +685,16 @@ export default function AdminReportsPanel() {
           </View>
 
           {/* Team-Wise Match Result Printout Section */}
-          <View style={s.card}>
-            <View style={[s.headerRow, { marginBottom: 12 }]}>
-              <View style={{ flex: 1 }}>
+          <View style={[s.card, isMobile && { padding: 12 }]}>
+            <View style={[s.headerRow, { marginBottom: 12 }, isMobile && { flexDirection: 'column', alignItems: 'stretch' }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={s.sectionTitle}>🛡️ Team-Wise Match Result Printout</Text>
                 <Text style={s.subtitle}>
                   Select a team (or All Teams) to view and print team-wise match results for this period.
                 </Text>
               </View>
               <TouchableOpacity
-                style={[s.printBtn, (!report || loading || teamWiseGroups.length === 0) && { opacity: 0.5 }]}
+                style={[s.printBtn, isMobile && { alignSelf: 'flex-start' }, (!report || loading || teamWiseGroups.length === 0) && { opacity: 0.5 }]}
                 onPress={() => setTeamPrintModalVisible(true)}
                 disabled={!report || loading || teamWiseGroups.length === 0}
               >
@@ -695,7 +703,7 @@ export default function AdminReportsPanel() {
             </View>
 
             {/* Team Selector Dropdown */}
-            <View style={{ marginBottom: 12, position: 'relative', zIndex: 30, maxWidth: 360 }}>
+            <View style={{ marginBottom: 12, position: 'relative', zIndex: 30, width: '100%', maxWidth: isMobile ? '100%' : 380 }}>
               <TouchableOpacity
                 style={{
                   flexDirection: 'row',
@@ -915,16 +923,16 @@ export default function AdminReportsPanel() {
         animationType="fade"
         onRequestClose={() => setTeamPrintModalVisible(false)}
       >
-        <View style={s.printModalOverlay}>
-          <View style={s.printModalSheet}>
-            <View style={s.printModalToolbar}>
-              <View>
+        <View style={[s.printModalOverlay, isMobile && { padding: 8 }]}>
+          <View style={[s.printModalSheet, isMobile && { maxWidth: Math.max(280, winWidth - 16), height: '94%', borderRadius: 10 }]}>
+            <View style={[s.printModalToolbar, isMobile && { paddingHorizontal: 12, paddingVertical: 10 }]}>
+              <View style={{ flex: 1, minWidth: 160 }}>
                 <Text style={s.printModalToolbarTitle}>Team-Wise Match Result Printout</Text>
                 <Text style={s.printModalToolbarSub}>
                   {selectedTeamName === 'ALL' ? 'All Teams' : selectedTeamName} • {period.toUpperCase()} ({dateValue})
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <TouchableOpacity style={s.printActionBtn} onPress={handleExecuteTeamWisePrint}>
                   <Text style={s.printActionBtnText}>🖨️ Print / Save PDF</Text>
                 </TouchableOpacity>
@@ -937,7 +945,7 @@ export default function AdminReportsPanel() {
               </View>
             </View>
 
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: isMobile ? 12 : 20 }}>
               <View style={s.sheetHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
                   <View style={s.sheetCrest}>
@@ -962,26 +970,43 @@ export default function AdminReportsPanel() {
 
               <View style={{ gap: 16, marginTop: 16 }}>
                 {teamWiseGroups.map((g) => (
-                  <View key={`print-${g.teamName}`} style={{ borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
-                    <View style={{ backgroundColor: '#0e184e', paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                  <View key={`print-${g.teamName}`} style={{ borderWidth: 1.5, borderColor: '#94a3b8', borderRadius: 10, overflow: 'hidden' }}>
+                    <View style={{ backgroundColor: '#0e184e', paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
                       <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>{g.teamName}</Text>
                       <Text style={{ color: '#fcd34d', fontWeight: '700', fontSize: 11.5 }}>
                         Played: {g.total} | Won: {g.won} | Lost: {g.lost} | Tie/Abn/NR: {g.other}
                       </Text>
                     </View>
-                    {g.matches.map((m: any, idx: number) => {
-                      const isTeamA = String(m.team_a_name || '').trim() === g.teamName;
-                      const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
-                      return (
-                        <View key={`pm-${g.teamName}-${idx}`} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt, { paddingHorizontal: 10 }]}>
-                          <Text style={[s.tdBold, { width: 95 }]}>{m.match_date}</Text>
-                          <Text style={[s.tdBold, { flex: 1 }]}>vs {opponent}</Text>
-                          <Text style={[s.tdSub, { width: 130 }]}>{m.score_a || '—'} | {m.score_b || '—'}</Text>
-                          <Text style={[s.td, { flex: 1 }]}>{m.result_summary || '—'}</Text>
-                          <Text style={[s.tdBold, { width: 85 }]}>{m.status || '—'}</Text>
+                    {g.matches.length === 0 ? (
+                      <Text style={{ padding: 14, fontSize: 12.5, color: '#64748b' }}>
+                        No matches recorded for {g.teamName} in this period.
+                      </Text>
+                    ) : (
+                      <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%' }}>
+                        <View style={{ minWidth: 680 }}>
+                          <View style={s.thRow}>
+                            <Text style={[s.th, { width: 105 }]}>Date</Text>
+                            <Text style={[s.th, { width: 170 }]}>Opponent</Text>
+                            <Text style={[s.th, { width: 145 }]}>Score</Text>
+                            <Text style={[s.th, { width: 175 }]}>Match Result</Text>
+                            <Text style={[s.th, { width: 95 }]}>Status</Text>
+                          </View>
+                          {g.matches.map((m: any, idx: number) => {
+                            const isTeamA = String(m.team_a_name || '').trim() === g.teamName;
+                            const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
+                            return (
+                              <View key={`pm-${g.teamName}-${idx}`} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                                <Text style={[s.tdBold, { width: 105 }]}>{m.match_date}</Text>
+                                <Text style={[s.tdBold, { width: 170 }]}>vs {opponent}</Text>
+                                <Text style={[s.tdSub, { width: 145 }]}>{m.score_a || '—'} | {m.score_b || '—'}</Text>
+                                <Text style={[s.td, { width: 175 }]}>{m.result_summary || '—'}</Text>
+                                <Text style={[s.tdBold, { width: 95 }]}>{m.status || '—'}</Text>
+                              </View>
+                            );
+                          })}
                         </View>
-                      );
-                    })}
+                      </ScrollView>
+                    )}
                   </View>
                 ))}
               </View>
@@ -1002,16 +1027,16 @@ export default function AdminReportsPanel() {
         animationType="fade"
         onRequestClose={() => setPrintModalVisible(false)}
       >
-        <View style={s.printModalOverlay}>
-          <View style={s.printModalSheet}>
-            <View style={s.printModalToolbar}>
-              <View>
+        <View style={[s.printModalOverlay, isMobile && { padding: 8 }]}>
+          <View style={[s.printModalSheet, isMobile && { maxWidth: Math.max(280, winWidth - 16), height: '94%', borderRadius: 10 }]}>
+            <View style={[s.printModalToolbar, isMobile && { paddingHorizontal: 12, paddingVertical: 10 }]}>
+              <View style={{ flex: 1, minWidth: 160 }}>
                 <Text style={s.printModalToolbarTitle}>Official Report Print Preview</Text>
                 <Text style={s.printModalToolbarSub}>
                   {period.toUpperCase()} Wise • {dateValue}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 <TouchableOpacity style={s.printActionBtn} onPress={handleExecutePrint}>
                   <Text style={s.printActionBtnText}>🖨️ Print / Save PDF</Text>
                 </TouchableOpacity>
@@ -1024,7 +1049,7 @@ export default function AdminReportsPanel() {
               </View>
             </View>
 
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: isMobile ? 12 : 20 }}>
               {/* Printable Sheet Header */}
               <View style={s.sheetHeader}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
@@ -1073,28 +1098,32 @@ export default function AdminReportsPanel() {
               </View>
 
               {/* Printable Tournaments */}
-              <Text style={[s.sectionTitle, { marginTop: 12 }]}>Tournaments Conducted ({tournaments.length})</Text>
+              <Text style={[s.sectionTitle, { marginTop: 14 }]}>Tournaments Conducted ({tournaments.length})</Text>
               {tournaments.length === 0 ? (
                 <Text style={s.emptyText}>No tournaments recorded in this period.</Text>
               ) : (
-                <View style={{ marginBottom: 14 }}>
-                  <View style={s.thRow}>
-                    <Text style={[s.th, { flex: 1.8 }]}>Tournament</Text>
-                    <Text style={[s.th, { flex: 1 }]}>Format</Text>
-                    <Text style={[s.th, { flex: 1.3 }]}>Dates</Text>
-                    <Text style={[s.th, { flex: 0.7, textAlign: 'center' }]}>Matches</Text>
-                    <Text style={[s.th, { flex: 1 }]}>Status</Text>
-                  </View>
-                  {tournaments.map((t: any, idx: number) => (
-                    <View key={t.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
-                      <Text style={[s.tdBold, { flex: 1.8 }]}>{t.name}</Text>
-                      <Text style={[s.td, { flex: 1 }]}>{t.format}</Text>
-                      <Text style={[s.td, { flex: 1.3 }]}>{t.start_date} → {t.end_date}</Text>
-                      <Text style={[s.tdBold, { flex: 0.7, textAlign: 'center' }]}>{t.matches_in_period}</Text>
-                      <Text style={[s.td, { flex: 1 }]}>{t.status}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%', marginBottom: 16 }}>
+                  <View style={{ minWidth: 760, borderWidth: 1.5, borderColor: '#cbd5e1', borderRadius: 10, overflow: 'hidden' }}>
+                    <View style={s.thRow}>
+                      <Text style={[s.th, { width: 210 }]}>Tournament</Text>
+                      <Text style={[s.th, { width: 165 }]}>Format</Text>
+                      <Text style={[s.th, { width: 185 }]}>Dates</Text>
+                      <Text style={[s.th, { width: 115, textAlign: 'center' }]}>Matches (Period / Total)</Text>
+                      <Text style={[s.th, { width: 95 }]}>Status</Text>
                     </View>
-                  ))}
-                </View>
+                    {tournaments.map((t: any, idx: number) => (
+                      <View key={t.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                        <Text style={[s.tdBold, { width: 210 }]}>{t.name}</Text>
+                        <Text style={[s.td, { width: 165 }]}>{t.format}</Text>
+                        <Text style={[s.td, { width: 185 }]}>{t.start_date} → {t.end_date}</Text>
+                        <Text style={[s.tdBold, { width: 115, textAlign: 'center' }]}>
+                          {t.matches_in_period ?? 0} / {t.total_matches ?? t.matches_in_period ?? 0}
+                        </Text>
+                        <Text style={[s.tdBold, { width: 95 }]}>{t.status}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
               )}
 
               {/* Printable Matches */}
@@ -1102,46 +1131,50 @@ export default function AdminReportsPanel() {
               {matches.length === 0 ? (
                 <Text style={s.emptyText}>No matches recorded in this period.</Text>
               ) : (
-                <View style={{ marginBottom: 14 }}>
-                  <View style={s.thRow}>
-                    <Text style={[s.th, { flex: 0.9 }]}>Date</Text>
-                    <Text style={[s.th, { flex: 1.6 }]}>Match</Text>
-                    <Text style={[s.th, { flex: 1.3 }]}>Result</Text>
-                    <Text style={[s.th, { flex: 1.1 }]}>MOTM</Text>
-                    <Text style={[s.th, { flex: 0.9 }]}>Status</Text>
-                  </View>
-                  {matches.map((m: any, idx: number) => (
-                    <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
-                      <Text style={[s.tdBold, { flex: 0.9 }]}>{m.match_date}</Text>
-                      <Text style={[s.tdBold, { flex: 1.6 }]}>{m.team_a_name} vs {m.team_b_name}</Text>
-                      <Text style={[s.td, { flex: 1.3 }]}>{m.result_summary}</Text>
-                      <Text style={[s.td, { flex: 1.1 }]}>{m.potm_player_name || m.player_of_match || '—'}</Text>
-                      <Text style={[s.tdBold, { flex: 0.9 }]}>{m.status}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%', marginBottom: 16 }}>
+                  <View style={{ minWidth: 760, borderWidth: 1.5, borderColor: '#cbd5e1', borderRadius: 10, overflow: 'hidden' }}>
+                    <View style={s.thRow}>
+                      <Text style={[s.th, { width: 105 }]}>Date</Text>
+                      <Text style={[s.th, { width: 205 }]}>Match</Text>
+                      <Text style={[s.th, { width: 185 }]}>Result</Text>
+                      <Text style={[s.th, { width: 155 }]}>MOTM</Text>
+                      <Text style={[s.th, { width: 105 }]}>Status</Text>
                     </View>
-                  ))}
-                </View>
+                    {matches.map((m: any, idx: number) => (
+                      <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                        <Text style={[s.tdBold, { width: 105 }]}>{m.match_date}</Text>
+                        <Text style={[s.tdBold, { width: 205 }]}>{m.team_a_name} vs {m.team_b_name}</Text>
+                        <Text style={[s.td, { width: 185 }]}>{m.result_summary}</Text>
+                        <Text style={[s.td, { width: 155 }]}>{m.potm_player_name || m.player_of_match || '—'}</Text>
+                        <Text style={[s.tdBold, { width: 105 }]}>{m.status}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
               )}
 
               {/* Printable Postponed Matches */}
               {postponedList.length > 0 && (
                 <>
                   <Text style={s.sectionTitle}>Postponed Matches ({postponedList.length})</Text>
-                  <View style={{ marginBottom: 14 }}>
-                    <View style={s.thRow}>
-                      <Text style={[s.th, { flex: 1 }]}>Date</Text>
-                      <Text style={[s.th, { flex: 1.5 }]}>Match</Text>
-                      <Text style={[s.th, { flex: 1.8 }]}>Reason</Text>
-                      <Text style={[s.th, { flex: 1 }]}>Rescheduled</Text>
-                    </View>
-                    {postponedList.map((m: any, idx: number) => (
-                      <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
-                        <Text style={[s.tdBold, { flex: 1 }]}>{m.original_date || m.match_date}</Text>
-                        <Text style={[s.tdBold, { flex: 1.5 }]}>{m.team_a_name} vs {m.team_b_name}</Text>
-                        <Text style={[s.td, { flex: 1.8 }]}>{m.postponed_reason || '—'}</Text>
-                        <Text style={[s.td, { flex: 1 }]}>{m.rescheduled_date || 'Pending'}</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%', marginBottom: 16 }}>
+                    <View style={{ minWidth: 720, borderWidth: 1.5, borderColor: '#cbd5e1', borderRadius: 10, overflow: 'hidden' }}>
+                      <View style={s.thRow}>
+                        <Text style={[s.th, { width: 110 }]}>Date</Text>
+                        <Text style={[s.th, { width: 195 }]}>Match</Text>
+                        <Text style={[s.th, { width: 235 }]}>Reason</Text>
+                        <Text style={[s.th, { width: 130 }]}>Rescheduled</Text>
                       </View>
-                    ))}
-                  </View>
+                      {postponedList.map((m: any, idx: number) => (
+                        <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
+                          <Text style={[s.tdBold, { width: 110 }]}>{m.original_date || m.match_date}</Text>
+                          <Text style={[s.tdBold, { width: 195 }]}>{m.team_a_name} vs {m.team_b_name}</Text>
+                          <Text style={[s.td, { width: 235 }]}>{m.postponed_reason || '—'}</Text>
+                          <Text style={[s.td, { width: 130 }]}>{m.rescheduled_date || 'Pending'}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </ScrollView>
                 </>
               )}
 
@@ -1263,25 +1296,25 @@ const s = StyleSheet.create({
   thRow: {
     flexDirection: 'row',
     backgroundColor: '#0e184e',
-    paddingVertical: 9,
-    paddingHorizontal: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8
   },
-  th: { color: '#ffffff', fontSize: 11, fontWeight: '800', paddingRight: 8 },
+  th: { color: '#ffffff', fontSize: 12, fontWeight: '800', paddingRight: 10 },
   tdRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#cbd5e1',
     backgroundColor: '#ffffff'
   },
   tdRowAlt: { backgroundColor: '#f8fafc' },
-  td: { fontSize: 11.5, color: '#334155', paddingRight: 8 },
-  tdBold: { fontSize: 11.5, fontWeight: '700', color: '#0f172a', paddingRight: 8 },
-  tdSub: { fontSize: 10.5, color: '#64748b', marginTop: 2 },
+  td: { fontSize: 12.5, lineHeight: 18, color: '#334155', paddingRight: 10 },
+  tdBold: { fontSize: 12.5, lineHeight: 18, fontWeight: '700', color: '#0f172a', paddingRight: 10 },
+  tdSub: { fontSize: 11.5, lineHeight: 16, color: '#64748b', marginTop: 2 },
   printModalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.72)',

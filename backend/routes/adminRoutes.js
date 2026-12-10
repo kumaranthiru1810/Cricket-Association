@@ -556,6 +556,140 @@ router.put('/teams/:id', async (req, res) => {
   }
 });
 
+// Update an individual player inside a Team Registration (and sync Player / TeamPlayer / User)
+router.put('/teams/:teamId/players/:playerId', async (req, res) => {
+  try {
+    const { teamId, playerId } = req.params;
+    const {
+      name,
+      email,
+      phone,
+      aadhaar,
+      jerseyNumber,
+      role,
+      battingStyle,
+      bowlingStyle,
+      dob,
+      ageCategory,
+      taluk,
+      city,
+      playerIndex
+    } = req.body || {};
+
+    const db = require('../config/db');
+    await db.initDb();
+
+    const cleanName = name !== undefined ? String(name).trim() : undefined;
+    const cleanEmail = email !== undefined ? String(email).trim().toLowerCase() : undefined;
+    const cleanPhone = phone !== undefined ? String(phone).trim() : undefined;
+    const cleanAadhaar = aadhaar !== undefined ? String(aadhaar).trim() : undefined;
+    const cleanJersey = jerseyNumber !== undefined ? String(jerseyNumber).trim() : undefined;
+    const cleanRole = role !== undefined ? String(role).trim() : undefined;
+    const cleanBatting = battingStyle !== undefined ? String(battingStyle).trim() : undefined;
+    const cleanBowling = bowlingStyle !== undefined ? String(bowlingStyle).trim() : undefined;
+    const cleanDob = dob !== undefined ? String(dob).trim() : undefined;
+    const cleanAgeCat = ageCategory !== undefined ? String(ageCategory).trim() : undefined;
+    const cleanTaluk = taluk !== undefined ? String(taluk).trim() : undefined;
+    const cleanCity = city !== undefined ? String(city).trim() : undefined;
+
+    const reg = await db.models.TeamRegistration.findOne({ id: teamId });
+    let oldEmail = '';
+    let resolvedPlayerId = playerId;
+
+    if (reg && Array.isArray(reg.players)) {
+      let idx = reg.players.findIndex(
+        p => String(p.playerId || p.id || p._id || '') === String(playerId)
+      );
+      if (idx < 0 && typeof playerIndex === 'number' && reg.players[playerIndex]) {
+        idx = playerIndex;
+      }
+      if (idx >= 0) {
+        const cur = reg.players[idx] || {};
+        oldEmail = String(cur.email || cur.playerEmail || '').trim().toLowerCase();
+        resolvedPlayerId = cur.playerId || cur.id || playerId;
+        const updatedMember = {
+          ...cur,
+          ...(cleanName !== undefined ? { name: cleanName, playerName: cleanName } : {}),
+          ...(cleanEmail !== undefined ? { email: cleanEmail, playerEmail: cleanEmail } : {}),
+          ...(cleanPhone !== undefined ? { phone: cleanPhone, mobile: cleanPhone } : {}),
+          ...(cleanAadhaar !== undefined ? { aadhaar: cleanAadhaar } : {}),
+          ...(cleanJersey !== undefined ? { jersey_number: cleanJersey, jerseyNumber: cleanJersey } : {}),
+          ...(cleanRole !== undefined ? { role: cleanRole } : {}),
+          ...(cleanBatting !== undefined ? { batting_style: cleanBatting, battingStyle: cleanBatting } : {}),
+          ...(cleanBowling !== undefined ? { bowling_style: cleanBowling, bowlingStyle: cleanBowling } : {}),
+          ...(cleanDob !== undefined ? { dob: cleanDob } : {}),
+          ...(cleanAgeCat !== undefined ? { age_category: cleanAgeCat, ageCategory: cleanAgeCat } : {}),
+          ...(cleanTaluk !== undefined ? { taluk: cleanTaluk } : {}),
+          ...(cleanCity !== undefined ? { city: cleanCity } : {})
+        };
+        reg.players[idx] = updatedMember;
+        reg.markModified('players');
+        await reg.save();
+      }
+    }
+
+    const matchQuery = {
+      $or: [
+        ...(resolvedPlayerId ? [{ id: resolvedPlayerId }, { player_id: resolvedPlayerId }] : []),
+        ...(oldEmail ? [{ email: oldEmail }] : []),
+        ...(cleanEmail ? [{ email: cleanEmail }] : [])
+      ]
+    };
+
+    if (matchQuery.$or.length > 0) {
+      if (db.models.TeamPlayer) {
+        const tpUpdate = {};
+        if (cleanName !== undefined) tpUpdate.player_name = cleanName;
+        if (cleanEmail !== undefined) tpUpdate.email = cleanEmail;
+        if (cleanPhone !== undefined) tpUpdate.phone = cleanPhone;
+        if (cleanAadhaar !== undefined) tpUpdate.aadhaar = cleanAadhaar;
+        if (cleanJersey !== undefined) tpUpdate.jersey_number = cleanJersey;
+        if (cleanRole !== undefined) tpUpdate.role = cleanRole;
+        if (cleanBatting !== undefined) tpUpdate.batting_style = cleanBatting;
+        if (cleanBowling !== undefined) tpUpdate.bowling_style = cleanBowling;
+        if (Object.keys(tpUpdate).length > 0) {
+          await db.models.TeamPlayer.updateMany({ team_id: teamId, ...matchQuery }, { $set: tpUpdate }).catch(() => {});
+        }
+      }
+
+      if (db.models.Player) {
+        const pUpdate = {};
+        if (cleanName !== undefined) pUpdate.name = cleanName;
+        if (cleanEmail !== undefined) pUpdate.email = cleanEmail;
+        if (cleanPhone !== undefined) { pUpdate.phone = cleanPhone; pUpdate.mobile = cleanPhone; }
+        if (cleanAadhaar !== undefined) pUpdate.aadhaar = cleanAadhaar;
+        if (cleanJersey !== undefined) pUpdate.jersey_number = cleanJersey;
+        if (cleanRole !== undefined) pUpdate.role = cleanRole;
+        if (cleanBatting !== undefined) pUpdate.batting_style = cleanBatting;
+        if (cleanBowling !== undefined) pUpdate.bowling_style = cleanBowling;
+        if (cleanDob !== undefined) pUpdate.dob = cleanDob;
+        if (cleanAgeCat !== undefined) pUpdate.age_category = cleanAgeCat;
+        if (cleanTaluk !== undefined) pUpdate.taluk = cleanTaluk;
+        if (cleanCity !== undefined) pUpdate.city = cleanCity;
+        if (Object.keys(pUpdate).length > 0) {
+          await db.models.Player.updateMany(matchQuery, { $set: pUpdate }).catch(() => {});
+        }
+      }
+
+      if (db.models.User) {
+        const uUpdate = {};
+        if (cleanName !== undefined) uUpdate.name = cleanName;
+        if (cleanEmail !== undefined) uUpdate.email = cleanEmail;
+        if (cleanPhone !== undefined) { uUpdate.mobile = cleanPhone; uUpdate.phone = cleanPhone; }
+        if (cleanAadhaar !== undefined) uUpdate.aadhaar = cleanAadhaar;
+        if (cleanTaluk !== undefined) uUpdate.taluk = cleanTaluk;
+        if (Object.keys(uUpdate).length > 0) {
+          await db.models.User.updateMany(matchQuery, { $set: uUpdate }).catch(() => {});
+        }
+      }
+    }
+
+    return res.json({ success: true, message: 'Player registration details updated successfully.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message || 'Failed to update player details.' });
+  }
+});
+
 /**
  * Tournament Management APIs under /api/admin/tournaments
  */
@@ -2256,21 +2390,35 @@ router.get('/reports', async (req, res) => {
       if (m.tournament_id) matchCountByTour[m.tournament_id] = (matchCountByTour[m.tournament_id] || 0) + 1;
     });
 
-    const reportTournaments = filteredTournaments.map(t => ({
-      id: t.id,
-      name: t.name,
-      short_name: t.short_name || '',
-      format: t.tournament_type || t.format || 'LEAGUE',
-      status: t.status || 'ACTIVE',
-      start_date: t.start_date || '—',
-      end_date: t.end_date || '—',
-      venue: t.venue || '—',
-      teams_count: Array.isArray(t.teams) ? t.teams.length : 0,
-      matches_in_period: matchCountByTour[t.id] || 0,
-      champion: t.champion_team_name || t.winner_team_name || '—',
-      points_win: t.points_win ?? 4,
-      points_bonus_win: t.points_bonus_win ?? 1
-    }));
+    const totalMatchesByTour = {};
+    (allMatches || []).forEach(m => {
+      if (m.tournament_id) totalMatchesByTour[m.tournament_id] = (totalMatchesByTour[m.tournament_id] || 0) + 1;
+    });
+
+    const reportTeamSet = new Set();
+    const reportTournaments = filteredTournaments.map(t => {
+      const tourTeams = Array.isArray(t.teams)
+        ? t.teams.map(tid => teamNameMap[tid] || (typeof tid === 'string' && !tid.startsWith('TM-') ? tid : '')).filter(Boolean)
+        : [];
+      tourTeams.forEach(nm => reportTeamSet.add(nm));
+      return {
+        id: t.id,
+        name: t.name,
+        short_name: t.short_name || '',
+        format: t.tournament_type || t.format || 'LEAGUE',
+        status: t.status || 'ACTIVE',
+        start_date: t.start_date || '—',
+        end_date: t.end_date || '—',
+        venue: t.venue || '—',
+        teams_count: Array.isArray(t.teams) ? t.teams.length : 0,
+        teams: tourTeams,
+        matches_in_period: matchCountByTour[t.id] || 0,
+        total_matches: totalMatchesByTour[t.id] || matchCountByTour[t.id] || 0,
+        champion: t.champion_team_name || t.winner_team_name || '—',
+        points_win: t.points_win ?? 4,
+        points_bonus_win: t.points_bonus_win ?? 1
+      };
+    });
 
     const reportMatches = filteredMatches.map(m => {
       const tr = (m.tournament_id && tourMap[m.tournament_id])
@@ -2357,7 +2505,11 @@ router.get('/reports', async (req, res) => {
         postponedMatches: reportMatches.filter(m => m.status === 'POSTPONED' || m.is_postponed).length
       },
       tournaments: reportTournaments,
-      matches: reportMatches
+      matches: reportMatches,
+      teams: Array.from(new Set([
+        ...Array.from(reportTeamSet),
+        ...reportMatches.flatMap(m => [m.team_a_name, m.team_b_name].filter(Boolean))
+      ])).sort((a, b) => a.localeCompare(b))
     });
   } catch (err) {
     return res.status(500).json({ success: false, error: err.message });

@@ -416,6 +416,13 @@ export const adminApi = {
     });
   },
 
+  updateTeamMember: async (teamId: string, playerId: string, data: any) => {
+    return adminRequest(`/admin/teams/${encodeURIComponent(teamId)}/players/${encodeURIComponent(playerId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  },
+
   // 6. Tournaments Management
   getTournaments: async (params?: { status?: string; search?: string }) => {
     const q = new URLSearchParams(params as any).toString();
