@@ -655,12 +655,12 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </TouchableOpacity>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <TouchableOpacity
               onPress={handleNavigateToUserPortal}
               style={{
                 paddingHorizontal: 10,
-                paddingVertical: 5,
+                paddingVertical: 6,
                 borderRadius: 7,
                 backgroundColor: '#0e184e'
               }}
@@ -670,11 +670,23 @@ export const Header: React.FC<HeaderProps> = ({
             </TouchableOpacity>
             <TouchableOpacity
               onPress={handleLogout}
-              style={[styles.logoutIconBtn, { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8 }]}
+              style={[
+                styles.logoutIconBtn,
+                {
+                  width: 'auto',
+                  height: 'auto',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 7
+                }
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Sign out"
             >
-              <Ionicons name="log-out-outline" size={15} color={PORTAL_COLORS.red} />
+              <Ionicons name="log-out-outline" size={14} color={PORTAL_COLORS.red} />
               <Text style={{ color: PORTAL_COLORS.red, fontSize: 11, fontWeight: '800' }}>Logout</Text>
             </TouchableOpacity>
           </View>

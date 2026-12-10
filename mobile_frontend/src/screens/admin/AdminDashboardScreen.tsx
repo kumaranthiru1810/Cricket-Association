@@ -32,7 +32,8 @@ import {
   Alert,
   Animated,
   Easing,
-  Linking
+  Linking,
+  PanResponder
 } from 'react-native';
 import Svg, { Path, Circle, G, Text as SvgText } from 'react-native-svg';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -645,6 +646,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [matchTeamFilter, setMatchTeamFilter] = useState<string>('ALL');
   const [showMatchTournamentDropdown, setShowMatchTournamentDropdown] = useState<boolean>(false);
   const [showMatchTeamDropdown, setShowMatchTeamDropdown] = useState<boolean>(false);
+  const [matchTeamSearchQuery, setMatchTeamSearchQuery] = useState<string>('');
   const [showMatchReportModal, setShowMatchReportModal] = useState<boolean>(false);
   const [reportScorecardsMap, setReportScorecardsMap] = useState<Record<string, any>>({});
   const [isLoadingReportScorecards, setIsLoadingReportScorecards] = useState<boolean>(false);
@@ -1206,6 +1208,18 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   // Dynamic Sidebar State
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+  const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const drawerPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gs) =>
+        gs.dx < -14 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.2,
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dx < -45) {
+          setMobileSidebarOpen(false);
+        }
+      }
+    })
+  ).current;
 
   // Ensure the page and outer body is non-scrollable on web
   useEffect(() => {
@@ -3876,7 +3890,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       {/* ─────────────────────────────────────────────────────────────
           1. DEDICATED ADMIN TOP BAR WITH HAMBURGER
           ───────────────────────────────────────────────────────────── */}
-      <View style={[styles.adminMinimalTopBar, { paddingTop: styles.adminMinimalTopBar.paddingVertical + insetsTop }]}>
+      <View style={[styles.adminMinimalTopBar, !isDesktop && { paddingHorizontal: 12 }, { paddingTop: styles.adminMinimalTopBar.paddingVertical + insetsTop }]}>
         <View style={styles.adminMinimalBrandCol}>
           <TouchableOpacity
             style={styles.hamburgerBtn}
@@ -3896,8 +3910,18 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           </TouchableOpacity>
           <Image source={IMG_LOGO} style={styles.adminMinimalLogo} resizeMode="contain" />
           <View style={{ marginLeft: 10, flex: 1, minWidth: 0 }}>
-            <Text style={[styles.adminMinimalTitle, !isDesktop && { fontSize: 12 }]} numberOfLines={1} ellipsizeMode="tail">CRICKET FEDERATION OF VIRUDHUNAGAR</Text>
-            <Text style={[styles.adminMinimalSub, !isDesktop && { fontSize: 9.5 }]} numberOfLines={1} ellipsizeMode="tail">
+            <Text
+              style={[styles.adminMinimalTitle, !isDesktop && { fontSize: 11.5, lineHeight: 15 }]}
+              numberOfLines={isDesktop ? 1 : undefined}
+              ellipsizeMode={isDesktop ? 'tail' : undefined}
+            >
+              CRICKET FEDERATION OF VIRUDHUNAGAR
+            </Text>
+            <Text
+              style={[styles.adminMinimalSub, !isDesktop && { fontSize: 9.5 }]}
+              numberOfLines={isDesktop ? 1 : undefined}
+              ellipsizeMode={isDesktop ? 'tail' : undefined}
+            >
               {isSuperAdmin ? 'Official Super Admin Console' : 'Official Admin Console'}
             </Text>
           </View>
@@ -4008,7 +4032,28 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               activeOpacity={1}
               onPress={() => setMobileSidebarOpen(false)}
             />
-            <View style={styles.mobileDrawerContent}>
+            <View
+              style={styles.mobileDrawerContent}
+              {...drawerPanResponder.panHandlers}
+              onTouchStart={(e: any) => {
+                const t = e?.nativeEvent?.touches?.[0] || e?.changedTouches?.[0];
+                if (t) {
+                  drawerTouchStartRef.current = { x: t.pageX ?? t.clientX ?? 0, y: t.pageY ?? t.clientY ?? 0 };
+                }
+              }}
+              onTouchEnd={(e: any) => {
+                const start = drawerTouchStartRef.current;
+                drawerTouchStartRef.current = null;
+                if (!start) return;
+                const t = e?.nativeEvent?.changedTouches?.[0] || e?.changedTouches?.[0];
+                if (!t) return;
+                const dx = (t.pageX ?? t.clientX ?? 0) - start.x;
+                const dy = (t.pageY ?? t.clientY ?? 0) - start.y;
+                if (dx < -45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                  setMobileSidebarOpen(false);
+                }
+              }}
+            >
               <View style={styles.mobileDrawerHeader}>
                 <Text style={styles.mobileDrawerTitle}>{isSuperAdmin ? 'Super Admin Menu' : 'Admin Menu'}</Text>
                 <TouchableOpacity onPress={() => setMobileSidebarOpen(false)} style={styles.mobileDrawerCloseBtn}>
@@ -4218,7 +4263,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Status Distribution with Donut Chart */}
-                  <View style={[styles.scorerStatCard, styles.donutCardAlign]}>
+                  <View style={[styles.scorerStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, height: 'auto', minHeight: 0, padding: 14 }]}>
                     <View style={styles.donutHeader}>
                       <Ionicons name="pie-chart-outline" size={16} color="#4338ca" style={{ marginRight: 6 }} />
                       <Text style={styles.scorerCardTitle}>Status Distribution</Text>
@@ -4254,28 +4299,30 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </View>
                     </View>
 
-                    {/* Dynamic Proportional Distribution Bar */}
-                    <View style={styles.distributionBarWrapper}>
-                      <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {scorerSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${scorerSegments.appPct}%`, backgroundColor: '#10b981' }]} />
-                        )}
-                        {scorerSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${scorerSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {scorerSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${scorerSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
+                    {/* Dynamic Proportional Distribution Bar (Desktop only — mobile shows single Donut diagram) */}
+                    {isDesktop && (
+                      <View style={styles.distributionBarWrapper}>
+                        <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
+                          {scorerSegments.appPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${scorerSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                          )}
+                          {scorerSegments.pendPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${scorerSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
+                          )}
+                          {scorerSegments.rejPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${scorerSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
+                          )}
+                        </View>
+                        <View style={styles.distributionPctRow}>
+                          <Text style={[styles.distributionPctText, { color: '#047857' }]}>{scorerSegments.appPct}% Authorized</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{scorerSegments.pendPct}% Pending</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{scorerSegments.rejPct}% Rejected</Text>
+                        </View>
                       </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{scorerSegments.appPct}% Authorized</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{scorerSegments.pendPct}% Pending</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{scorerSegments.rejPct}% Rejected</Text>
-                      </View>
-                    </View>
+                    )}
 
                     {/* 3-Color Legend */}
-                    <View style={styles.donutLegendRow}>
+                    <View style={[styles.donutLegendRow, !isDesktop && { flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10 }]}>
                       <View style={styles.legendItem}>
                         <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
                         <Text style={[styles.legendText, { color: '#334155' }]}>Authorized ({scorerApproved})</Text>
@@ -4612,7 +4659,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Status Distribution with Donut Chart */}
-                  <View style={[styles.umpireStatCard, styles.donutCardAlign]}>
+                  <View style={[styles.umpireStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, height: 'auto', minHeight: 0, padding: 14 }]}>
                     <View style={styles.donutHeader}>
                       <Ionicons name="pie-chart-outline" size={16} color="#0369a1" style={{ marginRight: 6 }} />
                       <Text style={styles.umpireCardTitle}>Status Distribution</Text>
@@ -4648,28 +4695,30 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </View>
                     </View>
 
-                    {/* Dynamic Proportional Distribution Bar */}
-                    <View style={styles.distributionBarWrapper}>
-                      <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {umpireSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${umpireSegments.appPct}%`, backgroundColor: '#10b981' }]} />
-                        )}
-                        {umpireSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${umpireSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {umpireSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${umpireSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
+                    {/* Dynamic Proportional Distribution Bar (Desktop only — mobile shows single Donut diagram) */}
+                    {isDesktop && (
+                      <View style={styles.distributionBarWrapper}>
+                        <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
+                          {umpireSegments.appPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${umpireSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                          )}
+                          {umpireSegments.pendPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${umpireSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
+                          )}
+                          {umpireSegments.rejPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${umpireSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
+                          )}
+                        </View>
+                        <View style={styles.distributionPctRow}>
+                          <Text style={[styles.distributionPctText, { color: '#047857' }]}>{umpireSegments.appPct}% Authorized</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{umpireSegments.pendPct}% Pending</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{umpireSegments.rejPct}% Rejected</Text>
+                        </View>
                       </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{umpireSegments.appPct}% Authorized</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{umpireSegments.pendPct}% Pending</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{umpireSegments.rejPct}% Rejected</Text>
-                      </View>
-                    </View>
+                    )}
 
                     {/* 3-Color Legend */}
-                    <View style={styles.donutLegendRow}>
+                    <View style={[styles.donutLegendRow, !isDesktop && { flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10 }]}>
                       <View style={styles.legendItem}>
                         <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
                         <Text style={[styles.legendText, { color: '#334155' }]}>Authorized ({umpireApproved})</Text>
@@ -5076,7 +5125,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Teams Status Distribution Donut */}
-                  <View style={[styles.teamStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, padding: 14 }]}>
+                  <View style={[styles.teamStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, height: 'auto', minHeight: 0, padding: 14 }]}>
                     <View style={styles.donutHeader}>
                       <Ionicons name="pie-chart-outline" size={16} color="#047857" style={{ marginRight: 6 }} />
                       <Text style={styles.teamCardTitle}>Status Distribution</Text>
@@ -5110,27 +5159,29 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </View>
                     </View>
 
-                    {/* Dynamic Proportional Distribution Bar */}
-                    <View style={styles.distributionBarWrapper}>
-                      <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {teamSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${teamSegments.appPct}%`, backgroundColor: '#10b981' }]} />
-                        )}
-                        {teamSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${teamSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {teamSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${teamSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
+                    {/* Dynamic Proportional Distribution Bar (Desktop only — mobile shows single Donut diagram) */}
+                    {isDesktop && (
+                      <View style={styles.distributionBarWrapper}>
+                        <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
+                          {teamSegments.appPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${teamSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                          )}
+                          {teamSegments.pendPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${teamSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
+                          )}
+                          {teamSegments.rejPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${teamSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
+                          )}
+                        </View>
+                        <View style={styles.distributionPctRow}>
+                          <Text style={[styles.distributionPctText, { color: '#047857' }]}>{teamSegments.appPct}% Approved</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{teamSegments.pendPct}% Pending</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{teamSegments.rejPct}% Rejected</Text>
+                        </View>
                       </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{teamSegments.appPct}% Approved</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{teamSegments.pendPct}% Pending</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{teamSegments.rejPct}% Rejected</Text>
-                      </View>
-                    </View>
+                    )}
 
-                    <View style={styles.donutLegendRow}>
+                    <View style={[styles.donutLegendRow, !isDesktop && { flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10 }]}>
                       <View style={styles.legendItem}>
                         <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
                         <Text style={[styles.legendText, { color: '#334155' }]}>Approved ({teamApproved})</Text>
@@ -5156,7 +5207,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10, padding: 12 }
                   ]}
                 >
-                  <View style={[styles.searchBox, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                  <View style={[styles.searchBox, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                     <Ionicons name="search" size={15} color="#64748b" style={{ marginRight: 8 }} />
                     <TextInput
                       style={[styles.searchInput, { minWidth: 0 }]}
@@ -6350,8 +6401,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   </View>
 
-                  <View style={[styles.formRow, !isDesktop && { flexDirection: 'column', gap: 10 }]}>
-                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                  <View style={[styles.formRow, !isDesktop && { flexDirection: 'column', gap: 12 }]}>
+                    <View style={[styles.formGroup, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Article / Notice Title *</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6362,7 +6413,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       />
                     </View>
 
-                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                    <View style={[styles.formGroup, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Category</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6373,7 +6424,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       />
                     </View>
 
-                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                    <View style={[styles.formGroup, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Author / Department</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6593,12 +6644,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Quick Action & Logistics Overview */}
-                  <View style={styles.schedulesOpsCard}>
+                  <View style={[styles.schedulesOpsCard, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', height: 'auto', minHeight: 0, padding: 16 }]}>
                     <View style={styles.statCardHeader}>
                       <View style={styles.schedulesGoldIconBox}>
                         <Ionicons name="settings-outline" size={16} color="#b45309" />
                       </View>
-                      <View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.schedulesStatCardTitle}>Fixture Operations</Text>
                         <Text style={styles.schedulesOpsTag}>GOVERNANCE PORTAL</Text>
                       </View>
@@ -6607,9 +6658,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       Schedule new official fixtures between approved teams, designate match venues, and assign certified scorers.
                     </Text>
 
-                    <View style={{ marginTop: 14, gap: 10 }}>
+                    <View style={{ marginTop: 14, gap: 10, width: '100%', flexGrow: 0, flexShrink: 0 }}>
                       <TouchableOpacity
-                        style={[styles.btnScheduleGradient, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                        style={[styles.btnScheduleGradient, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexGrow: 0, flexShrink: 0, minHeight: 44, width: '100%' }]}
                         onPress={() => handleOpenScheduleModal()}
                         activeOpacity={0.8}
                       >
@@ -6618,7 +6669,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </TouchableOpacity>
 
                       <TouchableOpacity
-                        style={[styles.btnScheduleGradient, { backgroundColor: '#fffbeb', borderColor: '#f59e0b', borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                        style={[styles.btnScheduleGradient, { backgroundColor: '#fffbeb', borderColor: '#f59e0b', borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexGrow: 0, flexShrink: 0, minHeight: 44, width: '100%' }]}
                         onPress={() => handleOpenPostponeModal()}
                         activeOpacity={0.8}
                       >
@@ -6626,7 +6677,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         <Text style={[styles.btnScheduleGradientText, { color: '#b45309' }]}>Postpone a Match</Text>
                       </TouchableOpacity>
 
-                      <View style={styles.scheduleInfoBoxModern}>
+                      <View style={[styles.scheduleInfoBoxModern, { marginTop: 2, flexGrow: 0, flexShrink: 0, width: '100%' }]}>
                         <View style={styles.scheduleInfoRow}>
                           <Text style={styles.scheduleInfoLabel}>• Approved Teams Available:</Text>
                           <Text style={styles.scheduleInfoVal}>{availableTeams.length}</Text>
@@ -6645,7 +6696,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 </View>
 
                 {/* SEARCH & FILTER TOOLBAR */}
-                <View style={styles.filterToolbarCard}>
+                <View style={[styles.filterToolbarCard, { position: 'relative', zIndex: 2000 }]}>
                   {/* Urgent Pending Postponements Banner in Schedules */}
                   {pendingPostponementCount > 0 && (
                     <View style={{ backgroundColor: '#fff1f2', borderColor: '#f43f5e', borderWidth: 1.5, borderRadius: 10, padding: 12, marginBottom: 12, width: '100%' }}>
@@ -6666,7 +6717,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   )}
 
-                  <View style={[styles.filterControlsRow, !isDesktop && { flexDirection: 'column', alignItems: 'stretch' }]}>
+                  <View style={[styles.filterControlsRow, { position: 'relative', zIndex: 2000 }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch' }]}>
                     <View style={styles.searchBoxWrap}>
                       <Ionicons name="search" size={15} color="#64748b" style={{ marginRight: 8 }} />
                       <TextInput
@@ -6699,7 +6750,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       const activeMatchFilterOption = matchFilterOptions.find(o => o.key === matchFilter) || matchFilterOptions[0];
 
                       return (
-                        <View style={[styles.filterRightActions, !isDesktop && { width: '100%' }]}>
+                        <View style={[styles.filterRightActions, { position: 'relative', zIndex: 2000 }, !isDesktop && { width: '100%' }]}>
                           <View style={[isDesktop ? { width: 225, flexShrink: 0 } : { flex: 1, minWidth: 160 }, { position: 'relative', zIndex: 1000 }]}>
                             <TouchableOpacity
                               style={{
@@ -6713,7 +6764,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 paddingHorizontal: 12,
                                 height: 40
                               }}
-                              onPress={() => setMatchFilterDropdownOpen(!matchFilterDropdownOpen)}
+                              onPress={() => {
+                                setMatchFilterDropdownOpen(!matchFilterDropdownOpen);
+                                setShowMatchTournamentDropdown(false);
+                                setShowMatchTeamDropdown(false);
+                              }}
                               activeOpacity={0.8}
                             >
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
@@ -6919,7 +6974,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           top: 44,
                           left: 0,
                           right: 0,
-                          maxHeight: 220,
+                          maxHeight: 260,
                           backgroundColor: '#ffffff',
                           borderRadius: 10,
                           borderWidth: 1.5,
@@ -6928,24 +6983,56 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           zIndex: 9999,
                           overflow: 'hidden'
                         }}>
-                          <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }}>
-                            {['ALL', ...matchTeamOptions].map(opt => {
-                              const isSel = matchTeamFilter === opt;
-                              return (
-                                <TouchableOpacity
-                                  key={opt}
-                                  style={{ paddingHorizontal: 12, paddingVertical: 10, backgroundColor: isSel ? '#ecfdf5' : '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
-                                  onPress={() => {
-                                    setMatchTeamFilter(opt);
-                                    setShowMatchTeamDropdown(false);
-                                  }}
-                                >
-                                  <Text style={{ fontSize: 12.5, fontWeight: isSel ? '800' : '600', color: isSel ? '#059669' : '#0f172a' }}>
-                                    {opt === 'ALL' ? 'All Teams' : opt}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
+                          <View style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderBottomWidth: 1,
+                            borderBottomColor: '#e2e8f0',
+                            backgroundColor: '#f8fafc',
+                            gap: 6
+                          }}>
+                            <Ionicons name="search" size={14} color="#64748b" />
+                            <TextInput
+                              value={matchTeamSearchQuery}
+                              onChangeText={setMatchTeamSearchQuery}
+                              placeholder="Search team..."
+                              placeholderTextColor="#94a3b8"
+                              style={{ flex: 1, fontSize: 12.5, color: '#0f172a', paddingVertical: 4, minWidth: 0 }}
+                            />
+                            {matchTeamSearchQuery ? (
+                              <TouchableOpacity onPress={() => setMatchTeamSearchQuery('')}>
+                                <Ionicons name="close-circle" size={15} color="#94a3b8" />
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                          <ScrollView nestedScrollEnabled style={{ maxHeight: 215 }}>
+                            {['ALL', ...matchTeamOptions]
+                              .filter(opt => {
+                                const q = matchTeamSearchQuery.trim().toLowerCase();
+                                if (!q) return true;
+                                const label = opt === 'ALL' ? 'all teams' : opt.toLowerCase();
+                                return label.includes(q);
+                              })
+                              .map(opt => {
+                                const isSel = matchTeamFilter === opt;
+                                return (
+                                  <TouchableOpacity
+                                    key={opt}
+                                    style={{ paddingHorizontal: 12, paddingVertical: 10, backgroundColor: isSel ? '#ecfdf5' : '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                                    onPress={() => {
+                                      setMatchTeamFilter(opt);
+                                      setShowMatchTeamDropdown(false);
+                                      setMatchTeamSearchQuery('');
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 12.5, fontWeight: isSel ? '800' : '600', color: isSel ? '#059669' : '#0f172a' }}>
+                                      {opt === 'ALL' ? 'All Teams' : opt}
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
                           </ScrollView>
                         </View>
                       )}

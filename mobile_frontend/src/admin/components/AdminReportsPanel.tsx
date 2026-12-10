@@ -529,6 +529,9 @@ export default function AdminReportsPanel() {
               <input
                 type={period === 'day' ? 'date' : 'month'}
                 value={dateValue}
+                onClick={(e: any) => {
+                  try { e.currentTarget?.showPicker?.(); } catch {}
+                }}
                 onChange={(e: any) => {
                   const val = e.target.value;
                   setDateValue(val);
@@ -542,7 +545,8 @@ export default function AdminReportsPanel() {
                   fontSize: 13,
                   fontWeight: 600,
                   color: '#0f172a',
-                  backgroundColor: '#ffffff'
+                  backgroundColor: '#ffffff',
+                  cursor: 'pointer'
                 }}
               />
             ) : (
