@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { adminApi } from '../services/adminApi';
 import { resolveImageUrl } from '../../services/api';
 import { DEFAULT_CFVD_PAGES, CfvdPagesConfig } from '../../constants/cfvdPages';
+import { PassportPhotoCropperModal } from '../../components/common/PassportPhotoCropperModal';
 
 interface Props {
   isMobile: boolean;
@@ -31,6 +32,7 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
   const [activeSubTab, setActiveSubTab] = useState<CfvdSubTab>('officeBearers');
   const [saving, setSaving] = useState(false);
   const [pages, setPages] = useState<CfvdPagesConfig>(DEFAULT_CFVD_PAGES);
+  const [portraitCropCallback, setPortraitCropCallback] = useState<((val: string) => void) | null>(null);
 
   useEffect(() => {
     adminApi
@@ -51,14 +53,24 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
   const renderPhotoUploadField = (
     label: string,
     value: string,
-    onChange: (val: string) => void
+    onChange: (val: string) => void,
+    usePortraitCropper = false
   ) => {
     const displayUri = value ? (value.startsWith('data:') ? value : (resolveImageUrl(value) || value)) : '';
     return (
       <View style={{ marginBottom: 6 }}>
         <Text style={styles.label}>{label}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {Platform.OS === 'web' ? (
+          {usePortraitCropper ? (
+            <TouchableOpacity
+              onPress={() => setPortraitCropCallback(() => onChange)}
+              style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 7 }}
+            >
+              <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>
+                📸 {value ? 'Change Photo' : 'Upload Photo'}
+              </Text>
+            </TouchableOpacity>
+          ) : Platform.OS === 'web' ? (
             <label
               style={{
                 backgroundColor: '#1e3a8a',
@@ -130,22 +142,28 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
           )}
           {Boolean(displayUri) && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Image
-                source={{ uri: displayUri }}
-                style={{ width: 60, height: 44, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#e2e8f0' }}
-                resizeMode="cover"
-              />
-              <TouchableOpacity
-                onPress={() => onChange('')}
-                style={{ backgroundColor: '#fee2e2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
-              >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: '#dc2626' }}>Remove</Text>
-              </TouchableOpacity>
-            </View>
-          )}
+                <Image
+                  source={{ uri: displayUri }}
+                  style={
+                    usePortraitCropper
+                      ? { width: 54, height: 70, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#e2e8f0' }
+                      : { width: 60, height: 44, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#e2e8f0' }
+                  }
+                  resizeMode="cover"
+                />
+                <TouchableOpacity
+                  onPress={() => onChange('')}
+                  style={{ backgroundColor: '#fee2e2', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#dc2626' }}>Remove</Text>
+                </TouchableOpacity>
+              </View>
+            )}
         </View>
         <Text style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-          Allowed formats: JPG, PNG, WEBP • Max 5 MB
+          {usePortraitCropper
+            ? 'Portrait Crop: 600×770 px (7:9) • Allowed: JPG, PNG, WEBP • Max 5 MB'
+            : 'Allowed formats: JPG, PNG, WEBP • Max 5 MB'}
         </Text>
       </View>
     );
@@ -399,12 +417,16 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
 
                   <View style={[styles.flexRow, { flexWrap: 'wrap', alignItems: isMobile ? 'stretch' : 'flex-end' }, isMobile && { flexDirection: 'column', gap: 8 }]}>
                     <View style={[styles.flex1, { minWidth: 0 }]}>
-                      {renderPhotoUploadField('Portrait Photo', m.photoUrl || '', (val) =>
-                        setPages((prev) => {
-                          const next = [...prev.officeBearers.members];
-                          next[idx] = { ...next[idx], photoUrl: val };
-                          return { ...prev, officeBearers: { ...prev.officeBearers, members: next } };
-                        })
+                      {renderPhotoUploadField(
+                        'Portrait Photo',
+                        m.photoUrl || '',
+                        (val) =>
+                          setPages((prev) => {
+                            const next = [...prev.officeBearers.members];
+                            next[idx] = { ...next[idx], photoUrl: val };
+                            return { ...prev, officeBearers: { ...prev.officeBearers, members: next } };
+                          }),
+                        true
                       )}
                     </View>
                     <TouchableOpacity
@@ -750,12 +772,16 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                   </View>
                   <View style={[styles.flexRow, { flexWrap: 'wrap', alignItems: isMobile ? 'stretch' : 'flex-end' }, isMobile && { flexDirection: 'column', gap: 8 }]}>
                     <View style={[styles.flex1, { minWidth: 0 }]}>
-                      {renderPhotoUploadField('Member Photo', m.photoUrl || '', (val) =>
-                        setPages((p) => {
-                          const next = [...p.apexCouncil.members];
-                          next[idx] = { ...next[idx], photoUrl: val };
-                          return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
-                        })
+                      {renderPhotoUploadField(
+                        'Member Photo',
+                        m.photoUrl || '',
+                        (val) =>
+                          setPages((p) => {
+                            const next = [...p.apexCouncil.members];
+                            next[idx] = { ...next[idx], photoUrl: val };
+                            return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
+                          }),
+                        true
                       )}
                     </View>
                     <TouchableOpacity
@@ -797,6 +823,16 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
           </View>
         </View>
       )}
+      <PassportPhotoCropperModal
+        visible={Boolean(portraitCropCallback)}
+        onClose={() => setPortraitCropCallback(null)}
+        onConfirm={(res) => {
+          if (res.dataUri && portraitCropCallback) {
+            portraitCropCallback(res.dataUri);
+          }
+          setPortraitCropCallback(null);
+        }}
+      />
     </View>
   );
 }
