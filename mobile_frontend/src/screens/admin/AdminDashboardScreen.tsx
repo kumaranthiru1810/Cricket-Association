@@ -4972,10 +4972,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               <Text style={styles.metaLabel}>District & State</Text>
                               <Text style={styles.metaVal}>{u.district || 'Virudhunagar'}, {u.state || 'Tamil Nadu'}</Text>
                             </View>
-                            <View style={styles.metaCell}>
-                              <Text style={styles.metaLabel}>Cert Number</Text>
-                              <Text style={styles.metaVal}>{u.certificationNumber || '—'}</Text>
-                            </View>
                           </View>
 
                           {isRejected && u.rejectionReason && (
@@ -9235,4 +9231,8484 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 <TouchableOpacity
                   style={[styles.stepItem, scheduleStep === 3 && styles.stepItemActive]}
                   onPress={() => {
-                            ... [truncated for diff preview]
+                    if (scheduleForm.tournament_name && scheduleForm.team_a_id && scheduleForm.team_b_id && scheduleForm.venue) {
+                      setScheduleStep(3);
+                    }
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.stepCircle, scheduleStep === 3 && styles.stepCircleActive]}>
+                    <Text style={[styles.stepCircleText, scheduleStep === 3 && styles.stepCircleTextActive]}>3</Text>
+                  </View>
+                  <View style={styles.stepTextWrap}>
+                    <Text style={[styles.stepNumberLabel, scheduleStep === 3 && styles.stepNumberLabelActive]}>STEP 3</Text>
+                    <Text style={[styles.stepTitleLabel, scheduleStep === 3 && styles.stepTitleLabelActive]}>Match Details</Text>
+                  </View>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+
+            {/* Scrollable Form Body */}
+            <ScrollView style={styles.scheduleModalBodyScroll} showsVerticalScrollIndicator={true}>
+              {Boolean(scheduleFormError) && (
+                <View style={[styles.formErrorBoxCompact, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                  <Ionicons name="warning" size={14} color="#dc2626" />
+                  <Text style={styles.formErrorText}>{scheduleFormError}</Text>
+                </View>
+              )}
+
+              {/* ───────────────────────────────────────────────────────
+                  STEP 1: TOURNAMENT SELECTION (Requirement 2 - Step 1)
+                  ─────────────────────────────────────────────────────── */}
+              {scheduleStep === 1 && (
+                <View style={styles.stepSectionContainer}>
+                  <View style={styles.stepHeaderCard}>
+                    <View style={[styles.stepHeaderCardLeft, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                      <Ionicons name="trophy" size={16} color="#d97706" />
+                      <Text style={styles.stepHeaderTitle}>Select Tournament Championship</Text>
+                    </View>
+                    <View style={styles.stepTagPill}>
+                      <Text style={styles.stepTagPillText}>AFFILIATED SEASON 2026</Text>
+                    </View>
+                  </View>
+
+                  {/* Tournament Dropdown from Database */}
+                  <View style={{ marginTop: 14 }}>
+                    <Text style={styles.formFieldLabel}>Select Tournament *</Text>
+                    <View style={styles.timeInputContainer}>
+                      <TextInput
+                        style={[styles.formTextInputCompact, { paddingRight: 40 }]}
+                        placeholder="Type to search or select championship..."
+                        placeholderTextColor="#94a3b8"
+                        value={tournamentDropdownOpen ? tournamentSearchQuery : (scheduleForm.tournament_name || '')}
+                        onChangeText={(val) => {
+                          setTournamentSearchQuery(val);
+                          if (!tournamentDropdownOpen) setTournamentDropdownOpen(true);
+                        }}
+                        onFocus={() => {
+                          setTournamentDropdownOpen(true);
+                          setTournamentSearchQuery('');
+                        }}
+                      />
+                      <TouchableOpacity
+                        style={styles.fieldDropdownIconBtn}
+                        onPress={() => {
+                          const nextOpen = !tournamentDropdownOpen;
+                          if (nextOpen) setTournamentSearchQuery('');
+                          setTournamentDropdownOpen(nextOpen);
+                        }}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={{ fontSize: 13, color: '#64748b' }}>{tournamentDropdownOpen ? '▲' : '▼'}</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {tournamentDropdownOpen && (
+                      <View style={[styles.dropdownTablePanelCompact, { maxHeight: 220, marginTop: 4 }]}>
+                        <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                          {availableTournaments
+                            .filter(t => !tournamentSearchQuery.trim() || t.name.toLowerCase().includes(tournamentSearchQuery.trim().toLowerCase()))
+                            .map(t => (
+                              <TouchableOpacity
+                                key={`t-${t.id}`}
+                                style={[
+                                  styles.dropdownTableRowCompact,
+                                  scheduleForm.tournament_name === t.name && { backgroundColor: '#f0fdf4' }
+                                ]}
+                                onPress={() => {
+                                  const oversNum = t.overs || (t.format === 'ODI' || t.format === 'One Day' ? 50 : t.format === 'T10' || t.format === '10-Overs' ? 10 : 20);
+                                  const fmt = t.format || (oversNum === 50 ? 'One Day' : oversNum === 10 ? '10-Overs' : 'T20');
+                                  setScheduleForm(prev => ({
+                                    ...prev,
+                                    tournament_id: t.id,
+                                    tournament_name: t.name,
+                                    overs: oversNum,
+                                    match_type: fmt
+                                  }));
+                                  setCustomTournamentInput(t.name);
+                                  setTournamentDropdownOpen(false);
+                                  setTournamentSearchQuery('');
+                                  setScheduleFormError(null);
+                                }}
+                              >
+                                <View style={{ flex: 1 }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                                    <Ionicons name="trophy-outline" size={13} color="#d97706" />
+                                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>{t.name}</Text>
+                                  </View>
+                                  <Text style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                                    {t.format} ({t.overs || 20} Overs) • {t.season}{t.end_date ? ` • Ends ${t.end_date}` : ''}
+                                  </Text>
+                                </View>
+                                {scheduleForm.tournament_name === t.name && (
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                                    <Ionicons name="checkmark" size={13} color="#16a34a" />
+                                    <Text style={{ fontSize: 12, color: '#16a34a', fontWeight: '800' }}>Selected</Text>
+                                  </View>
+                                )}
+                              </TouchableOpacity>
+                            ))}
+                          {availableTournaments.filter(t => !tournamentSearchQuery.trim() || t.name.toLowerCase().includes(tournamentSearchQuery.trim().toLowerCase())).length === 0 && (
+                            <View style={{ padding: 12, alignItems: 'center' }}>
+                              <Text style={{ fontSize: 12, color: '#94a3b8' }}>
+                                {availableTournaments.length === 0
+                                  ? 'No active or upcoming tournaments available.'
+                                  : 'No tournaments match your search.'}
+                              </Text>
+                            </View>
+                          )}
+                        </ScrollView>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Dynamic Registered Teams Preview for Selected Tournament */}
+                  {scheduleForm.tournament_name ? (
+                    <View style={styles.tournamentAssignedBox}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <Ionicons name="checkmark-circle" size={15} color="#16a34a" />
+                          <Text style={styles.tournamentAssignedTitle}>
+                            Assigned Championship: <Text style={{ color: '#166534', fontWeight: '800' }}>{scheduleForm.tournament_name}</Text>
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.eligibleTeamsPill}
+                          onPress={() => setEligibleClubsDropdownOpen(prev => !prev)}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.eligibleTeamsPillText}>
+                            {availableTeams.length} Clubs Eligible {eligibleClubsDropdownOpen ? '▲' : '▼'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={styles.tournamentAssignedSub}>
+                        Competing clubs in Step 2 will dynamically load registered squads for this championship.
+                      </Text>
+
+                      {/* Dropdown Toggle Bar */}
+                      <TouchableOpacity
+                        style={styles.eligibleClubsToggleBar}
+                        onPress={() => setEligibleClubsDropdownOpen(prev => !prev)}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={styles.eligibleClubsToggleText}>
+                          {eligibleClubsDropdownOpen ? '▲ Hide Eligible Clubs' : `▼ Click to Dropdown & View All (${availableTeams.length}) Clubs`}
+                        </Text>
+                      </TouchableOpacity>
+
+                      {/* Dropdown Expanded View */}
+                      {eligibleClubsDropdownOpen ? (
+                        <View style={styles.eligibleClubsDropdownContainer}>
+                          <View style={[styles.eligibleClubsDropdownHeader, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                            <MaterialCommunityIcons name="cricket" size={14} color="#0f172a" />
+                            <Text style={styles.eligibleClubsDropdownHeaderText}>
+                              All Eligible Clubs for {scheduleForm.tournament_name} ({availableTeams.length}):
+                            </Text>
+                          </View>
+                          <ScrollView style={styles.eligibleClubsDropdownScroll} nestedScrollEnabled={true}>
+                            {availableTeams.map((tm, idx) => (
+                              <View key={`all-team-${tm.id || idx}`} style={styles.eligibleClubRow}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                                  <Text style={styles.eligibleClubIndex}>{idx + 1}.</Text>
+                                  <MaterialCommunityIcons name="cricket" size={13} color="#059669" />
+                                  <Text style={styles.eligibleClubName}>{tm.name}</Text>
+                                </View>
+                                {tm.taluk ? (
+                                  <View style={styles.eligibleClubTalukBadge}>
+                                    <Text style={styles.eligibleClubTalukText}>{tm.taluk}</Text>
+                                  </View>
+                                ) : null}
+                              </View>
+                            ))}
+                          </ScrollView>
+                        </View>
+                      ) : (
+                        /* Compact Preview Chips when collapsed */
+                        <View style={styles.teamBadgePreviewRow}>
+                          {availableTeams.slice(0, 5).map(tm => (
+                            <View key={tm.id} style={[styles.teamMiniChip, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}>
+                              <MaterialCommunityIcons name="cricket" size={11} color="#059669" />
+                              <Text style={styles.teamMiniChipText}>{tm.name}</Text>
+                            </View>
+                          ))}
+                          {availableTeams.length > 5 && (
+                            <TouchableOpacity
+                              style={[styles.teamMiniChip, { backgroundColor: '#fef3c7', borderColor: '#fde68a' }]}
+                              onPress={() => setEligibleClubsDropdownOpen(true)}
+                              activeOpacity={0.7}
+                            >
+                              <Text style={[styles.teamMiniChipText, { color: '#92400e', fontWeight: '800' }]}>
+                                +{availableTeams.length - 5} More (Click to view all)
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      )}
+                    </View>
+                  ) : (
+                    <View style={[styles.inlineWarningAlert, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                      <Ionicons name="warning" size={15} color="#b45309" />
+                      <Text style={styles.inlineWarningAlertText}>
+                        Please select or type a tournament above to proceed to team and venue selection.
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* ───────────────────────────────────────────────────────
+                  STEP 2: TEAMS AND VENUE (Dynamic Teams & Google Maps Picker)
+                  ─────────────────────────────────────────────────────── */}
+              {scheduleStep === 2 && (
+                <View style={styles.stepSectionContainer}>
+                  <View style={styles.stepHeaderCard}>
+                    <View style={[styles.stepHeaderCardLeft, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                      <MaterialCommunityIcons name="cricket" size={16} color="#059669" />
+                      <Text style={styles.stepHeaderTitle}>Teams & Venue</Text>
+                    </View>
+                    <View style={styles.stepTagPill}>
+                      <Text style={styles.stepTagPillText}>STEP 2 OF 3</Text>
+                    </View>
+                  </View>
+
+                  {/* Match Stage & Group Selection Row */}
+                  {(() => {
+                    const hasLeagueGroups =
+                      (Array.isArray(selectedScheduleTournament?.groups) && selectedScheduleTournament.groups.length > 0) ||
+                      (scheduleTournamentProgression?.groups && Object.keys(scheduleTournamentProgression.groups).length > 0);
+                    const hasSlGroups =
+                      (Array.isArray(selectedScheduleTournament?.super_league_groups) && selectedScheduleTournament.super_league_groups.length > 0) ||
+                      (scheduleTournamentProgression?.super_league_groups && Object.keys(scheduleTournamentProgression.super_league_groups).length > 0);
+                    const leagueDone = Boolean(scheduleTournamentProgression?.league_completed);
+                    const slDone = Boolean(scheduleTournamentProgression?.super_league_completed);
+                    const sfDone = Boolean(scheduleTournamentProgression?.semi_final_completed);
+
+                    const stageOptions = [
+                      { key: 'LEAGUE' as const, label: 'League Match', unlocked: true, reason: '' },
+                      {
+                        key: 'SUPER_LEAGUE' as const,
+                        label: 'Super League Match',
+                        unlocked: leagueDone && hasSlGroups,
+                        reason: !hasLeagueGroups
+                          ? 'Create League groups in Tournament first'
+                          : !leagueDone
+                            ? 'Complete all League matches first'
+                            : 'Split Super League groups in Tournament Edit Step 3'
+                      },
+                      {
+                        key: 'SEMI_FINAL' as const,
+                        label: 'Semi Final Match',
+                        unlocked: slDone,
+                        reason: !leagueDone
+                          ? 'Complete League & Super League matches first'
+                          : 'Complete all Super League matches first'
+                      },
+                      {
+                        key: 'FINAL' as const,
+                        label: 'Final Match',
+                        unlocked: sfDone,
+                        reason: !slDone
+                          ? 'Complete Super League & Semi Final matches first'
+                          : 'Complete all Semi Final matches first'
+                      }
+                    ];
+                    const currentStageMeta = stageOptions.find(s => s.key === scheduleForm.stage) || stageOptions[0];
+                    const needsGroup = scheduleForm.stage === 'LEAGUE' || scheduleForm.stage === 'SUPER_LEAGUE';
+
+                    return (
+                      <View style={[styles.twoColFormGrid, { marginBottom: 14 }]}>
+                        {/* Field 1: Match (Stage) */}
+                        <View style={styles.colFormCard}>
+                          <View style={styles.fieldLabelRow}>
+                            <Text style={styles.formFieldLabel}>Match *</Text>
+                          </View>
+                          <TouchableOpacity
+                            style={[styles.formTextInputCompact, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                            onPress={() => {
+                              setStageDropdownOpen(!stageDropdownOpen);
+                              setGroupDropdownOpen(false);
+                              setTeamADropdownOpen(false);
+                              setTeamBDropdownOpen(false);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#0f172a' }}>
+                              {currentStageMeta.label}
+                            </Text>
+                            <Text style={{ fontSize: 13, color: '#64748b' }}>{stageDropdownOpen ? '▲' : '▼'}</Text>
+                          </TouchableOpacity>
+
+                          {stageDropdownOpen && (
+                            <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                              <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                                {stageOptions.map(opt => {
+                                  const isCurrent = scheduleForm.stage === opt.key;
+                                  const canSelect = opt.unlocked || (editingMatch && (editingMatch.stage || '').toUpperCase() === opt.key);
+                                  return (
+                                    <TouchableOpacity
+                                      key={opt.key}
+                                      style={[
+                                        styles.dropdownTableRowCompact,
+                                        !canSelect && { opacity: 0.5, backgroundColor: '#f8fafc' }
+                                      ]}
+                                      onPress={() => {
+                                        if (!canSelect) {
+                                          showWarning('Stage Locked', opt.reason);
+                                          return;
+                                        }
+                                        setScheduleForm(prev => ({
+                                          ...prev,
+                                          stage: opt.key,
+                                          group_id: '',
+                                          group_name: '',
+                                          team_a_id: '',
+                                          team_a_name: '',
+                                          team_b_id: '',
+                                          team_b_name: ''
+                                        }));
+                                        setStageDropdownOpen(false);
+                                        setScheduleFormError(null);
+                                      }}
+                                      activeOpacity={canSelect ? 0.8 : 1}
+                                    >
+                                      <View style={{ flex: 1 }}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                          <Text style={{ fontSize: 13, fontWeight: isCurrent ? '800' : '700', color: canSelect ? '#0f172a' : '#64748b' }}>
+                                            {canSelect ? '🏏' : '🔒'} {opt.label}
+                                          </Text>
+                                          {isCurrent && <Text style={{ fontSize: 11, fontWeight: '800', color: '#059669' }}>Selected</Text>}
+                                        </View>
+                                        {!canSelect && opt.reason ? (
+                                          <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>{opt.reason}</Text>
+                                        ) : null}
+                                      </View>
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </ScrollView>
+                            </View>
+                          )}
+                        </View>
+
+                        {/* Field 2: Group */}
+                        <View style={styles.colFormCard}>
+                          <View style={styles.fieldLabelRow}>
+                            <Text style={styles.formFieldLabel}>
+                              Group {needsGroup && availableStageGroups.length > 0 ? '*' : ''}
+                            </Text>
+                          </View>
+                          {needsGroup ? (
+                            <>
+                              <TouchableOpacity
+                                style={[styles.formTextInputCompact, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
+                                onPress={() => {
+                                  setGroupDropdownOpen(!groupDropdownOpen);
+                                  setStageDropdownOpen(false);
+                                  setTeamADropdownOpen(false);
+                                  setTeamBDropdownOpen(false);
+                                }}
+                                activeOpacity={0.8}
+                              >
+                                <Text style={{ fontSize: 13.5, fontWeight: '700', color: scheduleForm.group_name ? '#0f172a' : '#94a3b8' }}>
+                                  {scheduleForm.group_name || (availableStageGroups.length > 0 ? 'Select Group...' : 'No groups in tournament')}
+                                </Text>
+                                <Text style={{ fontSize: 13, color: '#64748b' }}>{groupDropdownOpen ? '▲' : '▼'}</Text>
+                              </TouchableOpacity>
+
+                              {groupDropdownOpen && (
+                                <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                                  <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                                    {availableStageGroups.length === 0 ? (
+                                      <View style={styles.dropdownTableRowCompact}>
+                                        <Text style={{ fontSize: 12, color: '#64748b' }}>No groups configured for this stage.</Text>
+                                      </View>
+                                    ) : (
+                                      availableStageGroups.map((grp: any) => (
+                                        <TouchableOpacity
+                                          key={`grp-${grp.id}`}
+                                          style={styles.dropdownTableRowCompact}
+                                          onPress={() => {
+                                            setScheduleForm(prev => ({
+                                              ...prev,
+                                              group_id: grp.id,
+                                              group_name: grp.name,
+                                              team_a_id: '',
+                                              team_a_name: '',
+                                              team_b_id: '',
+                                              team_b_name: ''
+                                            }));
+                                            setGroupDropdownOpen(false);
+                                            setScheduleFormError(null);
+                                          }}
+                                          activeOpacity={0.8}
+                                        >
+                                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>
+                                            📁 {grp.name}
+                                          </Text>
+                                          <Text style={{ fontSize: 11, color: '#64748b' }}>
+                                            {(grp.teams || []).length} team(s)
+                                          </Text>
+                                        </TouchableOpacity>
+                                      ))
+                                    )}
+                                  </ScrollView>
+                                </View>
+                              )}
+                            </>
+                          ) : (
+                            <View style={[styles.formTextInputCompact, { justifyContent: 'center', backgroundColor: '#f8fafc' }]}>
+                              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#475569' }}>
+                                {scheduleForm.stage === 'SEMI_FINAL'
+                                  ? `Top 1 per Super League Group (${stageFilteredTeams.length} team${stageFilteredTeams.length === 1 ? '' : 's'})`
+                                  : `Semi Final Winners (${stageFilteredTeams.length} team${stageFilteredTeams.length === 1 ? '' : 's'})`}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    );
+                  })()}
+
+                  {/* Competing Teams Grid (Dynamic Custom Name + Registered Selectors) */}
+                  <View style={styles.twoColFormGrid}>
+                    {/* Team 1 (Home Club) */}
+                    <View style={styles.colFormCard}>
+                      <View style={styles.fieldLabelRow}>
+                        <Text style={styles.formFieldLabel}>Team 1 (Home Club) *</Text>
+                      </View>
+
+                      {/* Direct Editable Dynamic Team 1 Name with Integrated Dropdown */}
+                      <View style={styles.timeInputContainer}>
+                        <TextInput
+                          style={[styles.formTextInputCompact, { paddingRight: 40 }]}
+                          placeholder="Type Team 1 or pick from clubs..."
+                          placeholderTextColor="#94a3b8"
+                          value={scheduleForm.team_a_name || ''}
+                          onChangeText={(val) => {
+                            setScheduleForm(prev => ({
+                              ...prev,
+                              team_a_name: val,
+                              team_a_id: prev.team_a_id && (prev.team_a_id.startsWith('TEAM-CFVD-') || prev.team_a_id.startsWith('TEAM-VRD-')) ? prev.team_a_id : (val ? val.trim() : '')
+                            }));
+                            setTeamSearchQueryA(val);
+                            if (!teamADropdownOpen) setTeamADropdownOpen(true);
+                            setScheduleFormError(null);
+                          }}
+                          onFocus={() => {
+                            setTeamADropdownOpen(true);
+                            setTeamBDropdownOpen(false);
+                          }}
+                        />
+                        <TouchableOpacity
+                          style={styles.fieldDropdownIconBtn}
+                          onPress={() => {
+                            setTeamADropdownOpen(!teamADropdownOpen);
+                            setTeamBDropdownOpen(false);
+                            setVenueDropdownOpen(false);
+                          }}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={{ fontSize: 13, color: '#64748b' }}>{teamADropdownOpen ? '▲' : '▼'}</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {teamADropdownOpen && (
+                        <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                          <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                            {stageFilteredTeams
+                              .filter(tm => {
+                                if (scheduleForm.team_b_name && (tm.name.toLowerCase().trim() === scheduleForm.team_b_name.toLowerCase().trim() || (scheduleForm.team_b_id && tm.id === scheduleForm.team_b_id))) {
+                                  return false;
+                                }
+                                return !teamSearchQueryA || tm.name.toLowerCase().includes(teamSearchQueryA.toLowerCase());
+                              })
+                              .map(tm => (
+                                <TouchableOpacity
+                                  key={`dd-a-${tm.id}`}
+                                  style={styles.dropdownTableRowCompact}
+                                  onPress={() => {
+                                    setScheduleForm(prev => ({
+                                      ...prev,
+                                      team_a_id: tm.id,
+                                      team_a_name: tm.name
+                                    }));
+                                    setTeamADropdownOpen(false);
+                                    setTeamSearchQueryA('');
+                                    setScheduleFormError(null);
+                                  }}
+                                  activeOpacity={0.8}
+                                >
+                                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>🏏 {tm.name}</Text>
+                                  <Text style={{ fontSize: 11, color: '#64748b' }}>Manager: {tm.coachName} • {tm.taluk}</Text>
+                                </TouchableOpacity>
+                              ))}
+                          </ScrollView>
+                        </View>
+                      )}
+                    </View>
+
+                    {/* Team 2 (Away Club) */}
+                    <View style={styles.colFormCard}>
+                      <View style={styles.fieldLabelRow}>
+                        <Text style={styles.formFieldLabel}>Team 2 (Away Club) *</Text>
+                      </View>
+
+                      {/* Direct Editable Dynamic Team 2 Name with Integrated Dropdown */}
+                      <View style={styles.timeInputContainer}>
+                        <TextInput
+                          style={[styles.formTextInputCompact, { paddingRight: 40 }]}
+                          placeholder="Type Team 2 or pick from clubs..."
+                          placeholderTextColor="#94a3b8"
+                          value={scheduleForm.team_b_name || ''}
+                          onChangeText={(val) => {
+                            setScheduleForm(prev => ({
+                              ...prev,
+                              team_b_name: val,
+                              team_b_id: prev.team_b_id && (prev.team_b_id.startsWith('TEAM-CFVD-') || prev.team_b_id.startsWith('TEAM-VRD-')) ? prev.team_b_id : (val ? val.trim() : '')
+                            }));
+                            setTeamSearchQueryB(val);
+                            if (!teamBDropdownOpen) setTeamBDropdownOpen(true);
+                            setScheduleFormError(null);
+                          }}
+                          onFocus={() => {
+                            setTeamBDropdownOpen(true);
+                            setTeamADropdownOpen(false);
+                          }}
+                        />
+                        <TouchableOpacity
+                          style={styles.fieldDropdownIconBtn}
+                          onPress={() => {
+                            setTeamBDropdownOpen(!teamBDropdownOpen);
+                            setTeamADropdownOpen(false);
+                            setVenueDropdownOpen(false);
+                          }}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={{ fontSize: 13, color: '#64748b' }}>{teamBDropdownOpen ? '▲' : '▼'}</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {teamBDropdownOpen && (
+                        <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                          <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                            {stageFilteredTeams
+                              .filter(tm => {
+                                if (scheduleForm.team_a_name && (tm.name.toLowerCase().trim() === scheduleForm.team_a_name.toLowerCase().trim() || (scheduleForm.team_a_id && tm.id === scheduleForm.team_a_id))) {
+                                  return false;
+                                }
+                                return !teamSearchQueryB || tm.name.toLowerCase().includes(teamSearchQueryB.toLowerCase());
+                              })
+                              .map(tm => (
+                                <TouchableOpacity
+                                  key={`dd-b-${tm.id}`}
+                                  style={styles.dropdownTableRowCompact}
+                                  onPress={() => {
+                                    setScheduleForm(prev => ({
+                                      ...prev,
+                                      team_b_id: tm.id,
+                                      team_b_name: tm.name
+                                    }));
+                                    setTeamBDropdownOpen(false);
+                                    setTeamSearchQueryB('');
+                                    setScheduleFormError(null);
+                                  }}
+                                  activeOpacity={0.8}
+                                >
+                                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>🏏 {tm.name}</Text>
+                                  <Text style={{ fontSize: 11, color: '#64748b' }}>Manager: {tm.coachName} • {tm.taluk}</Text>
+                                </TouchableOpacity>
+                              ))}
+                          </ScrollView>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+
+                  {/* Duplicate Team Selection Alert */}
+                  {Boolean(
+                    scheduleForm.team_a_name &&
+                    scheduleForm.team_b_name &&
+                    scheduleForm.team_a_name.trim().toLowerCase() === scheduleForm.team_b_name.trim().toLowerCase()
+                  ) && (
+                    <View style={{ backgroundColor: '#fee2e2', padding: 10, borderRadius: 8, borderWidth: 1, borderColor: '#fca5a5', marginTop: 10 }}>
+                      <Text style={{ fontSize: 12, color: '#991b1b', fontWeight: '700' }}>
+                        ⚠️ Team 1 and Team 2 cannot be the same club. Please select two different competing clubs.
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Venue and Stadium Selection with Google Maps Integration */}
+                  <View style={[styles.formSectionCard, { marginTop: 14 }]}>
+                    <View style={styles.fieldLabelRow}>
+                      <Text style={styles.formFieldLabel}>Select Ground</Text>
+                      {scheduleForm.venue ? (
+                        <View style={{ backgroundColor: '#ecfdf5', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, borderWidth: 1, borderColor: '#a7f3d0' }}>
+                          <Text style={{ fontSize: 11, color: '#059669', fontWeight: '700' }}>✓ Location Set</Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    {/* Ground / Venue Selection Dropdown from Database */}
+                    {Platform.OS === 'web' ? (
+                      <select
+                        aria-label="Select Ground"
+                        value={tournamentFilteredVenues.some(v => v?.name === scheduleForm.venue) ? scheduleForm.venue : (scheduleForm.venue ? '__custom__' : '')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '__custom__') return;
+                          const found = tournamentFilteredVenues.find(v => v?.name === val);
+                          const groundName = found ? found.name : val;
+                          const mapsLoc = found && found.location ? `${found.name} ${found.location}` : groundName;
+                          setScheduleForm(prev => ({
+                            ...prev,
+                            venue: groundName,
+                            venue_maps_url: groundName ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsLoc)}` : ''
+                          }));
+                          setScheduleFormError(null);
+                        }}
+                        style={{
+                          padding: '10px 14px',
+                          fontSize: '13px',
+                          fontWeight: '600',
+                          borderRadius: '8px',
+                          border: '1.5px solid #cbd5e1',
+                          backgroundColor: '#ffffff',
+                          color: '#0f172a',
+                          width: '100%',
+                          outlineStyle: 'none' as any,
+                          cursor: 'pointer',
+                          marginBottom: 8
+                        }}
+                      >
+                        <option value="" disabled>Select Ground</option>
+                        {tournamentFilteredVenues.filter(Boolean).map((v, idx) => {
+                          const venueName = typeof v === 'string' ? v : (v?.name || '');
+                          const venueKey = String(v?.id || v?._id || venueName || `venue-${idx}`);
+                          return (
+                            <option key={venueKey} value={venueName}>
+                              {venueName}
+                            </option>
+                          );
+                        })}
+                        {scheduleForm.venue && !tournamentFilteredVenues.some(v => v?.name === scheduleForm.venue) && (
+                          <option key="__custom__" value="__custom__">
+                            Custom: {scheduleForm.venue}
+                          </option>
+                        )}
+                      </select>
+                    ) : (
+                      <TouchableOpacity
+                        style={[styles.dropdownTriggerCompact, { paddingVertical: 10, paddingHorizontal: 12, marginBottom: 8 }]}
+                        onPress={() => setVenueDropdownOpen(!venueDropdownOpen)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: scheduleForm.venue ? '#0f172a' : '#94a3b8' }}>
+                          {scheduleForm.venue || 'Select Ground'}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: '#64748b' }}>{venueDropdownOpen ? '▲' : '▼'}</Text>
+                      </TouchableOpacity>
+                    )}
+
+                    {venueDropdownOpen && (
+                      <View style={[styles.dropdownTablePanelCompact, { marginBottom: 8 }]}>
+                        <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                          {tournamentFilteredVenues.filter(Boolean).map((v, idx) => {
+                            const venueName = typeof v === 'string' ? v : (v?.name || '');
+                            const venueKey = String(v?.id || v?._id || venueName || `venue-m-${idx}`);
+                            return (
+                              <TouchableOpacity
+                                key={venueKey}
+                                style={styles.dropdownTableRowCompact}
+                                onPress={() => {
+                                  setScheduleForm(prev => ({
+                                    ...prev,
+                                    venue: venueName,
+                                    venue_maps_url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(venueName + ' ' + (v?.location || ''))}`
+                                  }));
+                                  setVenueDropdownOpen(false);
+                                  setScheduleFormError(null);
+                                }}
+                              >
+                                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>{venueName}</Text>
+                                <Text style={{ fontSize: 11, color: '#64748b' }}>{v?.location || 'Ground'} • {v?.capacity || '5,000'}</Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                      </View>
+                    )}
+
+                    {/* Editable / Custom Ground Name Input */}
+                    <TextInput
+                      style={styles.formTextInputCompact}
+                      placeholder="Or enter custom ground name if not in list..."
+                      placeholderTextColor="#94a3b8"
+                      value={scheduleForm.venue}
+                      onChangeText={(val) => {
+                        setScheduleForm(prev => ({
+                          ...prev,
+                          venue: val,
+                          venue_maps_url: val ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(val)}` : ''
+                        }));
+                        setScheduleFormError(null);
+                      }}
+                    />
+
+                    {/* Google Maps Actions Row */}
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+                      <TouchableOpacity
+                        style={[styles.mapsPickerTriggerBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                        onPress={() => {
+                          setMapsSearchQuery(scheduleForm.venue || '');
+                          setGoogleMapsModalOpen(true);
+                        }}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="location-outline" size={14} color="#ffffff" />
+                        <Text style={styles.mapsPickerTriggerBtnText}>Set Location via Google Maps (GPS)</Text>
+                      </TouchableOpacity>
+
+                      {scheduleForm.venue ? (
+                        <TouchableOpacity
+                          style={[styles.mapsPreviewTriggerBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                          onPress={() => {
+                            const url = scheduleForm.venue_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(scheduleForm.venue)}`;
+                            if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                              window.open(url, '_blank');
+                            } else {
+                              Linking.openURL(url).catch(() => { });
+                            }
+                          }}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="map-outline" size={14} color="#0369a1" />
+                          <Text style={styles.mapsPreviewTriggerBtnText}>View on Google Maps ↗</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+
+
+                  </View>
+                </View>
+              )}
+
+              {/* ───────────────────────────────────────────────────────
+                  STEP 3: MATCH DETAILS & OFFICIALS (Scorer & Umpires)
+                  ─────────────────────────────────────────────────────── */}
+              {scheduleStep === 3 && (
+                <View style={styles.stepSectionContainer}>
+                  <View style={styles.stepHeaderCard}>
+                    <View style={[styles.stepHeaderCardLeft, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                      <Ionicons name="settings-outline" size={16} color="#0f172a" />
+                      <Text style={styles.stepHeaderTitle}>Match Details & Officials</Text>
+                    </View>
+                    <View style={styles.stepTagPill}>
+                      <Text style={styles.stepTagPillText}>STEP 3 OF 3</Text>
+                    </View>
+                  </View>
+
+                  {/* Date & Start Time Selector with Calendar & Clock Modals */}
+                  <View style={styles.twoColFormGrid}>
+                    <View style={styles.colFormCard}>
+                      <Text style={styles.formFieldLabel}>Match Date (YYYY-MM-DD) *</Text>
+                      {Platform.OS === 'web' ? (
+                        <input
+                          type="date"
+                          min={getTodayKolkata()}
+                          value={scheduleForm.match_date}
+                          onChange={(e: any) => {
+                            const newDate = e.target.value;
+                            setScheduleForm(prev => {
+                              const checkTime = validateScheduleTime(newDate, prev.match_time);
+                              return {
+                                ...prev,
+                                match_date: newDate,
+                                match_time: checkTime.isValid ? prev.match_time : getDefaultScheduleDateTime().time
+                              };
+                            });
+                            setScheduleFormError(null);
+                          }}
+                          style={{
+                            width: '100%',
+                            height: 38,
+                            border: (currentDateTimeVal.dateError || step3VenueConflict) ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                            borderRadius: 8,
+                            padding: '0 10px',
+                            fontSize: 13,
+                            color: '#0f172a',
+                            backgroundColor: '#ffffff',
+                            outline: 'none',
+                            boxSizing: 'border-box',
+                            fontFamily: 'inherit'
+                          }}
+                        />
+                      ) : (
+                        <TextInput
+                          style={[
+                            styles.formTextInputCompact,
+                            (currentDateTimeVal.dateError || step3VenueConflict) ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                          ]}
+                          placeholder="YYYY-MM-DD"
+                          placeholderTextColor="#94a3b8"
+                          value={scheduleForm.match_date}
+                          onChangeText={(val) => setScheduleForm(prev => ({ ...prev, match_date: val }))}
+                        />
+                      )}
+                      {currentDateTimeVal.dateError ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                          <Ionicons name="warning" size={12} color="#dc2626" />
+                          <Text style={{ fontSize: 11, color: '#dc2626', fontWeight: '600' }}>
+                            {currentDateTimeVal.dateError}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    <View style={styles.colFormCard}>
+                      <Text style={styles.formFieldLabel}>Match Start Time *</Text>
+                      <View style={styles.timeInputContainer}>
+                        <TextInput
+                          style={[
+                            styles.formTextInputCompact,
+                            { paddingRight: 80 },
+                            (currentDateTimeVal.timeError || step3VenueConflict) ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                          ]}
+                          placeholder="09:30 AM"
+                          placeholderTextColor="#94a3b8"
+                          value={scheduleForm.match_time}
+                          onChangeText={(val) => setScheduleForm(prev => ({ ...prev, match_time: val }))}
+                        />
+                        <TouchableOpacity
+                          style={styles.fieldClockBtn}
+                          onPress={() => {
+                            setActiveTimingClockTarget('MATCH_TIME');
+                            setClockModalVisible(true);
+                          }}
+                          activeOpacity={0.7}
+                        >
+                          <Ionicons name="time-outline" size={13} color="#0f172a" />
+                          <Text style={styles.fieldClockBtnText}>Clock</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {currentDateTimeVal.timeError ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                          <Ionicons name="warning" size={12} color="#dc2626" />
+                          <Text style={{ fontSize: 11, color: '#dc2626', fontWeight: '600' }}>
+                            {currentDateTimeVal.timeError}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  {Boolean(step3VenueConflict) && (
+                    <View
+                      style={{
+                        backgroundColor: '#fef2f2',
+                        borderWidth: 1.5,
+                        borderColor: '#fca5a5',
+                        borderRadius: 8,
+                        padding: 10,
+                        marginTop: 10,
+                        flexDirection: 'row',
+                        alignItems: 'flex-start',
+                        gap: 8
+                      }}
+                    >
+                      <Ionicons name="alert-circle" size={18} color="#dc2626" style={{ marginTop: 1 }} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#991b1b' }}>
+                          Ground / Stadium Already Scheduled — Cannot Create Match
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#b91c1c', marginTop: 2, lineHeight: 16 }}>
+                          {`Another match (${step3VenueConflict.team_a_name || step3VenueConflict.teamAName || 'Team A'} vs ${step3VenueConflict.team_b_name || step3VenueConflict.teamBName || 'Team B'}) is already scheduled at "${scheduleForm.venue}" on ${currentDateTimeVal.cleanDate || scheduleForm.match_date} at ${currentDateTimeVal.parsedTime?.formatted12 || scheduleForm.match_time}. Please select a different date, time, or ground.`}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Weather / Rain Delay Adjustments (Shown in Reschedule Mode) */}
+                  {editingMatch && (
+                    <View style={styles.weatherQuickRowCompact}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                        <Ionicons name="rainy-outline" size={14} color="#dc2626" />
+                        <Text style={{ fontSize: 12, color: '#dc2626', fontWeight: '800' }}>Weather / Rain Delay Adjustments</Text>
+                      </View>
+                      <View style={styles.dynamicRescheduleGrid}>
+                        <TouchableOpacity style={[styles.dynamicRescheduleBox, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={() => applyDynamicTimeDelay(30)} activeOpacity={0.8}>
+                          <Ionicons name="rainy-outline" size={12} color="#0f172a" />
+                          <Text style={styles.dynamicRescheduleBoxTitle}>+30m Delay</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.dynamicRescheduleBox, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={() => applyDynamicTimeDelay(60)} activeOpacity={0.8}>
+                          <Ionicons name="rainy-outline" size={12} color="#0f172a" />
+                          <Text style={styles.dynamicRescheduleBoxTitle}>+1 Hour Delay</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.dynamicRescheduleBox, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={() => applyDynamicTimeDelay(120)} activeOpacity={0.8}>
+                          <Ionicons name="rainy-outline" size={12} color="#0f172a" />
+                          <Text style={styles.dynamicRescheduleBoxTitle}>+2 Hours Delay</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.dynamicRescheduleBox, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={() => setScheduleForm(prev => ({ ...prev, match_time: '02:00 PM' }))} activeOpacity={0.8}>
+                          <Ionicons name="sunny-outline" size={12} color="#d97706" />
+                          <Text style={styles.dynamicRescheduleBoxTitle}>02:00 PM</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={[styles.dynamicRescheduleBox, { flexDirection: 'row', alignItems: 'center', gap: 4 }]} onPress={() => setScheduleForm(prev => ({ ...prev, match_time: '06:00 PM' }))} activeOpacity={0.8}>
+                          <Ionicons name="bulb-outline" size={12} color="#d97706" />
+                          <Text style={styles.dynamicRescheduleBoxTitle}>06:00 PM D/N</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+
+                  {/* DYNAMIC MATCH SCORER SELECTION */}
+                  <View style={[styles.formSectionCard, { marginTop: 14 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6 }}>
+                      <Ionicons name="person-outline" size={14} color="#0f172a" />
+                      <Text style={[styles.formFieldLabel, { marginBottom: 0 }]}>Official Match Scorer (Dynamic Selection) *</Text>
+                    </View>
+                    <View style={styles.timeInputContainer}>
+                      <TextInput
+                        style={[styles.formTextInputCompact, { paddingRight: 40 }]}
+                        placeholder="Type or select Scorer..."
+                        placeholderTextColor="#94a3b8"
+                        value={scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || ''}
+                        onChangeText={(val) => {
+                          setScheduleForm(prev => ({ ...prev, assigned_scorer_name: val, assigned_scorer_id: val }));
+                          setScorerSearch(val);
+                          if (!scorerDropdownOpen) setScorerDropdownOpen(true);
+                        }}
+                        onFocus={() => setScorerDropdownOpen(true)}
+                      />
+                      <TouchableOpacity
+                        style={styles.fieldDropdownIconBtn}
+                        onPress={() => setScorerDropdownOpen(!scorerDropdownOpen)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={{ fontSize: 13, color: '#64748b' }}>{scorerDropdownOpen ? '▲' : '▼'}</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {scorerDropdownOpen && (
+                      <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                        <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                          {availableScorers
+                            .filter((sc: any) => {
+                              const matchesQuery = !scorerSearch || (sc.name || '').toLowerCase().includes(scorerSearch.toLowerCase()) || (sc.id || '').toLowerCase().includes(scorerSearch.toLowerCase());
+                              return matchesQuery;
+                            })
+                            .map((sc: any) => (
+                              <TouchableOpacity
+                                key={`sc-${sc.id}`}
+                                style={styles.dropdownTableRowCompact}
+                                onPress={() => {
+                                  setScheduleForm(prev => ({ ...prev, assigned_scorer_id: sc.id, assigned_scorer_name: sc.name }));
+                                  setScorerDropdownOpen(false);
+                                  setScorerSearch('');
+                                }}
+                              >
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                                  <Ionicons name="person-outline" size={13} color="#0f172a" />
+                                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>{sc.name}</Text>
+                                </View>
+                                <Text style={{ fontSize: 11, color: '#64748b' }}>{sc.id} • {sc.email || sc.phone || sc.role || 'Certified Scorer'}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          {availableScorers.filter((sc: any) => {
+                            const matchesQuery = !scorerSearch || (sc.name || '').toLowerCase().includes(scorerSearch.toLowerCase()) || (sc.id || '').toLowerCase().includes(scorerSearch.toLowerCase());
+                            return matchesQuery;
+                          }).length === 0 && (
+                            <View style={{ padding: 10, alignItems: 'center' }}>
+                              <Text style={{ fontSize: 11.5, color: '#94a3b8' }}>No matching scorers found. You can type any scorer name above.</Text>
+                            </View>
+                          )}
+                        </ScrollView>
+                      </View>
+                    )}
+
+                    {/* SCORER INFORMATION & OFFICIAL MATCH TIMINGS CARD */}
+                    {Boolean(scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || scheduleForm.match_time) && (
+                      <View style={styles.scorerInfoCard}>
+                        <View style={styles.scorerInfoHeaderRow}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 180 }}>
+                            <Ionicons name="clipboard-outline" size={16} color="#0f172a" />
+                            <Text style={[styles.scorerInfoTitle, { flexShrink: 1 }]}>Scorer Information & Match Timings</Text>
+                          </View>
+                          <View style={[styles.scorerInfoBadge, { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }]}>
+                            <Ionicons name={scheduleForm.timing_mode === 'MANUAL' ? 'create-outline' : 'flash'} size={12} color="#1e293b" />
+                            <Text style={styles.scorerInfoBadgeText}>
+                              {scheduleForm.timing_mode === 'MANUAL' ? 'Custom Timings' : 'Auto Calculated'}
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Scorer Details */}
+                        <View style={styles.scorerDetailsRow}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                            <Ionicons name="person-outline" size={14} color="#0f172a" />
+                            <Text style={styles.scorerNameText}>
+                              {scheduleForm.assigned_scorer_name || scheduleForm.assigned_scorer_id || 'Not Assigned'}
+                            </Text>
+                          </View>
+                          <Text style={styles.scorerRoleSubtext}>
+                            Official Match Scorer • Virudhunagar District Cricket Panel
+                          </Text>
+                        </View>
+
+                        {/* Official Match Timings Header & Mode Selector */}
+                        {(() => {
+                          const autoTimings = calculateOfficialMatchTimings(scheduleForm.match_time);
+                          const isAuto = scheduleForm.timing_mode !== 'MANUAL';
+                          
+                          // Displayed values:
+                          const displayToss = (!isAuto && scheduleForm.toss_time_window) 
+                            ? scheduleForm.toss_time_window 
+                            : autoTimings.tossWindow;
+                          const displayFirstBall = (!isAuto && scheduleForm.first_ball_time) 
+                            ? scheduleForm.first_ball_time 
+                            : autoTimings.firstBallTime;
+                          const displayReporting = (!isAuto && scheduleForm.scorer_reporting_time) 
+                            ? scheduleForm.scorer_reporting_time 
+                            : autoTimings.reportingTime;
+
+                          return (
+                            <View style={styles.timingsCardSection}>
+                              {/* Header & Mode Switcher */}
+                              <View style={styles.timingModeHeaderRow}>
+                                <View style={{ flex: 1, minWidth: 200 }}>
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    <Ionicons name="time-outline" size={15} color="#0f172a" />
+                                    <Text style={[styles.timingSectionTitle, { flexShrink: 1 }]}>Match Timings & Schedule Directives</Text>
+                                  </View>
+                                  <Text style={styles.timingSectionSubtitle}>
+                                    Configure toss window, first ball delivery deadline, and scorer reporting
+                                  </Text>
+                                </View>
+                                
+                                {/* Mode Selector Buttons */}
+                                <View style={styles.timingModeToggleGroup}>
+                                  <TouchableOpacity
+                                    style={[styles.timingModeBtn, isAuto && styles.timingModeBtnActive, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                    onPress={() => {
+                                      setScheduleForm(prev => ({
+                                        ...prev,
+                                        timing_mode: 'AUTO',
+                                        toss_time_window: autoTimings.tossWindow,
+                                        first_ball_time: autoTimings.firstBallTime,
+                                        scorer_reporting_time: autoTimings.reportingTime
+                                      }));
+                                    }}
+                                    activeOpacity={0.8}
+                                  >
+                                    <Ionicons name="flash" size={12} color={isAuto ? '#ffffff' : '#475569'} />
+                                    <Text style={[styles.timingModeBtnText, isAuto && styles.timingModeBtnTextActive]}>
+                                      Auto Calculate
+                                    </Text>
+                                  </TouchableOpacity>
+
+                                  <TouchableOpacity
+                                    style={[styles.timingModeBtn, !isAuto && styles.timingModeBtnActive, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                    onPress={() => {
+                                      setScheduleForm(prev => ({
+                                        ...prev,
+                                        timing_mode: 'MANUAL',
+                                        toss_time_window: prev.toss_time_window || autoTimings.tossWindow,
+                                        first_ball_time: prev.first_ball_time || autoTimings.firstBallTime,
+                                        scorer_reporting_time: prev.scorer_reporting_time || autoTimings.reportingTime
+                                      }));
+                                    }}
+                                    activeOpacity={0.8}
+                                  >
+                                    <Ionicons name="create-outline" size={12} color={!isAuto ? '#ffffff' : '#475569'} />
+                                    <Text style={[styles.timingModeBtnText, !isAuto && styles.timingModeBtnTextActive]}>
+                                      Manual Custom
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+
+                              {/* Timings Display / Editing Body */}
+                              {isAuto ? (
+                                <View style={styles.timingsGrid}>
+                                  {/* Auto Mode Info Banner */}
+                                  <View style={styles.timingAutoBanner}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 180 }}>
+                                      <Ionicons name="flash" size={13} color="#0369a1" />
+                                      <Text style={[styles.timingAutoBannerText, { flex: 1 }]}>
+                                        <Text style={{ fontWeight: '700' }}>Auto Mode Active:</Text> Timings calculated from Match Start Time ({scheduleForm.match_time || '12:45 PM'}).
+                                      </Text>
+                                    </View>
+                                    <TouchableOpacity
+                                      style={[styles.timingRecalcBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                      onPress={() => {
+                                        const recomputed = calculateOfficialMatchTimings(scheduleForm.match_time);
+                                        setScheduleForm(prev => ({
+                                          ...prev,
+                                          timing_mode: 'AUTO',
+                                          toss_time_window: recomputed.tossWindow,
+                                          first_ball_time: recomputed.firstBallTime,
+                                          scorer_reporting_time: recomputed.reportingTime
+                                        }));
+                                      }}
+                                    >
+                                      <Ionicons name="sync" size={12} color="#0369a1" />
+                                      <Text style={styles.timingRecalcBtnText}>Recalculate</Text>
+                                    </TouchableOpacity>
+                                  </View>
+
+                                  {/* Toss Timing Box */}
+                                  <View style={styles.timingCardItem}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                        <MaterialCommunityIcons name="circle-multiple-outline" size={13} color="#475569" />
+                                        <Text style={styles.timingLabelTamil}>Toss Window</Text>
+                                      </View>
+                                      <Text style={styles.timingTagText}>Toss Window</Text>
+                                    </View>
+                                    <Text style={styles.timingValueText}>{displayToss}</Text>
+                                    <Text style={styles.timingSubtext}>15 - 30 mins before first ball</Text>
+                                  </View>
+
+                                  {/* First Ball Throw Time Box */}
+                                  <View style={[styles.timingCardItem, { borderColor: '#f59e0b', backgroundColor: '#fffbeb' }]}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                        <MaterialCommunityIcons name="cricket" size={13} color="#b45309" />
+                                        <Text style={[styles.timingLabelTamil, { color: '#b45309' }]}>First Ball Delivery</Text>
+                                      </View>
+                                      <Text style={[styles.timingTagText, { backgroundColor: '#fef3c7', color: '#b45309' }]}>First Ball</Text>
+                                    </View>
+                                    <Text style={[styles.timingValueText, { color: '#92400e' }]}>{displayFirstBall}</Text>
+                                    <Text style={[styles.timingSubtext, { color: '#b45309' }]}>Mandatory Delivery Deadline</Text>
+                                  </View>
+
+                                  {/* Scorer Reporting Time */}
+                                  <View style={[styles.timingCardItem, { borderColor: '#3b82f6', backgroundColor: '#eff6ff' }]}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                        <Ionicons name="alarm-outline" size={13} color="#1d4ed8" />
+                                        <Text style={[styles.timingLabelTamil, { color: '#1d4ed8' }]}>Scorer Reporting</Text>
+                                      </View>
+                                      <Text style={[styles.timingTagText, { backgroundColor: '#dbeafe', color: '#1d4ed8' }]}>Reporting</Text>
+                                    </View>
+                                    <Text style={styles.timingValueText}>{displayReporting}</Text>
+                                    <Text style={[styles.timingSubtext, { color: '#2563eb' }]}>At Scorer Booth & Team List Verification</Text>
+                                  </View>
+                                </View>
+                              ) : (
+                                /* Manual Mode Input Fields */
+                                <View style={styles.timingManualContainer}>
+                                  <View style={[styles.timingManualBanner, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                                    <Ionicons name="create-outline" size={14} color="#92400e" />
+                                    <Text style={[styles.timingManualBannerText, { flex: 1 }]}>
+                                      <Text style={{ fontWeight: '700' }}>Manual Entry Active:</Text> Type or edit custom timings below, or click preset chips for quick setup.
+                                    </Text>
+                                  </View>
+
+                                  {/* 1. Toss Time Window Input */}
+                                  <View style={styles.timingInputCard}>
+                                    <View style={styles.fieldLabelRow}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                        <MaterialCommunityIcons name="circle-multiple-outline" size={13} color="#0f172a" />
+                                        <Text style={styles.formFieldLabel}>Toss Window *</Text>
+                                      </View>
+                                      <Text style={styles.fieldSubBadge}>Manual</Text>
+                                    </View>
+                                    <View style={styles.timeInputContainer}>
+                                      <TextInput
+                                        style={[
+                                          styles.formTextInputCompact,
+                                          { paddingRight: 80 },
+                                          manualTimingsVal.tossError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                                        ]}
+                                        value={scheduleForm.toss_time_window || ''}
+                                        onChangeText={(val) => setScheduleForm(prev => ({ ...prev, toss_time_window: val }))}
+                                        placeholder="e.g. 08:00 AM to 08:15 AM"
+                                        placeholderTextColor="#94a3b8"
+                                      />
+                                      <TouchableOpacity
+                                        style={styles.fieldClockBtn}
+                                        onPress={() => {
+                                          setActiveTimingClockTarget('TOSS_START');
+                                          setClockModalVisible(true);
+                                        }}
+                                        activeOpacity={0.7}
+                                      >
+                                        <Text style={{ fontSize: 13 }}>🕒</Text>
+                                        <Text style={styles.fieldClockBtnText}>Clock</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                    {manualTimingsVal.tossError ? (
+                                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 4, fontWeight: '600' }}>
+                                        ⚠️ {manualTimingsVal.tossError}
+                                      </Text>
+                                    ) : null}
+                                    {/* Preset Chips */}
+                                    <View style={styles.timingPresetChipsRow}>
+                                      <TouchableOpacity
+                                        style={styles.timingPresetChip}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, toss_time_window: '08:00 AM to 08:15 AM' }))}
+                                      >
+                                        <Text style={styles.timingPresetChipText}>🌅 08:00 - 08:15 AM</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        style={styles.timingPresetChip}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, toss_time_window: '01:00 PM to 01:15 PM' }))}
+                                      >
+                                        <Text style={styles.timingPresetChipText}>☀️ 01:00 - 01:15 PM</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        style={[styles.timingPresetChip, { backgroundColor: '#f1f5f9' }]}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, toss_time_window: autoTimings.tossWindow }))}
+                                      >
+                                        <Text style={[styles.timingPresetChipText, { color: '#475569' }]}>⚡ Auto: {autoTimings.tossWindow}</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  </View>
+
+                                  {/* 2. First Ball Delivery Input */}
+                                  <View style={styles.timingInputCard}>
+                                    <View style={styles.fieldLabelRow}>
+                                      <Text style={styles.formFieldLabel}>🏏 First Ball Delivery Deadline *</Text>
+                                      <Text style={[styles.fieldSubBadge, { borderColor: '#fde68a', backgroundColor: '#fef3c7', color: '#b45309' }]}>Delivery</Text>
+                                    </View>
+                                    <View style={styles.timeInputContainer}>
+                                      <TextInput
+                                        style={[
+                                          styles.formTextInputCompact,
+                                          { paddingRight: 80 },
+                                          manualTimingsVal.firstBallError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                                        ]}
+                                        value={scheduleForm.first_ball_time || ''}
+                                        onChangeText={(val) => setScheduleForm(prev => ({ ...prev, first_ball_time: val }))}
+                                        placeholder="e.g. 08:30 AM or 01:30 PM"
+                                        placeholderTextColor="#94a3b8"
+                                      />
+                                      <TouchableOpacity
+                                        style={styles.fieldClockBtn}
+                                        onPress={() => {
+                                          setActiveTimingClockTarget('FIRST_BALL');
+                                          setClockModalVisible(true);
+                                        }}
+                                        activeOpacity={0.7}
+                                      >
+                                        <Text style={{ fontSize: 13 }}>🕒</Text>
+                                        <Text style={styles.fieldClockBtnText}>Clock</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                    {manualTimingsVal.firstBallError ? (
+                                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 4, fontWeight: '600' }}>
+                                        ⚠️ {manualTimingsVal.firstBallError}
+                                      </Text>
+                                    ) : null}
+                                    {/* Preset Chips */}
+                                    <View style={styles.timingPresetChipsRow}>
+                                      <TouchableOpacity
+                                        style={styles.timingPresetChip}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, first_ball_time: '08:30 AM' }))}
+                                      >
+                                        <Text style={styles.timingPresetChipText}>08:30 AM</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        style={styles.timingPresetChip}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, first_ball_time: '01:30 PM' }))}
+                                      >
+                                        <Text style={styles.timingPresetChipText}>01:30 PM</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        style={styles.timingPresetChip}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, first_ball_time: scheduleForm.match_time || '08:30 AM' }))}
+                                      >
+                                        <Text style={styles.timingPresetChipText}>Match Time ({scheduleForm.match_time || '08:30 AM'})</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  </View>
+
+                                  {/* 3. Scorer Reporting Time Input */}
+                                  <View style={styles.timingInputCard}>
+                                    <View style={styles.fieldLabelRow}>
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                        <Ionicons name="alarm-outline" size={13} color="#0f172a" />
+                                        <Text style={styles.formFieldLabel}>Scorer Reporting Time *</Text>
+                                      </View>
+                                      <Text style={[styles.fieldSubBadge, { borderColor: '#bfdbfe', backgroundColor: '#eff6ff', color: '#1d4ed8' }]}>Reporting</Text>
+                                    </View>
+                                    <View style={styles.timeInputContainer}>
+                                      <TextInput
+                                        style={[
+                                          styles.formTextInputCompact,
+                                          { paddingRight: 80 },
+                                          manualTimingsVal.reportingError ? { borderColor: '#dc2626', borderWidth: 1.5 } : null
+                                        ]}
+                                        value={scheduleForm.scorer_reporting_time || ''}
+                                        onChangeText={(val) => setScheduleForm(prev => ({ ...prev, scorer_reporting_time: val }))}
+                                        placeholder="e.g. 08:00 AM or 01:00 PM"
+                                        placeholderTextColor="#94a3b8"
+                                      />
+                                      <TouchableOpacity
+                                        style={styles.fieldClockBtn}
+                                        onPress={() => {
+                                          setActiveTimingClockTarget('REPORTING');
+                                          setClockModalVisible(true);
+                                        }}
+                                        activeOpacity={0.7}
+                                      >
+                                        <Ionicons name="time-outline" size={13} color="#0f172a" />
+                                        <Text style={styles.fieldClockBtnText}>Clock</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                    {manualTimingsVal.reportingError ? (
+                                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 }}>
+                                        <Ionicons name="warning" size={12} color="#dc2626" />
+                                        <Text style={{ fontSize: 11, color: '#dc2626', fontWeight: '600' }}>
+                                          {manualTimingsVal.reportingError}
+                                        </Text>
+                                      </View>
+                                    ) : null}
+                                    {/* Preset Chips */}
+                                    <View style={styles.timingPresetChipsRow}>
+                                      <TouchableOpacity
+                                        style={styles.timingPresetChip}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, scorer_reporting_time: '08:00 AM' }))}
+                                      >
+                                        <Text style={styles.timingPresetChipText}>08:00 AM</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        style={styles.timingPresetChip}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, scorer_reporting_time: '01:00 PM' }))}
+                                      >
+                                        <Text style={styles.timingPresetChipText}>01:00 PM</Text>
+                                      </TouchableOpacity>
+                                      <TouchableOpacity
+                                        style={[styles.timingPresetChip, { backgroundColor: '#f1f5f9', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                        onPress={() => setScheduleForm(prev => ({ ...prev, scorer_reporting_time: autoTimings.reportingTime }))}
+                                      >
+                                        <Ionicons name="flash" size={12} color="#475569" />
+                                        <Text style={[styles.timingPresetChipText, { color: '#475569' }]}>Auto: {autoTimings.reportingTime}</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  </View>
+                                </View>
+                              )}
+                            </View>
+                          );
+                        })()}
+
+                        {/* Official Association Rules Notice */}
+                        <View style={styles.scorerRuleNotice}>
+                          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+                            <Ionicons name="document-text-outline" size={14} color="#475569" style={{ marginTop: 1 }} />
+                            <Text style={[styles.scorerRuleNoticeText, { flex: 1 }]}>
+                              <Text style={{ fontWeight: '700' }}>Association Timings Rule:</Text> Toss window: 08:00 AM to 08:15 AM (Morning) & 01:00 PM to 01:15 PM (Afternoon). First ball: 08:30 AM & 01:30 PM.
+                            </Text>
+                          </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 4 }}>
+                            <Ionicons name="notifications-outline" size={14} color="#0369a1" style={{ marginTop: 1 }} />
+                            <Text style={[styles.scorerRuleNoticeText, { color: '#0369a1', flex: 1 }]}>
+                              When the Scorer logs in, these mandatory timings will appear as an acknowledgement popup before portal entry.
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* DYNAMIC UMPIRES SELECTION (Field Umpire 1 & Square Leg Umpire 2) */}
+                  <View style={{ marginTop: 14 }}>
+                    <Text style={styles.formFieldLabel}>Match Umpires (Dynamic Selection)</Text>
+                    <View style={styles.twoColFormGrid}>
+                      {/* Field Umpire 1 */}
+                      <View style={styles.colFormCard}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                          <MaterialCommunityIcons name="scale-balance" size={13} color="#475569" />
+                          <Text style={[styles.formFieldLabel, { fontSize: 11.5, color: '#475569', marginBottom: 0 }]}>Field Umpire 1 (Lead)</Text>
+                        </View>
+                        <View style={styles.timeInputContainer}>
+                          <TextInput
+                            style={[styles.formTextInputCompact, { paddingRight: 40 }]}
+                            placeholder="Type or select Umpire 1..."
+                            placeholderTextColor="#94a3b8"
+                            value={scheduleForm.umpire1_name || ''}
+                            onChangeText={(val) => {
+                              setScheduleForm(prev => ({ ...prev, umpire1_name: val, umpire1_id: val }));
+                              setUmpireSearch1(val);
+                              if (!umpire1DropdownOpen) setUmpire1DropdownOpen(true);
+                            }}
+                            onFocus={() => {
+                              setUmpire1DropdownOpen(true);
+                              setUmpire2DropdownOpen(false);
+                            }}
+                          />
+                          <TouchableOpacity
+                            style={styles.fieldDropdownIconBtn}
+                            onPress={() => {
+                              setUmpire1DropdownOpen(!umpire1DropdownOpen);
+                              setUmpire2DropdownOpen(false);
+                            }}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={{ fontSize: 13, color: '#64748b' }}>{umpire1DropdownOpen ? '▲' : '▼'}</Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {umpire1DropdownOpen && (
+                          <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                            <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                              {availableUmpires
+                                .filter(u => {
+                                  if (scheduleForm.umpire2_name && u.name.trim().toLowerCase() === scheduleForm.umpire2_name.trim().toLowerCase()) {
+                                    return false;
+                                  }
+                                  return !umpireSearch1 || (u.name || '').toLowerCase().includes(umpireSearch1.toLowerCase());
+                                })
+                                .map(u => (
+                                  <TouchableOpacity
+                                    key={`u1-${u.id}`}
+                                    style={styles.dropdownTableRowCompact}
+                                    onPress={() => {
+                                      setScheduleForm(prev => ({ ...prev, umpire1_id: u.id, umpire1_name: u.name }));
+                                      setUmpire1DropdownOpen(false);
+                                      setUmpireSearch1('');
+                                    }}
+                                  >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                                      <MaterialCommunityIcons name="scale-balance" size={13} color="#0f172a" />
+                                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>{u.name}</Text>
+                                    </View>
+                                    <Text style={{ fontSize: 11, color: '#64748b' }}>{u.role || 'Official Umpire'} • {u.id}</Text>
+                                  </TouchableOpacity>
+                                ))}
+                              {availableUmpires.filter(u => {
+                                if (scheduleForm.umpire2_name && u.name.trim().toLowerCase() === scheduleForm.umpire2_name.trim().toLowerCase()) {
+                                  return false;
+                                }
+                                return !umpireSearch1 || (u.name || '').toLowerCase().includes(umpireSearch1.toLowerCase());
+                              }).length === 0 && (
+                                <View style={{ padding: 10, alignItems: 'center' }}>
+                                  <Text style={{ fontSize: 11.5, color: '#94a3b8' }}>No matching umpires found.</Text>
+                                </View>
+                              )}
+                            </ScrollView>
+                          </View>
+                        )}
+                      </View>
+
+                      {/* Field Umpire 2 */}
+                      <View style={styles.colFormCard}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                          <MaterialCommunityIcons name="scale-balance" size={13} color="#475569" />
+                          <Text style={[styles.formFieldLabel, { fontSize: 11.5, color: '#475569', marginBottom: 0 }]}>Field Umpire 2 (Square Leg)</Text>
+                        </View>
+                        <View style={styles.timeInputContainer}>
+                          <TextInput
+                            style={[styles.formTextInputCompact, { paddingRight: 40 }]}
+                            placeholder="Type or select Umpire 2..."
+                            placeholderTextColor="#94a3b8"
+                            value={scheduleForm.umpire2_name || ''}
+                            onChangeText={(val) => {
+                              setScheduleForm(prev => ({ ...prev, umpire2_name: val, umpire2_id: val }));
+                              setUmpireSearch2(val);
+                              if (!umpire2DropdownOpen) setUmpire2DropdownOpen(true);
+                            }}
+                            onFocus={() => {
+                              setUmpire2DropdownOpen(true);
+                              setUmpire1DropdownOpen(false);
+                            }}
+                          />
+                          <TouchableOpacity
+                            style={styles.fieldDropdownIconBtn}
+                            onPress={() => {
+                              setUmpire2DropdownOpen(!umpire2DropdownOpen);
+                              setUmpire1DropdownOpen(false);
+                            }}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={{ fontSize: 13, color: '#64748b' }}>{umpire2DropdownOpen ? '▲' : '▼'}</Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {umpire2DropdownOpen && (
+                          <View style={[styles.dropdownTablePanelCompact, { marginTop: 4 }]}>
+                            <ScrollView style={styles.dropdownTableScrollCompact} nestedScrollEnabled={true}>
+                              {availableUmpires
+                                .filter(u => {
+                                  if (scheduleForm.umpire1_name && u.name.trim().toLowerCase() === scheduleForm.umpire1_name.trim().toLowerCase()) {
+                                    return false;
+                                  }
+                                  return !umpireSearch2 || (u.name || '').toLowerCase().includes(umpireSearch2.toLowerCase());
+                                })
+                                .map(u => (
+                                  <TouchableOpacity
+                                    key={`u2-${u.id}`}
+                                    style={styles.dropdownTableRowCompact}
+                                    onPress={() => {
+                                      setScheduleForm(prev => ({ ...prev, umpire2_id: u.id, umpire2_name: u.name }));
+                                      setUmpire2DropdownOpen(false);
+                                      setUmpireSearch2('');
+                                    }}
+                                  >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                                      <MaterialCommunityIcons name="scale-balance" size={13} color="#0f172a" />
+                                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>{u.name}</Text>
+                                    </View>
+                                    <Text style={{ fontSize: 11, color: '#64748b' }}>{u.role || 'Official Umpire'} • {u.id}</Text>
+                                  </TouchableOpacity>
+                                ))}
+                              {availableUmpires.filter(u => {
+                                if (scheduleForm.umpire1_name && u.name.trim().toLowerCase() === scheduleForm.umpire1_name.trim().toLowerCase()) {
+                                  return false;
+                                }
+                                return !umpireSearch2 || (u.name || '').toLowerCase().includes(umpireSearch2.toLowerCase());
+                              }).length === 0 && (
+                                <View style={{ padding: 10, alignItems: 'center' }}>
+                                  <Text style={{ fontSize: 11.5, color: '#94a3b8' }}>No matching umpires found.</Text>
+                                </View>
+                              )}
+                            </ScrollView>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+
+                    {/* Duplicate Umpire Validation Banner */}
+                    {Boolean(
+                      scheduleForm.umpire1_name &&
+                      scheduleForm.umpire2_name &&
+                      scheduleForm.umpire1_name.trim().toLowerCase() === scheduleForm.umpire2_name.trim().toLowerCase()
+                    ) && (
+                      <View style={{ backgroundColor: '#fee2e2', padding: 8, borderRadius: 6, borderWidth: 1, borderColor: '#fca5a5', marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name="warning" size={14} color="#991b1b" />
+                        <Text style={{ fontSize: 11.5, color: '#991b1b', fontWeight: '700', flex: 1 }}>
+                          Field Umpire 1 and Field Umpire 2 cannot be the same official. Please assign two different umpires.
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+
+                  {/* Optional Match Notes & Preferences */}
+                  <View style={[styles.formSectionCard, { marginTop: 14 }]}>
+                    <Text style={styles.formFieldLabel}>Match Notes (Optional)</Text>
+                    <TextInput
+                      style={styles.formTextAreaCompact}
+                      placeholder="e.g. Pitch conditions, reserve day info..."
+                      placeholderTextColor="#94a3b8"
+                      multiline={true}
+                      numberOfLines={2}
+                      value={scheduleForm.match_notes}
+                      onChangeText={(val) => setScheduleForm(prev => ({ ...prev, match_notes: val }))}
+                    />
+
+                    {/* Notification Alert Preference */}
+                    <TouchableOpacity
+                      style={styles.toggleRow}
+                      onPress={() => setNotifyTeamsOnTimeChange(!notifyTeamsOnTimeChange)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[styles.toggleCheckbox, notifyTeamsOnTimeChange && styles.toggleCheckboxActive]}>
+                        {notifyTeamsOnTimeChange && <Text style={styles.toggleCheckText}>✓</Text>}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.toggleTitle}>Notify Teams</Text>
+                        <Text style={styles.toggleSubtitle}>Send notifications to participating teams and match officials.</Text>
+                      </View>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Clean Match Summary Card */}
+                  <View style={styles.matchSummaryCard}>
+                    <View style={styles.summaryCardHeader}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name="clipboard-outline" size={15} color="#0f172a" />
+                        <Text style={styles.summaryCardHeaderTitle}>Match Summary</Text>
+                      </View>
+                      <View style={styles.summaryCardBadge}>
+                        <Text style={styles.summaryCardBadgeText}>{scheduleForm.match_type || 'T20'} • {scheduleForm.overs} OVERS</Text>
+                      </View>
+                    </View>
+
+                    {/* Competing Teams Matchup */}
+                    <View style={styles.summaryMatchupRow}>
+                      <View style={styles.summaryTeamBox}>
+                        <View style={[styles.teamCrestMini, { backgroundColor: '#1e3a8a' }]}>
+                          <MaterialCommunityIcons name="cricket" size={14} color="#ffffff" />
+                        </View>
+                        <Text style={styles.summaryTeamName} numberOfLines={1}>
+                          {scheduleForm.team_a_name || 'Team 1'}
+                        </Text>
+                        <Text style={styles.summaryTeamRole}>HOME</Text>
+                      </View>
+
+                      <View style={styles.summaryVsBox}>
+                        <Text style={styles.summaryVsText}>VS</Text>
+                      </View>
+
+                      <View style={styles.summaryTeamBox}>
+                        <View style={[styles.teamCrestMini, { backgroundColor: '#d97706' }]}>
+                          <MaterialCommunityIcons name="cricket" size={14} color="#ffffff" />
+                        </View>
+                        <Text style={styles.summaryTeamName} numberOfLines={1}>
+                          {scheduleForm.team_b_name || 'Team 2'}
+                        </Text>
+                        <Text style={styles.summaryTeamRole}>AWAY</Text>
+                      </View>
+                    </View>
+
+                    {/* Logistics Breakdown Table */}
+                    <View style={styles.summaryDetailsGrid}>
+                      <View style={styles.summaryDetailItem}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Ionicons name="trophy-outline" size={12} color="#64748b" />
+                          <Text style={styles.summaryDetailKey}>Tournament</Text>
+                        </View>
+                        <Text style={styles.summaryDetailVal} numberOfLines={1}>{scheduleForm.tournament_name || 'Tournament'}</Text>
+                      </View>
+                      <View style={styles.summaryDetailItem}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Ionicons name="calendar-outline" size={12} color="#64748b" />
+                          <Text style={styles.summaryDetailKey}>Date & Time</Text>
+                        </View>
+                        <Text style={styles.summaryDetailVal}>{scheduleForm.match_date} • {scheduleForm.match_time}</Text>
+                      </View>
+                      <View style={styles.summaryDetailItem}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Ionicons name="location-outline" size={12} color="#64748b" />
+                          <Text style={styles.summaryDetailKey}>Venue</Text>
+                        </View>
+                        <Text style={styles.summaryDetailVal} numberOfLines={1}>{scheduleForm.venue || 'Ground TBD'}</Text>
+                      </View>
+                      <View style={styles.summaryDetailItem}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Ionicons name="person-outline" size={12} color="#64748b" />
+                          <Text style={styles.summaryDetailKey}>Scorer</Text>
+                        </View>
+                        <Text style={styles.summaryDetailVal} numberOfLines={1}>
+                          {scheduleForm.assigned_scorer_name || availableScorers.find(o => o.id === scheduleForm.assigned_scorer_id)?.name || officialsList.find(o => o.id === scheduleForm.assigned_scorer_id)?.name || scheduleForm.assigned_scorer_id || 'Assigned'}
+                        </Text>
+                      </View>
+                      {(scheduleForm.umpire1_name || scheduleForm.umpire2_name) ? (
+                        <View style={[styles.summaryDetailItem, { width: '100%' }]}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                            <MaterialCommunityIcons name="scale-balance" size={12} color="#64748b" />
+                            <Text style={styles.summaryDetailKey}>Umpires</Text>
+                          </View>
+                          <Text style={styles.summaryDetailVal} numberOfLines={1}>
+                            {[scheduleForm.umpire1_name, scheduleForm.umpire2_name].filter(Boolean).join(' • ')}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                </View>
+              )}
+            </ScrollView>
+
+            {/* ───────────────────────────────────────────────────────
+                COMPACT, RESPONSIVE ACTION BAR (Requirement 4)
+                ─────────────────────────────────────────────────────── */}
+            <View style={styles.modalFooterCompact}>
+              <View style={styles.modalFooterLeft}>
+                {scheduleStep === 1 ? (
+                  <TouchableOpacity
+                    style={styles.btnSecondaryCompact}
+                    onPress={handleCloseScheduleModal}
+                    disabled={isSubmittingSchedule}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.btnSecondaryCompactText}>Cancel</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={styles.btnSecondaryCompact}
+                    onPress={() => setScheduleStep((prev) => (prev === 3 ? 2 : 1))}
+                    disabled={isSubmittingSchedule}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.btnSecondaryCompactText}>← Back</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={styles.modalFooterRight}>
+                {scheduleStep === 1 && (
+                  <TouchableOpacity
+                    style={styles.btnPrimaryGreenCompact}
+                    onPress={handleProceedToStep2}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.btnPrimaryGreenCompactText}>Continue to Teams & Venue →</Text>
+                  </TouchableOpacity>
+                )}
+
+                {scheduleStep === 2 && (
+                  <TouchableOpacity
+                    style={styles.btnPrimaryGreenCompact}
+                    onPress={handleProceedToStep3}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.btnPrimaryGreenCompactText}>Continue to Match Details →</Text>
+                  </TouchableOpacity>
+                )}
+
+                {scheduleStep === 3 && (
+                  <TouchableOpacity
+                    style={[
+                      styles.btnPrimaryGreenCompact,
+                      (!currentDateTimeVal.isValid || !manualTimingsVal.isValid || Boolean(step3VenueConflict) || isSubmittingSchedule) && {
+                        backgroundColor: '#94a3b8',
+                        opacity: 0.6
+                      }
+                    ]}
+                    onPress={handleSaveSchedule}
+                    disabled={isSubmittingSchedule || !currentDateTimeVal.isValid || !manualTimingsVal.isValid || Boolean(step3VenueConflict)}
+                    activeOpacity={0.85}
+                  >
+                    {isSubmittingSchedule ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <ActivityIndicator size="small" color="#ffffff" />
+                        <Text style={styles.btnPrimaryGreenCompactText}>Broadcasting Schedule...</Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.btnPrimaryGreenCompactText}>
+                        {editingMatch ? '💾 Save Changes' : '➕ Schedule Match'}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Interactive Clock Picker Modal */}
+      <ClockPickerModal
+        visible={clockModalVisible}
+        title={
+          activeTimingClockTarget === 'TOSS_START'
+            ? 'Select Toss Window Start Time'
+            : activeTimingClockTarget === 'FIRST_BALL'
+              ? 'Select First Ball Delivery Deadline'
+              : activeTimingClockTarget === 'REPORTING'
+                ? 'Select Scorer Reporting Time'
+                : 'Select Match Start Time'
+        }
+        initialTime={
+          activeTimingClockTarget === 'TOSS_START'
+            ? ((scheduleForm.toss_time_window || '').split(' to ')[0].trim() || '08:00 AM')
+            : activeTimingClockTarget === 'FIRST_BALL'
+              ? (scheduleForm.first_ball_time || scheduleForm.match_time || '08:30 AM')
+              : activeTimingClockTarget === 'REPORTING'
+                ? (scheduleForm.scorer_reporting_time || '08:00 AM')
+                : (scheduleForm.match_time || '08:30 AM')
+        }
+        selectedDate={scheduleForm.match_date}
+        disablePast={true}
+        onClose={() => {
+          setClockModalVisible(false);
+          setActiveTimingClockTarget('MATCH_TIME');
+        }}
+        onSelectTime={(formattedTime) => {
+          const parsed = parseTimeString(formattedTime);
+          const cleanFormatted = parsed ? parsed.formatted12 : formattedTime;
+          const checkTime = validateScheduleTime(scheduleForm.match_date, cleanFormatted);
+
+          if (!checkTime.isValid) {
+            setScheduleFormError(checkTime.error || 'Time cannot be in the past for today.');
+          } else {
+            setScheduleFormError(null);
+          }
+
+          if (activeTimingClockTarget === 'TOSS_START') {
+            if (parsed) {
+              const startMin = parsed.totalMinutes;
+              const endMin = (startMin + 15) % 1440;
+              let endHh = Math.floor(endMin / 60);
+              const endMm = endMin % 60;
+              const endP = endHh >= 12 ? 'PM' : 'AM';
+              endHh = endHh % 12 || 12;
+              const endFmt = `${String(endHh).padStart(2, '0')}:${String(endMm).padStart(2, '0')} ${endP}`;
+              setScheduleForm(prev => ({
+                ...prev,
+                toss_time_window: `${cleanFormatted} to ${endFmt}`
+              }));
+            } else {
+              setScheduleForm(prev => ({
+                ...prev,
+                toss_time_window: cleanFormatted
+              }));
+            }
+          } else if (activeTimingClockTarget === 'FIRST_BALL') {
+            setScheduleForm(prev => ({
+              ...prev,
+              first_ball_time: cleanFormatted
+            }));
+          } else if (activeTimingClockTarget === 'REPORTING') {
+            setScheduleForm(prev => ({
+              ...prev,
+              scorer_reporting_time: cleanFormatted
+            }));
+          } else {
+            setScheduleForm(prev => ({
+              ...prev,
+              match_time: cleanFormatted
+            }));
+          }
+
+          setClockModalVisible(false);
+          setActiveTimingClockTarget('MATCH_TIME');
+        }}
+      />
+
+      {/* ─────────────────────────────────────────────────────────────
+          12B. GOOGLE MAPS VENUE LOCATION PICKER MODAL
+          ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={googleMapsModalOpen}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setGoogleMapsModalOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.mapsPickerModalDialog}>
+            <View style={styles.mapsModalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="location" size={20} color="#dc2626" />
+                <View>
+                  <Text style={styles.mapsModalTitle}>Select Match Venue on Google Maps</Text>
+                  <Text style={styles.mapsModalSubtitle}>Search or enter the ground / turf name or paste Google Maps location</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => setGoogleMapsModalOpen(false)}
+                style={styles.modalCloseBtn}
+              >
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ padding: 18 }} showsVerticalScrollIndicator={true}>
+              {/* Popular Virudhunagar Grounds & Turfs Quick Select */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6 }}>
+                <Ionicons name="flash" size={13} color="#d97706" />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>
+                  Quick Select Popular District Turfs & Grounds:
+                </Text>
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 10 }}>
+                {[
+                  { name: 'King Turf', sub: 'Virudhunagar' },
+                  { name: 'Kamarajar District Stadium', sub: 'Main Ground' },
+                  { name: 'Sivakasi Cricket Ground', sub: 'Turf Pitch' },
+                  { name: 'Arasan Turf Ground', sub: 'Sivakasi' },
+                  { name: 'Rajapalayam RAC Ground', sub: 'Collegiate' },
+                  { name: 'Srivilliputhur Kalasalingam Ground', sub: 'ICC Dimension' },
+                  { name: 'Aruppukottai SBK College Ground', sub: 'SBK' },
+                  { name: 'Sattur Railway Ground', sub: 'Traditional' }
+                ].map((item) => {
+                  const isCur = (mapsSearchQuery || '').toLowerCase().includes(item.name.toLowerCase());
+                  return (
+                    <TouchableOpacity
+                      key={item.name}
+                      onPress={() => setMapsSearchQuery(item.name)}
+                      style={{
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 16,
+                        backgroundColor: isCur ? '#eff6ff' : '#f8fafc',
+                        borderWidth: 1.5,
+                        borderColor: isCur ? '#2563eb' : '#cbd5e1',
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 4
+                      }}
+                    >
+                      {item.name === 'King Turf' ? (
+                        <MaterialCommunityIcons name="crown" size={13} color={isCur ? '#1d4ed8' : '#d97706'} />
+                      ) : (
+                        <Ionicons name="location-outline" size={13} color={isCur ? '#1d4ed8' : '#64748b'} />
+                      )}
+                      <Text style={{ fontSize: 12, fontWeight: isCur ? '700' : '600', color: isCur ? '#1d4ed8' : '#1e293b' }}>
+                        {item.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Search Input */}
+              <Text style={styles.formFieldLabel}>Ground Name / Location / Turf *</Text>
+              <View style={styles.mapsSearchInputWrap}>
+                <Ionicons name="search" size={16} color="#64748b" style={{ marginRight: 8 }} />
+                <TextInput
+                  style={styles.mapsSearchInput}
+                  placeholder="e.g. King Turf, The Arasan Turf Court, Sivakasi..."
+                  placeholderTextColor="#94a3b8"
+                  value={mapsSearchQuery}
+                  onChangeText={setMapsSearchQuery}
+                />
+              </View>
+
+              {/* Action Buttons: Open Maps & GPS */}
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+                <TouchableOpacity
+                  style={[styles.btnOpenMapsExternal, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                  onPress={() => {
+                    const query = encodeURIComponent(mapsSearchQuery || 'Cricket Ground Virudhunagar');
+                    const url = `https://www.google.com/maps/search/?api=1&query=${query}`;
+                    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                      window.open(url, '_blank');
+                    } else {
+                      Linking.openURL(url).catch(() => { });
+                    }
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="globe-outline" size={14} color="#0369a1" />
+                  <Text style={styles.btnOpenMapsExternalText}>Open in Google Maps ↗ (Search / View)</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.btnGpsLocation, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                  onPress={() => {
+                    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+                      navigator.geolocation.getCurrentPosition(
+                        (pos) => {
+                          const lat = pos.coords.latitude.toFixed(6);
+                          const lng = pos.coords.longitude.toFixed(6);
+                          setMapsSearchQuery(`Ground Location (${lat}, ${lng})`);
+                        },
+                        () => {
+                          showNotification('Could not retrieve GPS. Please type the ground name.');
+                        }
+                      );
+                    } else {
+                      showNotification('GPS not available on this device.');
+                    }
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="locate" size={14} color="#0f172a" />
+                  <Text style={styles.btnGpsLocationText}>Get Current GPS Location</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Selected Location Preview Box */}
+              {mapsSearchQuery ? (
+                <View style={styles.mapsPreviewCard}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                    <Ionicons name="location" size={16} color="#dc2626" />
+                    <Text style={styles.mapsPreviewTitle} numberOfLines={1}>
+                      {mapsSearchQuery}
+                    </Text>
+                  </View>
+                  <Text style={styles.mapsPreviewSubtitle}>
+                    Maps URL: https://www.google.com/maps/search/?api=1&query={encodeURIComponent(mapsSearchQuery)}
+                  </Text>
+                  {Platform.OS === 'web' && typeof window !== 'undefined' && (
+                    <View style={{ marginTop: 8, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                      {/* @ts-ignore web-only iframe embed */}
+                      <iframe
+                        title="Ground Map Preview"
+                        src={`https://maps.google.com/maps?q=${encodeURIComponent(mapsSearchQuery + ' Virudhunagar Tamil Nadu')}&output=embed`}
+                        width="100%"
+                        height="200"
+                        frameBorder="0"
+                        style={{ border: 0, display: 'block' }}
+                        allowFullScreen
+                        loading="lazy"
+                      />
+                    </View>
+                  )}
+                  <Text style={styles.mapsPreviewHelp}>
+                    Clicking below will save this ground location and return to match fixture creation. Players and teams can view this on Google Maps anytime.
+                  </Text>
+                </View>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.mapsModalFooter}>
+              <TouchableOpacity
+                style={styles.btnSecondaryCompact}
+                onPress={() => setGoogleMapsModalOpen(false)}
+              >
+                <Text style={styles.btnSecondaryCompactText}>Cancel / Exit</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.btnPrimaryGreenCompact, !mapsSearchQuery.trim() && { opacity: 0.5 }, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+                disabled={!mapsSearchQuery.trim()}
+                onPress={() => {
+                  const vName = mapsSearchQuery.trim();
+                  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(vName + ' Virudhunagar Tamil Nadu')}`;
+                  setScheduleForm(prev => ({
+                    ...prev,
+                    venue: vName,
+                    venue_maps_url: mapUrl
+                  }));
+                  setGoogleMapsModalOpen(false);
+                  showNotification(`✓ Venue updated to "${vName}" with Google Maps link!`);
+                }}
+              >
+                <Ionicons name="checkmark-circle" size={15} color="#ffffff" />
+                <Text style={styles.btnPrimaryGreenCompactText}>Set Venue & Return to Match</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─────────────────────────────────────────────────────────────
+          13. CANCEL MATCH REASON PROMPT MODAL
+          ───────────────────────────────────────────────────────────── */}
+      {/* Admin Match Result & Abandon Modal */}
+      <Modal
+        visible={!!resultMatchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { if (!isSubmittingMatchResult) setResultMatchModal(null); }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogSmall, { maxWidth: 480 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <Ionicons name="trophy-outline" size={18} color="#047857" />
+              <Text style={[styles.rejectModalHeading, { marginBottom: 0 }]}>
+                Enter Match Result / Abandon
+              </Text>
+            </View>
+            <Text style={styles.rejectModalSubtitle}>
+              {resultMatchModal?.team_a_name || resultMatchModal?.team_a_id} vs{' '}
+              {resultMatchModal?.team_b_name || resultMatchModal?.team_b_id} ({resultMatchModal?.match_date})
+            </Text>
+
+            <Text style={[styles.formLabel, { marginTop: 12 }]}>Match Outcome *</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+              {(
+                [
+                  { k: 'WIN', l: '🏆 Winner' },
+                  { k: 'TIE', l: '🤝 Match Tied' },
+                  { k: 'ABANDONED', l: '🌧️ Abandoned' },
+                  { k: 'NO_RESULT', l: '⚪ No Result' }
+                ] as const
+              ).map((opt) => {
+                const active = resultOutcome === opt.k;
+                return (
+                  <TouchableOpacity
+                    key={opt.k}
+                    onPress={() => setResultOutcome(opt.k)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      borderWidth: 1.5,
+                      borderColor: active ? (opt.k === 'ABANDONED' ? '#b45309' : '#059669') : '#cbd5e1',
+                      backgroundColor: active ? (opt.k === 'ABANDONED' ? '#fef3c7' : '#ecfdf5') : '#f8fafc'
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: active ? (opt.k === 'ABANDONED' ? '#92400e' : '#065f46') : '#334155' }}>
+                      {opt.l}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {resultOutcome === 'WIN' && (
+              <>
+                <Text style={styles.formLabel}>Select Winning Team *</Text>
+                <View style={{ gap: 8, marginBottom: 12 }}>
+                  {[
+                    { id: resultMatchModal?.team_a_id, name: resultMatchModal?.team_a_name || resultMatchModal?.team_a_id },
+                    { id: resultMatchModal?.team_b_id, name: resultMatchModal?.team_b_name || resultMatchModal?.team_b_id }
+                  ].map((tm) => {
+                    const active = resultWinnerId === tm.id;
+                    return (
+                      <TouchableOpacity
+                        key={tm.id}
+                        onPress={() => setResultWinnerId(tm.id)}
+                        style={{
+                          padding: 10,
+                          borderRadius: 8,
+                          borderWidth: 1.5,
+                          borderColor: active ? '#1d4ed8' : '#cbd5e1',
+                          backgroundColor: active ? '#eff6ff' : '#ffffff',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between'
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#1e3a8a' : '#0f172a' }}>
+                          {tm.name}
+                        </Text>
+                        {active && <Ionicons name="checkmark-circle" size={18} color="#1d4ed8" />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <Text style={styles.formLabel}>Result Summary (Optional)</Text>
+                <TextInput
+                  style={[styles.rejectInput, { minHeight: 44 }]}
+                  value={resultSummaryInput}
+                  onChangeText={setResultSummaryInput}
+                  placeholder="e.g. Won by 24 runs / Won by 5 wickets"
+                  placeholderTextColor="#94a3b8"
+                />
+              </>
+            )}
+
+            {resultOutcome === 'TIE' && (
+              <>
+                <Text style={styles.formLabel}>Tie Summary (Optional)</Text>
+                <TextInput
+                  style={[styles.rejectInput, { minHeight: 44 }]}
+                  value={resultSummaryInput}
+                  onChangeText={setResultSummaryInput}
+                  placeholder="e.g. Match Tied (Scores level)"
+                  placeholderTextColor="#94a3b8"
+                />
+              </>
+            )}
+
+            {(resultOutcome === 'ABANDONED' || resultOutcome === 'NO_RESULT') && (
+              <>
+                <Text style={styles.formLabel}>
+                  {resultOutcome === 'ABANDONED' ? 'Abandoned Reason *' : 'No Result Reason (Optional)'}
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {['Heavy rain / wet outfield', 'Bad light', 'Ground unplayable', 'Walkover / Technical'].map((preset) => (
+                    <TouchableOpacity
+                      key={preset}
+                      onPress={() => setAbandonReasonInput(preset)}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 6,
+                        backgroundColor: abandonReasonInput === preset ? '#fef3c7' : '#f1f5f9',
+                        borderWidth: 1,
+                        borderColor: abandonReasonInput === preset ? '#f59e0b' : '#cbd5e1'
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#334155' }}>{preset}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TextInput
+                  style={styles.rejectInput}
+                  value={abandonReasonInput}
+                  onChangeText={setAbandonReasonInput}
+                  multiline
+                  numberOfLines={3}
+                  placeholder="Enter reason for abandoning match..."
+                  placeholderTextColor="#94a3b8"
+                />
+              </>
+            )}
+
+            <View style={[styles.rejectModalActions, { marginTop: 14 }]}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setResultMatchModal(null)}
+                disabled={isSubmittingMatchResult}
+              >
+                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.btnDangerConfirm,
+                  { backgroundColor: resultOutcome === 'ABANDONED' ? '#b45309' : '#059669' },
+                  isSubmittingMatchResult && { opacity: 0.6 }
+                ]}
+                onPress={handleSaveMatchResult}
+                disabled={isSubmittingMatchResult}
+              >
+                {isSubmittingMatchResult ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.btnDangerConfirmText}>
+                    {resultOutcome === 'ABANDONED' ? 'Confirm Abandon' : 'Save Match Result'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={!!cancelMatchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCancelMatchModal(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalDialogSmall}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+              <Ionicons name="ban-outline" size={18} color="#dc2626" />
+              <Text style={[styles.rejectModalHeading, { marginBottom: 0 }]}>Cancel Scheduled Match</Text>
+            </View>
+            <Text style={styles.rejectModalSubtitle}>
+              Are you sure you want to cancel the match fixture between{' '}
+              <Text style={{ fontWeight: '700' }}>{cancelMatchModal?.teamA}</Text> and{' '}
+              <Text style={{ fontWeight: '700' }}>{cancelMatchModal?.teamB}</Text> (ID: {cancelMatchModal?.id})?
+            </Text>
+
+            <Text style={[styles.formLabel, { marginTop: 12 }]}>Reason for Cancellation / Abandonment *</Text>
+            <TextInput
+              style={styles.rejectInput}
+              value={cancelReasonInput}
+              onChangeText={setCancelReasonInput}
+              multiline
+              numberOfLines={3}
+              placeholder="e.g. Inclement weather / heavy rain, waterlogged pitch, administrative postponement..."
+              placeholderTextColor="#94a3b8"
+            />
+
+            <View style={styles.rejectModalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setCancelMatchModal(null)}
+                disabled={isCancellingMatch}
+              >
+                <Text style={styles.modalCancelBtnText}>Dismiss</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btnDangerConfirm, isCancellingMatch && { opacity: 0.6 }]}
+                onPress={handleConfirmCancelMatch}
+                disabled={isCancellingMatch}
+              >
+                {isCancellingMatch ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.btnDangerConfirmText}>Confirm Cancellation</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─────────────────────────────────────────────────────────────
+          13.1. POSTPONE MATCH MODAL (DYNAMIC MATCH SELECTOR & QUICK REASONS)
+          ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={!!postponeMatchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setPostponeMatchModal(null);
+          setPostponeMatchSelectOpen(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogSmall, { maxWidth: 520, width: '92%' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+              <Ionicons name="pause-circle-outline" size={18} color="#d97706" />
+              <Text style={[styles.rejectModalHeading, { color: '#d97706', marginBottom: 0 }]}>Postpone Match Fixture</Text>
+            </View>
+            <Text style={styles.rejectModalSubtitle}>
+              Select the match to freeze and provide a mandatory official reason for postponement.
+            </Text>
+
+            {/* Match Selector Dropdown */}
+            <Text style={[styles.formLabel, { marginTop: 12, marginBottom: 4 }]}>Select Match to Postpone *</Text>
+            <View style={{ position: 'relative', zIndex: 100 }}>
+              <TouchableOpacity
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: '#f8fafc',
+                  borderWidth: 1.5,
+                  borderColor: '#cbd5e1',
+                  borderRadius: 8,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10
+                }}
+                onPress={() => setPostponeMatchSelectOpen(!postponeMatchSelectOpen)}
+                activeOpacity={0.8}
+              >
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <MaterialCommunityIcons name="cricket" size={13} color="#0f172a" />
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', flexShrink: 1 }} numberOfLines={1}>
+                      {postponeMatchModal?.teamA} vs {postponeMatchModal?.teamB}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                    <Text style={{ fontSize: 11, color: '#64748b' }}>
+                      ID: {postponeMatchModal?.id} •
+                    </Text>
+                    <Ionicons name="calendar-outline" size={11} color="#64748b" />
+                    <Text style={{ fontSize: 11, color: '#64748b' }}>
+                      {postponeMatchModal?.date}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={{ fontSize: 12, color: '#64748b', fontWeight: 'bold' }}>
+                  {postponeMatchSelectOpen ? '▲' : '▼'}
+                </Text>
+              </TouchableOpacity>
+
+              {postponeMatchSelectOpen && (
+                <View
+                  style={{
+                    position: 'absolute',
+                    top: 54,
+                    left: 0,
+                    right: 0,
+                    backgroundColor: '#ffffff',
+                    borderRadius: 8,
+                    borderWidth: 1.5,
+                    borderColor: '#e2e8f0',
+                    maxHeight: 200,
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: 4 },
+                    shadowOpacity: 0.15,
+                    shadowRadius: 8,
+                    elevation: 10,
+                    zIndex: 200
+                  }}
+                >
+                  <ScrollView nestedScrollEnabled style={{ maxHeight: 190 }}>
+                    {eligibleMatchesForPostpone.length === 0 ? (
+                      <View style={{ padding: 12, alignItems: 'center' }}>
+                        <Text style={{ fontSize: 12, color: '#94a3b8' }}>No active fixtures eligible for postponement.</Text>
+                      </View>
+                    ) : (
+                      eligibleMatchesForPostpone.map((em) => {
+                        const isChosen = (selectedPostponeMatchId || postponeMatchModal?.id) === em.id;
+                        const isLiveEm = (em.status || '').toUpperCase() === 'LIVE' || (em.status || '').toUpperCase() === 'INNINGS_BREAK';
+                        return (
+                          <TouchableOpacity
+                            key={em.id}
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 10,
+                              backgroundColor: isChosen ? '#fef3c7' : '#ffffff',
+                              borderBottomWidth: 1,
+                              borderBottomColor: '#f1f5f9',
+                              flexDirection: 'row',
+                              justifyContent: 'space-between',
+                              alignItems: 'center'
+                            }}
+                            onPress={() => {
+                              setSelectedPostponeMatchId(em.id);
+                              setPostponeMatchModal({
+                                id: em.id,
+                                teamA: em.team_a_name || em.team_a_id,
+                                teamB: em.team_b_name || em.team_b_id,
+                                date: em.match_date,
+                                time: em.match_time || '09:30 AM'
+                              });
+                              setPostponeMatchSelectOpen(false);
+                            }}
+                          >
+                            <View style={{ flex: 1, marginRight: 8 }}>
+                              <Text style={{ fontSize: 12.5, fontWeight: isChosen ? '800' : '600', color: isChosen ? '#b45309' : '#0f172a' }} numberOfLines={1}>
+                                {em.team_a_name || em.team_a_id} vs {em.team_b_name || em.team_b_id}
+                              </Text>
+                              <Text style={{ fontSize: 11, color: '#64748b' }}>
+                                ID: {em.id} • {em.match_date}
+                              </Text>
+                            </View>
+                            <View
+                              style={{
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                                borderRadius: 4,
+                                backgroundColor: isLiveEm ? '#fee2e2' : '#e0f2fe'
+                              }}
+                            >
+                              <Text style={{ fontSize: 10, fontWeight: '800', color: isLiveEm ? '#dc2626' : '#0369a1' }}>
+                                {isLiveEm ? '● LIVE' : '🗓 SCHEDULED'}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })
+                    )}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+
+            {/* Quick Reason Chips */}
+            <Text style={[styles.formLabel, { marginTop: 12 }]}>Reason for Postponement *</Text>
+            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+              {[
+                '🌧️ Heavy Rain / Pitch Unplayable',
+                '💧 Waterlogged Ground',
+                '💡 Bad Light / Sight-Screen Delay',
+                '⚠️ Association / Administrative Delay'
+              ].map((reasonChip, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={{
+                    backgroundColor: postponeReasonInput === reasonChip ? '#fef3c7' : '#f1f5f9',
+                    borderColor: postponeReasonInput === reasonChip ? '#f59e0b' : '#cbd5e1',
+                    borderWidth: 1,
+                    borderRadius: 6,
+                    paddingHorizontal: 8,
+                    paddingVertical: 4
+                  }}
+                  onPress={() => setPostponeReasonInput(reasonChip)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ fontSize: 11, color: postponeReasonInput === reasonChip ? '#b45309' : '#475569', fontWeight: '600' }}>
+                    {reasonChip}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <TextInput
+              style={styles.rejectInput}
+              value={postponeReasonInput}
+              onChangeText={setPostponeReasonInput}
+              multiline
+              numberOfLines={3}
+              placeholder="e.g. Inclement weather / heavy rain, waterlogged pitch, administrative decision..."
+              placeholderTextColor="#94a3b8"
+            />
+
+            <View style={styles.rejectModalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => {
+                  setPostponeMatchModal(null);
+                  setPostponeMatchSelectOpen(false);
+                }}
+                disabled={isPostponingMatch}
+              >
+                <Text style={styles.modalCancelBtnText}>Dismiss</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btnDangerConfirm, { backgroundColor: '#d97706', borderColor: '#b45309' }, isPostponingMatch && { opacity: 0.6 }]}
+                onPress={handleConfirmPostponeMatch}
+                disabled={isPostponingMatch}
+              >
+                {isPostponingMatch ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.btnDangerConfirmText}>Confirm Postponement</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─────────────────────────────────────────────────────────────
+          13.2. RESCHEDULE POSTPONED MATCH MODAL
+          ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={!!rescheduleModalMatch}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setRescheduleModalMatch(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogSmall, { maxWidth: 520, width: '92%' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+              <Ionicons name="calendar-outline" size={18} color="#0284c7" />
+              <Text style={[styles.rejectModalHeading, { color: '#0284c7', marginBottom: 0 }]}>Reschedule Match Fixture</Text>
+            </View>
+            <Text style={styles.rejectModalSubtitle}>
+              Reschedule fixture between{' '}
+              <Text style={{ fontWeight: '700' }}>{rescheduleModalMatch?.teamA}</Text> and{' '}
+              <Text style={{ fontWeight: '700' }}>{rescheduleModalMatch?.teamB}</Text> (ID: {rescheduleModalMatch?.id}).
+            </Text>
+
+            {Boolean(rescheduleErrors.generalError) && (
+              <View style={{ backgroundColor: '#fee2e2', borderColor: '#ef4444', borderWidth: 1, padding: 8, borderRadius: 6, marginVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Ionicons name="warning" size={14} color="#b91c1c" />
+                <Text style={{ color: '#b91c1c', fontSize: 12, flex: 1 }}>{rescheduleErrors.generalError}</Text>
+              </View>
+            )}
+
+            <Text style={[styles.formLabel, { marginTop: 10 }]}>New Match Date (Calendar) *</Text>
+            {Platform.OS === 'web' ? (
+              <input
+                type="date"
+                min={getTodayKolkata()}
+                value={rescheduleDateInput}
+                onChange={(e: any) => {
+                  const newDate = e.target.value;
+                  setRescheduleDateInput(newDate);
+                  const dVal = validateScheduleDate(newDate);
+                  const tVal = validateScheduleTime(newDate, rescheduleTimeInput);
+                  setRescheduleErrors(prev => ({
+                    ...prev,
+                    dateError: dVal.isValid ? null : dVal.error,
+                    timeError: tVal.isValid ? null : tVal.error
+                  }));
+                }}
+                style={{
+                  width: '100%',
+                  height: 40,
+                  border: rescheduleErrors.dateError ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                  borderRadius: 8,
+                  padding: '0 10px',
+                  fontSize: 13,
+                  color: '#0f172a',
+                  backgroundColor: '#f8fafc',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                  fontFamily: 'inherit'
+                }}
+              />
+            ) : (
+              <TextInput
+                style={[styles.formInput, rescheduleErrors.dateError ? { borderColor: '#ef4444' } : null]}
+                value={rescheduleDateInput}
+                onChangeText={(text) => {
+                  setRescheduleDateInput(text);
+                  const val = validateScheduleDate(text);
+                  setRescheduleErrors(prev => ({ ...prev, dateError: val.isValid ? null : val.error }));
+                }}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor="#94a3b8"
+              />
+            )}
+            {Boolean(rescheduleErrors.dateError) && (
+              <Text style={{ color: '#ef4444', fontSize: 11, marginTop: 2 }}>{rescheduleErrors.dateError}</Text>
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 6, marginVertical: 6, flexWrap: 'wrap' }}>
+              {[1, 2, 3, 7].map((days) => {
+                const targetDate = getFutureDateKolkata(days);
+                return (
+                  <TouchableOpacity
+                    key={days}
+                    style={{ backgroundColor: '#f1f5f9', paddingVertical: 4, paddingHorizontal: 8, borderRadius: 4, borderWidth: 1, borderColor: '#cbd5e1' }}
+                    onPress={() => {
+                      setRescheduleDateInput(targetDate);
+                      const tVal = validateScheduleTime(targetDate, rescheduleTimeInput);
+                      setRescheduleErrors(prev => ({ ...prev, dateError: null, timeError: tVal.isValid ? null : tVal.error }));
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: '#334155' }}>+{days}d ({targetDate})</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.formLabel, { marginTop: 10 }]}>New Match Time (Clock) *</Text>
+            {Platform.OS === 'web' ? (() => {
+              // Convert "02:30 PM" -> "14:30" for <input type="time">
+              const to24h = (t: string) => {
+                const m = String(t || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+                if (!m) return '09:30';
+                let h = parseInt(m[1], 10);
+                const min = m[2];
+                const mer = (m[3] || '').toUpperCase();
+                if (mer === 'PM' && h < 12) h += 12;
+                if (mer === 'AM' && h === 12) h = 0;
+                return `${String(h).padStart(2, '0')}:${min}`;
+              };
+              const to12h = (t24: string) => {
+                const [hh, mm] = String(t24 || '09:30').split(':');
+                let h = parseInt(hh, 10);
+                if (Number.isNaN(h)) return '09:30 AM';
+                const mer = h >= 12 ? 'PM' : 'AM';
+                h = h % 12 || 12;
+                return `${String(h).padStart(2, '0')}:${mm || '00'} ${mer}`;
+              };
+              const nowK = getKolkataNow();
+              const isToday = rescheduleDateInput === getTodayKolkata();
+              const minTime24 = isToday ? nowK.timeFormatted24 : undefined;
+              return (
+                <input
+                  type="time"
+                  min={minTime24}
+                  value={to24h(rescheduleTimeInput)}
+                  onChange={(e: any) => {
+                    const next12 = to12h(e.target.value);
+                    setRescheduleTimeInput(next12);
+                    const val = validateScheduleTime(rescheduleDateInput, next12);
+                    setRescheduleErrors(prev => ({ ...prev, timeError: val.isValid ? null : val.error }));
+                  }}
+                  style={{
+                    width: '100%',
+                    height: 40,
+                    border: rescheduleErrors.timeError ? '1.5px solid #ef4444' : '1px solid #cbd5e1',
+                    borderRadius: 8,
+                    padding: '0 10px',
+                    fontSize: 13,
+                    color: '#0f172a',
+                    backgroundColor: '#f8fafc',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                    fontFamily: 'inherit'
+                  }}
+                />
+              );
+            })() : (
+              <TextInput
+                style={[styles.formInput, rescheduleErrors.timeError ? { borderColor: '#ef4444' } : null]}
+                value={rescheduleTimeInput}
+                onChangeText={(text) => {
+                  setRescheduleTimeInput(text);
+                  const val = validateScheduleTime(rescheduleDateInput, text);
+                  setRescheduleErrors(prev => ({ ...prev, timeError: val.isValid ? null : val.error }));
+                }}
+                placeholder="e.g. 09:30 AM"
+                placeholderTextColor="#94a3b8"
+              />
+            )}
+            {Boolean(rescheduleErrors.timeError) && (
+              <Text style={{ color: '#ef4444', fontSize: 11, marginTop: 2 }}>{rescheduleErrors.timeError}</Text>
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 6, marginVertical: 6, flexWrap: 'wrap' }}>
+              {['07:00 AM', '09:30 AM', '01:30 PM', '04:30 PM'].map((slot) => {
+                const slotAllowed = validateScheduleTime(rescheduleDateInput, slot).isValid;
+                return (
+                  <TouchableOpacity
+                    key={slot}
+                    disabled={!slotAllowed}
+                    style={{
+                      backgroundColor: slotAllowed ? '#f1f5f9' : '#f8fafc',
+                      paddingVertical: 4,
+                      paddingHorizontal: 8,
+                      borderRadius: 4,
+                      borderWidth: 1,
+                      borderColor: slotAllowed ? '#cbd5e1' : '#e2e8f0',
+                      opacity: slotAllowed ? 1 : 0.45
+                    }}
+                    onPress={() => {
+                      setRescheduleTimeInput(slot);
+                      setRescheduleErrors(prev => ({ ...prev, timeError: null }));
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, color: slotAllowed ? '#334155' : '#94a3b8' }}>{slot}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={[styles.formLabel, { marginTop: 10 }]}>Rescheduling Reason / Notes</Text>
+            <TextInput
+              style={styles.rejectInput}
+              value={rescheduleReasonInput}
+              onChangeText={setRescheduleReasonInput}
+              multiline
+              numberOfLines={2}
+              placeholder="e.g. Pitch ready, weather cleared, agreed by both teams..."
+              placeholderTextColor="#94a3b8"
+            />
+
+            <View style={styles.rejectModalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setRescheduleModalMatch(null)}
+                disabled={isReschedulingMatch}
+              >
+                <Text style={styles.modalCancelBtnText}>Dismiss</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btnDangerConfirm, { backgroundColor: '#0284c7', borderColor: '#0369a1' }, isReschedulingMatch && { opacity: 0.6 }]}
+                onPress={handleConfirmRescheduleMatch}
+                disabled={isReschedulingMatch}
+              >
+                {isReschedulingMatch ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.btnDangerConfirmText}>Reschedule & Notify</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ─────────────────────────────────────────────────────────────
+          14. MATCH DETAILS INSPECTION MODAL
+          ───────────────────────────────────────────────────────────── */}
+      <Modal
+        visible={!!selectedMatchModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedMatchModal(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalDialogLarge,
+              !isDesktop && {
+                maxWidth: Math.max(280, width - 20),
+                maxHeight: '88%'
+              }
+            ]}
+          >
+            <View
+              style={[
+                styles.modalHeader,
+                !isDesktop && {
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  alignItems: 'flex-start'
+                }
+              ]}
+            >
+              <View style={{ flex: 1, minWidth: 0, flexShrink: 1 }}>
+                <Text style={[styles.modalTitle, !isDesktop && { fontSize: 15, lineHeight: 20 }]}>
+                  {selectedMatchModal?.team_a_name || selectedMatchModal?.team_a_id} vs{' '}
+                  {selectedMatchModal?.team_b_name || selectedMatchModal?.team_b_id}
+                </Text>
+                <Text style={[styles.modalSubtitle, !isDesktop && { fontSize: 11, lineHeight: 15 }]}>
+                  Match Fixture ID: {selectedMatchModal?.id} • {selectedMatchModal?.tournament_name || 'VPL 2026'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setSelectedMatchModal(null)}
+                style={[styles.modalCloseBtn, { flexShrink: 0 }]}
+              >
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              style={[
+                styles.modalBodyScroll,
+                !isDesktop && { padding: 12, maxHeight: undefined, flexShrink: 1 }
+              ]}
+              showsVerticalScrollIndicator={true}
+            >
+              <View style={[styles.detailsGridBox, !isDesktop && { padding: 12, gap: 10 }]}>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name="trophy-outline" size={13} color="#64748b" />
+                    <Text style={styles.detailsKey}>Tournament:</Text>
+                  </View>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.tournament_name || 'Virudhunagar Premier League 2026'}
+                  </Text>
+                </View>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name="location-outline" size={13} color="#64748b" />
+                    <Text style={styles.detailsKey}>Venue / Ground:</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const v = selectedMatchModal?.venue || 'Kamarajar District Stadium';
+                      const url = selectedMatchModal?.venue_maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(v)}`;
+                      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                        window.open(url, '_blank');
+                      } else {
+                        Linking.openURL(url).catch(() => { });
+                      }
+                    }}
+                    style={isDesktop ? { flex: 1, minWidth: 170 } : { width: '100%' }}
+                  >
+                    <Text style={[styles.detailsVal, { color: '#0284c7', textDecorationLine: 'underline', fontWeight: '700', flexShrink: 1, textAlign: isDesktop ? 'right' : 'left' }]}>
+                      {selectedMatchModal?.venue || 'District Stadium'} ↗ (Open in Google Maps)
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                {Boolean(selectedMatchModal?.umpire1_name || selectedMatchModal?.umpire2_name) && (
+                  <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <MaterialCommunityIcons name="scale-balance" size={13} color="#64748b" />
+                      <Text style={styles.detailsKey}>Match Umpires:</Text>
+                    </View>
+                    <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                      {[selectedMatchModal?.umpire1_name, selectedMatchModal?.umpire2_name].filter(Boolean).join(' • ')}
+                    </Text>
+                  </View>
+                )}
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name="calendar-outline" size={13} color="#64748b" />
+                    <Text style={styles.detailsKey}>Date & Time:</Text>
+                  </View>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.match_date} at {selectedMatchModal?.match_time || '09:30 AM'}
+                  </Text>
+                </View>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <MaterialCommunityIcons name="cricket" size={13} color="#64748b" />
+                    <Text style={styles.detailsKey}>Format & Overs:</Text>
+                  </View>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.match_type || 'T20'} • {selectedMatchModal?.overs_per_side || 20} Overs Per Side
+                  </Text>
+                </View>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name="person-outline" size={13} color="#64748b" />
+                    <Text style={styles.detailsKey}>Official Scorer:</Text>
+                  </View>
+                  <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.scorer_name || selectedMatchModal?.assigned_scorer_id || 'SCR-101'}
+                  </Text>
+                </View>
+                <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name="stats-chart-outline" size={13} color="#64748b" />
+                    <Text style={styles.detailsKey}>Current Status:</Text>
+                  </View>
+                  <Text style={[styles.detailsVal, { fontWeight: '700', color: '#1e3a8a' }, !isDesktop && { textAlign: 'left' }]}>
+                    {selectedMatchModal?.status || 'SCHEDULED'}
+                  </Text>
+                </View>
+                {Boolean(selectedMatchModal?.toss_winner_id) && (
+                  <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <MaterialCommunityIcons name="circle-multiple-outline" size={13} color="#64748b" />
+                      <Text style={styles.detailsKey}>Toss Decision:</Text>
+                    </View>
+                    <Text style={[styles.detailsVal, !isDesktop && { textAlign: 'left' }]}>
+                      Toss won by {selectedMatchModal.toss_winner_id}, elected to {selectedMatchModal.toss_decision}
+                    </Text>
+                  </View>
+                )}
+                {Boolean(selectedMatchModal?.result_summary) && (
+                  <View style={[styles.detailsRow, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 3 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Ionicons name="flag-outline" size={13} color="#64748b" />
+                      <Text style={styles.detailsKey}>Result / Notes:</Text>
+                    </View>
+                    <Text style={[styles.detailsVal, { color: '#b45309', fontWeight: '700' }, !isDesktop && { textAlign: 'left' }]}>
+                      {selectedMatchModal.result_summary}
+                    </Text>
+                  </View>
+                )}
+
+                {/* Squad Allocation & Confirmation Status Details */}
+                {(selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' && (
+                  <View style={{
+                    marginTop: 14,
+                    padding: 12,
+                    borderRadius: 8,
+                    backgroundColor: selectedMatchModal?.schedule_confirmation_status === 'CONFIRMED' ? '#ecfdf5' : '#f8fafc',
+                    borderWidth: 1.5,
+                    borderColor: selectedMatchModal?.schedule_confirmation_status === 'CONFIRMED' ? '#86efac' : '#cbd5e1'
+                  }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6 }}>
+                      <Ionicons name="clipboard-outline" size={13} color="#1e293b" />
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#1e293b' }}>
+                        Squad Allocation & Scorer Release Status
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                      <Text style={{ fontSize: 11, color: '#475569' }}>
+                        {selectedMatchModal?.team_a_name || 'Team 1'}:{' '}
+                        <Text style={{ fontWeight: '700', color: selectedMatchModal?.team_a_allocation_status === 'SUBMITTED' ? '#166534' : '#b91c1c' }}>
+                          {selectedMatchModal?.team_a_allocation_status === 'SUBMITTED' ? '✓ Playing XI Locked' : '⏳ Pending'}
+                        </Text>
+                      </Text>
+                      <Text style={{ fontSize: 11, color: '#94a3b8' }}>•</Text>
+                      <Text style={{ fontSize: 11, color: '#475569' }}>
+                        {selectedMatchModal?.team_b_name || 'Team 2'}:{' '}
+                        <Text style={{ fontWeight: '700', color: selectedMatchModal?.team_b_allocation_status === 'SUBMITTED' ? '#166534' : '#b91c1c' }}>
+                          {selectedMatchModal?.team_b_allocation_status === 'SUBMITTED' ? '✓ Playing XI Locked' : '⏳ Pending'}
+                        </Text>
+                      </Text>
+                    </View>
+                    <Text style={{
+                      fontSize: 11,
+                      fontWeight: '700',
+                      color: selectedMatchModal?.schedule_confirmation_status === 'CONFIRMED' ? '#059669' : '#d97706'
+                    }}>
+                      {selectedMatchModal?.schedule_confirmation_status === 'CONFIRMED'
+                        ? '✓ Schedule Confirmed by Admin (Fixture is active in Official Scorer Portal)'
+                        : '⚠️ Awaiting Admin confirmation to release this match to Scorer.'}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </ScrollView>
+
+            <View
+              style={[
+                styles.modalFooter,
+                !isDesktop && {
+                  justifyContent: 'center',
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  gap: 8
+                }
+              ]}
+            >
+              <TouchableOpacity
+                style={[styles.modalCancelBtn, !isDesktop && { flexGrow: 1, alignItems: 'center', justifyContent: 'center' }]}
+                onPress={() => setSelectedMatchModal(null)}
+              >
+                <Text style={[styles.modalCancelBtnText, { textAlign: 'center' }]}>Close Details</Text>
+              </TouchableOpacity>
+              {(selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' && selectedMatchModal?.schedule_confirmation_status !== 'CONFIRMED' && (
+                <TouchableOpacity
+                  style={[
+                    {
+                      backgroundColor: (selectedMatchModal.team_a_allocation_status === 'SUBMITTED' && selectedMatchModal.team_b_allocation_status === 'SUBMITTED') ? '#16a34a' : '#94a3b8',
+                      paddingVertical: 10,
+                      paddingHorizontal: 16,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    },
+                    !isDesktop && { flexGrow: 1, paddingHorizontal: 12 }
+                  ]}
+                  onPress={() => handleConfirmMatchSchedule(selectedMatchModal)}
+                  disabled={isConfirmingScheduleId === selectedMatchModal?.id}
+                >
+                  <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13, textAlign: 'center' }}>
+                    {(selectedMatchModal.team_a_allocation_status === 'SUBMITTED' && selectedMatchModal.team_b_allocation_status === 'SUBMITTED')
+                      ? '✓ Confirm Schedule & Release to Scorer'
+                      : '⏳ Confirm (Pending Squads)'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {(selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' && (
+                <TouchableOpacity
+                  style={[
+                    styles.modalApproveBtn,
+                    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+                    !isDesktop && { flexGrow: 1 }
+                  ]}
+                  onPress={() => {
+                    const m = selectedMatchModal;
+                    setSelectedMatchModal(null);
+                    handleOpenScheduleModal(m);
+                  }}
+                >
+                  <Ionicons name="create-outline" size={14} color="#ffffff" />
+                  <Text style={[styles.modalApproveBtnText, { textAlign: 'center' }]}>Edit Schedule</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Dual-Admin Security Approval & Revocation Modal (Commented out - not needed)
+      <DualAdminSecurityModal
+        visible={securityModalVisible}
+        onClose={() => setSecurityModalVisible(false)}
+        initialTab={securityModalTab}
+        onSuccess={() => {
+          showSuccess('Security Action Authorized', 'Dual-admin cryptographic verification was successful.');
+        }}
+      />
+      */}
+
+      {/* ─────────────────────────────────────────────────────────────
+          13. RESPONSIVE FLOATING UNDO TOAST
+          ───────────────────────────────────────────────────────────── */}
+      {undoToast && undoToast.visible && (
+        <View style={styles.floatingUndoToast}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 200 }}>
+            <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#334155', justifyContent: 'center', alignItems: 'center' }}>
+              <Ionicons name="trash-outline" size={14} color="#ffffff" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.floatingUndoText} numberOfLines={1}>
+                {undoToast.type === 'TEAM' ? 'Team' : undoToast.type === 'SCORER' ? 'Scorer' : 'Umpire'} "{undoToast.name}" deleted.
+              </Text>
+              <Text style={{ fontSize: 10, color: '#94a3b8' }}>Tap undo to restore immediately</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            style={styles.floatingUndoBtn}
+            onPress={handleUndoDelete}
+            activeOpacity={0.8}
+            accessibilityLabel="Undo Delete"
+          >
+            <Text style={styles.floatingUndoBtnText}>↩️ Undo</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.floatingUndoCloseBtn}
+            onPress={() => setUndoToast(null)}
+            accessibilityLabel="Dismiss Undo Toast"
+          >
+            <Text style={styles.floatingUndoCloseText}>✕</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// STYLES: Faithfully Matching the Previous UI
+// ─────────────────────────────────────────────────────────────
+const styles: any = StyleSheet.create({
+  rootContainer: {
+    flex: 1,
+    width: '100%',
+    height: Platform.OS === 'web' ? ('100vh' as any) : '100%',
+    maxHeight: Platform.OS === 'web' ? ('100vh' as any) : '100%',
+    overflow: 'hidden',
+    backgroundColor: '#ffffff'
+  },
+  dashboardBodyRow: {
+    flex: 1,
+    flexDirection: 'row',
+    width: '100%',
+    minHeight: 0,
+    height: Platform.OS === 'web' ? ('calc(100vh - 64px)' as any) : '100%',
+    maxHeight: Platform.OS === 'web' ? ('calc(100vh - 64px)' as any) : '100%',
+    overflow: 'hidden',
+    backgroundColor: '#ffffff'
+  },
+  sidebarContainer: {
+    width: 250,
+    backgroundColor: '#ffffff',
+    borderRightWidth: 1,
+    borderRightColor: '#e2e8f0',
+    height: '100%',
+    maxHeight: '100%',
+    minHeight: 0,
+    flexShrink: 0,
+    overflow: 'hidden',
+    display: 'flex',
+    flexDirection: 'column'
+  },
+  sidebarContainerCollapsed: {
+    width: 74
+  },
+  sidebarInner: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+    maxHeight: '100%',
+    minHeight: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden'
+  },
+  sidebarInnerCollapsed: {
+    alignItems: 'center'
+  },
+  sidebarProfileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 16,
+    gap: 10
+  },
+  sidebarProfileCardCollapsed: {
+    padding: 6,
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    marginBottom: 12
+  },
+  sidebarAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#0a1432',
+    borderWidth: 2,
+    borderColor: '#d4af37',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  sidebarAvatarText: {
+    color: '#d4af37',
+    fontSize: 15,
+    fontWeight: '900'
+  },
+  sidebarProfileInfo: {
+    flex: 1
+  },
+  sidebarProfileName: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  sidebarProfileRole: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748b',
+    marginTop: 1
+  },
+  sidebarOfficialBadge: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    alignSelf: 'flex-start',
+    marginTop: 3
+  },
+  sidebarOfficialBadgeText: {
+    color: '#b45309',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5
+  },
+  sidebarNavScroll: {
+    flex: 1,
+    width: '100%',
+    minHeight: 0,
+    ...(Platform.OS === 'web'
+      ? ({
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        scrollbarWidth: 'thin',
+        scrollbarColor: '#cbd5e1 transparent',
+        WebkitOverflowScrolling: 'touch',
+        overscrollBehavior: 'contain'
+      } as any)
+      : {})
+  },
+  sidebarNavScrollContent: {
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    paddingBottom: 24
+  },
+  sidebarNavScrollContentCollapsed: {
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    paddingBottom: 36,
+    alignItems: 'center'
+  },
+  sidebarNavHeader: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#94a3b8',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+    paddingHorizontal: 6
+  },
+  sidebarNavItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginBottom: 5,
+    gap: 10
+  },
+  sidebarNavItemActive: {
+    backgroundColor: '#d4af37',
+    boxShadow: '0 4px 12px rgba(212, 175, 55, 0.35)',
+    elevation: 2
+  },
+  sidebarNavItemOverviewActive: {
+    backgroundColor: '#0f172a',
+    borderWidth: 1.5,
+    borderColor: '#d4af37',
+    boxShadow: '0 4px 14px rgba(212, 175, 55, 0.35)',
+    elevation: 3
+  },
+  sidebarNavItemUsersActive: {
+    backgroundColor: '#1e3a8a',
+    borderWidth: 1.5,
+    borderColor: '#60a5fa',
+    boxShadow: '0 4px 14px rgba(30, 58, 138, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemTeamsActive: {
+    backgroundColor: '#059669',
+    borderWidth: 1.5,
+    borderColor: '#34d399',
+    boxShadow: '0 4px 14px rgba(16, 185, 129, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemScorersActive: {
+    backgroundColor: '#4f46e5',
+    borderWidth: 1.5,
+    borderColor: '#818cf8',
+    boxShadow: '0 4px 14px rgba(79, 70, 229, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemUmpiresActive: {
+    backgroundColor: '#0284c7',
+    borderWidth: 1.5,
+    borderColor: '#38bdf8',
+    boxShadow: '0 4px 14px rgba(2, 132, 199, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemSchedulesActive: {
+    backgroundColor: '#ea580c',
+    borderWidth: 1.5,
+    borderColor: '#fb923c',
+    boxShadow: '0 4px 14px rgba(234, 88, 12, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemContentActive: {
+    backgroundColor: '#e11d48',
+    borderWidth: 1.5,
+    borderColor: '#fb7185',
+    boxShadow: '0 4px 14px rgba(225, 29, 72, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemTournamentsActive: {
+    backgroundColor: '#b45309',
+    borderWidth: 1.5,
+    borderColor: '#f59e0b',
+    boxShadow: '0 4px 14px rgba(212, 175, 55, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemCollapsed: {
+    paddingHorizontal: 8,
+    justifyContent: 'center'
+  },
+  sidebarNavIcon: {
+    fontSize: 16,
+    color: '#475569'
+  },
+  sidebarNavIconActive: {
+    color: '#ffffff'
+  },
+  sidebarNavLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+    flex: 1
+  },
+  sidebarNavLabelActive: {
+    color: '#ffffff',
+    fontWeight: '800'
+  },
+  sidebarBadgeBlue: {
+    backgroundColor: '#dbeafe',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  sidebarBadgeOrange: {
+    backgroundColor: '#ffedd5',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  sidebarBadgePurple: {
+    backgroundColor: '#f3e8ff',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  sidebarBadgeGold: {
+    backgroundColor: '#fef3c7',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  sidebarBadgeGray: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  sidebarBadgeEmerald: {
+    backgroundColor: '#d1fae5',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  sidebarBadgeCyan: {
+    backgroundColor: '#cffafe',
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  sidebarNavItemLawsActive: {
+    backgroundColor: '#059669',
+    borderWidth: 1.5,
+    borderColor: '#34d399',
+    boxShadow: '0 4px 14px rgba(5, 150, 105, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemCalculationsActive: {
+    backgroundColor: '#0891b2',
+    borderWidth: 1.5,
+    borderColor: '#22d3ee',
+    boxShadow: '0 4px 14px rgba(8, 145, 178, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemMasterSettingsActive: {
+    backgroundColor: '#7c3aed',
+    borderWidth: 1.5,
+    borderColor: '#a78bfa',
+    boxShadow: '0 4px 14px rgba(124, 58, 237, 0.4)',
+    elevation: 3
+  },
+  sidebarNavItemSettingsActive: {
+    backgroundColor: '#2563eb',
+    borderWidth: 1.5,
+    borderColor: '#60a5fa',
+    boxShadow: '0 4px 14px rgba(37, 99, 235, 0.4)',
+    elevation: 3
+  },
+  sidebarSettingsGroup: {
+    marginBottom: 4
+  },
+  sidebarChevron: {
+    fontSize: 9,
+    color: '#94a3b8',
+    marginLeft: 'auto',
+    marginRight: 4
+  },
+  sidebarSubMenuContainer: {
+    paddingLeft: 18,
+    paddingRight: 6,
+    paddingVertical: 5,
+    marginLeft: 14,
+    borderLeftWidth: 2,
+    borderLeftColor: '#cbd5e1',
+    marginBottom: 6,
+    gap: 3
+  },
+  sidebarSubMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    gap: 8,
+    backgroundColor: 'transparent'
+  },
+  sidebarSubMenuItemActive: {
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe'
+  },
+  sidebarSubMenuIcon: {
+    fontSize: 12
+  },
+  sidebarSubMenuLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
+    flex: 1
+  },
+  sidebarSubMenuLabelActive: {
+    color: '#1d4ed8',
+    fontWeight: '800'
+  },
+  sidebarBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  sidebarFooterBox: {
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 8,
+    backgroundColor: '#ffffff',
+    flexShrink: 0
+  },
+  sidebarFooterBoxCollapsed: {
+    paddingHorizontal: 6,
+    alignItems: 'center'
+  },
+  sidebarLogoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    borderRadius: 8,
+    paddingVertical: 8,
+    gap: 6
+  },
+  sidebarLogoutBtnCollapsed: {
+    paddingHorizontal: 6
+  },
+  sidebarLogoutIcon: {
+    color: '#ef4444',
+    fontSize: 14,
+    fontWeight: '800'
+  },
+  sidebarLogoutText: {
+    color: '#ef4444',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  sidebarCollapseBtn: {
+    alignItems: 'center',
+    paddingVertical: 6
+  },
+  sidebarCollapseText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  mobileDrawerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 1000,
+    flexDirection: 'row'
+  },
+  mobileDrawerBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)'
+  },
+  mobileDrawerContent: {
+    width: 270,
+    backgroundColor: '#ffffff',
+    height: '100%',
+    maxHeight: '100%',
+    minHeight: 0,
+    zIndex: 1001,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 4, height: 0 },
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    overflow: 'hidden',
+    display: 'flex',
+    flexDirection: 'column'
+  },
+  mobileDrawerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexShrink: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0'
+  },
+  mobileDrawerTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f2452'
+  },
+  mobileDrawerCloseBtn: {
+    padding: 6
+  },
+  mobileDrawerCloseText: {
+    fontSize: 16,
+    color: '#64748b',
+    fontWeight: '700'
+  },
+  pageHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+    flexWrap: 'wrap',
+    gap: 12
+  },
+  pageHeaderTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#0f172a',
+    letterSpacing: -0.2
+  },
+  pageHeaderSubtitle: {
+    fontSize: 12.5,
+    color: '#64748b',
+    marginTop: 2
+  },
+  btnRefreshData: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1
+  },
+  btnRefreshDataText: {
+    color: '#0f2452',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+
+  // 1. TOP FEDERATION HEADER
+  webHeader: {
+    width: '100%',
+    backgroundColor: '#071026',
+    borderBottomWidth: 2,
+    borderBottomColor: 'rgba(212, 175, 55, 0.4)',
+    zIndex: 100,
+    boxShadow: '0 4px 20px rgba(0,0,0,0.25)'
+  },
+  headerInner: {
+    maxWidth: 1300,
+    marginHorizontal: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    flexWrap: 'wrap',
+    gap: 12
+  },
+  brandBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12
+  },
+  brandLogo: {
+    width: 44,
+    height: 44
+  },
+  brandTextCol: {
+    justifyContent: 'center'
+  },
+  brandTitleMain: {
+    color: '#f59e0b',
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 0.8
+  },
+  brandTitleSub: {
+    color: '#d4af37',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5
+  },
+  brandGoverning: {
+    color: '#94a3b8',
+    fontSize: 9,
+    marginTop: 2
+  },
+  navLinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16
+  },
+  navLinkItem: {
+    paddingHorizontal: 8,
+    paddingVertical: 6
+  },
+  navLinkText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '600'
+  },
+  headerRightBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
+  },
+  badgePillGoldOutline: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.5)',
+    backgroundColor: 'rgba(212, 175, 55, 0.1)'
+  },
+  badgePillGoldOutlineText: {
+    color: '#fde68a',
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  badgePillActiveUser: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#d4af37'
+  },
+  badgePillActiveUserText: {
+    color: '#0f172a',
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  badgePillStatus: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#0a1633',
+    borderWidth: 1,
+    borderColor: 'rgba(59, 130, 246, 0.5)'
+  },
+  badgePillStatusText: {
+    color: '#60a5fa',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  gearButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#0a1633',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.4)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  // 2. MAIN SCROLL CONTAINER
+  mainScrollView: {
+    flex: 1,
+    backgroundColor: '#f8fafc'
+  },
+  scrollContentContainer: {
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    paddingBottom: 150
+  },
+  contentConstrained: {
+    maxWidth: 1200,
+    width: '100%',
+    alignSelf: 'center'
+  },
+  notificationBanner: {
+    backgroundColor: '#dcfce7',
+    borderLeftWidth: 4,
+    borderLeftColor: '#16a34a',
+    padding: 14,
+    borderRadius: 8,
+    marginBottom: 16
+  },
+  notificationText: {
+    color: '#15803d',
+    fontSize: 14,
+    fontWeight: '700'
+  },
+
+  // 3. ADMIN TABS BAR
+  adminTabsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 8,
+    marginBottom: 20,
+    boxShadow: '0 4px 16px rgba(0,0,0,0.05)',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  adminTabBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1'
+  },
+  adminTabBtnActive: {
+    backgroundColor: '#d4af37',
+    borderColor: '#d4af37',
+    boxShadow: '0 4px 14px rgba(212, 175, 55, 0.35)'
+  },
+  adminTabBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155'
+  },
+  adminTabBtnTextActive: {
+    color: '#020612',
+    fontWeight: '800'
+  },
+  tabBadgeRed: {
+    backgroundColor: '#fee2e2',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginLeft: 6
+  },
+  tabBadgeRedText: {
+    color: '#ef4444',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  tabBadgeOrange: {
+    backgroundColor: '#ffedd5',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginLeft: 6
+  },
+  tabBadgeOrangeText: {
+    color: '#c2410c',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  tabBadgeGold: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginLeft: 6
+  },
+  tabBadgeGoldText: {
+    color: '#b45309',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  tabBadgePurple: {
+    backgroundColor: '#f3e8ff',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginLeft: 6
+  },
+  tabBadgePurpleText: {
+    color: '#7e22ce',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  adminLogoutBtn: {
+    marginLeft: 'auto',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.4)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(239, 68, 68, 0.05)'
+  },
+  adminLogoutBtnText: {
+    color: '#ef4444',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+
+  // 4. TWO HIGHLIGHT DARK NAVY CARDS
+  highlightCardsRow: {
+    flexDirection: 'row',
+    gap: 20,
+    marginBottom: 20,
+    flexWrap: 'wrap'
+  },
+  navyStatCard: {
+    flex: 1,
+    minWidth: 200,
+    width: '100%',
+    backgroundColor: '#0a1432',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: 'rgba(254, 215, 102, 0.45)',
+    padding: 16,
+    boxShadow: '0 6px 24px rgba(10, 20, 50, 0.15)',
+    elevation: 3
+  },
+  statCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8
+  },
+  blueIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#2563eb',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  statCardTitle: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: 0.2
+  },
+  statCardSubtitle: {
+    color: 'rgba(180, 196, 230, 0.75)',
+    fontSize: 12.5,
+    lineHeight: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(254, 215, 102, 0.15)',
+    paddingBottom: 14,
+    marginBottom: 16
+  },
+  pillRowsContainer: {
+    gap: 10
+  },
+  statRowPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+    borderWidth: 1
+  },
+  rowPillGreen: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderColor: 'rgba(16, 185, 129, 0.5)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#10b981'
+  },
+  rowPillAmber: {
+    backgroundColor: 'rgba(234, 179, 8, 0.12)',
+    borderColor: 'rgba(234, 179, 8, 0.5)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#eab308'
+  },
+  rowPillRed: {
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderColor: 'rgba(239, 68, 68, 0.5)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#ef4444'
+  },
+  rowPillIndigo: {
+    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+    borderColor: 'rgba(99, 102, 241, 0.5)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#818cf8'
+  },
+  pillLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  glowingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4
+  },
+  pillLabel: {
+    fontSize: 13.5,
+    fontWeight: '600'
+  },
+  pillCount: {
+    fontSize: 22,
+    fontWeight: '900'
+  },
+
+  // Donut Chart Styling
+  donutCardAlign: {
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  donutHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16
+  },
+  donutWrapper: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 10
+  },
+  donutOuterRing: {
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: '#10b981',
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 0 30px rgba(59,130,246,0.3)',
+    elevation: 4
+  },
+  donutHole: {
+    position: 'absolute',
+    width: 118,
+    height: 118,
+    borderRadius: 59,
+    backgroundColor: '#071026',
+    borderWidth: 2,
+    borderColor: 'rgba(59, 130, 246, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  donutNumber: {
+    color: '#ffffff',
+    fontSize: 34,
+    fontWeight: '900',
+    lineHeight: 36
+  },
+  donutUnitLabel: {
+    color: 'rgba(147, 197, 253, 0.9)',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+    marginTop: 2
+  },
+  distributionBarWrapper: {
+    width: '100%',
+    marginVertical: 14,
+    paddingHorizontal: 8
+  },
+  distributionBarTrack: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    flexDirection: 'row',
+    overflow: 'hidden'
+  },
+  distributionBarSegment: {
+    height: '100%'
+  },
+  distributionPctRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  distributionPctText: {
+    fontSize: 11.5,
+    fontWeight: '700'
+  },
+  donutLegendRow: {
+    flexDirection: 'row',
+    gap: 16,
+    marginTop: 10,
+    flexWrap: 'wrap',
+    justifyContent: 'center'
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  legendDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5
+  },
+  legendText: {
+    fontSize: 12,
+    fontWeight: '600'
+  },
+
+  // 5. TOOLBAR (SEARCH + FILTER PILLS)
+  toolbarCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    marginBottom: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 12,
+    boxShadow: '0 2px 10px rgba(0,0,0,0.04)'
+  },
+  searchBox: {
+    flex: 1,
+    minWidth: 200,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 12
+  },
+  searchIcon: {
+    fontSize: 14,
+    marginRight: 8
+  },
+  searchInput: {
+    flex: 1,
+    height: 38,
+    fontSize: 13,
+    color: '#0f172a'
+  },
+  filterPillsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+    maxWidth: '100%',
+    flexShrink: 1
+  },
+  filterStatusLabel: {
+    fontSize: 12.5,
+    color: '#64748b',
+    fontWeight: '600'
+  },
+  filterPill: {
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1'
+  },
+  filterPillActive: {
+    backgroundColor: '#d4af37',
+    borderColor: '#d4af37',
+    boxShadow: '0 2px 8px rgba(212, 175, 55, 0.35)'
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155'
+  },
+  filterPillTextActive: {
+    color: '#020612',
+    fontWeight: '800'
+  },
+
+  // 6. CARDS LIST
+  itemsListContainer: {
+    gap: 14
+  },
+  whiteItemCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 18,
+    boxShadow: '0 3px 12px rgba(0,0,0,0.04)'
+  },
+  cardApprovedBorder: {
+    borderLeftWidth: 5,
+    borderLeftColor: '#10b981'
+  },
+  cardPendingBorder: {
+    borderLeftWidth: 5,
+    borderLeftColor: '#f59e0b'
+  },
+  cardRejectedBorder: {
+    borderLeftWidth: 5,
+    borderLeftColor: '#ef4444'
+  },
+  itemCardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginBottom: 14
+  },
+  itemTitleGroup: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1
+  },
+  itemTitleBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flexWrap: 'wrap'
+  },
+  itemNameText: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  badgeConfirmed: {
+    backgroundColor: '#dcfce7',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.4)'
+  },
+  badgeConfirmedText: {
+    color: '#15803d',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  badgePending: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)'
+  },
+  badgePendingText: {
+    color: '#b45309',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  badgeRejected: {
+    backgroundColor: '#fee2e2',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.4)'
+  },
+  badgeRejectedText: {
+    color: '#b91c1c',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  itemIdGradeText: {
+    fontSize: 12.5,
+    color: '#b45309',
+    fontWeight: '600',
+    marginTop: 4
+  },
+  itemActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center'
+  },
+  btnOutlineGold: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#d97706',
+    backgroundColor: '#fffbeb'
+  },
+  btnOutlineGoldText: {
+    color: '#b45309',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  btnSuccessSm: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    backgroundColor: '#16a34a'
+  },
+  btnSuccessSmText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  btnOutlineDanger: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2'
+  },
+  btnOutlineDangerText: {
+    color: '#dc2626',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  btnActionDelete: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    backgroundColor: '#fff1f2',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4
+  },
+  btnActionDeleteText: {
+    color: '#b91c1c',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  deleteModalDialog: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    width: '92%',
+    maxWidth: 500,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 10
+  },
+  deleteModalHeading: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#991b1b'
+  },
+  deleteModalDetailsBox: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 8,
+    padding: 12,
+    marginVertical: 12
+  },
+  deleteModalWarningBox: {
+    backgroundColor: '#fef2f2',
+    borderLeftWidth: 4,
+    borderLeftColor: '#ef4444',
+    padding: 10,
+    borderRadius: 4,
+    marginBottom: 16
+  },
+  floatingUndoToast: {
+    position: 'fixed' as any,
+    bottom: 24,
+    right: 24,
+    zIndex: 9999,
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#d4af37',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    maxWidth: 460,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.35,
+    shadowRadius: 16,
+    elevation: 12
+  },
+  floatingUndoText: {
+    color: '#f8fafc',
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  floatingUndoBtn: {
+    backgroundColor: '#f59e0b',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 6,
+    boxShadow: '0 2px 8px rgba(245, 158, 11, 0.4)'
+  },
+  floatingUndoBtnText: {
+    color: '#000000',
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  floatingUndoCloseBtn: {
+    padding: 6
+  },
+  floatingUndoCloseText: {
+    color: '#94a3b8',
+    fontSize: 14,
+    fontWeight: '800'
+  },
+  itemMetaGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 10,
+    width: '100%'
+  },
+  metaCell: {
+    flex: 1,
+    minWidth: 120,
+    maxWidth: '100%'
+  },
+  metaLabel: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5
+  },
+  metaVal: {
+    fontSize: 13,
+    color: '#1e293b',
+    fontWeight: '700',
+    marginTop: 2
+  },
+  rejectionNoticeBox: {
+    marginTop: 12,
+    padding: 10,
+    backgroundColor: '#fef2f2',
+    borderLeftWidth: 3,
+    borderLeftColor: '#ef4444',
+    borderRadius: 4
+  },
+  rejectionNoticeLabel: {
+    fontSize: 11,
+    color: '#991b1b',
+    fontWeight: '800'
+  },
+  rejectionNoticeText: {
+    fontSize: 12,
+    color: '#b91c1c',
+    marginTop: 2
+  },
+
+  // 7. OVERVIEW TAB STYLES
+  overviewIntro: {
+    marginBottom: 16
+  },
+  overviewTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0f172a'
+  },
+  overviewSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    marginTop: 4
+  },
+  summaryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginBottom: 24
+  },
+  summaryCard: {
+    flex: 1,
+    minWidth: 260,
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 18,
+    boxShadow: '0 2px 10px rgba(0,0,0,0.04)'
+  },
+  summaryCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10
+  },
+  summaryIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  summaryCountText: {
+    fontSize: 28,
+    fontWeight: '900'
+  },
+  summaryCardTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  summaryCardDesc: {
+    fontSize: 11.5,
+    color: '#64748b',
+    marginTop: 3
+  },
+  quickActionBanner: {
+    backgroundColor: '#0a1432',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: 'rgba(254, 215, 102, 0.45)',
+    padding: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 16
+  },
+  quickActionTextCol: {
+    flex: 1,
+    minWidth: 260
+  },
+  quickActionTitle: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: '800'
+  },
+  quickActionDesc: {
+    color: 'rgba(180, 196, 230, 0.8)',
+    fontSize: 12.5,
+    marginTop: 4
+  },
+  quickActionBtnRow: {
+    flexDirection: 'row',
+    gap: 10
+  },
+  btnGoldSm: {
+    backgroundColor: '#f59e0b',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8
+  },
+  btnGoldSmText: {
+    color: '#0f172a',
+    fontSize: 12.5,
+    fontWeight: '800'
+  },
+
+  // 8. NEWS & CONTENT TAB STYLES
+  contentTopCard: {
+    backgroundColor: '#0a1432',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: 'rgba(254, 215, 102, 0.45)',
+    padding: 20,
+    marginBottom: 18
+  },
+  contentTopLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14
+  },
+  goldIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    backgroundColor: '#f59e0b',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  contentTopTitle: {
+    color: '#ffffff',
+    fontSize: 17,
+    fontWeight: '800'
+  },
+  contentTopSub: {
+    color: 'rgba(180, 196, 230, 0.75)',
+    fontSize: 12,
+    marginTop: 2
+  },
+  newsFormCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: 'rgba(212, 175, 55, 0.35)',
+    padding: 20,
+    marginBottom: 20
+  },
+  newsFormHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    paddingBottom: 10,
+    marginBottom: 14
+  },
+  newsFormTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+    flexShrink: 1
+  },
+  tagDirectDispatch: {
+    backgroundColor: '#fef3c7',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4
+  },
+  tagDirectDispatchText: {
+    color: '#b45309',
+    fontSize: 10,
+    fontWeight: '800'
+  },
+  formRow: {
+    flexDirection: 'row',
+    gap: 14,
+    flexWrap: 'wrap',
+    marginBottom: 14
+  },
+  formGroup: {
+    flex: 1,
+    minWidth: 200
+  },
+  formLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1e293b',
+    marginBottom: 5
+  },
+  formInput: {
+    height: 40,
+    backgroundColor: '#f8fafc',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 10,
+    fontSize: 13,
+    color: '#0f172a'
+  },
+  btnPublishNews: {
+    backgroundColor: '#0f172a',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    alignSelf: 'flex-start'
+  },
+  btnPublishNewsText: {
+    color: '#f59e0b',
+    fontSize: 13,
+    fontWeight: '800'
+  },
+  newsListContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 18
+  },
+  sectionHeading: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 14
+  },
+  newsItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingVertical: 12,
+    gap: 12
+  },
+  newsItemTextCol: {
+    flex: 1
+  },
+  newsItemTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a'
+  },
+  newsItemMeta: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2
+  },
+  btnDeleteNews: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#ef4444',
+    backgroundColor: '#fef2f2'
+  },
+  btnDeleteNewsText: {
+    color: '#dc2626',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+
+  // EMPTY BOX
+  emptyBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 40,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    marginTop: 4
+  },
+
+  // 9. MODALS
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 8
+  },
+  modalDialogLarge: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    width: '100%',
+    minWidth: 0,
+    maxWidth: 820,
+    maxHeight: '90%',
+    alignSelf: 'center',
+    boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+    overflow: 'hidden'
+  },
+  modalDialogMedium: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    width: '100%',
+    maxWidth: 550,
+    boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
+    overflow: 'hidden'
+  },
+  modalDialogSmall: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    width: '100%',
+    maxWidth: 460,
+    padding: 22,
+    boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 22,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    backgroundColor: '#f8fafc'
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  modalSubtitle: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2
+  },
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  modalCloseBtnText: {
+    color: '#475569',
+    fontSize: 14,
+    fontWeight: '700'
+  },
+  modalBodyScroll: {
+    maxHeight: 460,
+    padding: 16
+  },
+  squadTableContainer: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    overflow: 'hidden'
+  },
+  squadTableHeader: {
+    flexDirection: 'row',
+    backgroundColor: '#0f172a',
+    paddingVertical: 10,
+    paddingHorizontal: 12
+  },
+  thCell: {
+    color: '#f59e0b',
+    fontSize: 12,
+    fontWeight: '800'
+  },
+  squadTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9'
+  },
+  rowAlt: {
+    backgroundColor: '#f8fafc'
+  },
+  tdCell: {
+    fontSize: 12.5,
+    color: '#334155'
+  },
+  // Google Maps Picker & Dynamic Umpire Styles
+  mapsPickerTriggerBtn: {
+    backgroundColor: '#0284c7',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  mapsPickerTriggerBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  mapsPreviewTriggerBtn: {
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#86efac',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  mapsPreviewTriggerBtnText: {
+    color: '#15803d',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  dropdownToggleSmall: {
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+    backgroundColor: '#f1f5f9',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignSelf: 'flex-start'
+  },
+  dropdownToggleSmallText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569'
+  },
+  mapsPickerModalDialog: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    width: '90%',
+    maxWidth: 620,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.15,
+    shadowRadius: 24,
+    elevation: 10
+  },
+  mapsModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    backgroundColor: '#f8fafc'
+  },
+  mapsModalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  mapsModalSubtitle: {
+    fontSize: 12,
+    color: '#64748b'
+  },
+  mapsModalBody: {
+    padding: 18
+  },
+  mapsSearchInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    backgroundColor: '#ffffff',
+    height: 42
+  },
+  mapsSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0f172a',
+    paddingVertical: 6
+  },
+  btnOpenMapsExternal: {
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8
+  },
+  btnOpenMapsExternalText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  btnGpsLocation: {
+    backgroundColor: '#059669',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 8
+  },
+  btnGpsLocationText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  mapsPreviewCard: {
+    marginTop: 14,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 10,
+    padding: 12
+  },
+  mapsPreviewTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#166534',
+    flex: 1
+  },
+  mapsPreviewSubtitle: {
+    fontSize: 11.5,
+    color: '#15803d',
+    marginTop: 2
+  },
+  mapsPreviewHelp: {
+    fontSize: 11,
+    color: '#4b5563',
+    marginTop: 6,
+    lineHeight: 16
+  },
+  mapsModalFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    backgroundColor: '#f8fafc'
+  },
+  modalFooter: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0',
+    backgroundColor: '#f8fafc'
+  },
+  modalCancelBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1'
+  },
+  modalCancelBtnText: {
+    color: '#475569',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  modalApproveBtn: {
+    backgroundColor: '#16a34a',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 6
+  },
+  modalApproveBtnText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '800'
+  },
+  detailsModalBody: {
+    padding: 22,
+    gap: 12
+  },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 8
+  },
+  detailKey: {
+    fontSize: 13,
+    color: '#64748b',
+    fontWeight: '600'
+  },
+  detailVal: {
+    fontSize: 13,
+    color: '#0f172a',
+    fontWeight: '600'
+  },
+  detailValBold: {
+    fontSize: 13,
+    color: '#0f172a',
+    fontWeight: '800'
+  },
+  rejectModalHeading: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 6
+  },
+  rejectModalSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    marginBottom: 14,
+    lineHeight: 18
+  },
+  rejectInput: {
+    height: 80,
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    padding: 10,
+    fontSize: 13,
+    color: '#0f172a',
+    textAlignVertical: 'top',
+    marginBottom: 16
+  },
+  rejectModalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10
+  },
+  btnDangerConfirm: {
+    backgroundColor: '#ef4444',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 6
+  },
+  btnDangerConfirmText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '800'
+  },
+  adminMinimalTopBar: {
+    backgroundColor: '#0a1936',
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#d4af37',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 100,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4
+  },
+  adminMinimalBrandCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 0,
+    marginRight: 8
+  },
+  adminMinimalLogo: {
+    width: 38,
+    height: 38,
+    borderRadius: 6
+  },
+  adminMinimalTitle: {
+    color: '#d4af37',
+    fontSize: 14.5,
+    fontWeight: '800',
+    letterSpacing: 0.5
+  },
+  adminMinimalSub: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: '500',
+    marginTop: 1
+  },
+  adminMinimalActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12
+  },
+  adminUserBadgePill: {
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.5)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16
+  },
+  adminUserBadgePillText: {
+    color: '#fbbf24',
+    fontSize: 11.5,
+    fontWeight: '600'
+  },
+  saBellBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(251, 191, 36, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 191, 36, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative'
+  },
+  saBellBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#ef4444',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: '#0f172a'
+  },
+  saBellBadgeText: {
+    color: '#ffffff',
+    fontSize: 9.5,
+    fontWeight: '800'
+  },
+  saNotifOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16
+  },
+  saNotifModal: {
+    width: '100%',
+    maxWidth: 540,
+    maxHeight: '85%',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  saNotifHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    backgroundColor: '#0f172a',
+    borderBottomWidth: 1,
+    borderBottomColor: '#1e293b',
+    gap: 10
+  },
+  saNotifHeaderIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(251, 191, 36, 0.15)',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  saNotifTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800'
+  },
+  saNotifSub: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 1
+  },
+  saNotifActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#fbbf24',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 6
+  },
+  saNotifActionBtnText: {
+    color: '#0f172a',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  saNotifRefreshBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  saNotifCloseBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  saNotifList: {
+    maxHeight: 500,
+    backgroundColor: '#f8fafc'
+  },
+  saNotifCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    gap: 8
+  },
+  saNotifCardUnread: {
+    borderColor: '#f59e0b',
+    backgroundColor: '#fffbeb'
+  },
+  saNotifCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8
+  },
+  saNotifUnreadDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#d97706'
+  },
+  saNotifBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5
+  },
+  saNotifBadgeText: {
+    fontSize: 10,
+    fontWeight: '800'
+  },
+  saNotifCardTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    flex: 1
+  },
+  saNotifCardMsg: {
+    fontSize: 12.5,
+    color: '#334155',
+    lineHeight: 18
+  },
+  saNotifPersonBox: {
+    backgroundColor: '#f1f5f9',
+    borderRadius: 8,
+    padding: 9,
+    gap: 4
+  },
+  saNotifPersonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  saNotifPersonLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#475569'
+  },
+  saNotifPersonValue: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#0f172a',
+    flex: 1
+  },
+  saNotifCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  saNotifTime: {
+    fontSize: 11,
+    color: '#64748b'
+  },
+  saNotifTapHint: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#b45309'
+  },
+  adminExitBtnPill: {
+    backgroundColor: '#dc2626',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 6,
+    shadowColor: '#dc2626',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 2
+  },
+  adminExitBtnPillText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+
+  // 9. MATCH SCHEDULES MANAGEMENT STYLES
+  tabBadgeBlue: {
+    backgroundColor: '#dbeafe',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginLeft: 6
+  },
+  tabBadgeBlueText: {
+    color: '#2563eb',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  statPillLabel: {
+    fontSize: 13.5,
+    fontWeight: '600'
+  },
+  statPillCount: {
+    fontSize: 22,
+    fontWeight: '900'
+  },
+  rowPillBlue: {
+    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    borderColor: 'rgba(59, 130, 246, 0.5)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#3b82f6'
+  },
+  rowPillGray: {
+    backgroundColor: 'rgba(148, 163, 184, 0.12)',
+    borderColor: 'rgba(148, 163, 184, 0.5)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#94a3b8'
+  },
+  rowPillNavy: {
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    borderColor: 'rgba(212, 175, 55, 0.4)',
+    borderLeftWidth: 4,
+    borderLeftColor: '#d4af37'
+  },
+  btnPrimarySchedule: {
+    backgroundColor: '#f59e0b',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6
+  },
+  btnPrimaryScheduleText: {
+    color: '#0f172a',
+    fontSize: 13,
+    fontWeight: '800'
+  },
+  scheduleInfoBox: {
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 14
+  },
+  scheduleInfoText: {
+    color: '#1e40af',
+    fontSize: 12.5,
+    lineHeight: 18
+  },
+  filterToolbarCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    marginBottom: 16,
+    position: 'relative',
+    zIndex: 50,
+    elevation: 4,
+    width: '100%'
+  },
+  filterControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%'
+  },
+  filterRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  searchBoxWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 12,
+    height: 40
+  },
+  filterPillsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap'
+  },
+  refreshBtnSm: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: '#f8fafc'
+  },
+  refreshBtnSmText: {
+    color: '#475569',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  loadingContainerBox: {
+    padding: 40,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  loadingText: {
+    marginTop: 12,
+    color: '#64748b',
+    fontSize: 13.5,
+    fontWeight: '600'
+  },
+  emptyContainerBox: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 40,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  itemCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    width: '100%',
+    maxWidth: '100%',
+    overflow: 'hidden'
+  },
+  itemCardTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 12
+  },
+  itemTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    flex: 1,
+    minWidth: 0
+  },
+  itemCrest: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#0a1432',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.4)'
+  },
+  itemCrestText: {
+    color: '#f59e0b',
+    fontSize: 18,
+    fontWeight: '900'
+  },
+  itemTitleCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2
+  },
+  itemName: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0f172a',
+    flexShrink: 1
+  },
+  matchIdBadge: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  matchIdBadgeText: {
+    fontSize: 11,
+    color: '#64748b',
+    fontWeight: '700'
+  },
+  itemSub: {
+    fontSize: 12.5,
+    color: '#64748b',
+    fontWeight: '500'
+  },
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1
+  },
+  badgeScheduled: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#93c5fd'
+  },
+  badgeScheduledText: {
+    color: '#2563eb',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  badgeLive: {
+    backgroundColor: '#fef2f2',
+    borderColor: '#fca5a5'
+  },
+  badgeLiveText: {
+    color: '#dc2626',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  badgeCompleted: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0'
+  },
+  badgeCompletedText: {
+    color: '#059669',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  badgeCancelled: {
+    backgroundColor: '#f8fafc',
+    borderColor: '#cbd5e1'
+  },
+  badgeCancelledText: {
+    color: '#64748b',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  resultNoticeBox: {
+    marginTop: 10,
+    padding: 8,
+    backgroundColor: '#f0fdf4',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#bbf7d0'
+  },
+  resultNoticeText: {
+    color: '#166534',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  scheduleActionsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    flexWrap: 'wrap'
+  },
+  btnOutlineEdit: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#3b82f6',
+    backgroundColor: '#eff6ff'
+  },
+  btnOutlineEditText: {
+    color: '#2563eb',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  btnOutlineDelete: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc'
+  },
+  btnOutlineDeleteText: {
+    color: '#64748b',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  formErrorBox: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 14
+  },
+  formErrorText: {
+    color: '#b91c1c',
+    fontSize: 12.5,
+    fontWeight: '600'
+  },
+  modalFormSection: {
+    marginBottom: 16
+  },
+  formSectionHeading: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginBottom: 8
+  },
+  pillsRowWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  selectPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc'
+  },
+  selectPillActive: {
+    backgroundColor: '#0a1432',
+    borderColor: '#d4af37'
+  },
+  selectPillText: {
+    fontSize: 12,
+    color: '#334155',
+    fontWeight: '600'
+  },
+  selectPillTextActive: {
+    color: '#f59e0b',
+    fontWeight: '800'
+  },
+  twoColFormGrid: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 14,
+    flexWrap: 'wrap',
+    marginBottom: 14
+  },
+  pillsColWrap: {
+    gap: 6,
+    maxHeight: 160
+  },
+  selectPillBlock: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc'
+  },
+  selectPillBlockActive: {
+    backgroundColor: '#0a1432',
+    borderColor: '#d4af37'
+  },
+  selectPillBlockText: {
+    fontSize: 12.5,
+    color: '#334155',
+    fontWeight: '600'
+  },
+  selectPillBlockTextActive: {
+    color: '#f59e0b',
+    fontWeight: '800'
+  },
+  formRowInputs: {
+    flexDirection: 'row',
+    gap: 12,
+    flexWrap: 'wrap',
+    marginBottom: 12
+  },
+  formInputCol: {
+    flex: 1,
+    minWidth: 140
+  },
+  formTextInput: {
+    height: 42,
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 12,
+    fontSize: 13,
+    color: '#0f172a'
+  },
+  formatSelectRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14
+  },
+  formatBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f8fafc',
+    alignItems: 'center'
+  },
+  formatBtnActive: {
+    backgroundColor: '#0a1432',
+    borderColor: '#d4af37'
+  },
+  formatBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#475569'
+  },
+  formatBtnTextActive: {
+    color: '#f59e0b',
+    fontWeight: '800'
+  },
+  detailsGridBox: {
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 14,
+    gap: 10
+  },
+  detailsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 6
+  },
+  detailsKey: {
+    fontSize: 12.5,
+    color: '#64748b',
+    fontWeight: '600'
+  },
+  detailsVal: {
+    fontSize: 13,
+    color: '#0f172a',
+    fontWeight: '700',
+    flexShrink: 1,
+    maxWidth: '100%'
+  },
+
+  // Hamburger Button & Icon Styles
+  hamburgerBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(212, 175, 55, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+    cursor: 'pointer'
+  },
+  hamburgerIcon: {
+    fontSize: 22,
+    color: '#fbbf24',
+    fontWeight: '900',
+    lineHeight: 24,
+    textAlign: 'center'
+  },
+
+  // Distinct Match Schedules Highlight & Operations Cards
+  schedulesStatCard: {
+    flex: 1,
+    minWidth: 200,
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#f59e0b',
+    padding: 16,
+    shadowColor: '#f59e0b',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 3
+  },
+  schedulesOpsCard: {
+    flex: 1,
+    minWidth: 200,
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#f59e0b',
+    padding: 16,
+    shadowColor: '#f59e0b',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 3
+  },
+  schedulesIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1.5,
+    borderColor: '#fde68a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#f59e0b',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  schedulesGoldIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1.5,
+    borderColor: '#fde68a',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#f59e0b',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  schedulesStatCardTitle: {
+    color: '#0f172a',
+    fontSize: 16,
+    fontWeight: '800'
+  },
+  schedulesStatCardTag: {
+    color: '#d97706',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8
+  },
+  schedulesOpsTag: {
+    color: '#d97706',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8
+  },
+  schedulesStatCardSubtitle: {
+    color: '#64748b',
+    fontSize: 12,
+    marginTop: 6,
+    lineHeight: 18
+  },
+
+  // Schedules Metric Pill Rows
+  schedulesPillLive: {
+    backgroundColor: '#fef2f2',
+    borderLeftWidth: 4,
+    borderLeftColor: '#ef4444',
+    borderWidth: 1,
+    borderColor: '#fca5a5'
+  },
+  schedulesPillScheduled: {
+    backgroundColor: '#f0f9ff',
+    borderLeftWidth: 4,
+    borderLeftColor: '#0284c7',
+    borderWidth: 1,
+    borderColor: '#bae6fd'
+  },
+  schedulesPillCompleted: {
+    backgroundColor: '#ecfdf5',
+    borderLeftWidth: 4,
+    borderLeftColor: '#059669',
+    borderWidth: 1,
+    borderColor: '#a7f3d0'
+  },
+  schedulesPillTotal: {
+    backgroundColor: '#fffbeb',
+    borderLeftWidth: 4,
+    borderLeftColor: '#d97706',
+    borderWidth: 1,
+    borderColor: '#fde68a'
+  },
+  livePulseTag: {
+    backgroundColor: '#dc2626',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 8
+  },
+  livePulseTagText: {
+    color: '#ffffff',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5
+  },
+
+  // Fixture Operations Action & Info
+  btnScheduleGradient: {
+    backgroundColor: '#f59e0b',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#d97706',
+    shadowColor: '#f59e0b',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3
+  },
+  btnScheduleGradientText: {
+    color: '#78350f',
+    fontSize: 13.5,
+    fontWeight: '800',
+    letterSpacing: 0.3
+  },
+  scheduleInfoBoxModern: {
+    backgroundColor: '#fffbeb',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    padding: 12,
+    gap: 8
+  },
+  scheduleInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  scheduleInfoLabel: {
+    color: '#475569',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  scheduleInfoVal: {
+    color: '#b45309',
+    fontSize: 13,
+    fontWeight: '800'
+  },
+
+  // Filter Pills with Status-Differentiated Colors
+  filterPillActiveScheduled: {
+    backgroundColor: '#2563eb',
+    borderColor: '#1d4ed8'
+  },
+  filterPillActiveLive: {
+    backgroundColor: '#dc2626',
+    borderColor: '#b91c1c'
+  },
+  filterPillActiveCompleted: {
+    backgroundColor: '#059669',
+    borderColor: '#047857'
+  },
+  filterPillActiveCancelled: {
+    backgroundColor: '#475569',
+    borderColor: '#334155'
+  },
+
+  // Differentiated Match Cards
+  matchCardLive: {
+    borderLeftWidth: 6,
+    borderLeftColor: '#ef4444',
+    borderColor: '#fca5a5',
+    backgroundColor: '#fffafb',
+    shadowColor: '#ef4444',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 14,
+    elevation: 4
+  },
+  matchCardScheduled: {
+    borderLeftWidth: 6,
+    borderLeftColor: '#2563eb',
+    borderColor: '#bfdbfe',
+    backgroundColor: '#ffffff'
+  },
+  matchCardCompleted: {
+    borderLeftWidth: 6,
+    borderLeftColor: '#10b981',
+    borderColor: '#bbf7d0',
+    backgroundColor: '#ffffff'
+  },
+  matchCardCancelled: {
+    borderLeftWidth: 6,
+    borderLeftColor: '#94a3b8',
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+    opacity: 0.85
+  },
+
+  // Schedule Modal Advanced Window Controls & Layout
+  modalDialogMaximized: {
+    maxWidth: '96%',
+    width: '96%',
+    maxHeight: '96%',
+    height: '96%'
+  },
+  scheduleModalHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1
+  },
+  scheduleModalHeaderIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#0a1936',
+    borderWidth: 1.5,
+    borderColor: '#d4af37',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0a1936',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 3
+  },
+  scheduleModalBadgePill: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2
+  },
+  scheduleModalBadgePillText: {
+    color: '#b45309',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6
+  },
+  modalHeaderControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginLeft: 12
+  },
+  modalWindowBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    cursor: 'pointer'
+  },
+  modalMinimizeBtn: {
+    backgroundColor: '#fef3c7',
+    borderColor: '#fde68a'
+  },
+  modalMinimizeText: {
+    color: '#b45309',
+    fontSize: 16,
+    fontWeight: '900',
+    lineHeight: 16
+  },
+  modalMaximizeBtn: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#bfdbfe'
+  },
+  modalMaximizeText: {
+    color: '#2563eb',
+    fontSize: 13,
+    fontWeight: '900'
+  },
+  modalCloseRedBtn: {
+    backgroundColor: '#ef4444',
+    borderColor: '#dc2626',
+    shadowColor: '#ef4444',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 3
+  },
+  modalCloseRedText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '900'
+  },
+
+  // Minimized Dock Bar
+  minimizedDockBar: {
+    position: 'absolute',
+    bottom: 24,
+    right: 24,
+    backgroundColor: '#0a1936',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#d4af37',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 16,
+    zIndex: 9999,
+    boxShadow: '0 8px 30px rgba(0,0,0,0.45)',
+    elevation: 8,
+    maxWidth: 480
+  },
+  minimizedDockLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1
+  },
+  minimizedDockIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: '#1e3a8a',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  minimizedDockTitle: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800'
+  },
+  minimizedDockSub: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 1
+  },
+  minimizedDockActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  minimizedRestoreBtn: {
+    backgroundColor: '#d4af37',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6
+  },
+  minimizedRestoreBtnText: {
+    color: '#0f172a',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  minimizedCloseBtn: {
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderWidth: 1,
+    borderColor: '#ef4444',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6
+  },
+  minimizedCloseBtnText: {
+    color: '#f87171',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+
+  // Section Headers & Meta
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  sectionRequiredTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#d97706',
+    letterSpacing: 0.6
+  },
+  sectionSubDesc: {
+    fontSize: 12,
+    color: '#64748b',
+    marginBottom: 10
+  },
+
+  // Tournament Typed Format
+  tournamentInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 12,
+    height: 44,
+    boxShadow: '0 2px 6px rgba(0,0,0,0.03)'
+  },
+  inputPrefixIcon: {
+    fontSize: 16,
+    marginRight: 8
+  },
+  tournamentTextInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#0f172a',
+    fontWeight: '600'
+  },
+  quickPresetHeading: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 6
+  },
+  selectPillModern: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff'
+  },
+  selectPillModernActive: {
+    backgroundColor: '#0a1936',
+    borderColor: '#d4af37'
+  },
+  selectPillModernText: {
+    fontSize: 12,
+    color: '#334155',
+    fontWeight: '600'
+  },
+  selectPillModernTextActive: {
+    color: '#fbbf24',
+    fontWeight: '800'
+  },
+  tournamentAssignedBadge: {
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginTop: 10
+  },
+  tournamentAssignedBadgeText: {
+    fontSize: 12,
+    color: '#92400e',
+    fontWeight: '600'
+  },
+
+  // Dynamic Dropdown Tables
+  dropdownContainer: {
+    position: 'relative',
+    zIndex: 10
+  },
+  dropdownSelectBox: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    boxShadow: '0 2px 6px rgba(0,0,0,0.03)'
+  },
+  dropdownSelectBoxActive: {
+    borderColor: '#d4af37',
+    boxShadow: '0 0 0 3px rgba(212, 175, 55, 0.2)'
+  },
+  dropdownSelectedLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1
+  },
+  teamCrestMini: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  dropdownSelectedTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  dropdownSelectedSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 1
+  },
+  dropdownArrow: {
+    fontSize: 12,
+    color: '#64748b',
+    marginLeft: 8
+  },
+  dropdownTablePanel: {
+    marginTop: 6,
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#d4af37',
+    padding: 10,
+    boxShadow: '0 10px 30px rgba(0,0,0,0.12)',
+    maxHeight: 240
+  },
+  dropdownSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 10,
+    height: 36,
+    marginBottom: 8
+  },
+  dropdownSearchInput: {
+    flex: 1,
+    fontSize: 12.5,
+    color: '#0f172a'
+  },
+  dropdownTableScroll: {
+    maxHeight: 180
+  },
+  dropdownTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9'
+  },
+  dropdownTableRowActive: {
+    backgroundColor: '#fef3c7'
+  },
+  dropdownTableRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1
+  },
+  dropdownRowTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#0f172a'
+  },
+  dropdownRowTitleActive: {
+    color: '#b45309',
+    fontWeight: '800'
+  },
+  dropdownRowMeta: {
+    fontSize: 10.5,
+    color: '#64748b',
+    marginTop: 1
+  },
+  dropdownRowCheck: {
+    color: '#16a34a',
+    fontSize: 14,
+    fontWeight: '900'
+  },
+
+  // Weather & Rain Timing Quick Presets
+  weatherQuickRow: {
+    marginTop: 10,
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 10
+  },
+  weatherQuickLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 6
+  },
+  btnDelayChip: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6
+  },
+  btnDelayChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1e3a8a'
+  },
+
+  // Dynamic Weather Reschedule Boxes
+  dynamicRescheduleGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 6
+  },
+  dynamicRescheduleBox: {
+    flex: 1,
+    minWidth: 140,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#fca5a5',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 2px 8px rgba(220, 38, 38, 0.08)'
+  },
+  dynamicRescheduleBoxTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#dc2626',
+    textAlign: 'center'
+  },
+  dynamicRescheduleBoxSub: {
+    fontSize: 10.5,
+    color: '#991b1b',
+    marginTop: 2,
+    textAlign: 'center'
+  },
+
+  // Automated Dispatch Notice
+  automatedDispatchNoticeBox: {
+    marginTop: 12,
+    backgroundColor: '#eff6ff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    padding: 12
+  },
+  automatedDispatchTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#1e40af'
+  },
+  automatedDispatchDesc: {
+    fontSize: 11.5,
+    color: '#1e3a8a',
+    lineHeight: 16
+  },
+  dispatchRecipientRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8
+  },
+  recipientPill: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#93c5fd',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4
+  },
+  recipientPillText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#1d4ed8'
+  },
+
+  // Dynamic Overs Pills (50, 25, 20, 15, 10, 5)
+  oversSelectPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff'
+  },
+  oversSelectPillActive: {
+    backgroundColor: '#0a1936',
+    borderColor: '#d4af37'
+  },
+  oversSelectPillText: {
+    fontSize: 12,
+    color: '#334155',
+    fontWeight: '700'
+  },
+  oversSelectPillTextActive: {
+    color: '#fbbf24',
+    fontWeight: '800'
+  },
+
+  // Officials Cards
+  umpiresCardRow: {
+    flexDirection: 'row',
+    gap: 12,
+    flexWrap: 'wrap',
+    marginTop: 10
+  },
+  umpireCard: {
+    flex: 1,
+    minWidth: 240,
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 12
+  },
+  umpireRoleTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  umpireNameText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#2563eb',
+    marginTop: 3
+  },
+  umpireMetaText: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2
+  },
+
+  // Dynamic Responsive Submit Button
+  modalDynamicSubmitBtn: {
+    backgroundColor: '#16a34a',
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 4px 14px rgba(22, 163, 74, 0.35)',
+    elevation: 3
+  },
+  modalDynamicSubmitBtnText: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '800',
+    letterSpacing: 0.3
+  },
+
+  // Venue Google Maps Link
+  venueMapLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1.5,
+    borderColor: '#10b981',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginTop: 8,
+    gap: 10,
+    boxShadow: '0 2px 10px rgba(16, 185, 129, 0.12)'
+  },
+  venueMapIconBadge: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#d1fae5',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  venueMapLinkTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#065f46'
+  },
+  venueMapLinkSub: {
+    fontSize: 11,
+    color: '#047857',
+    marginTop: 1
+  },
+  venueMapOpenTag: {
+    backgroundColor: '#059669',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4
+  },
+  venueMapOpenTagText: {
+    color: '#ffffff',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5
+  },
+
+  // Overs Typed Input
+  oversTypedInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    height: 44
+  },
+  oversNumericInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#0f172a',
+    fontWeight: '700'
+  },
+  oversUnitSuffix: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748b',
+    marginLeft: 6
+  },
+  oversTypedConfirmationBadge: {
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginTop: 10
+  },
+  oversTypedConfirmationText: {
+    fontSize: 12,
+    color: '#15803d',
+    fontWeight: '600'
+  },
+
+  // Team Home Notice Checkbox
+  teamHomeNoticeCheckboxRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 10,
+    padding: 12,
+    marginTop: 12,
+    gap: 12
+  },
+  customCheckboxBox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 2,
+    borderColor: '#d97706',
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2
+  },
+  customCheckboxBoxChecked: {
+    backgroundColor: '#d97706',
+    borderColor: '#b45309'
+  },
+  customCheckboxCheck: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '900',
+    lineHeight: 14
+  },
+  checkboxTitleText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#92400e'
+  },
+  checkboxSubText: {
+    fontSize: 11.5,
+    color: '#b45309',
+    marginTop: 2,
+    lineHeight: 16
+  },
+
+  // ─────────────────────────────────────────────────────────────
+  // MODERN 3-STEP MATCH SCHEDULING INTERFACE STYLES (Requirements 1, 2, 4)
+  // ─────────────────────────────────────────────────────────────
+  scheduleModalDialog: {
+    maxWidth: 820,
+    width: '96%',
+    maxHeight: '94%',
+    height: '92%',
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden'
+  },
+  scheduleModalBodyScroll: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14
+  },
+  formErrorBoxCompact: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 12
+  },
+
+  // 3-Step Guided Progress Indicator (Requirement 2)
+  stepProgressBarContainer: {
+    backgroundColor: '#f8fafc',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0',
+    width: '100%'
+  },
+  stepProgressBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexGrow: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    gap: 4
+  },
+  stepItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+    borderRadius: 8,
+    flexShrink: 1
+  },
+  stepItemActive: {},
+  stepItemDone: {},
+  stepCircle: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1'
+  },
+  stepCircleActive: {
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a'
+  },
+  stepCircleDone: {
+    backgroundColor: '#16a34a',
+    borderColor: '#16a34a'
+  },
+  stepCircleText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#64748b'
+  },
+  stepCircleTextActive: {
+    color: '#ffffff'
+  },
+  stepTextWrap: {},
+  stepNumberLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#94a3b8',
+    letterSpacing: 0.5
+  },
+  stepNumberLabelActive: {
+    color: '#0f172a'
+  },
+  stepTitleLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#64748b'
+  },
+  stepTitleLabelActive: {
+    color: '#0f172a',
+    fontWeight: '800'
+  },
+  stepConnectorLine: {
+    flex: 1,
+    minWidth: 12,
+    height: 2,
+    backgroundColor: '#e2e8f0',
+    marginHorizontal: 6
+  },
+  stepConnectorLineActive: {
+    backgroundColor: '#16a34a'
+  },
+
+  // Step Section Card
+  stepSectionContainer: {
+    paddingBottom: 16
+  },
+  stepHeaderCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    backgroundColor: '#f8fafc',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 8,
+    gap: 10
+  },
+  stepHeaderCardLeft: {
+    flex: 1
+  },
+  stepHeaderTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  stepHeaderSubtitle: {
+    fontSize: 11.5,
+    color: '#64748b',
+    marginTop: 2,
+    lineHeight: 16
+  },
+  stepTagPill: {
+    backgroundColor: '#e0e7ff',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3
+  },
+  stepTagPillText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#3730a3',
+    letterSpacing: 0.5
+  },
+  formFieldLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginBottom: 5
+  },
+  fieldLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 5
+  },
+  fieldSubBadge: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#2563eb',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 4
+  },
+  compactSubHeading: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#334155',
+    marginBottom: 8
+  },
+
+  // Tournament Cards Grid
+  tournamentsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10
+  },
+  tournamentCard: {
+    flex: 1,
+    minWidth: 260,
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    padding: 12,
+    boxShadow: '0 1px 4px rgba(0,0,0,0.03)'
+  },
+  tournamentCardSelected: {
+    borderColor: '#16a34a',
+    backgroundColor: '#f0fdf4',
+    boxShadow: '0 4px 14px rgba(22, 163, 74, 0.12)'
+  },
+  tournamentCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8
+  },
+  tournamentCardIcon: {
+    fontSize: 18,
+    marginTop: 1
+  },
+  tournamentCardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0f172a'
+  },
+  tournamentCardTitleActive: {
+    color: '#15803d',
+    fontWeight: '800'
+  },
+  tournamentCardSeason: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2
+  },
+  tournamentCheckBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#16a34a',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  tournamentCheckBadgeText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '900'
+  },
+  tournamentCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9'
+  },
+  tournamentClubCountText: {
+    fontSize: 11,
+    color: '#475569',
+    fontWeight: '600'
+  },
+  tournamentStatusPill: {
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  statusActivePill: {
+    backgroundColor: '#dcfce7'
+  },
+  statusUpcomingPill: {
+    backgroundColor: '#fef3c7'
+  },
+  tournamentStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#166534'
+  },
+
+  // Tournament Assigned Box & dynamic preview
+  tournamentAssignedBox: {
+    marginTop: 12,
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#bbf7d0',
+    borderRadius: 10,
+    padding: 12
+  },
+  tournamentAssignedTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#166534'
+  },
+  eligibleTeamsPill: {
+    backgroundColor: '#dcfce7',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5
+  },
+  eligibleTeamsPillText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#15803d'
+  },
+  tournamentAssignedSub: {
+    fontSize: 11,
+    color: '#15803d',
+    marginTop: 3
+  },
+  teamBadgePreviewRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8
+  },
+  teamMiniChip: {
+    backgroundColor: '#ffffff',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 8,
+    paddingVertical: 3
+  },
+  teamMiniChipText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#0f172a'
+  },
+  eligibleClubsToggleBar: {
+    marginTop: 8,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    borderRadius: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer'
+  },
+  eligibleClubsToggleText: {
+    color: '#047857',
+    fontSize: 11,
+    fontWeight: '800'
+  },
+  eligibleClubsDropdownContainer: {
+    marginTop: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#86efac',
+    borderRadius: 8,
+    padding: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2
+  },
+  eligibleClubsDropdownHeader: {
+    paddingBottom: 6,
+    marginBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9'
+  },
+  eligibleClubsDropdownHeaderText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#166534'
+  },
+  eligibleClubsDropdownScroll: {
+    maxHeight: 180
+  },
+  eligibleClubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    backgroundColor: '#f8fafc',
+    marginBottom: 4,
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  eligibleClubIndex: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#64748b',
+    width: 22
+  },
+  eligibleClubName: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0f172a'
+  },
+  eligibleClubTalukBadge: {
+    backgroundColor: '#f1f5f9',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4
+  },
+  eligibleClubTalukText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#475569'
+  },
+  inlineWarningAlert: {
+    backgroundColor: '#fffbeb',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    padding: 10,
+    marginTop: 12
+  },
+  inlineWarningAlertText: {
+    color: '#b45309',
+    fontSize: 11.5,
+    fontWeight: '600'
+  },
+
+  // Two column grid & compact cards
+  colFormCard: {
+    flex: 1,
+    minWidth: 240,
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 12
+  },
+  fieldActionTriggerBtn: {
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    cursor: 'pointer'
+  },
+  fieldActionTriggerBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#92400e'
+  },
+  fieldCalendarIconBtn: {
+    width: 36,
+    height: 36,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer'
+  },
+  fieldClockIconBtn: {
+    width: 36,
+    height: 36,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer'
+  },
+  formSectionCard: {
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 12
+  },
+  dropdownSelectBoxCompact: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between'
+  },
+  dropdownTablePanelCompact: {
+    marginTop: 6,
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: '#16a34a',
+    padding: 8,
+    boxShadow: '0 8px 24px rgba(0,0,0,0.1)',
+    maxHeight: 200
+  },
+  dropdownSearchWrapCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f8fafc',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    paddingHorizontal: 8,
+    height: 32,
+    marginBottom: 6
+  },
+  dropdownSearchInputCompact: {
+    flex: 1,
+    fontSize: 11.5,
+    color: '#0f172a'
+  },
+  dropdownTableScrollCompact: {
+    maxHeight: 150
+  },
+  dropdownTableRowCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9'
+  },
+  formTextInputCompact: {
+    height: 38,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    fontSize: 13,
+    color: '#0f172a',
+    backgroundColor: '#ffffff'
+  },
+  timeInputContainer: {
+    position: 'relative',
+    justifyContent: 'center',
+    width: '100%'
+  },
+  fieldClockBtn: {
+    position: 'absolute',
+    right: 4,
+    top: 4,
+    bottom: 4,
+    backgroundColor: '#fef3c7',
+    borderColor: '#fde68a',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4
+  },
+  fieldClockBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#b45309'
+  },
+  fieldDropdownIconBtn: {
+    position: 'absolute',
+    right: 4,
+    top: 4,
+    bottom: 4,
+    width: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 6,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  venueMapLinkBtnCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: '#ecfdf5',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#a7f3d0'
+  },
+  venueMapLinkText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#065f46'
+  },
+
+  // Quick Preset Chips
+  quickPresetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6
+  },
+  quickDateChip: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4
+  },
+  quickDateChipActive: {
+    backgroundColor: '#0f172a',
+    borderColor: '#0f172a'
+  },
+  quickDateChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569'
+  },
+  quickDateChipTextActive: {
+    color: '#ffffff'
+  },
+
+  // Weather quick row compact
+  weatherQuickRowCompact: {
+    marginTop: 10,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 8,
+    padding: 10
+  },
+  rescheduleBadgePill: {
+    backgroundColor: '#ffffff',
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5
+  },
+  rescheduleBadgePillText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#dc2626'
+  },
+
+  // Umpires compact cards
+  umpiresCardRowCompact: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap'
+  },
+  umpireCardCompact: {
+    flex: 1,
+    minWidth: 200,
+    backgroundColor: '#f8fafc',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 8
+  },
+  umpireRoleTitleCompact: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  umpireNameTextCompact: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#2563eb',
+    marginTop: 2
+  },
+  umpireMetaTextCompact: {
+    fontSize: 10,
+    color: '#64748b',
+    marginTop: 1
+  },
+
+  // Textarea and Toggles
+  formTextAreaCompact: {
+    minHeight: 50,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#0f172a',
+    backgroundColor: '#ffffff',
+    textAlignVertical: 'top'
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10
+  },
+  toggleCheckbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  toggleCheckboxActive: {
+    backgroundColor: '#16a34a',
+    borderColor: '#16a34a'
+  },
+  toggleCheckText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '900'
+  },
+  toggleTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0f172a'
+  },
+  toggleSubtitle: {
+    fontSize: 10.5,
+    color: '#64748b'
+  },
+
+  // Compact Match Summary Card (Requirement 2 & 3)
+  matchSummaryCard: {
+    marginTop: 14,
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    padding: 14,
+    boxShadow: '0 2px 8px rgba(0,0,0,0.04)'
+  },
+  summaryCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#e2e8f0'
+  },
+  summaryCardHeaderTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  summaryCardBadge: {
+    backgroundColor: '#e0f2fe',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2.5
+  },
+  summaryCardBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0284c7'
+  },
+  summaryMatchupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingVertical: 8,
+    backgroundColor: '#ffffff',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    marginBottom: 10
+  },
+  summaryTeamBox: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 8
+  },
+  summaryTeamName: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginTop: 4,
+    textAlign: 'center'
+  },
+  summaryTeamRole: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#64748b',
+    marginTop: 1
+  },
+  summaryVsBox: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: '#f1f5f9'
+  },
+  summaryVsText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#64748b'
+  },
+  summaryDetailsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10
+  },
+  summaryDetailItem: {
+    flex: 1,
+    minWidth: 160,
+    backgroundColor: '#ffffff',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    padding: 8
+  },
+  summaryDetailKey: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748b'
+  },
+  summaryDetailVal: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0f172a',
+    marginTop: 2
+  },
+
+  // Compact Footer Action Bar (Requirement 4)
+  modalFooterCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    backgroundColor: '#f8fafc',
+    borderTopWidth: 1,
+    borderTopColor: '#e2e8f0'
+  },
+  modalFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center'
+  },
+  modalFooterRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
+  },
+  btnSecondaryCompact: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  btnSecondaryCompactText: {
+    color: '#475569',
+    fontSize: 12.5,
+    fontWeight: '700'
+  },
+  btnPrimaryGreenCompact: {
+    backgroundColor: '#16a34a',
+    borderRadius: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 4px 12px rgba(22, 163, 74, 0.28)',
+    elevation: 2
+  },
+  btnPrimaryGreenCompactText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.3
+  },
+
+  // Scorer Management Royal Violet / Indigo Card Styles
+  scorerStatCard: {
+    flex: 1,
+    minWidth: 200,
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#e0e7ff',
+    padding: 16,
+    boxShadow: '0 8px 30px rgba(79, 70, 229, 0.08)',
+    elevation: 3
+  },
+  scorerIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#4f46e5',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  scorerCardTitle: {
+    color: '#1e1b4b',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: 0.2
+  },
+  scorerBadgeTag: {
+    color: '#6366f1',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8
+  },
+  scorerCardSubtitle: {
+    color: '#64748b',
+    fontSize: 12.5,
+    lineHeight: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 14,
+    marginBottom: 16
+  },
+  scorerPillApproved: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0'
+  },
+  scorerPillPending: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a'
+  },
+  scorerPillRejected: {
+    backgroundColor: '#fff1f2',
+    borderColor: '#fecdd3'
+  },
+  scorerPillTotal: {
+    backgroundColor: '#eef2ff',
+    borderColor: '#c7d2fe'
+  },
+
+  // Team Registration Emerald & Athletic Gold Card Styles
+  teamStatCard: {
+    flex: 1,
+    minWidth: 200,
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#d1fae5',
+    padding: 16,
+    boxShadow: '0 8px 30px rgba(5, 150, 105, 0.08)',
+    elevation: 3
+  },
+  teamIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#059669',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  teamCardTitle: {
+    color: '#064e3b',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: 0.2
+  },
+  teamBadgeTag: {
+    color: '#059669',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8
+  },
+  teamCardSubtitle: {
+    color: '#64748b',
+    fontSize: 12.5,
+    lineHeight: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 14,
+    marginBottom: 16
+  },
+  teamPillApproved: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0'
+  },
+  teamPillPending: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a'
+  },
+  teamPillRejected: {
+    backgroundColor: '#fff1f2',
+    borderColor: '#fecdd3'
+  },
+  teamPillTotal: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#bfdbfe'
+  },
+
+  // Umpire Management Ocean Sapphire & Electric Cyan Styles
+  umpireStatCard: {
+    flex: 1,
+    minWidth: 200,
+    width: '100%',
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#bae6fd',
+    padding: 16,
+    boxShadow: '0 8px 30px rgba(2, 132, 199, 0.08)',
+    elevation: 3
+  },
+  umpireIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#0284c7',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  umpireCardTitle: {
+    color: '#0c4a6e',
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: 0.2
+  },
+  umpireBadgeTag: {
+    color: '#0284c7',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.8
+  },
+  umpireCardSubtitle: {
+    color: '#64748b',
+    fontSize: 12.5,
+    lineHeight: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 14,
+    marginBottom: 16
+  },
+  umpirePillApproved: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0'
+  },
+  umpirePillPending: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a'
+  },
+  umpirePillRejected: {
+    backgroundColor: '#fff1f2',
+    borderColor: '#fecdd3'
+  },
+  umpirePillTotal: {
+    backgroundColor: '#e0f2fe',
+    borderColor: '#bae6fd'
+  },
+
+  // Dynamic Round Reload & Live Header Styles
+  dynamicSyncHeaderGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12
+  },
+  liveSyncBadgeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    boxShadow: '0 2px 6px rgba(0,0,0,0.04)'
+  },
+  pulsingLiveDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#10b981'
+  },
+  pulsingLiveDotActive: {
+    backgroundColor: '#3b82f6'
+  },
+  liveSyncBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#334155',
+    letterSpacing: 0.5
+  },
+  roundReloadBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#ffffff',
+    borderWidth: 2,
+    borderColor: '#d4af37',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#0a1936',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    elevation: 3
+  },
+  roundReloadBtnSpinning: {
+    borderColor: '#3b82f6',
+    backgroundColor: '#eff6ff'
+  },
+  roundReloadIcon: {
+    fontSize: 18,
+    color: '#0a1936'
+  },
+  roundReloadBtnSm: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2
+  },
+  roundReloadIconSm: {
+    fontSize: 15,
+    color: '#1e293b'
+  },
+
+  // Dynamic Colorful Action Buttons
+  btnActionCall: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8
+  },
+  btnActionCallText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#065f46'
+  },
+  btnActionEmail: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8
+  },
+  btnActionEmailText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1d4ed8'
+  },
+  btnActionViewViolet: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8
+  },
+  btnActionViewVioletText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#6d28d9'
+  },
+  btnActionViewCyan: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#e0f2fe',
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8
+  },
+  btnActionViewCyanText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0369a1'
+  },
+  btnActionViewEmerald: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8
+  },
+  btnActionViewEmeraldText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#047857'
+  },
+
+  // Dynamic Colorful Badges
+  badgeCategoryPurple: {
+    backgroundColor: '#f5f3ff',
+    borderWidth: 1,
+    borderColor: '#ddd6fe',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6
+  },
+  badgeCategoryPurpleText: {
+    color: '#7c3aed',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  badgeCategoryCyan: {
+    backgroundColor: '#ecfeff',
+    borderWidth: 1,
+    borderColor: '#a5f3fc',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6
+  },
+  badgeCategoryCyanText: {
+    color: '#0891b2',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  badgeCategoryEmerald: {
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6
+  },
+  badgeCategoryEmeraldText: {
+    color: '#059669',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  badgeCategoryAmber: {
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6
+  },
+  badgeCategoryAmberText: {
+    color: '#b45309',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  badgeCategoryRose: {
+    backgroundColor: '#fff1f2',
+    borderWidth: 1,
+    borderColor: '#fecdd3',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6
+  },
+  badgeCategoryRoseText: {
+    color: '#e11d48',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  badgeCategoryIndigo: {
+    backgroundColor: '#eef2ff',
+    borderWidth: 1,
+    borderColor: '#c7d2fe',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6
+  },
+  badgeCategoryIndigoText: {
+    color: '#4338ca',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  teamCrestAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.8)'
+  },
+  teamCrestText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: 0.5
+  },
+  dynamicRegistryStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 10,
+    marginBottom: 16,
+    borderWidth: 1,
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  dynamicRegistryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.3
+  },
+
+  // Overview Executive Command Center UI/UX Styles
+  overviewHeroCard: {
+    backgroundColor: '#0a1532',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: 'rgba(212, 175, 55, 0.45)',
+    padding: 22,
+    shadowColor: '#0a1532',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 18,
+    elevation: 4
+  },
+  overviewHeroTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
+    paddingBottom: 16,
+    marginBottom: 16
+  },
+  overviewHeroIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(212, 175, 55, 0.15)',
+    borderWidth: 1.5,
+    borderColor: '#d4af37',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  overviewHeroTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -0.2
+  },
+  heroLiveStatusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderWidth: 1,
+    borderColor: '#10b981',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12
+  },
+  heroLiveStatusText: {
+    color: '#34d399',
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.6
+  },
+  overviewHeroSubtitle: {
+    fontSize: 12.5,
+    color: 'rgba(203, 213, 225, 0.85)',
+    marginTop: 3
+  },
+  heroLaunchpadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  heroLaunchpadHeading: {
+    color: 'rgba(212, 175, 55, 0.9)',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    marginRight: 4
+  },
+  btnLaunchpadOrange: {
+    backgroundColor: '#ea580c',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    shadowColor: '#ea580c',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  btnLaunchpadOrangeText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  btnLaunchpadEmerald: {
+    backgroundColor: '#059669',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    shadowColor: '#059669',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  btnLaunchpadEmeraldText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  btnLaunchpadViolet: {
+    backgroundColor: '#4f46e5',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    shadowColor: '#4f46e5',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  btnLaunchpadVioletText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  btnLaunchpadCyan: {
+    backgroundColor: '#0284c7',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    shadowColor: '#0284c7',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  btnLaunchpadCyanText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+  btnLaunchpadRose: {
+    backgroundColor: '#e11d48',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    shadowColor: '#e11d48',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 2
+  },
+  btnLaunchpadRoseText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '800'
+  },
+
+  // 4 Sector Hubs
+  overviewHubsGrid: {
+    gap: 16
+  },
+  overviewHubCard: {
+    flex: 1,
+    minWidth: 220,
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 3,
+    borderWidth: 1.5
+  },
+  hubBorderEmerald: {
+    borderColor: '#a7f3d0',
+    borderTopWidth: 4,
+    borderTopColor: '#059669'
+  },
+  hubBorderViolet: {
+    borderColor: '#c7d2fe',
+    borderTopWidth: 4,
+    borderTopColor: '#4f46e5'
+  },
+  hubBorderCyan: {
+    borderColor: '#bae6fd',
+    borderTopWidth: 4,
+    borderTopColor: '#0284c7'
+  },
+  hubBorderOrange: {
+    borderColor: '#fed7aa',
+    borderTopWidth: 4,
+    borderTopColor: '#ea580c'
+  },
+  hubHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10
+  },
+  hubIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  hubTagEmerald: {
+    backgroundColor: '#ecfdf5',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#a7f3d0'
+  },
+  hubTagEmeraldText: {
+    color: '#065f46',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5
+  },
+  hubTagViolet: {
+    backgroundColor: '#f5f3ff',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#ddd6fe'
+  },
+  hubTagVioletText: {
+    color: '#6d28d9',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5
+  },
+  hubTagCyan: {
+    backgroundColor: '#f0f9ff',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#bae6fd'
+  },
+  hubTagCyanText: {
+    color: '#0369a1',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5
+  },
+  hubTagOrange: {
+    backgroundColor: '#fff7ed',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#fed7aa'
+  },
+  hubTagOrangeText: {
+    color: '#c2410c',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5
+  },
+  hubCardTitle: {
+    color: '#475569',
+    fontSize: 13,
+    fontWeight: '700'
+  },
+  hubCardBigCount: {
+    color: '#0f172a',
+    fontSize: 28,
+    fontWeight: '900',
+    marginVertical: 4
+  },
+  hubMiniPillRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginVertical: 6
+  },
+  hubMiniPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6
+  },
+  hubMiniPillText: {
+    fontSize: 10.5,
+    fontWeight: '700'
+  },
+  hubFooterLinkEmerald: {
+    color: '#059669',
+    fontSize: 11.5,
+    fontWeight: '800',
+    marginTop: 6
+  },
+  hubFooterLinkViolet: {
+    color: '#4f46e5',
+    fontSize: 11.5,
+    fontWeight: '800',
+    marginTop: 6
+  },
+  hubFooterLinkCyan: {
+    color: '#0284c7',
+    fontSize: 11.5,
+    fontWeight: '800',
+    marginTop: 6
+  },
+  hubFooterLinkOrange: {
+    color: '#ea580c',
+    fontSize: 11.5,
+    fontWeight: '800',
+    marginTop: 6
+  },
+
+  // Overview Two-Column Matrix
+  overviewTwoColRow: {
+    gap: 16
+  },
+  overviewSectionHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    paddingBottom: 12,
+    marginBottom: 10,
+    flexWrap: 'wrap',
+    gap: 8
+  },
+  overviewSectionTitle: {
+    fontSize: 15.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  overviewSectionSubtitle: {
+    fontSize: 11.5,
+    color: '#64748b',
+    marginTop: 1
+  },
+  overviewActivityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f8fafc'
+  },
+  overviewActivityDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5
+  },
+  overviewActivityName: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#1e293b'
+  },
+  overviewActivitySub: {
+    fontSize: 11.5,
+    color: '#64748b',
+    marginTop: 2
+  },
+
+  // Page Theme Badges
+  pageThemeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6,
+    borderWidth: 1
+  },
+  pageThemeBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    letterSpacing: 0.8
+  },
+
+  // Scorer Information & Match Timings Card
+  scorerInfoCard: {
+    marginTop: 12,
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#e2e8f0',
+    borderRadius: 12,
+    padding: 14,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 5,
+    elevation: 2
+  },
+  scorerInfoHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    marginBottom: 10
+  },
+  scorerInfoTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  scorerInfoBadge: {
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#86efac',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2
+  },
+  scorerInfoBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#15803d'
+  },
+  scorerDetailsRow: {
+    marginBottom: 10,
+    backgroundColor: '#f8fafc',
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#e2e8f0'
+  },
+  scorerNameText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  scorerRoleSubtext: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2
+  },
+  timingsGrid: {
+    flexDirection: 'column',
+    gap: 8,
+    marginBottom: 10
+  },
+  timingCardItem: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 8,
+    padding: 10
+  },
+  timingLabelTamil: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#1e293b'
+  },
+  timingTagText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#475569',
+    backgroundColor: '#e2e8f0',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 4
+  },
+  timingValueText: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: '#0f172a',
+    marginTop: 2
+  },
+  timingSubtext: {
+    fontSize: 10.5,
+    color: '#64748b',
+    marginTop: 2
+  },
+  scorerRuleNotice: {
+    backgroundColor: '#f0f9ff',
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    borderRadius: 8,
+    padding: 10
+  },
+  scorerRuleNoticeText: {
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: '#0369a1'
+  },
+  timingsCardSection: {
+    marginTop: 8,
+    marginBottom: 10
+  },
+  timingModeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10
+  },
+  timingSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a'
+  },
+  timingSectionSubtitle: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 1
+  },
+  timingModeToggleGroup: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    backgroundColor: '#e2e8f0',
+    borderRadius: 8,
+    padding: 3,
+    gap: 3
+  },
+  timingModeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    justifyContent: 'center'
+  },
+  timingModeBtnActive: {
+    backgroundColor: '#0f172a'
+  },
+  timingModeBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569'
+  },
+  timingModeBtnTextActive: {
+    color: '#ffffff',
+    fontWeight: '800'
+  },
+  timingAutoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    gap: 8,
+    flexWrap: 'wrap',
+    marginBottom: 8
+  },
+  timingAutoBannerText: {
+    fontSize: 11.5,
+    color: '#1d4ed8',
+    flex: 1
+  },
+  timingRecalcBtn: {
+    backgroundColor: '#2563eb',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6
+  },
+  timingRecalcBtnText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  timingManualContainer: {
+    gap: 10
+  },
+  timingManualBanner: {
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7
+  },
+  timingManualBannerText: {
+    fontSize: 11.5,
+    color: '#92400e'
+  },
+  timingInputCard: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 8,
+    padding: 10
+  },
+  timingPresetChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6
+  },
+  timingPresetChip: {
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5
+  },
+  timingPresetChipText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#334155'
+  }
+} as any);
