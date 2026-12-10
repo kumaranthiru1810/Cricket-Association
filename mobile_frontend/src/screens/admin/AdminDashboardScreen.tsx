@@ -3688,6 +3688,189 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     );
   }
 
+  const renderMobileInteractiveSummaryDiagram = (cfg: {
+    title: string;
+    accentColor: string;
+    accentSoftBg: string;
+    unitLabel: string;
+    total: number;
+    approved: number;
+    pending: number;
+    rejected: number;
+    segments: { appPct: number; pendPct: number; rejPct: number };
+    approvedLabel: string;
+    activeFilter: FilterStatus;
+    onSelectFilter: (next: FilterStatus) => void;
+  }) => {
+    const {
+      title,
+      accentColor,
+      accentSoftBg,
+      unitLabel,
+      total,
+      approved,
+      pending,
+      rejected,
+      segments,
+      approvedLabel,
+      activeFilter,
+      onSelectFilter
+    } = cfg;
+
+    const filterTiles: Array<{
+      key: FilterStatus;
+      label: string;
+      count: number;
+      dotColor: string;
+      bg: string;
+      border: string;
+      textColor: string;
+    }> = [
+      {
+        key: 'Approved',
+        label: approvedLabel,
+        count: approved,
+        dotColor: '#10b981',
+        bg: '#ecfdf5',
+        border: '#10b981',
+        textColor: '#065f46'
+      },
+      {
+        key: 'Pending',
+        label: 'Pending',
+        count: pending,
+        dotColor: '#f59e0b',
+        bg: '#fffbeb',
+        border: '#f59e0b',
+        textColor: '#92400e'
+      },
+      {
+        key: 'Rejected',
+        label: 'Rejected',
+        count: rejected,
+        dotColor: '#ef4444',
+        bg: '#fef2f2',
+        border: '#ef4444',
+        textColor: '#991b1b'
+      },
+      {
+        key: 'all',
+        label: 'Total / All',
+        count: total,
+        dotColor: accentColor,
+        bg: accentSoftBg,
+        border: accentColor,
+        textColor: '#0f172a'
+      }
+    ];
+
+    return (
+      <View
+        style={{
+          backgroundColor: '#ffffff',
+          borderRadius: 14,
+          padding: 14,
+          borderWidth: 1,
+          borderColor: '#e2e8f0',
+          marginBottom: 14,
+          gap: 12
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="pie-chart-outline" size={16} color={accentColor} />
+            <Text style={{ fontSize: 14.5, fontWeight: '800', color: '#0f172a' }}>{title}</Text>
+          </View>
+          <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b' }}>Tap status to filter</Text>
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <View
+            style={[
+              styles.donutOuterRing,
+              { width: 104, height: 104, borderRadius: 52 },
+              Platform.OS === 'web'
+                ? ({
+                    background: `conic-gradient(#10b981 0% ${segments.appPct}%, #f59e0b ${segments.appPct}% ${segments.appPct + segments.pendPct}%, #ef4444 ${segments.appPct + segments.pendPct}% 100%)`,
+                    backgroundImage: `conic-gradient(#10b981 0% ${segments.appPct}%, #f59e0b ${segments.appPct}% ${segments.appPct + segments.pendPct}%, #ef4444 ${segments.appPct + segments.pendPct}% 100%)`
+                  } as any)
+                : {
+                    borderWidth: 8,
+                    borderColor: '#10b981',
+                    borderTopColor: '#10b981',
+                    borderRightColor: segments.pendPct > 0 ? '#f59e0b' : '#10b981',
+                    borderBottomColor: segments.rejPct > 0 ? '#ef4444' : '#10b981',
+                    borderLeftColor: '#10b981',
+                    backgroundColor: '#ffffff'
+                  }
+            ]}
+          >
+            <View style={[styles.donutHole, { backgroundColor: '#ffffff', width: 64, height: 64, borderRadius: 32 }]}>
+              <Text style={[styles.donutNumber, { color: '#0f172a', fontSize: 20 }]}>{total}</Text>
+              <Text style={[styles.donutUnitLabel, { color: accentColor, fontSize: 7.5 }]}>{unitLabel}</Text>
+            </View>
+          </View>
+
+          <View style={{ flex: 1, minWidth: 150, gap: 6 }}>
+            <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9', height: 8 }]}>
+              {segments.appPct > 0 && (
+                <View style={[styles.distributionBarSegment, { width: `${segments.appPct}%`, backgroundColor: '#10b981' }]} />
+              )}
+              {segments.pendPct > 0 && (
+                <View style={[styles.distributionBarSegment, { width: `${segments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
+              )}
+              {segments.rejPct > 0 && (
+                <View style={[styles.distributionBarSegment, { width: `${segments.rejPct}%`, backgroundColor: '#ef4444' }]} />
+              )}
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' }}>
+              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#047857' }}>{segments.appPct}% {approvedLabel}</Text>
+              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#b45309' }}>{segments.pendPct}% Pending</Text>
+              <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#b91c1c' }}>{segments.rejPct}% Rejected</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {filterTiles.map((tile) => {
+            const isSelected = activeFilter === tile.key;
+            return (
+              <TouchableOpacity
+                key={tile.key}
+                activeOpacity={0.8}
+                onPress={() => onSelectFilter(tile.key)}
+                style={{
+                  flexGrow: 1,
+                  flexShrink: 0,
+                  flexBasis: '46%',
+                  minWidth: 0,
+                  backgroundColor: tile.bg,
+                  borderRadius: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 9,
+                  borderWidth: isSelected ? 2 : 1,
+                  borderColor: isSelected ? tile.border : '#e2e8f0',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 6
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tile.dotColor, flexShrink: 0 }} />
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: tile.textColor, flexShrink: 1 }} numberOfLines={1}>
+                    {tile.label}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 15, fontWeight: '900', color: tile.textColor }}>{tile.count}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+    );
+  };
+
   return (
     <View style={styles.rootContainer}>
       {/* ─────────────────────────────────────────────────────────────
@@ -3960,8 +4143,25 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               ───────────────────────────────────────────────────────────── */}
             {activeTab === 'scorers' && (
               <View>
-                {/* TOP TWO SIDE-BY-SIDE HIGHLIGHT CARDS */}
-                <View style={[styles.highlightCardsRow, { flexDirection: isDesktop ? 'row' : 'column' }]}>
+                {/* MOBILE: SINGLE INTERACTIVE SUMMARY DIAGRAM (TAPPING FILTERS LIST BELOW) */}
+                {!isDesktop ? (
+                  renderMobileInteractiveSummaryDiagram({
+                    title: 'Scorer Status Distribution',
+                    accentColor: '#4338ca',
+                    accentSoftBg: '#eef2ff',
+                    unitLabel: 'SCORERS',
+                    total: scorerTotal,
+                    approved: scorerApproved,
+                    pending: scorerPending,
+                    rejected: scorerRejected,
+                    segments: scorerSegments,
+                    approvedLabel: 'Authorized',
+                    activeFilter: scorerFilter,
+                    onSelectFilter: (next) => setScorerFilter(next)
+                  })
+                ) : (
+                /* TOP TWO SIDE-BY-SIDE HIGHLIGHT CARDS (DESKTOP) */
+                <View style={[styles.highlightCardsRow, { flexDirection: 'row' }]}>
                   {/* Left Card: Scorer Management Stats (Royal Violet & Indigo Themed Modern White Card) */}
                   <View style={styles.scorerStatCard}>
                     <View style={styles.statCardHeader}>
@@ -4091,6 +4291,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   </View>
                 </View>
+                )}
 
                 {/* Dynamic Live Scorer Status Strip */}
                 <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f5f3ff', borderColor: '#ddd6fe' }]}>
@@ -4336,8 +4537,25 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               ───────────────────────────────────────────────────────────── */}
             {activeTab === 'umpires' && (
               <View>
-                {/* TOP TWO SIDE-BY-SIDE HIGHLIGHT CARDS */}
-                <View style={[styles.highlightCardsRow, { flexDirection: isDesktop ? 'row' : 'column' }]}>
+                {/* MOBILE: SINGLE INTERACTIVE SUMMARY DIAGRAM (TAPPING FILTERS LIST BELOW) */}
+                {!isDesktop ? (
+                  renderMobileInteractiveSummaryDiagram({
+                    title: 'Umpire Status Distribution',
+                    accentColor: '#0284c7',
+                    accentSoftBg: '#f0f9ff',
+                    unitLabel: 'UMPIRES',
+                    total: umpireTotal,
+                    approved: umpireApproved,
+                    pending: umpirePending,
+                    rejected: umpireRejected,
+                    segments: umpireSegments,
+                    approvedLabel: 'Authorized',
+                    activeFilter: umpireFilter,
+                    onSelectFilter: (next) => setUmpireFilter(next)
+                  })
+                ) : (
+                /* TOP TWO SIDE-BY-SIDE HIGHLIGHT CARDS (DESKTOP) */
+                <View style={[styles.highlightCardsRow, { flexDirection: 'row' }]}>
                   {/* Left Card: Umpire Management Stats (Ocean Cyan & Sapphire Blue Modern White Card) */}
                   <View style={styles.umpireStatCard}>
                     <View style={styles.statCardHeader}>
@@ -4467,6 +4685,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   </View>
                 </View>
+                )}
 
                 {/* Dynamic Live Umpire Status Strip */}
                 <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
@@ -4803,8 +5022,25 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </TouchableOpacity>
                 </View>
 
-                {/* TOP TWO SIDE-BY-SIDE HIGHLIGHT CARDS FOR TEAMS */}
-                <View style={[styles.highlightCardsRow, { flexDirection: isDesktop ? 'row' : 'column' }]}>
+                {/* MOBILE: SINGLE INTERACTIVE SUMMARY DIAGRAM (TAPPING FILTERS LIST BELOW) */}
+                {!isDesktop ? (
+                  renderMobileInteractiveSummaryDiagram({
+                    title: 'Team Status Distribution',
+                    accentColor: '#047857',
+                    accentSoftBg: '#eff6ff',
+                    unitLabel: 'CLUBS',
+                    total: teamTotal,
+                    approved: teamApproved,
+                    pending: teamPending,
+                    rejected: teamRejected,
+                    segments: teamSegments,
+                    approvedLabel: 'Approved',
+                    activeFilter: teamFilter,
+                    onSelectFilter: (next) => setTeamFilter(next)
+                  })
+                ) : (
+                /* TOP TWO SIDE-BY-SIDE HIGHLIGHT CARDS FOR TEAMS (DESKTOP) */
+                <View style={[styles.highlightCardsRow, { flexDirection: 'row' }]}>
                   {/* Left Card: Team Registrations Stats (Emerald & Athletic Gold Themed Modern White Card) */}
                   <View style={[styles.teamStatCard, !isDesktop && { width: '100%', minWidth: 0, padding: 14 }]}>
                     {/* 4 Colored Pill Rows */}
@@ -4914,6 +5150,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   </View>
                 </View>
+                )}
 
                 {/* TEAMS TOOLBAR */}
                 <View
