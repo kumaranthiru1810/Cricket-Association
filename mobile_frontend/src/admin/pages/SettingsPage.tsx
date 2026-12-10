@@ -870,11 +870,36 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     );
   });
 
+  const LETTER_ONLY_CATEGORIES = new Set([
+    'taluk_jurisdiction',
+    'playing_role',
+    'batting_style',
+    'bowling_style',
+    'state',
+    'district'
+  ]);
+
+  const validateOptionName = (rawName: string, categoryKey: string, singularLabel?: string): string | null => {
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed) {
+      return 'Please enter a valid option name.';
+    }
+    if (LETTER_ONLY_CATEGORIES.has(categoryKey)) {
+      if (!/^[A-Za-z\s.'-]+$/.test(trimmed)) {
+        return `${singularLabel || 'Option'} Name must contain only letters (numbers and symbols are not allowed).`;
+      }
+    } else if (!/[A-Za-z]/.test(trimmed)) {
+      return `${singularLabel || 'Option'} Name must contain letters (cannot be only numbers).`;
+    }
+    return null;
+  };
+
   // Handle Add Item Submit - Stores strictly in database
   const handleAddItem = async () => {
     const trimmedName = newName.trim();
-    if (!trimmedName) {
-      setFormError('Please enter a valid option name.');
+    const validationErr = validateOptionName(trimmedName, activeTab, activeCategoryDef?.singular);
+    if (validationErr) {
+      setFormError(validationErr);
       return;
     }
     setIsSubmitting(true);
@@ -958,8 +983,13 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
   const handleUpdateItem = async () => {
     if (!editingItem) return;
     const trimmedName = editName.trim();
-    if (!trimmedName) {
-      setEditFormError('Please enter a valid option name.');
+    const validationErr = validateOptionName(
+      trimmedName,
+      editingItem.category || activeTab,
+      activeCategoryDef?.singular
+    );
+    if (validationErr) {
+      setEditFormError(validationErr);
       return;
     }
 
@@ -3333,18 +3363,18 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         onRequestClose={() => setShowAddModal(false)}
       >
         <View style={[styles.modalOverlay, isMobile && { padding: 12 }]}>
-          <View style={[styles.modalCard, isMobile && { maxHeight: '92%' }]}>
+          <View style={[styles.modalCard, isMobile && { maxWidth: Math.max(280, width - 24), maxHeight: '92%' }]}>
             {/* Modal Header */}
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
+            <View style={[styles.modalHeader, isMobile && { paddingHorizontal: 14, paddingVertical: 12 }]}>
+              <View style={[styles.modalHeaderLeft, { flex: 1, minWidth: 0 }]}>
                 {renderCategoryIcon(activeCategoryDef, 20, '#d97706')}
-                <Text style={styles.modalTitle}>
+                <Text style={[styles.modalTitle, { flexShrink: 1 }]} numberOfLines={2}>
                   Add New {activeCategoryDef?.singular || 'Item'}
                 </Text>
               </View>
               <TouchableOpacity
                 onPress={() => setShowAddModal(false)}
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { flexShrink: 0 }]}
                 disabled={isSubmitting}
               >
                 <CloseIcon size={18} color="#64748b" />
@@ -3373,13 +3403,20 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     {activeCategoryDef?.singular || 'Item'} Name <Text style={styles.reqStar}>*</Text>
                   </Text>
                   <TextInput
-                    style={styles.modalInput}
+                    style={[
+                      styles.modalInput,
+                      newName.trim().length > 0 && validateOptionName(newName, activeTab, activeCategoryDef?.singular) && { borderColor: '#dc2626' }
+                    ]}
                     placeholder={activeCategoryDef?.placeholder || 'Enter option name'}
                     placeholderTextColor="#94a3b8"
                     value={newName}
                     onChangeText={text => {
                       setNewName(text);
-                      if (formError) setFormError(null);
+                      if (text.trim().length > 0) {
+                        setFormError(validateOptionName(text, activeTab, activeCategoryDef?.singular));
+                      } else if (formError) {
+                        setFormError(null);
+                      }
                     }}
                     autoFocus
                   />
@@ -3453,17 +3490,17 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         }}
       >
         <View style={[styles.modalOverlay, isMobile && { padding: 12 }]}>
-          <View style={[styles.modalCard, isMobile && { maxHeight: '92%' }]}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
+          <View style={[styles.modalCard, isMobile && { maxWidth: Math.max(280, width - 24), maxHeight: '92%' }]}>
+            <View style={[styles.modalHeader, isMobile && { paddingHorizontal: 14, paddingVertical: 12 }]}>
+              <View style={[styles.modalHeaderLeft, { flex: 1, minWidth: 0 }]}>
                 {renderCategoryIcon(activeCategoryDef, 20, '#0284c7')}
-                <Text style={styles.modalTitle}>
+                <Text style={[styles.modalTitle, { flexShrink: 1 }]} numberOfLines={2}>
                   Edit {activeCategoryDef?.singular || 'Item'}
                 </Text>
               </View>
               <TouchableOpacity
                 onPress={() => setEditingItem(null)}
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { flexShrink: 0 }]}
                 disabled={isUpdating}
               >
                 <CloseIcon size={18} color="#64748b" />
@@ -3491,13 +3528,20 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     {activeCategoryDef?.singular || 'Item'} Name <Text style={styles.reqStar}>*</Text>
                   </Text>
                   <TextInput
-                    style={styles.modalInput}
+                    style={[
+                      styles.modalInput,
+                      editName.trim().length > 0 && validateOptionName(editName, editingItem?.category || activeTab, activeCategoryDef?.singular) && { borderColor: '#dc2626' }
+                    ]}
                     placeholder={activeCategoryDef?.placeholder || 'Enter option name'}
                     placeholderTextColor="#94a3b8"
                     value={editName}
                     onChangeText={text => {
                       setEditName(text);
-                      if (editFormError) setEditFormError(null);
+                      if (text.trim().length > 0) {
+                        setEditFormError(validateOptionName(text, editingItem?.category || activeTab, activeCategoryDef?.singular));
+                      } else if (editFormError) {
+                        setEditFormError(null);
+                      }
                     }}
                     autoFocus
                   />
@@ -4121,7 +4165,9 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: '100%',
+    minWidth: 0,
     maxWidth: 480,
+    alignSelf: 'center',
     backgroundColor: '#ffffff',
     borderRadius: 14,
     borderWidth: 1,
@@ -4137,6 +4183,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
@@ -4208,6 +4255,7 @@ const styles = StyleSheet.create({
   },
   modalFooter: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 10,
