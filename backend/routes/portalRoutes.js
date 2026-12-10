@@ -558,17 +558,27 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       });
     }
     const bowlerInnsCountMap = {};
+    const bowlerBestMap = {};
     if (Array.isArray(inningsBowlers)) {
       inningsBowlers.forEach(ibw => {
         if (!ibw.player_id) return;
-        if ((ibw.overs || 0) > 0 || (ibw.balls || 0) > 0 || (ibw.wickets || 0) > 0) {
+        const w = Number(ibw.wickets || 0);
+        const r = Number(ibw.runs_conceded ?? ibw.runs ?? 0);
+        if ((ibw.overs || 0) > 0 || (ibw.balls || 0) > 0 || w > 0) {
           bowlerInnsCountMap[ibw.player_id] = (bowlerInnsCountMap[ibw.player_id] || 0) + 1;
+        }
+        if (w > 0) {
+          const prevBest = bowlerBestMap[ibw.player_id];
+          if (!prevBest || w > prevBest.w || (w === prevBest.w && r < prevBest.r)) {
+            bowlerBestMap[ibw.player_id] = { w, r };
+          }
         }
       });
     }
 
-    // Top Batting Leaders (full list for team/player filtering)
+    // Top Batting Leaders (full list for team/player filtering — only players with recorded batting activity)
     const topBatsmen = [...players]
+      .filter(p => (p.stats?.runs || 0) > 0 || (batterInnsCountMap[p.id] || p.stats?.innings || 0) > 0)
       .sort((a, b) => (b.stats?.runs || 0) - (a.stats?.runs || 0))
       .map((p, idx) => {
         const photo = resolvePlayerPhoto(p);
@@ -600,8 +610,9 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         };
       });
 
-    // Top Bowling Leaders (full list for team/player filtering)
+    // Top Bowling Leaders (full list for team/player filtering — only players with recorded bowling activity)
     const topBowlers = [...players]
+      .filter(p => (p.stats?.wickets || 0) > 0 || (p.stats?.overs || 0) > 0)
       .sort((a, b) => (b.stats?.wickets || 0) - (a.stats?.wickets || 0))
       .map((p, idx) => {
         const photo = resolvePlayerPhoto(p);
@@ -618,10 +629,11 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           team: teamMap[p.team_id]?.name || 'District Club',
           teamShort: teamMap[p.team_id]?.short_name || 'VND',
           mat: teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0,
+          inns: bowlerInnsCountMap[p.id] ?? p.stats?.innings ?? (teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0),
           wickets,
           overs,
           runs: runsConceded,
-          best: p.stats?.best || `${wickets}/0`,
+          best: p.stats?.best || (bowlerBestMap[p.id] ? `${bowlerBestMap[p.id].w}/${bowlerBestMap[p.id].r}` : '—'),
           threeW: p.stats?.three_wickets || 0,
           fiveW: p.stats?.five_wickets || 0,
           economy: overs ? (runsConceded / overs).toFixed(2) : '0.00'
@@ -652,8 +664,9 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         form: (t.stats?.won || 0) >= 4 ? ['W', 'W', 'W', 'L'] : (t.stats?.won || 0) >= 3 ? ['W', 'W', 'L', 'W'] : ['L', 'W', 'L', 'L']
       }));
 
-    // Top Dismissal Leaders (full list for team/player filtering)
+    // Top Dismissal Leaders (full list for team/player filtering — only players with recorded dismissals)
     const topFielders = [...players]
+      .filter(p => ((p.stats?.catches || 0) + (p.stats?.stumpings || 0) + (p.stats?.run_outs || 0)) > 0)
       .sort((a, b) => ((b.stats?.catches || 0) + (b.stats?.stumpings || 0) + (b.stats?.run_outs || 0)) - ((a.stats?.catches || 0) + (a.stats?.stumpings || 0) + (a.stats?.run_outs || 0)))
       .map((p, idx) => {
         const photo = p.photo || p.image_path || userPhotoMap[(p.email || '').toLowerCase().trim()] || null;

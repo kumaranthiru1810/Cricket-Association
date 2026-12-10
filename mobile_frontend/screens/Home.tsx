@@ -464,49 +464,42 @@ export default function HomeScreen() {
 
     const posKeyMap: Record<string, string> = {
       standings: 'pointsTable',
+      tournaments: 'matchCentre',
       playerRatings: 'stats',
       clubs: 'about',
       rules: 'about',
       heritage: 'about',
+      academy: 'about',
+      committee: 'about',
+      grounds: 'about',
       contactUs: 'contact',
       secretariat: 'contact',
     };
     const resolvedKey = posKeyMap[secName] || secName;
 
-    // 1. First attempt: Use measured React Native layout position
-    const recordedY = sectionPositions[resolvedKey] ?? sectionPositions[secName];
-    if (typeof recordedY === 'number' && recordedY > 0) {
-      try {
-        mainScrollRef.current?.scrollTo({ y: Math.max(0, recordedY - 10), animated: true });
-      } catch (_e) {}
-    }
-
-    // 2. On Web: ensure DOM scroll happens smoothly on the actual scrollable container
+    // On Web: use DOM element lookup after mobile menu closes so layout shifts don't misalign scroll
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const idMap: Record<string, string> = {
         matchCentre: 'cfvd-section-match-centre',
         pointsTable: 'cfvd-section-points-table',
         standings: 'cfvd-section-points-table',
-        tournaments: 'cfvd-section-tournaments',
+        tournaments: 'cfvd-section-match-centre',
         stats: 'cfvd-section-stats',
         playerRatings: 'cfvd-section-stats',
         players: 'cfvd-section-players',
         about: 'cfvd-section-about',
-        grounds: 'cfvd-section-grounds',
+        academy: 'cfvd-section-about',
+        committee: 'cfvd-section-about',
+        grounds: 'cfvd-section-about',
         news: 'cfvd-section-news',
         contact: 'cfvd-section-contact',
       };
 
       const targetId = idMap[secName] || idMap[resolvedKey] || secName;
-      const el = document.getElementById(targetId);
+      setTimeout(() => {
+        const el = document.getElementById(targetId);
+        if (!el) return;
 
-      if (el) {
-        // Native browser scrollIntoView respects scrollMarginTop
-        try {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } catch (_err) {}
-
-        // Find scrollable ancestor element (ScrollView in web)
         let scrollParent: HTMLElement | null = null;
         let curr: HTMLElement | null = el.parentElement;
         while (curr && curr !== document.body && curr !== document.documentElement) {
@@ -527,22 +520,23 @@ export default function HomeScreen() {
           const scrollRect = scrollNode.getBoundingClientRect();
           const elRect = el.getBoundingClientRect();
           const computedTargetY = scrollNode.scrollTop + (elRect.top - scrollRect.top);
-          scrollNode.scrollTo({ top: Math.max(0, computedTargetY - 15), behavior: 'smooth' });
+          scrollNode.scrollTo({ top: Math.max(0, computedTargetY - 12), behavior: 'smooth' });
           return;
         }
 
-        // Window scroll fallback
-        if (typeof window !== 'undefined' && document.documentElement.scrollHeight > window.innerHeight) {
-          const winTargetY = window.scrollY + el.getBoundingClientRect().top - 95;
-          window.scrollTo({ top: Math.max(0, winTargetY), behavior: 'smooth' });
-        }
-        return;
-      }
+        try {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (_err) {}
+      }, 60);
+      return;
     }
 
-    // 3. Fallback for native mobile
-    if (typeof recordedY === 'number') {
-      mainScrollRef.current?.scrollTo({ y: Math.max(0, recordedY - 10), animated: true });
+    // Native (iOS / Android): Use measured React Native layout position
+    const recordedY = sectionPositions[resolvedKey] ?? sectionPositions[secName];
+    if (typeof recordedY === 'number' && recordedY > 0) {
+      try {
+        mainScrollRef.current?.scrollTo({ y: Math.max(0, recordedY - 10), animated: true });
+      } catch (_e) {}
     }
   };
 
@@ -573,7 +567,7 @@ export default function HomeScreen() {
   const [perfSearchQuery, setPerfSearchQuery] = useState<string>('');
   const [activeDropdown, setActiveDropdown] = useState<{
     title: string;
-    options: { id: string; label: string }[];
+    options: { id: string; label: string; hasRecord?: boolean; count?: number }[];
     selectedId: string;
     onSelect: (id: string) => void;
   } | null>(null);
@@ -583,7 +577,7 @@ export default function HomeScreen() {
   const renderSelectBox = (
     prefix: string,
     selectedId: string,
-    options: { id: string; label: string }[],
+    options: { id: string; label: string; hasRecord?: boolean; count?: number }[],
     onSelect: (id: string) => void,
     minW = 160
   ) => {
@@ -1133,7 +1127,7 @@ export default function HomeScreen() {
     };
   };
 
-  const filteredPlayers = allDisplayPlayers
+  const sortedFilteredPlayers = allDisplayPlayers
     .filter(p => {
       const hs = parseInt(p.stats?.hs || '0', 10);
       const hundreds = p.stats?.hundreds || 0;
@@ -1168,6 +1162,19 @@ export default function HomeScreen() {
       if (kb.primary !== ka.primary) return kb.primary - ka.primary;
       return kb.secondary - ka.secondary;
     });
+
+  // In "All Records" view, avoid showing duplicate cards for the same player & identical score (e.g. 5 Wkts 10/0 + Best Bowler 10/0)
+  const filteredPlayers = playerFilter === 'all'
+    ? sortedFilteredPlayers.filter((p, idx, arr) => {
+        const pidKey = String(p.playerId || p.name || '').trim().toLowerCase();
+        const scoreKey = String(p.milestoneScore || '').trim().toLowerCase();
+        if (!pidKey || !scoreKey) return true;
+        return arr.findIndex(other =>
+          String(other.playerId || other.name || '').trim().toLowerCase() === pidKey &&
+          String(other.milestoneScore || '').trim().toLowerCase() === scoreKey
+        ) === idx;
+      })
+    : sortedFilteredPlayers;
 
   return (
     <View style={styles.rootContainer}>
@@ -1418,7 +1425,7 @@ export default function HomeScreen() {
         }}
       >
         {/* ─── 1. PRESTIGIOUS ATHLETIC HERO SECTION ──────────────── */}
-        <View style={styles.oasoHeroSection}>
+        <View style={[styles.oasoHeroSection, isMobile && { paddingTop: 18, paddingBottom: 32 }]}>
           <LinearGradient
             colors={[PORTAL_COLORS.surface, PORTAL_COLORS.pageBg]}
             start={{ x: 0, y: 0 }}
@@ -1431,9 +1438,9 @@ export default function HomeScreen() {
             <View style={[
               styles.oasoOverlineBadge,
               { backgroundColor: PORTAL_COLORS.yellowSoft, borderColor: PORTAL_COLORS.border, alignSelf: isMobile ? 'center' : 'flex-start', maxWidth: '100%' },
-              isMobile && { justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8, gap: 6 }
+              isMobile && { justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 7, marginBottom: 12, gap: 6 }
             ]}>
-              <View style={[styles.oasoPulseGoldDot, { backgroundColor: PORTAL_COLORS.yellow, flexShrink: 0 }]} />
+              <View style={[styles.oasoPulseGoldDot, { backgroundColor: PORTAL_COLORS.yellow, flexShrink: 0 }, isMobile && { width: 8, height: 8 }]} />
               <Text
                 numberOfLines={1}
                 adjustsFontSizeToFit
@@ -1441,10 +1448,10 @@ export default function HomeScreen() {
                   styles.oasoOverlineText,
                   { color: PORTAL_COLORS.yellowDarkText, fontFamily: PORTAL_FONTS.heading, fontWeight: '900', flexShrink: 1 },
                   Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any),
-                  isTablet && { fontSize: 19, lineHeight: 24, letterSpacing: 0.9 },
-                  isMobile && { textAlign: 'center', fontSize: 14, lineHeight: 20, letterSpacing: 0.6 },
-                  isSmallMobile && { fontSize: 11.5, lineHeight: 16, letterSpacing: 0.4 },
-                  isTinyMobile && { fontSize: 10, lineHeight: 15, letterSpacing: 0.3 },
+                  isTablet && { fontSize: 21, lineHeight: 26, letterSpacing: 0.9 },
+                  isMobile && { textAlign: 'center', fontSize: 15, lineHeight: 20, letterSpacing: 0.4 },
+                  isSmallMobile && { fontSize: 13, lineHeight: 18, letterSpacing: 0.25 },
+                  isTinyMobile && { fontSize: 11.5, lineHeight: 16, letterSpacing: 0.15 },
                 ]}
               >
                 CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT
@@ -2772,7 +2779,7 @@ export default function HomeScreen() {
                                       <Text style={{ fontSize: 11, color: '#0284c7', fontWeight: '800' }}>NRR: {pNrr}</Text>
                                     </View>
                                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
-                                      <Text style={{ fontSize: 11, color: '#475569', fontWeight: '700' }}>FORM:</Text>
+                                      <Text style={{ fontSize: 11, color: '#475569', fontWeight: '700' }}>RESULTS:</Text>
                                       {renderFormBadges(recentForm, true)}
                                     </View>
                                   </View>
@@ -2798,7 +2805,7 @@ export default function HomeScreen() {
                                     <Text style={[styles.tableTh, { flex: 0.85, minWidth: 68, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
                                     <Text style={[styles.tableTh, { flex: 0.7, minWidth: 56, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
                                     <Text style={[styles.tableTh, { flex: 0.6, minWidth: 48, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>PTS</Text>
-                                    <Text style={[styles.tableTh, { flex: 1.25, minWidth: 124, textAlign: 'center', color: '#ffffff' }]}>FORM</Text>
+                                    <Text style={[styles.tableTh, { flex: 1.25, minWidth: 124, textAlign: 'center', color: '#ffffff' }]}>RESULTS</Text>
                                   </View>
 
                                   {grp.rows.map((row: any, idx: number) => {
@@ -2998,8 +3005,10 @@ export default function HomeScreen() {
               const safeRatingsPage = 1;
               const paginatedRatings: any[] = [];
 
-              // 2. Batting Pagination Data
-              const fullBattingList = (portalTopBatsmen.length > 0 ? portalTopBatsmen : PERF_DATA.batting).filter(matchesPerfQuery);
+              // 2. Batting Pagination Data (exclude 0-data players)
+              const fullBattingList = (portalTopBatsmen.length > 0 ? portalTopBatsmen : PERF_DATA.batting)
+                .filter((p: any) => (p.runs || 0) > 0 || (p.inns || 0) > 0)
+                .filter(matchesPerfQuery);
               const totalBattingPages = Math.ceil(fullBattingList.length / PERF_PER_PAGE) || 1;
               const safeBattingPage = Math.min(perfBattingPage, totalBattingPages);
               const paginatedBatting = fullBattingList.slice(
@@ -3007,8 +3016,10 @@ export default function HomeScreen() {
                 safeBattingPage * PERF_PER_PAGE
               );
 
-              // 3. Bowling Pagination Data
-              const fullBowlingList = (portalTopBowlers.length > 0 ? portalTopBowlers : PERF_DATA.bowling).filter(matchesPerfQuery);
+              // 3. Bowling Pagination Data (exclude 0-data players)
+              const fullBowlingList = (portalTopBowlers.length > 0 ? portalTopBowlers : PERF_DATA.bowling)
+                .filter((p: any) => (p.wickets || 0) > 0 || Number(p.overs || 0) > 0)
+                .filter(matchesPerfQuery);
               const totalBowlingPages = Math.ceil(fullBowlingList.length / PERF_PER_PAGE) || 1;
               const safeBowlingPage = Math.min(perfBowlingPage, totalBowlingPages);
               const paginatedBowling = fullBowlingList.slice(
@@ -3016,8 +3027,10 @@ export default function HomeScreen() {
                 safeBowlingPage * PERF_PER_PAGE
               );
 
-              // 4. Fielding Pagination Data
-              const fullFieldingList = (portalTopFielders.length > 0 ? portalTopFielders : PERF_DATA.fielding).filter(matchesPerfQuery);
+              // 4. Fielding Pagination Data (exclude 0-data players)
+              const fullFieldingList = (portalTopFielders.length > 0 ? portalTopFielders : PERF_DATA.fielding)
+                .filter((p: any) => ((p.catches || 0) + (p.stumpings || 0) + (p.runOuts || 0) + (p.dismissals || 0)) > 0)
+                .filter(matchesPerfQuery);
               const totalFieldingPages = Math.ceil(fullFieldingList.length / PERF_PER_PAGE) || 1;
               const safeFieldingPage = Math.min(perfFieldingPage, totalFieldingPages);
               const paginatedFielding = fullFieldingList.slice(
@@ -3109,7 +3122,15 @@ export default function HomeScreen() {
                       )}
 
                       {perfTab === 'batting' && (
-                        paginatedBatting.map((p: any, idx: number) => {
+                        paginatedBatting.length === 0 ? (
+                          <View style={{ padding: 24, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                            <Ionicons name="bar-chart-outline" size={26} color="#94a3b8" style={{ marginBottom: 6 }} />
+                            <Text style={{ color: '#0f172a', fontWeight: '700', fontSize: 13 }}>No Batting Records Found</Text>
+                            <Text style={{ color: '#64748b', fontSize: 11.5, textAlign: 'center', marginTop: 3 }}>
+                              No recorded batting performances match the selected filter.
+                            </Text>
+                          </View>
+                        ) : paginatedBatting.map((p: any, idx: number) => {
                           const globalIdx = (safeBattingPage - 1) * PERF_PER_PAGE + idx;
                           const rank = p.stand || (globalIdx + 1);
                           return (
@@ -3143,15 +3164,15 @@ export default function HomeScreen() {
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>HS</Text>
-                                  <Text style={[styles.mobileStatVal, { color: '#b45309', fontWeight: '800' }]}>{p.hs || (p.runs ? p.runs + '*' : '50*')}</Text>
+                                  <Text style={[styles.mobileStatVal, { color: '#b45309', fontWeight: '800' }]}>{p.hs ?? p.runs ?? 0}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>AVG</Text>
-                                  <Text style={styles.mobileStatVal}>{p.average || p.avg || '35.0'}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.average || p.avg || '0.0'}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>SR</Text>
-                                  <Text style={styles.mobileStatVal}>{p.strikeRate || p.sr || '135.0'}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.strikeRate || p.sr || '0.0'}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>50/100</Text>
@@ -3164,7 +3185,15 @@ export default function HomeScreen() {
                       )}
 
                       {perfTab === 'bowling' && (
-                        paginatedBowling.map((p: any, idx: number) => {
+                        paginatedBowling.length === 0 ? (
+                          <View style={{ padding: 24, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                            <Ionicons name="bar-chart-outline" size={26} color="#94a3b8" style={{ marginBottom: 6 }} />
+                            <Text style={{ color: '#0f172a', fontWeight: '700', fontSize: 13 }}>No Bowling Records Found</Text>
+                            <Text style={{ color: '#64748b', fontSize: 11.5, textAlign: 'center', marginTop: 3 }}>
+                              No recorded bowling performances match the selected filter.
+                            </Text>
+                          </View>
+                        ) : paginatedBowling.map((p: any, idx: number) => {
                           const globalIdx = (safeBowlingPage - 1) * PERF_PER_PAGE + idx;
                           const rank = p.stand || (globalIdx + 1);
                           return (
@@ -3198,19 +3227,19 @@ export default function HomeScreen() {
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>OVERS</Text>
-                                  <Text style={styles.mobileStatVal}>{p.overs || '20.0'}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.overs ?? '0.0'}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>RUNS</Text>
-                                  <Text style={styles.mobileStatVal}>{p.runs_conceded || p.runs || 120}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.runs_conceded ?? p.runs ?? 0}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>ECON</Text>
-                                  <Text style={[styles.mobileStatVal, { color: '#0369a1', fontWeight: '700' }]}>{p.economy || p.econ || '6.50'}</Text>
+                                  <Text style={[styles.mobileStatVal, { color: '#0369a1', fontWeight: '700' }]}>{p.economy || p.econ || '0.00'}</Text>
                                 </View>
                                 <View style={styles.mobileStandingsStatItem}>
                                   <Text style={styles.mobileStatLabel}>3W / 5W</Text>
-                                  <Text style={styles.mobileStatVal}>{p.threeWkts ?? (p.wickets >= 3 ? 1 : 0)}/{p.fiveWkts ?? (p.wickets >= 5 ? 1 : 0)}</Text>
+                                  <Text style={styles.mobileStatVal}>{p.threeW ?? p.threeWkts ?? (p.wickets >= 3 ? 1 : 0)}/{p.fiveW ?? p.fiveWkts ?? (p.wickets >= 5 ? 1 : 0)}</Text>
                                 </View>
                               </View>
                             </View>
@@ -3219,7 +3248,15 @@ export default function HomeScreen() {
                       )}
 
                       {perfTab === 'fielding' && (
-                        paginatedFielding.map((p: any, idx: number) => {
+                        paginatedFielding.length === 0 ? (
+                          <View style={{ padding: 24, alignItems: 'center', backgroundColor: '#ffffff', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                            <Ionicons name="bar-chart-outline" size={26} color="#94a3b8" style={{ marginBottom: 6 }} />
+                            <Text style={{ color: '#0f172a', fontWeight: '700', fontSize: 13 }}>No Dismissal Records Found</Text>
+                            <Text style={{ color: '#64748b', fontSize: 11.5, textAlign: 'center', marginTop: 3 }}>
+                              No recorded fielding dismissals match the selected filter.
+                            </Text>
+                          </View>
+                        ) : paginatedFielding.map((p: any, idx: number) => {
                           const globalIdx = (safeFieldingPage - 1) * PERF_PER_PAGE + idx;
                           const rank = p.stand || (globalIdx + 1);
                           return (
@@ -3425,11 +3462,11 @@ export default function HomeScreen() {
                                     </View>
                                   </View>
                                   <Text style={[styles.tableTd, { flex: 1.2, minWidth: 105, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.mat || 5}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.mat ?? 0}</Text>
                                   <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center', fontWeight: '700', color: '#b45309' }]}>{p.hs || (p.runs ? p.runs + '*' : '50*')}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.average || p.avg || '35.0'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.strikeRate || p.sr || '135.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center', fontWeight: '700', color: '#b45309' }]}>{p.hs ?? p.runs ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.average || p.avg || '0.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.strikeRate || p.sr || '0.0'}</Text>
                                   <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
                                     {p.fifties ?? (p.runs >= 100 ? 1 : 0)}
                                   </Text>
@@ -3496,7 +3533,7 @@ export default function HomeScreen() {
                                   <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>{p.overs || '20.0'}</Text>
                                   <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>{p.runs_conceded ?? p.runs ?? 0}</Text>
                                   <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.economy || p.econ || '0.00'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 48, textAlign: 'center', fontWeight: '700', color: '#047857' }]}>{p.best || `${p.wickets || 0}/0`}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 48, textAlign: 'center', fontWeight: '700', color: '#047857' }]}>{p.best || '—'}</Text>
                                   <Text style={[styles.tableTd, { flex: 0.4, minWidth: 34, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
                                     {p.threeW ?? p.threeWkts ?? (p.wickets >= 3 ? 1 : 0)}
                                   </Text>
@@ -3681,26 +3718,48 @@ export default function HomeScreen() {
                   220
                 )}
 
-                {renderSelectBox(
-                  'Records',
-                  playerFilter,
-                  [
-                    { id: 'all', label: `All Records (${filteredPlayers.length})` },
-                    { id: 'century', label: "100's (Centuries)" },
-                    { id: 'five_wkts', label: '5 Wkts' },
-                    { id: 'top_scorer', label: 'Top Scorer' },
-                    { id: 'top_wicket_taker', label: 'Top Wicket-Taker' },
-                    { id: 'highest_sr', label: 'Highest S/R Batter' },
-                    { id: 'best_economy', label: 'Best Economy Bowler' },
-                    { id: 'highest_score', label: 'Highest Score Hitter' },
-                    { id: 'best_bowler', label: 'Best Bowler' }
-                  ],
-                  (id) => {
-                    setPlayerFilter(id);
-                    setMilestonePage(1);
-                  },
-                  220
-                )}
+                {(() => {
+                  const getCatCount = (catId: string) => {
+                    if (catId === 'all') return allDisplayPlayers.length;
+                    if (catId === 'century') {
+                      return allDisplayPlayers.filter(p =>
+                        p.milestoneType === 'century' ||
+                        (!p.milestoneType && ((p.stats?.hundreds || 0) > 0 || parseInt(p.stats?.hs || '0', 10) >= 100))
+                      ).length;
+                    }
+                    return allDisplayPlayers.filter(p => p.milestoneType === catId).length;
+                  };
+                  const recordCategories = [
+                    { id: 'all', baseLabel: `All Records (${allDisplayPlayers.length})` },
+                    { id: 'century', baseLabel: "100's (Centuries)" },
+                    { id: 'five_wkts', baseLabel: '5 Wkts' },
+                    { id: 'top_scorer', baseLabel: 'Top Scorer' },
+                    { id: 'top_wicket_taker', baseLabel: 'Top Wicket-Taker' },
+                    { id: 'highest_sr', baseLabel: 'Highest S/R Batter' },
+                    { id: 'best_economy', baseLabel: 'Best Economy Bowler' },
+                    { id: 'highest_score', baseLabel: 'Highest Score Hitter' },
+                    { id: 'best_bowler', baseLabel: 'Best Bowler' }
+                  ].map(item => {
+                    const cnt = getCatCount(item.id);
+                    return {
+                      id: item.id,
+                      label: item.baseLabel,
+                      hasRecord: cnt > 0,
+                      count: cnt,
+                    };
+                  });
+
+                  return renderSelectBox(
+                    'Records',
+                    playerFilter,
+                    recordCategories,
+                    (id) => {
+                      setPlayerFilter(id);
+                      setMilestonePage(1);
+                    },
+                    220
+                  );
+                })()}
               </View>
             </View>
 
@@ -5456,11 +5515,30 @@ export default function HomeScreen() {
                       <Text style={{
                         fontSize: 13,
                         fontWeight: isSelected ? '800' : '600',
-                        color: isSelected ? '#b45309' : '#1e293b',
+                        color: isSelected ? '#b45309' : (opt.count === 0 ? '#94a3b8' : '#1e293b'),
                         flex: 1
                       }}>
                         {opt.label}
                       </Text>
+                      {typeof opt.count === 'number' && (
+                        <View style={{
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 999,
+                          marginRight: isSelected ? 6 : 0,
+                          backgroundColor: opt.hasRecord ? '#dcfce7' : '#f1f5f9',
+                          borderWidth: 1,
+                          borderColor: opt.hasRecord ? '#86efac' : '#e2e8f0',
+                        }}>
+                          <Text style={{
+                            fontSize: 10.5,
+                            fontWeight: '800',
+                            color: opt.hasRecord ? '#15803d' : '#94a3b8',
+                          }}>
+                            {opt.hasRecord ? `✓ ${opt.count}` : '0'}
+                          </Text>
+                        </View>
+                      )}
                       {isSelected && <Ionicons name="checkmark-circle" size={17} color="#d97706" />}
                     </TouchableOpacity>
                   );
