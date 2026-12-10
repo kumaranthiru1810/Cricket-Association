@@ -33,7 +33,7 @@ import {
 export type UserRole = 'PLAYER' | 'TEAM' | 'SCORER' | 'UMPIRE';
 
 export const LOGIN_ROLES: { key: UserRole; label: string; icon: string; desc: string }[] = [
-  { key: 'PLAYER', label: 'Player', icon: '🏏', desc: 'District player profile & team credentials' },
+  // { key: 'PLAYER', label: 'Player', icon: '🏏', desc: 'District player profile & team credentials' },
   { key: 'TEAM', label: 'Team Manager', icon: '🛡️', desc: 'Club & institution management portal' },
   { key: 'SCORER', label: 'Scorer', icon: '📋', desc: 'Official match scorer accreditation' },
   { key: 'UMPIRE', label: 'Umpire', icon: '⚖️', desc: 'Official association umpire panel' }
@@ -52,7 +52,10 @@ export default function LoginScreen({ onExit }: LoginScreenProps = {}) {
     ? 16
     : Math.max(insets.top, StatusBar.currentHeight || 28) + 10;
 
-  const [activeRole, setActiveRole] = useState<UserRole>((params?.initialRole as UserRole) || 'PLAYER');
+  const initialRoleParam = params?.initialRole as UserRole | undefined;
+  const [activeRole, setActiveRole] = useState<UserRole>(
+    initialRoleParam && initialRoleParam !== 'PLAYER' ? initialRoleParam : 'TEAM'
+  );
 
   // Input States
   const [emailOrUser, setEmailOrUser] = useState('');

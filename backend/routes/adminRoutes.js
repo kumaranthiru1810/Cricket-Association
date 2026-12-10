@@ -2340,15 +2340,27 @@ router.get('/reports', async (req, res) => {
       return ymd.startsWith(normalizedParam);
     };
 
-    const [allTournaments, allMatches, allTeams] = await Promise.all([
+    const [allTournaments, allMatches, allTeams, allTeamRegs] = await Promise.all([
       db.models.Tournament.find({}).sort({ start_date: -1, created_at: -1 }).lean(),
       db.models.Match.find({}).sort({ match_date: -1, created_at: -1 }).lean(),
-      db.models.Team.find({}).select('id name short_name').lean()
+      db.models.Team.find({}).select('id team_id name team_name short_name').lean(),
+      db.models.TeamRegistration.find({}).select('id team_name short_name').lean()
     ]);
 
+    const isRawTeamId = (val) => /^(TM-|TEAM-|TREG-)/i.test(String(val || '').trim());
     const teamNameMap = {};
     (allTeams || []).forEach(t => {
-      if (t.id) teamNameMap[t.id] = t.name;
+      const resolved = t.name || t.team_name;
+      if (resolved && !isRawTeamId(resolved)) {
+        if (t.id) teamNameMap[t.id] = resolved;
+        if (t.team_id) teamNameMap[t.team_id] = resolved;
+      }
+    });
+    (allTeamRegs || []).forEach(tr => {
+      const resolved = tr.team_name || tr.name;
+      if (tr.id && resolved && !isRawTeamId(resolved) && !teamNameMap[tr.id]) {
+        teamNameMap[tr.id] = resolved;
+      }
     });
 
     const tourMap = {};
@@ -2358,7 +2370,13 @@ router.get('/reports', async (req, res) => {
     });
 
     const filteredMatches = (allMatches || []).filter(m => {
-      const candidates = [m.match_date, m.date, m.created_at];
+      if (m.is_bye) return false;
+      const aId = String(m.team_a_id || '').trim().toUpperCase();
+      const bId = String(m.team_b_id || '').trim().toUpperCase();
+      if (aId === 'BYE' || bId === 'BYE' || aId === 'TBD' || bId === 'TBD') return false;
+
+      const primaryDate = m.match_date || m.date || m.created_at;
+      const candidates = [primaryDate];
       const isPostponed = String(m.status || '').toUpperCase() === 'POSTPONED' || Boolean(m.postponement?.is_postponed);
       if (isPostponed) {
         candidates.push(
@@ -2398,7 +2416,14 @@ router.get('/reports', async (req, res) => {
     const reportTeamSet = new Set();
     const reportTournaments = filteredTournaments.map(t => {
       const tourTeams = Array.isArray(t.teams)
-        ? t.teams.map(tid => teamNameMap[tid] || (typeof tid === 'string' && !tid.startsWith('TM-') ? tid : '')).filter(Boolean)
+        ? t.teams
+            .map(tid => {
+              const key = typeof tid === 'object' && tid !== null ? (tid.id || tid.team_id || tid.name) : tid;
+              const mapped = teamNameMap[key];
+              if (mapped) return mapped;
+              return (typeof key === 'string' && !isRawTeamId(key)) ? key.trim() : '';
+            })
+            .filter(Boolean)
         : [];
       tourTeams.forEach(nm => reportTeamSet.add(nm));
       return {
@@ -2424,8 +2449,10 @@ router.get('/reports', async (req, res) => {
       const tr = (m.tournament_id && tourMap[m.tournament_id])
         || (m.tournament_name && tourMap[String(m.tournament_name).toLowerCase().trim()])
         || {};
-      const teamAName = m.team_a_name || teamNameMap[m.team_a_id] || m.team_a_id || 'Team A';
-      const teamBName = m.team_b_name || teamNameMap[m.team_b_id] || m.team_b_id || 'Team B';
+      const rawA = m.team_a_name && !isRawTeamId(m.team_a_name) ? m.team_a_name : '';
+      const rawB = m.team_b_name && !isRawTeamId(m.team_b_name) ? m.team_b_name : '';
+      const teamAName = teamNameMap[m.team_a_id] || rawA || m.team_a_id || 'Team A';
+      const teamBName = teamNameMap[m.team_b_id] || rawB || m.team_b_id || 'Team B';
       const st = String(m.status || 'SCHEDULED').toUpperCase();
 
       const pWin = Number(tr.points_win ?? 4);

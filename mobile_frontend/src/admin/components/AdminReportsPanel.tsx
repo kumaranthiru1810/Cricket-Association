@@ -323,20 +323,15 @@ export default function AdminReportsPanel() {
 
   const uniqueTeamNames: string[] = React.useMemo(() => {
     const set = new Set<string>();
-    (report?.teams || []).forEach((tName: any) => {
-      if (tName) set.add(String(tName).trim());
-    });
-    (tournaments || []).forEach((t: any) => {
-      (t.teams || []).forEach((tName: any) => {
-        if (tName) set.add(String(tName).trim());
-      });
-    });
+    const isRawId = (v: string) => /^(TM-|TEAM-|TREG-)/i.test(v);
     (matches || []).forEach((m: any) => {
-      if (m.team_a_name) set.add(String(m.team_a_name).trim());
-      if (m.team_b_name) set.add(String(m.team_b_name).trim());
+      const a = String(m.team_a_name || '').trim();
+      const b = String(m.team_b_name || '').trim();
+      if (a && !isRawId(a)) set.add(a);
+      if (b && !isRawId(b)) set.add(b);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [report, tournaments, matches]);
+  }, [matches]);
 
   const teamWiseGroups = React.useMemo(() => {
     const targetTeams = selectedTeamName === 'ALL' ? uniqueTeamNames : uniqueTeamNames.filter((t) => t === selectedTeamName);
@@ -368,7 +363,7 @@ export default function AdminReportsPanel() {
       return {
         teamName,
         matches: teamMatches,
-        total: teamMatches.length,
+        total: won + lost + other,
         won,
         lost,
         other

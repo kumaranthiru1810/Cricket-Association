@@ -1911,6 +1911,8 @@ router.post('/register-player', requireTeamAuth, async (req, res) => {
         jersey_number: nextJersey,
         batting_style: createdPlayer.battingStyle || 'Right-Handed Batsman',
         bowling_style: createdPlayer.bowlingStyle || 'None',
+        is_captain: Boolean(req.body?.isCaptain),
+        is_wicket_keeper: Boolean(req.body?.isWicketKeeper),
         status: 'ACTIVE',
         stats: { runs: 0, balls: 0, wickets: 0 }
       });
@@ -1938,6 +1940,8 @@ router.post('/register-player', requireTeamAuth, async (req, res) => {
           jersey_number: nextJersey,
           batting_style: createdPlayer.battingStyle || 'Right-Handed Batsman',
           bowling_style: createdPlayer.bowlingStyle || 'None',
+          is_captain: Boolean(req.body?.isCaptain),
+          is_wicket_keeper: Boolean(req.body?.isWicketKeeper),
           mobile: createdPlayer.mobile || '',
           photo: createdPlayer.photo || null,
           image_path: createdPlayer.photo || null,

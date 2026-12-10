@@ -612,7 +612,7 @@ export default function RegistrationScreen({
   const [pBowlerHand, setPBowlerHand] = useState<'RH' | 'LH' | ''>('');
   const [pBowlerType, setPBowlerType] = useState<'MEDIUM' | 'OFF_SPIN' | 'LEG_SPINNER' | 'ORTHODOX' | 'CHINAMAN' | ''>('');
   const [pIsWicketKeeper, setPIsWicketKeeper] = useState<boolean | null>(null);
-  const [pIsCaptain, setPIsCaptain] = useState<boolean>(false);
+  const [pIsCaptain, setPIsCaptain] = useState<boolean | null>(null);
   const [pTeamId, setPTeamId] = useState<string>(lockedTeamId || '');
   const [pAadhaarCardImage, setPAadhaarCardImage] = useState<string>('');
   const [pBonafideImage, setPBonafideImage] = useState<string>('');
@@ -1692,7 +1692,7 @@ export default function RegistrationScreen({
         bowlerHand: pBowlerHand,
         bowlerType: pBowlerType,
         isWicketKeeper: Boolean(pIsWicketKeeper),
-        isCaptain: pIsCaptain,
+        isCaptain: Boolean(pIsCaptain),
         aadhaarCardImage: pAadhaarCardImage || undefined,
         bonafideCertificateImage: pOccupationType === 'STUDYING' ? (pBonafideImage || undefined) : undefined,
         offerLetterImage: pOccupationType === 'WORKING' ? (pOfferLetterImage || undefined) : undefined,
@@ -3494,19 +3494,36 @@ export default function RegistrationScreen({
                         ))}
                       </View>
 
-                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>Wicket Keeper:</Text>
-                        {[true, false].map((wk) => (
-                          <TouchableOpacity
-                            key={String(wk)}
-                            onPress={() => setPIsWicketKeeper(pIsWicketKeeper === wk ? null : wk)}
-                            style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pIsWicketKeeper === wk ? '#0f2452' : '#cbd5e1', backgroundColor: pIsWicketKeeper === wk ? '#0f2452' : '#fff' }}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: '800', color: pIsWicketKeeper === wk ? '#facc15' : '#334155' }}>
-                              {wk ? 'YES' : 'NO'}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
+                      <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>Wicket Keeper:</Text>
+                          {[true, false].map((wk) => (
+                            <TouchableOpacity
+                              key={String(wk)}
+                              onPress={() => setPIsWicketKeeper(pIsWicketKeeper === wk ? null : wk)}
+                              style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pIsWicketKeeper === wk ? '#0f2452' : '#cbd5e1', backgroundColor: pIsWicketKeeper === wk ? '#0f2452' : '#fff' }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: pIsWicketKeeper === wk ? '#facc15' : '#334155' }}>
+                                {wk ? 'YES' : 'NO'}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+
+                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>Captain:</Text>
+                          {[true, false].map((cap) => (
+                            <TouchableOpacity
+                              key={`cap-${String(cap)}`}
+                              onPress={() => setPIsCaptain(pIsCaptain === cap ? null : cap)}
+                              style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pIsCaptain === cap ? '#0f2452' : '#cbd5e1', backgroundColor: pIsCaptain === cap ? '#0f2452' : '#fff' }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: pIsCaptain === cap ? '#facc15' : '#334155' }}>
+                                {cap ? 'YES' : 'NO'}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
                       </View>
                     </View>
 
