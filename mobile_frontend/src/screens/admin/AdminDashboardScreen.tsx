@@ -32,7 +32,8 @@ import {
   Alert,
   Animated,
   Easing,
-  Linking
+  Linking,
+  PanResponder
 } from 'react-native';
 import Svg, { Path, Circle, G, Text as SvgText } from 'react-native-svg';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -212,7 +213,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           setInquiriesUnreadCount(typeof res.unreadCount === 'number' ? res.unreadCount : 0);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     const token =
       Platform.OS === 'web' && typeof window !== 'undefined'
@@ -361,12 +362,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             prev.map(s =>
               s.scorerId === editingOfficialModal.id
                 ? {
-                    ...s,
-                    scorerName: editOfficialName.trim(),
-                    email: editOfficialEmail.trim().toLowerCase(),
-                    phone: editOfficialPhone.trim() || s.phone,
-                    ...(editOfficialPassword.trim() ? { plainPassword: editOfficialPassword.trim() } : {})
-                  }
+                  ...s,
+                  scorerName: editOfficialName.trim(),
+                  email: editOfficialEmail.trim().toLowerCase(),
+                  phone: editOfficialPhone.trim() || s.phone,
+                  ...(editOfficialPassword.trim() ? { plainPassword: editOfficialPassword.trim() } : {})
+                }
                 : s
             )
           );
@@ -375,12 +376,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             prev.map(u =>
               u.umpireId === editingOfficialModal.id
                 ? {
-                    ...u,
-                    umpireName: editOfficialName.trim(),
-                    email: editOfficialEmail.trim().toLowerCase(),
-                    phone: editOfficialPhone.trim() || u.phone,
-                    ...(editOfficialPassword.trim() ? { plainPassword: editOfficialPassword.trim() } : {})
-                  }
+                  ...u,
+                  umpireName: editOfficialName.trim(),
+                  email: editOfficialEmail.trim().toLowerCase(),
+                  phone: editOfficialPhone.trim() || u.phone,
+                  ...(editOfficialPassword.trim() ? { plainPassword: editOfficialPassword.trim() } : {})
+                }
                 : u
             )
           );
@@ -458,18 +459,18 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           prev.map(tm =>
             tm.teamId === editingTeamModal.teamId
               ? {
-                  ...tm,
-                  teamName: editTeamName.trim(),
-                  taluk: editTeamTaluk.trim() || tm.taluk,
-                  ...(editTeamSubmissionDate.trim() ? { registrationDate: editTeamSubmissionDate.trim() } : {}),
-                  ...(editTeamPassword.trim() ? { plainPassword: editTeamPassword.trim() } : {}),
-                  coach: {
-                    ...(tm.coach || {}),
-                    name: editCoachName.trim(),
-                    email: editCoachEmail.trim().toLowerCase(),
-                    phone: editCoachPhone.trim()
-                  }
+                ...tm,
+                teamName: editTeamName.trim(),
+                taluk: editTeamTaluk.trim() || tm.taluk,
+                ...(editTeamSubmissionDate.trim() ? { registrationDate: editTeamSubmissionDate.trim() } : {}),
+                ...(editTeamPassword.trim() ? { plainPassword: editTeamPassword.trim() } : {}),
+                coach: {
+                  ...(tm.coach || {}),
+                  name: editCoachName.trim(),
+                  email: editCoachEmail.trim().toLowerCase(),
+                  phone: editCoachPhone.trim()
                 }
+              }
               : tm
           )
         );
@@ -645,6 +646,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [matchTeamFilter, setMatchTeamFilter] = useState<string>('ALL');
   const [showMatchTournamentDropdown, setShowMatchTournamentDropdown] = useState<boolean>(false);
   const [showMatchTeamDropdown, setShowMatchTeamDropdown] = useState<boolean>(false);
+  const [matchTeamSearchQuery, setMatchTeamSearchQuery] = useState<string>('');
   const [showMatchReportModal, setShowMatchReportModal] = useState<boolean>(false);
   const [reportScorecardsMap, setReportScorecardsMap] = useState<Record<string, any>>({});
   const [isLoadingReportScorecards, setIsLoadingReportScorecards] = useState<boolean>(false);
@@ -1007,27 +1009,27 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         const mergeMember = (m: any, i: number) =>
           i === playerIndex
             ? {
-                ...m,
-                name: payload.name,
-                playerName: payload.name,
-                email: payload.email,
-                playerEmail: payload.email,
-                phone: payload.phone,
-                mobile: payload.phone,
-                aadhaar: payload.aadhaar,
-                jersey_number: payload.jerseyNumber,
-                jerseyNumber: payload.jerseyNumber,
-                role: payload.role,
-                batting_style: payload.battingStyle,
-                battingStyle: payload.battingStyle,
-                bowling_style: payload.bowlingStyle,
-                bowlingStyle: payload.bowlingStyle,
-                dob: payload.dob,
-                age_category: payload.ageCategory,
-                ageCategory: payload.ageCategory,
-                taluk: payload.taluk,
-                city: payload.city
-              }
+              ...m,
+              name: payload.name,
+              playerName: payload.name,
+              email: payload.email,
+              playerEmail: payload.email,
+              phone: payload.phone,
+              mobile: payload.phone,
+              aadhaar: payload.aadhaar,
+              jersey_number: payload.jerseyNumber,
+              jerseyNumber: payload.jerseyNumber,
+              role: payload.role,
+              batting_style: payload.battingStyle,
+              battingStyle: payload.battingStyle,
+              bowling_style: payload.bowlingStyle,
+              bowlingStyle: payload.bowlingStyle,
+              dob: payload.dob,
+              age_category: payload.ageCategory,
+              ageCategory: payload.ageCategory,
+              taluk: payload.taluk,
+              city: payload.city
+            }
             : m;
         setSelectedSquadModal((prev: any) =>
           prev ? { ...prev, members: (prev.members || []).map(mergeMember) } : prev
@@ -1126,7 +1128,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       await adminApi.markSuperAdminNotificationRead(targetId);
       setSaNotifications(prev => prev.map(n => ((n.id || n._id) === targetId ? { ...n, status: 'READ' } : n)));
       setSaUnreadCount(prev => Math.max(0, prev - 1));
-    } catch (_e) {}
+    } catch (_e) { }
   };
 
   const handleMarkAllSaNotifsRead = async () => {
@@ -1134,7 +1136,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       await adminApi.markAllSuperAdminNotificationsRead();
       setSaNotifications(prev => prev.map(n => ({ ...n, status: 'READ' })));
       setSaUnreadCount(0);
-    } catch (_e) {}
+    } catch (_e) { }
   };
 
   const handleDeleteSaNotif = async (notif: any) => {
@@ -1146,7 +1148,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       if (notif?.status === 'UNREAD') {
         setSaUnreadCount(prev => Math.max(0, prev - 1));
       }
-    } catch (_e) {}
+    } catch (_e) { }
   };
 
   // Delete Confirmation & Floating Undo Toast State
@@ -1199,13 +1201,25 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         if (res?.success && Array.isArray(res.ads)) {
           setHighlightsAds(res.ads);
         }
-      }).catch(() => {});
+      }).catch(() => { });
     }
   }, [activeTab]);
 
   // Dynamic Sidebar State
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+  const drawerTouchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const drawerPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gs) =>
+        gs.dx < -14 && Math.abs(gs.dx) > Math.abs(gs.dy) * 1.2,
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dx < -45) {
+          setMobileSidebarOpen(false);
+        }
+      }
+    })
+  ).current;
 
   // Ensure the page and outer body is non-scrollable on web
   useEffect(() => {
@@ -3876,7 +3890,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       {/* ─────────────────────────────────────────────────────────────
           1. DEDICATED ADMIN TOP BAR WITH HAMBURGER
           ───────────────────────────────────────────────────────────── */}
-      <View style={[styles.adminMinimalTopBar, { paddingTop: styles.adminMinimalTopBar.paddingVertical + insetsTop }]}>
+      <View style={[styles.adminMinimalTopBar, !isDesktop && { paddingHorizontal: 12 }, { paddingTop: styles.adminMinimalTopBar.paddingVertical + insetsTop }]}>
         <View style={styles.adminMinimalBrandCol}>
           <TouchableOpacity
             style={styles.hamburgerBtn}
@@ -3896,8 +3910,18 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           </TouchableOpacity>
           <Image source={IMG_LOGO} style={styles.adminMinimalLogo} resizeMode="contain" />
           <View style={{ marginLeft: 10, flex: 1, minWidth: 0 }}>
-            <Text style={[styles.adminMinimalTitle, !isDesktop && { fontSize: 12 }]} numberOfLines={1} ellipsizeMode="tail">CRICKET FEDERATION OF VIRUDHUNAGAR</Text>
-            <Text style={[styles.adminMinimalSub, !isDesktop && { fontSize: 9.5 }]} numberOfLines={1} ellipsizeMode="tail">
+            <Text
+              style={[styles.adminMinimalTitle, !isDesktop && { fontSize: 11.5, lineHeight: 15 }]}
+              numberOfLines={isDesktop ? 1 : undefined}
+              ellipsizeMode={isDesktop ? 'tail' : undefined}
+            >
+              CRICKET FEDERATION OF VIRUDHUNAGAR
+            </Text>
+            <Text
+              style={[styles.adminMinimalSub, !isDesktop && { fontSize: 9.5 }]}
+              numberOfLines={isDesktop ? 1 : undefined}
+              ellipsizeMode={isDesktop ? 'tail' : undefined}
+            >
               {isSuperAdmin ? 'Official Super Admin Console' : 'Official Admin Console'}
             </Text>
           </View>
@@ -4008,7 +4032,28 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               activeOpacity={1}
               onPress={() => setMobileSidebarOpen(false)}
             />
-            <View style={styles.mobileDrawerContent}>
+            <View
+              style={styles.mobileDrawerContent}
+              {...drawerPanResponder.panHandlers}
+              onTouchStart={(e: any) => {
+                const t = e?.nativeEvent?.touches?.[0] || e?.changedTouches?.[0];
+                if (t) {
+                  drawerTouchStartRef.current = { x: t.pageX ?? t.clientX ?? 0, y: t.pageY ?? t.clientY ?? 0 };
+                }
+              }}
+              onTouchEnd={(e: any) => {
+                const start = drawerTouchStartRef.current;
+                drawerTouchStartRef.current = null;
+                if (!start) return;
+                const t = e?.nativeEvent?.changedTouches?.[0] || e?.changedTouches?.[0];
+                if (!t) return;
+                const dx = (t.pageX ?? t.clientX ?? 0) - start.x;
+                const dy = (t.pageY ?? t.clientY ?? 0) - start.y;
+                if (dx < -45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                  setMobileSidebarOpen(false);
+                }
+              }}
+            >
               <View style={styles.mobileDrawerHeader}>
                 <Text style={styles.mobileDrawerTitle}>{isSuperAdmin ? 'Super Admin Menu' : 'Admin Menu'}</Text>
                 <TouchableOpacity onPress={() => setMobileSidebarOpen(false)} style={styles.mobileDrawerCloseBtn}>
@@ -4036,106 +4081,106 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
             {/* MODERN PAGE HEADER ROW */}
             {!isSuperAdmin && activeTab !== 'admins' && (
-            <View style={styles.pageHeaderRow}>
-              <View style={{ flex: 1, minWidth: 200 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {activeTab === 'overview' && <Ionicons name="grid-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'users' && <Ionicons name="person-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'teams' && <Ionicons name="people-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'assign' && <MaterialCommunityIcons name="account-switch" size={22} color="#0f172a" />}
-                    {activeTab === 'scorers' && <Ionicons name="clipboard-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'umpires' && <MaterialCommunityIcons name="scale-balance" size={22} color="#0f172a" />}
-                    {activeTab === 'schedules' && <Ionicons name="flash-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'tournaments' && <Ionicons name="trophy-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'content' && <Ionicons name="newspaper-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'inquiries' && <Ionicons name="mail-outline" size={22} color="#0f172a" />}
-                    {activeTab === 'settings' && <Ionicons name="settings-outline" size={22} color="#0f172a" />}
-                    <Text style={[styles.pageHeaderTitle, !isDesktop && { fontSize: 17 }]}>
-                      {activeTab === 'overview' && 'Command Center Overview'}
-                      {activeTab === 'users' && 'Player Registration'}
-                      {activeTab === 'teams' && 'Team Registrations'}
-                      {activeTab === 'assign' && 'Transfer Players'}
-                      {activeTab === 'scorers' && 'Scorer Management'}
-                      {activeTab === 'umpires' && 'Umpires Management'}
-                      {activeTab === 'schedules' && 'Match Schedules'}
-                      {activeTab === 'tournaments' && 'Tournament Management'}
-                      {activeTab === 'content' && 'News & Content'}
-                      {activeTab === 'inquiries' && 'Secretariat Inquiries'}
-                      {activeTab === 'settings' && 'Settings & Dynamic Categories'}
+              <View style={styles.pageHeaderRow}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      {activeTab === 'overview' && <Ionicons name="grid-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'users' && <Ionicons name="person-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'teams' && <Ionicons name="people-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'assign' && <MaterialCommunityIcons name="account-switch" size={22} color="#0f172a" />}
+                      {activeTab === 'scorers' && <Ionicons name="clipboard-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'umpires' && <MaterialCommunityIcons name="scale-balance" size={22} color="#0f172a" />}
+                      {activeTab === 'schedules' && <Ionicons name="flash-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'tournaments' && <Ionicons name="trophy-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'content' && <Ionicons name="newspaper-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'inquiries' && <Ionicons name="mail-outline" size={22} color="#0f172a" />}
+                      {activeTab === 'settings' && <Ionicons name="settings-outline" size={22} color="#0f172a" />}
+                      <Text style={[styles.pageHeaderTitle, !isDesktop && { fontSize: 17 }]}>
+                        {activeTab === 'overview' && 'Command Center Overview'}
+                        {activeTab === 'users' && 'Player Registration'}
+                        {activeTab === 'teams' && 'Team Registrations'}
+                        {activeTab === 'assign' && 'Transfer Players'}
+                        {activeTab === 'scorers' && 'Scorer Management'}
+                        {activeTab === 'umpires' && 'Umpires Management'}
+                        {activeTab === 'schedules' && 'Match Schedules'}
+                        {activeTab === 'tournaments' && 'Tournament Management'}
+                        {activeTab === 'content' && 'News & Content'}
+                        {activeTab === 'inquiries' && 'Secretariat Inquiries'}
+                        {activeTab === 'settings' && 'Settings & Dynamic Categories'}
+                      </Text>
+                    </View>
+                    {activeTab === 'overview' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#0f172a', borderColor: '#d4af37', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <Ionicons name="business-outline" size={12} color="#fbbf24" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#fbbf24' }]}>MISSION CONTROL</Text>
+                      </View>
+                    )}
+                    {activeTab === 'users' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#eff6ff', borderColor: '#1e3a8a', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <Ionicons name="person" size={12} color="#1e3a8a" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#1e3a8a' }]}>FEDERATION PLAYERS</Text>
+                      </View>
+                    )}
+                    {activeTab === 'teams' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#ecfdf5', borderColor: '#10b981', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <MaterialCommunityIcons name="cricket" size={12} color="#047857" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#047857' }]}>ATHLETIC EMERALD</Text>
+                      </View>
+                    )}
+                    {activeTab === 'scorers' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#eef2ff', borderColor: '#6366f1', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <Ionicons name="clipboard" size={12} color="#4338ca" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#4338ca' }]}>ROYAL VIOLET</Text>
+                      </View>
+                    )}
+                    {activeTab === 'umpires' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#f0f9ff', borderColor: '#0ea5e9', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <MaterialCommunityIcons name="scale-balance" size={12} color="#0369a1" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#0369a1' }]}>OCEAN SAPPHIRE</Text>
+                      </View>
+                    )}
+                    {activeTab === 'schedules' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#fff7ed', borderColor: '#f97316', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <Ionicons name="flash" size={12} color="#c2410c" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#c2410c' }]}>SUNSET FLAME</Text>
+                      </View>
+                    )}
+                    {activeTab === 'content' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#fff1f2', borderColor: '#f43f5e', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <Ionicons name="newspaper" size={12} color="#be123c" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#be123c' }]}>ROSE CORAL</Text>
+                      </View>
+                    )}
+                    {activeTab === 'settings' && (
+                      <View style={[styles.pageThemeBadge, { backgroundColor: '#eff6ff', borderColor: '#3b82f6', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
+                        <Ionicons name="settings" size={12} color="#1d4ed8" />
+                        <Text style={[styles.pageThemeBadgeText, { color: '#1d4ed8' }]}>DYNAMIC MASTER REGISTRY</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+                <View style={styles.dynamicSyncHeaderGroup}>
+                  <View style={styles.liveSyncBadgeContainer}>
+                    <View style={[styles.pulsingLiveDot, isLiveReloading && styles.pulsingLiveDotActive]} />
+                    <Text style={styles.liveSyncBadgeText}>
+                      {isLiveReloading ? 'SYNCING REGISTRY...' : 'LIVE CLOUD SYNC'}
                     </Text>
                   </View>
-                  {activeTab === 'overview' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#0f172a', borderColor: '#d4af37', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <Ionicons name="business-outline" size={12} color="#fbbf24" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#fbbf24' }]}>MISSION CONTROL</Text>
-                    </View>
-                  )}
-                  {activeTab === 'users' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#eff6ff', borderColor: '#1e3a8a', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <Ionicons name="person" size={12} color="#1e3a8a" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#1e3a8a' }]}>FEDERATION PLAYERS</Text>
-                    </View>
-                  )}
-                  {activeTab === 'teams' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#ecfdf5', borderColor: '#10b981', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <MaterialCommunityIcons name="cricket" size={12} color="#047857" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#047857' }]}>ATHLETIC EMERALD</Text>
-                    </View>
-                  )}
-                  {activeTab === 'scorers' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#eef2ff', borderColor: '#6366f1', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <Ionicons name="clipboard" size={12} color="#4338ca" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#4338ca' }]}>ROYAL VIOLET</Text>
-                    </View>
-                  )}
-                  {activeTab === 'umpires' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#f0f9ff', borderColor: '#0ea5e9', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <MaterialCommunityIcons name="scale-balance" size={12} color="#0369a1" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#0369a1' }]}>OCEAN SAPPHIRE</Text>
-                    </View>
-                  )}
-                  {activeTab === 'schedules' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#fff7ed', borderColor: '#f97316', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <Ionicons name="flash" size={12} color="#c2410c" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#c2410c' }]}>SUNSET FLAME</Text>
-                    </View>
-                  )}
-                  {activeTab === 'content' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#fff1f2', borderColor: '#f43f5e', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <Ionicons name="newspaper" size={12} color="#be123c" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#be123c' }]}>ROSE CORAL</Text>
-                    </View>
-                  )}
-                  {activeTab === 'settings' && (
-                    <View style={[styles.pageThemeBadge, { backgroundColor: '#eff6ff', borderColor: '#3b82f6', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                      <Ionicons name="settings" size={12} color="#1d4ed8" />
-                      <Text style={[styles.pageThemeBadgeText, { color: '#1d4ed8' }]}>DYNAMIC MASTER REGISTRY</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-              <View style={styles.dynamicSyncHeaderGroup}>
-                <View style={styles.liveSyncBadgeContainer}>
-                  <View style={[styles.pulsingLiveDot, isLiveReloading && styles.pulsingLiveDotActive]} />
-                  <Text style={styles.liveSyncBadgeText}>
-                    {isLiveReloading ? 'SYNCING REGISTRY...' : 'LIVE CLOUD SYNC'}
-                  </Text>
-                </View>
 
-                {/* Round Circular Reload Button with Spinning Animation */}
-                <TouchableOpacity
-                  style={[styles.roundReloadBtn, isLiveReloading && styles.roundReloadBtnSpinning]}
-                  onPress={handleLiveReload}
-                  activeOpacity={0.7}
-                  accessibilityLabel="Dynamic Live Reload"
-                >
-                  <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                    <Ionicons name="sync" size={18} color="#0a1936" />
-                  </Animated.View>
-                </TouchableOpacity>
+                  {/* Round Circular Reload Button with Spinning Animation */}
+                  <TouchableOpacity
+                    style={[styles.roundReloadBtn, isLiveReloading && styles.roundReloadBtnSpinning]}
+                    onPress={handleLiveReload}
+                    activeOpacity={0.7}
+                    accessibilityLabel="Dynamic Live Reload"
+                  >
+                    <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
+                      <Ionicons name="sync" size={18} color="#0a1936" />
+                    </Animated.View>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
             )}
 
             {/* ─────────────────────────────────────────────────────────────
@@ -4218,7 +4263,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Status Distribution with Donut Chart */}
-                  <View style={[styles.scorerStatCard, styles.donutCardAlign]}>
+                  <View style={[styles.scorerStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, height: 'auto', minHeight: 0, padding: 14 }]}>
                     <View style={styles.donutHeader}>
                       <Ionicons name="pie-chart-outline" size={16} color="#4338ca" style={{ marginRight: 6 }} />
                       <Text style={styles.scorerCardTitle}>Status Distribution</Text>
@@ -4254,28 +4299,30 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </View>
                     </View>
 
-                    {/* Dynamic Proportional Distribution Bar */}
-                    <View style={styles.distributionBarWrapper}>
-                      <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {scorerSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${scorerSegments.appPct}%`, backgroundColor: '#10b981' }]} />
-                        )}
-                        {scorerSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${scorerSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {scorerSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${scorerSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
+                    {/* Dynamic Proportional Distribution Bar (Desktop only — mobile shows single Donut diagram) */}
+                    {isDesktop && (
+                      <View style={styles.distributionBarWrapper}>
+                        <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
+                          {scorerSegments.appPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${scorerSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                          )}
+                          {scorerSegments.pendPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${scorerSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
+                          )}
+                          {scorerSegments.rejPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${scorerSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
+                          )}
+                        </View>
+                        <View style={styles.distributionPctRow}>
+                          <Text style={[styles.distributionPctText, { color: '#047857' }]}>{scorerSegments.appPct}% Authorized</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{scorerSegments.pendPct}% Pending</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{scorerSegments.rejPct}% Rejected</Text>
+                        </View>
                       </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{scorerSegments.appPct}% Authorized</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{scorerSegments.pendPct}% Pending</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{scorerSegments.rejPct}% Rejected</Text>
-                      </View>
-                    </View>
+                    )}
 
                     {/* 3-Color Legend */}
-                    <View style={styles.donutLegendRow}>
+                    <View style={[styles.donutLegendRow, !isDesktop && { flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10 }]}>
                       <View style={styles.legendItem}>
                         <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
                         <Text style={[styles.legendText, { color: '#334155' }]}>Authorized ({scorerApproved})</Text>
@@ -4612,7 +4659,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Status Distribution with Donut Chart */}
-                  <View style={[styles.umpireStatCard, styles.donutCardAlign]}>
+                  <View style={[styles.umpireStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, height: 'auto', minHeight: 0, padding: 14 }]}>
                     <View style={styles.donutHeader}>
                       <Ionicons name="pie-chart-outline" size={16} color="#0369a1" style={{ marginRight: 6 }} />
                       <Text style={styles.umpireCardTitle}>Status Distribution</Text>
@@ -4648,28 +4695,30 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </View>
                     </View>
 
-                    {/* Dynamic Proportional Distribution Bar */}
-                    <View style={styles.distributionBarWrapper}>
-                      <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {umpireSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${umpireSegments.appPct}%`, backgroundColor: '#10b981' }]} />
-                        )}
-                        {umpireSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${umpireSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {umpireSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${umpireSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
+                    {/* Dynamic Proportional Distribution Bar (Desktop only — mobile shows single Donut diagram) */}
+                    {isDesktop && (
+                      <View style={styles.distributionBarWrapper}>
+                        <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
+                          {umpireSegments.appPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${umpireSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                          )}
+                          {umpireSegments.pendPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${umpireSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
+                          )}
+                          {umpireSegments.rejPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${umpireSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
+                          )}
+                        </View>
+                        <View style={styles.distributionPctRow}>
+                          <Text style={[styles.distributionPctText, { color: '#047857' }]}>{umpireSegments.appPct}% Authorized</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{umpireSegments.pendPct}% Pending</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{umpireSegments.rejPct}% Rejected</Text>
+                        </View>
                       </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{umpireSegments.appPct}% Authorized</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{umpireSegments.pendPct}% Pending</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{umpireSegments.rejPct}% Rejected</Text>
-                      </View>
-                    </View>
+                    )}
 
                     {/* 3-Color Legend */}
-                    <View style={styles.donutLegendRow}>
+                    <View style={[styles.donutLegendRow, !isDesktop && { flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10 }]}>
                       <View style={styles.legendItem}>
                         <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
                         <Text style={[styles.legendText, { color: '#334155' }]}>Authorized ({umpireApproved})</Text>
@@ -4972,10 +5021,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               <Text style={styles.metaLabel}>District & State</Text>
                               <Text style={styles.metaVal}>{u.district || 'Virudhunagar'}, {u.state || 'Tamil Nadu'}</Text>
                             </View>
-                            <View style={styles.metaCell}>
-                              <Text style={styles.metaLabel}>Cert Number</Text>
-                              <Text style={styles.metaVal}>{u.certificationNumber || '—'}</Text>
-                            </View>
                           </View>
 
                           {isRejected && u.rejectionReason && (
@@ -5080,7 +5125,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Teams Status Distribution Donut */}
-                  <View style={[styles.teamStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, padding: 14 }]}>
+                  <View style={[styles.teamStatCard, styles.donutCardAlign, !isDesktop && { width: '100%', minWidth: 0, height: 'auto', minHeight: 0, padding: 14 }]}>
                     <View style={styles.donutHeader}>
                       <Ionicons name="pie-chart-outline" size={16} color="#047857" style={{ marginRight: 6 }} />
                       <Text style={styles.teamCardTitle}>Status Distribution</Text>
@@ -5114,27 +5159,29 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </View>
                     </View>
 
-                    {/* Dynamic Proportional Distribution Bar */}
-                    <View style={styles.distributionBarWrapper}>
-                      <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
-                        {teamSegments.appPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${teamSegments.appPct}%`, backgroundColor: '#10b981' }]} />
-                        )}
-                        {teamSegments.pendPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${teamSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
-                        )}
-                        {teamSegments.rejPct > 0 && (
-                          <View style={[styles.distributionBarSegment, { width: `${teamSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
-                        )}
+                    {/* Dynamic Proportional Distribution Bar (Desktop only — mobile shows single Donut diagram) */}
+                    {isDesktop && (
+                      <View style={styles.distributionBarWrapper}>
+                        <View style={[styles.distributionBarTrack, { backgroundColor: '#f1f5f9' }]}>
+                          {teamSegments.appPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${teamSegments.appPct}%`, backgroundColor: '#10b981' }]} />
+                          )}
+                          {teamSegments.pendPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${teamSegments.pendPct}%`, backgroundColor: '#f59e0b' }]} />
+                          )}
+                          {teamSegments.rejPct > 0 && (
+                            <View style={[styles.distributionBarSegment, { width: `${teamSegments.rejPct}%`, backgroundColor: '#ef4444' }]} />
+                          )}
+                        </View>
+                        <View style={styles.distributionPctRow}>
+                          <Text style={[styles.distributionPctText, { color: '#047857' }]}>{teamSegments.appPct}% Approved</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{teamSegments.pendPct}% Pending</Text>
+                          <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{teamSegments.rejPct}% Rejected</Text>
+                        </View>
                       </View>
-                      <View style={styles.distributionPctRow}>
-                        <Text style={[styles.distributionPctText, { color: '#047857' }]}>{teamSegments.appPct}% Approved</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b45309' }]}>{teamSegments.pendPct}% Pending</Text>
-                        <Text style={[styles.distributionPctText, { color: '#b91c1c' }]}>{teamSegments.rejPct}% Rejected</Text>
-                      </View>
-                    </View>
+                    )}
 
-                    <View style={styles.donutLegendRow}>
+                    <View style={[styles.donutLegendRow, !isDesktop && { flexWrap: 'wrap', justifyContent: 'center', gap: 10, marginTop: 10 }]}>
                       <View style={styles.legendItem}>
                         <View style={[styles.legendDot, { backgroundColor: '#10b981' }]} />
                         <Text style={[styles.legendText, { color: '#334155' }]}>Approved ({teamApproved})</Text>
@@ -5160,7 +5207,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10, padding: 12 }
                   ]}
                 >
-                  <View style={[styles.searchBox, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                  <View style={[styles.searchBox, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                     <Ionicons name="search" size={15} color="#64748b" style={{ marginRight: 8 }} />
                     <TextInput
                       style={[styles.searchInput, { minWidth: 0 }]}
@@ -6012,14 +6059,14 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                         const next = editingHighlightAdId
                           ? highlightsAds.map(item =>
-                              item.id === editingHighlightAdId
-                                ? { ...item, lang: newHighlightAdLang, text: txt, expiresAt: computedExpiresAt }
-                                : item
-                            )
+                            item.id === editingHighlightAdId
+                              ? { ...item, lang: newHighlightAdLang, text: txt, expiresAt: computedExpiresAt }
+                              : item
+                          )
                           : [
-                              ...highlightsAds,
-                              { id: `ad-${Date.now()}`, lang: newHighlightAdLang, text: txt, active: true, expiresAt: computedExpiresAt },
-                            ];
+                            ...highlightsAds,
+                            { id: `ad-${Date.now()}`, lang: newHighlightAdLang, text: txt, active: true, expiresAt: computedExpiresAt },
+                          ];
                         setIsSavingHighlightsAds(true);
                         try {
                           const res = await adminApi.updateHighlightsAds(next);
@@ -6178,9 +6225,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </Text>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
                         {[
-                          'அ','ஆ','இ','ஈ','உ','ஊ','எ','ஏ','ஐ','ஒ','ஓ','ஔ','ஃ',
-                          'க','ங','ச','ஞ','ட','ண','த','ந','ப','ம','ய','ர','ல','வ','ழ','ள','ற','ன',
-                          'ா','ி','ீ','ு','ூ','ெ','ே','ை','ொ','ோ','ௌ','்'
+                          'அ', 'ஆ', 'இ', 'ஈ', 'உ', 'ஊ', 'எ', 'ஏ', 'ஐ', 'ஒ', 'ஓ', 'ஔ', 'ஃ',
+                          'க', 'ங', 'ச', 'ஞ', 'ட', 'ண', 'த', 'ந', 'ப', 'ம', 'ய', 'ர', 'ல', 'வ', 'ழ', 'ள', 'ற', 'ன',
+                          'ா', 'ி', 'ீ', 'ு', 'ூ', 'ெ', 'ே', 'ை', 'ொ', 'ோ', 'ௌ', '்'
                         ].map((ch) => (
                           <TouchableOpacity
                             key={ch}
@@ -6313,7 +6360,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               item.id === ad.id ? { ...item, active: !item.active } : item
                             );
                             setHighlightsAds(next);
-                            await adminApi.updateHighlightsAds(next).catch(() => {});
+                            await adminApi.updateHighlightsAds(next).catch(() => { });
                           }}
                           style={{
                             paddingHorizontal: 10,
@@ -6334,7 +6381,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                               setEditingHighlightAdId(null);
                               setNewHighlightAdText('');
                             }
-                            await adminApi.updateHighlightsAds(next).catch(() => {});
+                            await adminApi.updateHighlightsAds(next).catch(() => { });
                           }}
                           style={{ padding: 6 }}
                         >
@@ -6354,8 +6401,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   </View>
 
-                  <View style={[styles.formRow, !isDesktop && { flexDirection: 'column', gap: 10 }]}>
-                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                  <View style={[styles.formRow, !isDesktop && { flexDirection: 'column', gap: 12 }]}>
+                    <View style={[styles.formGroup, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Article / Notice Title *</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6366,7 +6413,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       />
                     </View>
 
-                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                    <View style={[styles.formGroup, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Category</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6377,7 +6424,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       />
                     </View>
 
-                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
+                    <View style={[styles.formGroup, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Author / Department</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6597,12 +6644,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
 
                   {/* Right Card: Quick Action & Logistics Overview */}
-                  <View style={styles.schedulesOpsCard}>
+                  <View style={[styles.schedulesOpsCard, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', height: 'auto', minHeight: 0, padding: 16 }]}>
                     <View style={styles.statCardHeader}>
                       <View style={styles.schedulesGoldIconBox}>
                         <Ionicons name="settings-outline" size={16} color="#b45309" />
                       </View>
-                      <View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={styles.schedulesStatCardTitle}>Fixture Operations</Text>
                         <Text style={styles.schedulesOpsTag}>GOVERNANCE PORTAL</Text>
                       </View>
@@ -6611,9 +6658,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       Schedule new official fixtures between approved teams, designate match venues, and assign certified scorers.
                     </Text>
 
-                    <View style={{ marginTop: 14, gap: 10 }}>
+                    <View style={{ marginTop: 14, gap: 10, width: '100%', flexGrow: 0, flexShrink: 0 }}>
                       <TouchableOpacity
-                        style={[styles.btnScheduleGradient, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                        style={[styles.btnScheduleGradient, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexGrow: 0, flexShrink: 0, minHeight: 44, width: '100%' }]}
                         onPress={() => handleOpenScheduleModal()}
                         activeOpacity={0.8}
                       >
@@ -6622,7 +6669,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </TouchableOpacity>
 
                       <TouchableOpacity
-                        style={[styles.btnScheduleGradient, { backgroundColor: '#fffbeb', borderColor: '#f59e0b', borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }]}
+                        style={[styles.btnScheduleGradient, { backgroundColor: '#fffbeb', borderColor: '#f59e0b', borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexGrow: 0, flexShrink: 0, minHeight: 44, width: '100%' }]}
                         onPress={() => handleOpenPostponeModal()}
                         activeOpacity={0.8}
                       >
@@ -6630,7 +6677,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         <Text style={[styles.btnScheduleGradientText, { color: '#b45309' }]}>Postpone a Match</Text>
                       </TouchableOpacity>
 
-                      <View style={styles.scheduleInfoBoxModern}>
+                      <View style={[styles.scheduleInfoBoxModern, { marginTop: 2, flexGrow: 0, flexShrink: 0, width: '100%' }]}>
                         <View style={styles.scheduleInfoRow}>
                           <Text style={styles.scheduleInfoLabel}>• Approved Teams Available:</Text>
                           <Text style={styles.scheduleInfoVal}>{availableTeams.length}</Text>
@@ -6649,7 +6696,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 </View>
 
                 {/* SEARCH & FILTER TOOLBAR */}
-                <View style={styles.filterToolbarCard}>
+                <View style={[styles.filterToolbarCard, { position: 'relative', zIndex: 2000 }]}>
                   {/* Urgent Pending Postponements Banner in Schedules */}
                   {pendingPostponementCount > 0 && (
                     <View style={{ backgroundColor: '#fff1f2', borderColor: '#f43f5e', borderWidth: 1.5, borderRadius: 10, padding: 12, marginBottom: 12, width: '100%' }}>
@@ -6670,7 +6717,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     </View>
                   )}
 
-                  <View style={[styles.filterControlsRow, !isDesktop && { flexDirection: 'column', alignItems: 'stretch' }]}>
+                  <View style={[styles.filterControlsRow, { position: 'relative', zIndex: 2000 }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch' }]}>
                     <View style={styles.searchBoxWrap}>
                       <Ionicons name="search" size={15} color="#64748b" style={{ marginRight: 8 }} />
                       <TextInput
@@ -6703,7 +6750,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       const activeMatchFilterOption = matchFilterOptions.find(o => o.key === matchFilter) || matchFilterOptions[0];
 
                       return (
-                        <View style={[styles.filterRightActions, !isDesktop && { width: '100%' }]}>
+                        <View style={[styles.filterRightActions, { position: 'relative', zIndex: 2000 }, !isDesktop && { width: '100%' }]}>
                           <View style={[isDesktop ? { width: 225, flexShrink: 0 } : { flex: 1, minWidth: 160 }, { position: 'relative', zIndex: 1000 }]}>
                             <TouchableOpacity
                               style={{
@@ -6717,7 +6764,11 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 paddingHorizontal: 12,
                                 height: 40
                               }}
-                              onPress={() => setMatchFilterDropdownOpen(!matchFilterDropdownOpen)}
+                              onPress={() => {
+                                setMatchFilterDropdownOpen(!matchFilterDropdownOpen);
+                                setShowMatchTournamentDropdown(false);
+                                setShowMatchTeamDropdown(false);
+                              }}
                               activeOpacity={0.8}
                             >
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
@@ -6923,7 +6974,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           top: 44,
                           left: 0,
                           right: 0,
-                          maxHeight: 220,
+                          maxHeight: 260,
                           backgroundColor: '#ffffff',
                           borderRadius: 10,
                           borderWidth: 1.5,
@@ -6932,24 +6983,56 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                           zIndex: 9999,
                           overflow: 'hidden'
                         }}>
-                          <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }}>
-                            {['ALL', ...matchTeamOptions].map(opt => {
-                              const isSel = matchTeamFilter === opt;
-                              return (
-                                <TouchableOpacity
-                                  key={opt}
-                                  style={{ paddingHorizontal: 12, paddingVertical: 10, backgroundColor: isSel ? '#ecfdf5' : '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
-                                  onPress={() => {
-                                    setMatchTeamFilter(opt);
-                                    setShowMatchTeamDropdown(false);
-                                  }}
-                                >
-                                  <Text style={{ fontSize: 12.5, fontWeight: isSel ? '800' : '600', color: isSel ? '#059669' : '#0f172a' }}>
-                                    {opt === 'ALL' ? 'All Teams' : opt}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
+                          <View style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderBottomWidth: 1,
+                            borderBottomColor: '#e2e8f0',
+                            backgroundColor: '#f8fafc',
+                            gap: 6
+                          }}>
+                            <Ionicons name="search" size={14} color="#64748b" />
+                            <TextInput
+                              value={matchTeamSearchQuery}
+                              onChangeText={setMatchTeamSearchQuery}
+                              placeholder="Search team..."
+                              placeholderTextColor="#94a3b8"
+                              style={{ flex: 1, fontSize: 12.5, color: '#0f172a', paddingVertical: 4, minWidth: 0 }}
+                            />
+                            {matchTeamSearchQuery ? (
+                              <TouchableOpacity onPress={() => setMatchTeamSearchQuery('')}>
+                                <Ionicons name="close-circle" size={15} color="#94a3b8" />
+                              </TouchableOpacity>
+                            ) : null}
+                          </View>
+                          <ScrollView nestedScrollEnabled style={{ maxHeight: 215 }}>
+                            {['ALL', ...matchTeamOptions]
+                              .filter(opt => {
+                                const q = matchTeamSearchQuery.trim().toLowerCase();
+                                if (!q) return true;
+                                const label = opt === 'ALL' ? 'all teams' : opt.toLowerCase();
+                                return label.includes(q);
+                              })
+                              .map(opt => {
+                                const isSel = matchTeamFilter === opt;
+                                return (
+                                  <TouchableOpacity
+                                    key={opt}
+                                    style={{ paddingHorizontal: 12, paddingVertical: 10, backgroundColor: isSel ? '#ecfdf5' : '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}
+                                    onPress={() => {
+                                      setMatchTeamFilter(opt);
+                                      setShowMatchTeamDropdown(false);
+                                      setMatchTeamSearchQuery('');
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 12.5, fontWeight: isSel ? '800' : '600', color: isSel ? '#059669' : '#0f172a' }}>
+                                      {opt === 'ALL' ? 'All Teams' : opt}
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
                           </ScrollView>
                         </View>
                       )}
@@ -6990,17 +7073,17 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       <MaterialCommunityIcons name="cricket" size={38} color="#94a3b8" style={{ marginBottom: 8 }} />
                       <Text style={styles.emptyTitle}>
                         {matchFilter === 'CANCELLED' ? 'No Cancelled Matches' :
-                         matchFilter === 'POSTPONED' ? 'No Postponed Matches' :
-                         matchFilter === 'COMPLETED' ? 'No Completed Matches' :
-                         matchFilter === 'LIVE' ? 'No Live Matches Active' :
-                         'No Match Schedules Found'}
+                          matchFilter === 'POSTPONED' ? 'No Postponed Matches' :
+                            matchFilter === 'COMPLETED' ? 'No Completed Matches' :
+                              matchFilter === 'LIVE' ? 'No Live Matches Active' :
+                                'No Match Schedules Found'}
                       </Text>
                       <Text style={styles.emptySubtitle}>
                         {matchSearchQuery
                           ? `No match schedules matching "${matchSearchQuery}"`
                           : matchFilter === 'CANCELLED' ? 'There are currently no cancelled match fixtures.'
-                          : matchFilter === 'POSTPONED' ? 'There are currently no postponed match fixtures.'
-                          : 'No fixtures match the selected filter.'}
+                            : matchFilter === 'POSTPONED' ? 'There are currently no postponed match fixtures.'
+                              : 'No fixtures match the selected filter.'}
                       </Text>
                       {(matchFilter === 'all' || matchFilter === 'SCHEDULED') && (
                         <TouchableOpacity
@@ -8245,10 +8328,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       actionUpper === 'DELETE'
                         ? { bg: '#fee2e2', text: '#b91c1c' }
                         : actionUpper === 'ADD' || actionUpper === 'CREATE' || actionUpper === 'APPROVE'
-                        ? { bg: '#dcfce7', text: '#15803d' }
-                        : actionUpper === 'REJECT'
-                        ? { bg: '#ffedd5', text: '#c2410c' }
-                        : { bg: '#dbeafe', text: '#1d4ed8' };
+                          ? { bg: '#dcfce7', text: '#15803d' }
+                          : actionUpper === 'REJECT'
+                            ? { bg: '#ffedd5', text: '#c2410c' }
+                            : { bg: '#dbeafe', text: '#1d4ed8' };
 
                     return (
                       <TouchableOpacity
@@ -9013,13 +9096,13 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                            <p><strong>${esc(m.team_b_name || 'Team B')}:</strong> ${esc(m.team_b_score ?? 0)}/${esc(m.team_b_wickets ?? 0)}</p>
                          </div>`
                       : innings.map((inn: any, idx: number) => {
-                          const batters = (inn.batters || []).map((b: any) =>
-                            `<tr><td>${esc(b.name)}</td><td>${esc(b.dismissal || 'not out')}</td><td style="text-align:right"><b>${esc(b.runs ?? 0)}</b></td><td style="text-align:right">${esc(b.balls ?? 0)}</td><td style="text-align:right">${esc(b.fours ?? 0)}</td><td style="text-align:right">${esc(b.sixes ?? 0)}</td><td style="text-align:right">${esc(b.strikeRate ?? 0)}</td></tr>`
-                          ).join('');
-                          const bowlers = (inn.bowlers || []).map((bw: any) =>
-                            `<tr><td>${esc(bw.name)}</td><td style="text-align:right">${esc(bw.overs ?? '0.0')}</td><td style="text-align:right">${esc(bw.maidens ?? 0)}</td><td style="text-align:right">${esc(bw.runs ?? 0)}</td><td style="text-align:right"><b>${esc(bw.wickets ?? 0)}</b></td><td style="text-align:right">${esc(bw.economy ?? '0.00')}</td></tr>`
-                          ).join('');
-                          return `
+                        const batters = (inn.batters || []).map((b: any) =>
+                          `<tr><td>${esc(b.name)}</td><td>${esc(b.dismissal || 'not out')}</td><td style="text-align:right"><b>${esc(b.runs ?? 0)}</b></td><td style="text-align:right">${esc(b.balls ?? 0)}</td><td style="text-align:right">${esc(b.fours ?? 0)}</td><td style="text-align:right">${esc(b.sixes ?? 0)}</td><td style="text-align:right">${esc(b.strikeRate ?? 0)}</td></tr>`
+                        ).join('');
+                        const bowlers = (inn.bowlers || []).map((bw: any) =>
+                          `<tr><td>${esc(bw.name)}</td><td style="text-align:right">${esc(bw.overs ?? '0.0')}</td><td style="text-align:right">${esc(bw.maidens ?? 0)}</td><td style="text-align:right">${esc(bw.runs ?? 0)}</td><td style="text-align:right"><b>${esc(bw.wickets ?? 0)}</b></td><td style="text-align:right">${esc(bw.economy ?? '0.00')}</td></tr>`
+                        ).join('');
+                        return `
                             <div style="margin-top:16px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;">
                               <div style="background:#0f2452;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;font-weight:700;">
                                 <span>${esc(inn.battingTeamName || inn.teamName || `Innings ${idx + 1}`)}</span>
@@ -9038,7 +9121,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                                 </table>
                               </div>
                             </div>`;
-                        }).join('');
+                      }).join('');
                     const html = `<!DOCTYPE html><html><head><title>Match Report - ${esc(m.team_a_name)} vs ${esc(m.team_b_name)}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#0f172a;}td{padding:5px 6px;border-bottom:1px solid #e2e8f0;}</style></head><body><h2>CFVD Official Match Scorecard Report</h2><p><b>${esc(m.team_a_name || 'Team A')} vs ${esc(m.team_b_name || 'Team B')}</b> | ${esc(m.tournament_name || '')} | ${esc(m.match_date || '')} | ${esc(m.venue || '')}</p><p style="color:#065f46;font-weight:700;">${esc(sc.resultSummary || m.result_summary || '')}</p>${inningsHtml}</body></html>`;
                     const iframe = document.createElement('iframe');
                     iframe.style.position = 'fixed';
