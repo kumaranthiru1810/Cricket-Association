@@ -417,7 +417,7 @@ export const Header: React.FC<HeaderProps> = ({
       <View style={[styles.headerInner, compactHeader && styles.headerInnerCompact, isMobile && styles.headerInnerMobile]}>
         {/* Brand Block */}
         <TouchableOpacity
-          style={styles.brandBlock}
+          style={[styles.brandBlock, isMobile && { flex: 1, minWidth: 0 }]}
           onPress={handleScrollToTop}
           activeOpacity={0.85}
           accessibilityRole="button"
@@ -428,8 +428,8 @@ export const Header: React.FC<HeaderProps> = ({
             style={[styles.brandLogo, compactHeader && styles.brandLogoCompact, isMobile && styles.brandLogoMobile]}
             resizeMode="contain"
           />
-          <View style={styles.brandTextBlock}>
-            <Text style={[styles.brandTitleMain, isSmallMobile && { fontSize: 12 }]} numberOfLines={1}>
+          <View style={[styles.brandTextBlock, isMobile && { flex: 1, minWidth: 0 }]}>
+            <Text style={[styles.brandTitleMain, isSmallMobile && { fontSize: 12.5 }]} numberOfLines={1}>
               {isSmallMobile ? 'CFVD CRICKET' : 'CRICKET FEDERATION'}
             </Text>
             <Text style={[styles.brandTitleSub, isSmallMobile && { fontSize: 9.5 }]} numberOfLines={1}>
@@ -523,7 +523,7 @@ export const Header: React.FC<HeaderProps> = ({
         )}
 
         {/* Right Actions */}
-        <View style={styles.navActions}>
+        <View style={[styles.navActions, { flexShrink: 0 }]}>
           <TouchableOpacity
             onPress={() => setSearchModalOpen(true)}
             style={styles.iconBtn}
@@ -533,7 +533,7 @@ export const Header: React.FC<HeaderProps> = ({
             <Ionicons name="search-outline" size={18} color={PORTAL_COLORS.ink} />
           </TouchableOpacity>
 
-          {user ? (
+          {!isMobile && user ? (
             <>
             {!isMobile && (
               <View style={styles.userPillGroup}>
@@ -603,13 +603,11 @@ export const Header: React.FC<HeaderProps> = ({
               )}
             </View>
             </>
-          ) : (
-            !isSmallMobile && (
-              <TouchableOpacity onPress={() => navigate('Login')} style={styles.loginBtn} activeOpacity={0.85}>
-                <Text style={styles.loginBtnText}>Sign In</Text>
-              </TouchableOpacity>
-            )
-          )}
+          ) : !user && !isSmallMobile ? (
+            <TouchableOpacity onPress={() => navigate('Login')} style={styles.loginBtn} activeOpacity={0.85}>
+              <Text style={styles.loginBtnText}>Sign In</Text>
+            </TouchableOpacity>
+          ) : null}
 
           {isMobile && (
             <TouchableOpacity
@@ -623,6 +621,65 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </View>
       </View>
+
+      {/* Dedicated Mobile Logged-In Utility Bar (prevents header title truncation on narrow devices) */}
+      {isMobile && user && (
+        <View
+          style={{
+            width: '100%',
+            paddingHorizontal: 14,
+            paddingVertical: 6,
+            backgroundColor: '#f8fafc',
+            borderTopWidth: 1,
+            borderTopColor: PORTAL_COLORS.border,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            zIndex: 250
+          }}
+        >
+          <TouchableOpacity
+            onPress={handleNavigateToUserPortal}
+            style={[styles.portalBtn, { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 }]}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="person-circle-outline" size={16} color={PORTAL_COLORS.yellowDarkText} />
+            <Text style={styles.portalBtnText} numberOfLines={1}>
+              {user.name ? String(user.name) : 'Portal'}
+            </Text>
+            {Boolean(user.role) && (
+              <Text style={{ fontSize: 9.5, fontWeight: '800', color: '#64748b' }}>
+                • {String(user.role).toUpperCase()}
+              </Text>
+            )}
+          </TouchableOpacity>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <TouchableOpacity
+              onPress={handleNavigateToUserPortal}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 7,
+                backgroundColor: '#0e184e'
+              }}
+              activeOpacity={0.85}
+            >
+              <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>Dashboard</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleLogout}
+              style={[styles.logoutIconBtn, { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8 }]}
+              accessibilityRole="button"
+              accessibilityLabel="Sign out"
+            >
+              <Ionicons name="log-out-outline" size={15} color={PORTAL_COLORS.red} />
+              <Text style={{ color: PORTAL_COLORS.red, fontSize: 11, fontWeight: '800' }}>Logout</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {/* 4-Column Accessible Mega Menu (Desktop) */}
       {!isMobile && megaMenuOpen && (

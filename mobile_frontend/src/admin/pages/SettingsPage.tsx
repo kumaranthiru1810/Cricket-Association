@@ -571,10 +571,56 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     }
   };
 
+  const isValidEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+
+  const MONTHS_FULL = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'
+  ];
+
+  const toIsoDateValue = (val: string): string => {
+    const raw = String(val || '').trim();
+    if (!raw) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    // Match ordinal display format like "1st December, 2026" or "12 December 2026"
+    const m = raw.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(\d{4})$/);
+    if (m) {
+      const day = m[1].padStart(2, '0');
+      const monthIdx = MONTHS_FULL.findIndex(mon => mon.toLowerCase().startsWith(m[2].toLowerCase().slice(0, 3)));
+      if (monthIdx >= 0) {
+        return `${m[3]}-${String(monthIdx + 1).padStart(2, '0')}-${day}`;
+      }
+    }
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      const y = parsed.getFullYear();
+      const mo = String(parsed.getMonth() + 1).padStart(2, '0');
+      const d = String(parsed.getDate()).padStart(2, '0');
+      return `${y}-${mo}-${d}`;
+    }
+    return '';
+  };
+
+  const formatDisplayDate = (isoDate: string): string => {
+    const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return isoDate;
+    const dayNum = parseInt(m[3], 10);
+    const monthName = MONTHS_FULL[parseInt(m[2], 10) - 1] || m[2];
+    const suffix = (dayNum % 10 === 1 && dayNum !== 11) ? 'st'
+      : (dayNum % 10 === 2 && dayNum !== 12) ? 'nd'
+      : (dayNum % 10 === 3 && dayNum !== 13) ? 'rd' : 'th';
+    return `${dayNum}${suffix} ${monthName}, ${m[1]}`;
+  };
+
   const handleSavePrivacyPolicy = async () => {
     const trimmedContent = policyContent.trim();
     if (!trimmedContent) {
       showToast('Privacy Policy content cannot be empty.', 'error');
+      return;
+    }
+    const trimmedEmail = policyContactEmail.trim();
+    if (trimmedEmail && !isValidEmail(trimmedEmail)) {
+      showToast('Please enter a valid Privacy Contact Email address.', 'error');
       return;
     }
     setPolicySaving(true);
@@ -602,6 +648,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     const trimmedContent = termsContent.trim();
     if (!trimmedContent) {
       showToast('Terms and Conditions content cannot be empty.', 'error');
+      return;
+    }
+    const trimmedEmail = termsContactEmail.trim();
+    if (trimmedEmail && !isValidEmail(trimmedEmail)) {
+      showToast('Please enter a valid Contact Email address.', 'error');
       return;
     }
     setTermsSaving(true);
@@ -819,11 +870,36 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     );
   });
 
+  const LETTER_ONLY_CATEGORIES = new Set([
+    'taluk_jurisdiction',
+    'playing_role',
+    'batting_style',
+    'bowling_style',
+    'state',
+    'district'
+  ]);
+
+  const validateOptionName = (rawName: string, categoryKey: string, singularLabel?: string): string | null => {
+    const trimmed = String(rawName || '').trim();
+    if (!trimmed) {
+      return 'Please enter a valid option name.';
+    }
+    if (LETTER_ONLY_CATEGORIES.has(categoryKey)) {
+      if (!/^[A-Za-z\s.'-]+$/.test(trimmed)) {
+        return `${singularLabel || 'Option'} Name must contain only letters (numbers and symbols are not allowed).`;
+      }
+    } else if (!/[A-Za-z]/.test(trimmed)) {
+      return `${singularLabel || 'Option'} Name must contain letters (cannot be only numbers).`;
+    }
+    return null;
+  };
+
   // Handle Add Item Submit - Stores strictly in database
   const handleAddItem = async () => {
     const trimmedName = newName.trim();
-    if (!trimmedName) {
-      setFormError('Please enter a valid option name.');
+    const validationErr = validateOptionName(trimmedName, activeTab, activeCategoryDef?.singular);
+    if (validationErr) {
+      setFormError(validationErr);
       return;
     }
     setIsSubmitting(true);
@@ -907,8 +983,13 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
   const handleUpdateItem = async () => {
     if (!editingItem) return;
     const trimmedName = editName.trim();
-    if (!trimmedName) {
-      setEditFormError('Please enter a valid option name.');
+    const validationErr = validateOptionName(
+      trimmedName,
+      editingItem.category || activeTab,
+      activeCategoryDef?.singular
+    );
+    if (validationErr) {
+      setEditFormError(validationErr);
       return;
     }
 
@@ -1298,9 +1379,6 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 </Text>
               </View>
             </View>
-            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
-              Configure minimum attending players required per team before a scorer can start a match
-            </Text>
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -1510,9 +1588,6 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 </Text>
               </View>
             </View>
-            <Text style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>
-              Edit the official CFVD Privacy Policy shown when users click Privacy Policy in the footer
-            </Text>
           </View>
           <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569' }}>
             {policyExpanded ? '▲' : '▼'}
@@ -1547,22 +1622,53 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
                   Last Modified Date
                 </Text>
-                <TextInput
-                  value={policyLastUpdated}
-                  onChangeText={setPolicyLastUpdated}
-                  placeholder="e.g. 1st December, 2026"
-                  placeholderTextColor="#94a3b8"
-                  style={{
+                {Platform.OS === 'web' ? (
+                  <View style={{
                     borderWidth: 1,
                     borderColor: '#cbd5e1',
                     borderRadius: 10,
-                    paddingHorizontal: 12,
-                    paddingVertical: 9,
-                    fontSize: 13,
-                    color: '#0f172a',
-                    backgroundColor: '#f8fafc'
-                  }}
-                />
+                    backgroundColor: '#f8fafc',
+                    paddingHorizontal: 10,
+                    height: 40,
+                    justifyContent: 'center'
+                  }}>
+                    <input
+                      type="date"
+                      value={toIsoDateValue(policyLastUpdated)}
+                      onChange={(e: any) => {
+                        const val = e.target.value;
+                        setPolicyLastUpdated(val ? formatDisplayDate(val) : '');
+                      }}
+                      style={{
+                        width: '100%',
+                        border: 'none',
+                        outline: 'none',
+                        backgroundColor: 'transparent',
+                        fontSize: 13,
+                        color: '#0f172a',
+                        fontFamily: 'inherit',
+                        cursor: 'pointer'
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <TextInput
+                    value={policyLastUpdated}
+                    onChangeText={setPolicyLastUpdated}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor="#94a3b8"
+                    style={{
+                      borderWidth: 1,
+                      borderColor: '#cbd5e1',
+                      borderRadius: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 9,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#f8fafc'
+                    }}
+                  />
+                )}
               </View>
             </View>
 
@@ -1599,9 +1705,10 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   placeholderTextColor="#94a3b8"
                   keyboardType="email-address"
                   autoCapitalize="none"
+                  autoCorrect={false}
                   style={{
                     borderWidth: 1,
-                    borderColor: '#cbd5e1',
+                    borderColor: policyContactEmail.trim().length > 0 && !isValidEmail(policyContactEmail) ? '#dc2626' : '#cbd5e1',
                     borderRadius: 10,
                     paddingHorizontal: 12,
                     paddingVertical: 9,
@@ -1610,6 +1717,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     backgroundColor: '#f8fafc'
                   }}
                 />
+                {policyContactEmail.trim().length > 0 && !isValidEmail(policyContactEmail) && (
+                  <Text style={{ fontSize: 11, color: '#dc2626', fontWeight: '600', marginTop: 4 }}>
+                    Please enter a valid email address (e.g. info@cfvd-cricket.org)
+                  </Text>
+                )}
               </View>
             </View>
 
@@ -1775,22 +1887,53 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 <Text style={{ fontSize: 12, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
                   Last Modified Date
                 </Text>
-                <TextInput
-                  value={termsLastUpdated}
-                  onChangeText={setTermsLastUpdated}
-                  placeholder="e.g. 1st December, 2026"
-                  placeholderTextColor="#94a3b8"
-                  style={{
+                {Platform.OS === 'web' ? (
+                  <View style={{
                     borderWidth: 1,
                     borderColor: '#cbd5e1',
                     borderRadius: 10,
-                    paddingHorizontal: 12,
-                    paddingVertical: 9,
-                    fontSize: 13,
-                    color: '#0f172a',
-                    backgroundColor: '#f8fafc'
-                  }}
-                />
+                    backgroundColor: '#f8fafc',
+                    paddingHorizontal: 10,
+                    height: 40,
+                    justifyContent: 'center'
+                  }}>
+                    <input
+                      type="date"
+                      value={toIsoDateValue(termsLastUpdated)}
+                      onChange={(e: any) => {
+                        const val = e.target.value;
+                        setTermsLastUpdated(val ? formatDisplayDate(val) : '');
+                      }}
+                      style={{
+                        width: '100%',
+                        border: 'none',
+                        outline: 'none',
+                        backgroundColor: 'transparent',
+                        fontSize: 13,
+                        color: '#0f172a',
+                        fontFamily: 'inherit',
+                        cursor: 'pointer'
+                      }}
+                    />
+                  </View>
+                ) : (
+                  <TextInput
+                    value={termsLastUpdated}
+                    onChangeText={setTermsLastUpdated}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor="#94a3b8"
+                    style={{
+                      borderWidth: 1,
+                      borderColor: '#cbd5e1',
+                      borderRadius: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 9,
+                      fontSize: 13,
+                      color: '#0f172a',
+                      backgroundColor: '#f8fafc'
+                    }}
+                  />
+                )}
               </View>
             </View>
 
@@ -3220,18 +3363,18 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         onRequestClose={() => setShowAddModal(false)}
       >
         <View style={[styles.modalOverlay, isMobile && { padding: 12 }]}>
-          <View style={[styles.modalCard, isMobile && { maxHeight: '92%' }]}>
+          <View style={[styles.modalCard, isMobile && { maxWidth: Math.max(280, width - 24), maxHeight: '92%' }]}>
             {/* Modal Header */}
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
+            <View style={[styles.modalHeader, isMobile && { paddingHorizontal: 14, paddingVertical: 12 }]}>
+              <View style={[styles.modalHeaderLeft, { flex: 1, minWidth: 0 }]}>
                 {renderCategoryIcon(activeCategoryDef, 20, '#d97706')}
-                <Text style={styles.modalTitle}>
+                <Text style={[styles.modalTitle, { flexShrink: 1 }]} numberOfLines={2}>
                   Add New {activeCategoryDef?.singular || 'Item'}
                 </Text>
               </View>
               <TouchableOpacity
                 onPress={() => setShowAddModal(false)}
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { flexShrink: 0 }]}
                 disabled={isSubmitting}
               >
                 <CloseIcon size={18} color="#64748b" />
@@ -3260,13 +3403,20 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     {activeCategoryDef?.singular || 'Item'} Name <Text style={styles.reqStar}>*</Text>
                   </Text>
                   <TextInput
-                    style={styles.modalInput}
+                    style={[
+                      styles.modalInput,
+                      newName.trim().length > 0 && validateOptionName(newName, activeTab, activeCategoryDef?.singular) && { borderColor: '#dc2626' }
+                    ]}
                     placeholder={activeCategoryDef?.placeholder || 'Enter option name'}
                     placeholderTextColor="#94a3b8"
                     value={newName}
                     onChangeText={text => {
                       setNewName(text);
-                      if (formError) setFormError(null);
+                      if (text.trim().length > 0) {
+                        setFormError(validateOptionName(text, activeTab, activeCategoryDef?.singular));
+                      } else if (formError) {
+                        setFormError(null);
+                      }
                     }}
                     autoFocus
                   />
@@ -3340,17 +3490,17 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         }}
       >
         <View style={[styles.modalOverlay, isMobile && { padding: 12 }]}>
-          <View style={[styles.modalCard, isMobile && { maxHeight: '92%' }]}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalHeaderLeft}>
+          <View style={[styles.modalCard, isMobile && { maxWidth: Math.max(280, width - 24), maxHeight: '92%' }]}>
+            <View style={[styles.modalHeader, isMobile && { paddingHorizontal: 14, paddingVertical: 12 }]}>
+              <View style={[styles.modalHeaderLeft, { flex: 1, minWidth: 0 }]}>
                 {renderCategoryIcon(activeCategoryDef, 20, '#0284c7')}
-                <Text style={styles.modalTitle}>
+                <Text style={[styles.modalTitle, { flexShrink: 1 }]} numberOfLines={2}>
                   Edit {activeCategoryDef?.singular || 'Item'}
                 </Text>
               </View>
               <TouchableOpacity
                 onPress={() => setEditingItem(null)}
-                style={styles.modalCloseBtn}
+                style={[styles.modalCloseBtn, { flexShrink: 0 }]}
                 disabled={isUpdating}
               >
                 <CloseIcon size={18} color="#64748b" />
@@ -3378,13 +3528,20 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     {activeCategoryDef?.singular || 'Item'} Name <Text style={styles.reqStar}>*</Text>
                   </Text>
                   <TextInput
-                    style={styles.modalInput}
+                    style={[
+                      styles.modalInput,
+                      editName.trim().length > 0 && validateOptionName(editName, editingItem?.category || activeTab, activeCategoryDef?.singular) && { borderColor: '#dc2626' }
+                    ]}
                     placeholder={activeCategoryDef?.placeholder || 'Enter option name'}
                     placeholderTextColor="#94a3b8"
                     value={editName}
                     onChangeText={text => {
                       setEditName(text);
-                      if (editFormError) setEditFormError(null);
+                      if (text.trim().length > 0) {
+                        setEditFormError(validateOptionName(text, editingItem?.category || activeTab, activeCategoryDef?.singular));
+                      } else if (editFormError) {
+                        setEditFormError(null);
+                      }
                     }}
                     autoFocus
                   />
@@ -4008,7 +4165,9 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: '100%',
+    minWidth: 0,
     maxWidth: 480,
+    alignSelf: 'center',
     backgroundColor: '#ffffff',
     borderRadius: 14,
     borderWidth: 1,
@@ -4024,6 +4183,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
@@ -4095,6 +4255,7 @@ const styles = StyleSheet.create({
   },
   modalFooter: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 10,

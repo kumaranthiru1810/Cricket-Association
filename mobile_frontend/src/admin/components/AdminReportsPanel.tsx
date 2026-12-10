@@ -9,7 +9,8 @@ import {
   ActivityIndicator,
   Platform,
   Modal,
-  Share
+  Share,
+  useWindowDimensions
 } from 'react-native';
 import { ScorerApi } from '../../services/api';
 
@@ -292,6 +293,8 @@ export default function AdminReportsPanel() {
   };
 
   const scrollRef = React.useRef<any>(null);
+  const { width: winWidth } = useWindowDimensions();
+  const isMobile = winWidth < 640;
   const sectionYRef = React.useRef<{ tournaments: number; matches: number; postponed: number }>({
     tournaments: 0,
     matches: 0,
@@ -485,16 +488,16 @@ export default function AdminReportsPanel() {
   return (
     <ScrollView ref={scrollRef} style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Header & Controls */}
-      <View style={s.card}>
-        <View style={s.headerRow}>
-          <View style={{ flex: 1 }}>
+      <View style={[s.card, isMobile && { padding: 12 }]}>
+        <View style={[s.headerRow, isMobile && { flexDirection: 'column', alignItems: 'stretch' }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.title}>📊 Official Association Reports</Text>
             <Text style={s.subtitle}>
               Generate & print Day, Month, or Year wise reports of tournaments, matches, Man of the Match, and points.
             </Text>
           </View>
           <TouchableOpacity
-            style={[s.printBtn, (!report || loading) && { opacity: 0.5 }]}
+            style={[s.printBtn, isMobile && { alignSelf: 'flex-start' }, (!report || loading) && { opacity: 0.5 }]}
             onPress={handleOpenPrintPreview}
             disabled={!report || loading}
           >
@@ -639,15 +642,15 @@ export default function AdminReportsPanel() {
 
           {/* Tournaments Section */}
           <View
-            style={s.card}
+            style={[s.card, isMobile && { padding: 12 }]}
             onLayout={(e) => { sectionYRef.current.tournaments = e.nativeEvent.layout.y; }}
           >
             <Text style={s.sectionTitle}>🏆 Tournaments Conducted ({tournaments.length})</Text>
             {tournaments.length === 0 ? (
               <Text style={s.emptyText}>Data not found for {dateValue}.</Text>
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator>
-                <View style={{ minWidth: 740 }}>
+              <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%' }}>
+                <View style={{ minWidth: 740, paddingBottom: 4 }}>
                   <View style={s.thRow}>
                     <Text style={[s.th, { width: 200 }]}>Tournament</Text>
                     <Text style={[s.th, { width: 120 }]}>Format</Text>
@@ -1168,7 +1171,8 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#e2e8f0',
     padding: 16,
-    marginBottom: 14
+    marginBottom: 14,
+    overflow: 'hidden'
   },
   headerRow: {
     flexDirection: 'row',

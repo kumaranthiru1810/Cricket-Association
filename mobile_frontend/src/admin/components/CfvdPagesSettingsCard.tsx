@@ -21,6 +21,11 @@ interface Props {
 
 type CfvdSubTab = 'about' | 'ourStory' | 'officeBearers' | 'apexCouncil';
 
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const ALLOWED_IMAGE_EXT_RE = /\.(jpe?g|png|webp)$/i;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const isValidPersonName = (val: string) => /^[A-Za-z\s.'-]+$/.test(String(val || '').trim());
+
 export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState<CfvdSubTab>('officeBearers');
@@ -68,11 +73,23 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
               📸 {value ? 'Change Photo' : 'Upload Photo'}
               <input
                 type="file"
-                accept="image/*"
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                 style={{ display: 'none' }}
                 onChange={(e: any) => {
                   const file = e.target?.files?.[0];
                   if (!file) return;
+                  const mime = String(file.type || '').toLowerCase();
+                  const fileName = String(file.name || '');
+                  if (!ALLOWED_IMAGE_MIMES.has(mime) && !ALLOWED_IMAGE_EXT_RE.test(fileName)) {
+                    showToast('Invalid image format. Only JPG, PNG, or WEBP images are allowed.', 'error');
+                    e.target.value = '';
+                    return;
+                  }
+                  if (file.size && file.size > MAX_IMAGE_BYTES) {
+                    showToast('Image is too large. Maximum allowed size is 5 MB.', 'error');
+                    e.target.value = '';
+                    return;
+                  }
                   const reader = new FileReader();
                   reader.onload = () => {
                     if (typeof reader.result === 'string') {
@@ -80,6 +97,7 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                     }
                   };
                   reader.readAsDataURL(file);
+                  e.target.value = '';
                 }}
               />
             </label>
@@ -93,7 +111,14 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                 });
                 if (!res.canceled && res.assets?.[0]) {
                   const asset = res.assets[0];
-                  onChange(asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri);
+                  const mime = String((asset as any).mimeType || '').toLowerCase();
+                  const uriName = String(asset.fileName || asset.uri || '');
+                  if (mime && !ALLOWED_IMAGE_MIMES.has(mime) && !ALLOWED_IMAGE_EXT_RE.test(uriName)) {
+                    showToast('Invalid image format. Only JPG, PNG, or WEBP images are allowed.', 'error');
+                    return;
+                  }
+                  const outMime = mime && ALLOWED_IMAGE_MIMES.has(mime) ? mime : 'image/jpeg';
+                  onChange(asset.base64 ? `data:${outMime};base64,${asset.base64}` : asset.uri);
                 }
               }}
               style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 7 }}
@@ -119,11 +144,36 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
             </View>
           )}
         </View>
+        <Text style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+          Allowed formats: JPG, PNG, WEBP • Max 5 MB
+        </Text>
       </View>
     );
   };
 
   const handleSave = async () => {
+    for (let i = 0; i < pages.officeBearers.members.length; i++) {
+      const member = pages.officeBearers.members[i];
+      if (!member.name.trim()) {
+        showToast(`Office Bearer #${i + 1}: Full Name is required.`, 'error');
+        return;
+      }
+      if (!isValidPersonName(member.name)) {
+        showToast(`Office Bearer #${i + 1}: Full Name can only contain letters, spaces, dots (.), and hyphens (-).`, 'error');
+        return;
+      }
+    }
+    for (let i = 0; i < pages.apexCouncil.members.length; i++) {
+      const member = pages.apexCouncil.members[i];
+      if (!member.name.trim()) {
+        showToast(`Apex Council Member #${i + 1}: Member Name is required.`, 'error');
+        return;
+      }
+      if (!isValidPersonName(member.name)) {
+        showToast(`Apex Council Member #${i + 1}: Member Name can only contain letters, spaces, dots (.), and hyphens (-).`, 'error');
+        return;
+      }
+    }
     setSaving(true);
     try {
       const res = await adminApi.updateCfvdPages(pages);
@@ -243,18 +293,31 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
 
               {pages.officeBearers.members.map((m, idx) => (
                 <View key={`ob-${idx}`} style={styles.itemBox}>
-                  <View style={[styles.rowBetween, { marginBottom: 8, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }]}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View
+                    style={[
+                      styles.rowBetween,
+                      {
+                        flexWrap: 'wrap',
+                        gap: 8,
+                        marginBottom: 8,
+                        paddingBottom: 8,
+                        borderBottomWidth: 1,
+                        borderBottomColor: '#e2e8f0'
+                      },
+                      isMobile && { flexDirection: 'column', alignItems: 'flex-start' }
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, maxWidth: '100%' }}>
                       <View style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 }}>
                         <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>
                           Position #{idx + 1}
                         </Text>
                       </View>
-                      <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '600' }}>
+                      <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '600', flexShrink: 1 }}>
                         Change display order (saved to DB)
                       </Text>
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                       <TouchableOpacity
                         disabled={idx === 0 || saving}
                         onPress={() => handleMoveOfficeBearer(idx, idx - 1)}
@@ -292,7 +355,7 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                     </View>
                   </View>
                   <View style={[styles.flexRow, isMobile && { flexDirection: 'column' }]}>
-                    <View style={styles.flex1}>
+                    <View style={[styles.flex1, { minWidth: 0 }]}>
                       <Text style={styles.label}>Full Name</Text>
                       <TextInput
                         value={m.name}
@@ -305,10 +368,18 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                         }
                         placeholder="e.g. Shri P. Mohanraj"
                         placeholderTextColor="#94a3b8"
-                        style={styles.input}
+                        style={[
+                          styles.input,
+                          m.name.trim().length > 0 && !isValidPersonName(m.name) && { borderColor: '#dc2626' }
+                        ]}
                       />
+                      {m.name.trim().length > 0 && !isValidPersonName(m.name) && (
+                        <Text style={{ fontSize: 11, color: '#dc2626', fontWeight: '600', marginTop: 3 }}>
+                          Only letters, spaces, dots (.), and hyphens (-) are allowed.
+                        </Text>
+                      )}
                     </View>
-                    <View style={styles.flex1}>
+                    <View style={[styles.flex1, { minWidth: 0 }]}>
                       <Text style={styles.label}>Designation (Uppercase)</Text>
                       <TextInput
                         value={m.designation}
@@ -326,8 +397,8 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                     </View>
                   </View>
 
-                  <View style={[styles.flexRow, { alignItems: 'flex-end' }]}>
-                    <View style={styles.flex1}>
+                  <View style={[styles.flexRow, { flexWrap: 'wrap', alignItems: isMobile ? 'stretch' : 'flex-end' }, isMobile && { flexDirection: 'column', gap: 8 }]}>
+                    <View style={[styles.flex1, { minWidth: 0 }]}>
                       {renderPhotoUploadField('Portrait Photo', m.photoUrl || '', (val) =>
                         setPages((prev) => {
                           const next = [...prev.officeBearers.members];
@@ -346,9 +417,9 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                           }
                         }))
                       }
-                      style={styles.deleteBtn}
+                      style={[styles.deleteBtn, { alignSelf: 'flex-end' }]}
                     >
-                      <Text style={styles.deleteBtnText}>Remove</Text>
+                      <Text style={styles.deleteBtnText}>Remove Member</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -640,7 +711,7 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
               {pages.apexCouncil.members.map((m, idx) => (
                 <View key={`ac-${idx}`} style={styles.itemBox}>
                   <View style={[styles.flexRow, isMobile && { flexDirection: 'column' }]}>
-                    <View style={styles.flex1}>
+                    <View style={[styles.flex1, { minWidth: 0 }]}>
                       <Text style={styles.label}>Member Name</Text>
                       <TextInput
                         value={m.name}
@@ -651,10 +722,18 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                             return { ...p, apexCouncil: { ...p.apexCouncil, members: next } };
                           })
                         }
-                        style={styles.input}
+                        style={[
+                          styles.input,
+                          m.name.trim().length > 0 && !isValidPersonName(m.name) && { borderColor: '#dc2626' }
+                        ]}
                       />
+                      {m.name.trim().length > 0 && !isValidPersonName(m.name) && (
+                        <Text style={{ fontSize: 11, color: '#dc2626', fontWeight: '600', marginTop: 3 }}>
+                          Only letters, spaces, dots (.), and hyphens (-) are allowed.
+                        </Text>
+                      )}
                     </View>
-                    <View style={styles.flex1}>
+                    <View style={[styles.flex1, { minWidth: 0 }]}>
                       <Text style={styles.label}>Role / Designation</Text>
                       <TextInput
                         value={m.designation}
@@ -669,8 +748,8 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                       />
                     </View>
                   </View>
-                  <View style={[styles.flexRow, { alignItems: 'flex-end' }]}>
-                    <View style={styles.flex1}>
+                  <View style={[styles.flexRow, { flexWrap: 'wrap', alignItems: isMobile ? 'stretch' : 'flex-end' }, isMobile && { flexDirection: 'column', gap: 8 }]}>
+                    <View style={[styles.flex1, { minWidth: 0 }]}>
                       {renderPhotoUploadField('Member Photo', m.photoUrl || '', (val) =>
                         setPages((p) => {
                           const next = [...p.apexCouncil.members];
@@ -689,9 +768,9 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
                           }
                         }))
                       }
-                      style={styles.deleteBtn}
+                      style={[styles.deleteBtn, { alignSelf: 'flex-end' }]}
                     >
-                      <Text style={styles.deleteBtnText}>Remove</Text>
+                      <Text style={styles.deleteBtnText}>Remove Member</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
