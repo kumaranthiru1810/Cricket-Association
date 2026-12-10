@@ -941,6 +941,115 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
   // Modals
   const [selectedSquadModal, setSelectedSquadModal] = useState<any | null>(null);
+  const [editingSquadPlayer, setEditingSquadPlayer] = useState<{ teamId: string; playerIndex: number; player: any } | null>(null);
+  const [editSpName, setEditSpName] = useState<string>('');
+  const [editSpEmail, setEditSpEmail] = useState<string>('');
+  const [editSpPhone, setEditSpPhone] = useState<string>('');
+  const [editSpAadhaar, setEditSpAadhaar] = useState<string>('');
+  const [editSpJersey, setEditSpJersey] = useState<string>('');
+  const [editSpRole, setEditSpRole] = useState<string>('');
+  const [editSpBattingStyle, setEditSpBattingStyle] = useState<string>('');
+  const [editSpBowlingStyle, setEditSpBowlingStyle] = useState<string>('');
+  const [editSpDob, setEditSpDob] = useState<string>('');
+  const [editSpAgeCategory, setEditSpAgeCategory] = useState<string>('');
+  const [editSpTaluk, setEditSpTaluk] = useState<string>('');
+  const [editSpError, setEditSpError] = useState<string | null>(null);
+  const [isSavingSquadPlayer, setIsSavingSquadPlayer] = useState<boolean>(false);
+
+  const handleOpenEditSquadPlayer = (teamId: string, playerIndex: number, m: any) => {
+    setEditingSquadPlayer({ teamId, playerIndex, player: m });
+    setEditSpName(m.name || m.playerName || '');
+    setEditSpEmail(m.email || m.playerEmail || '');
+    setEditSpPhone(m.phone || m.mobile || '');
+    setEditSpAadhaar(m.aadhaar || '');
+    setEditSpJersey(String(m.jersey_number || m.jerseyNumber || ''));
+    setEditSpRole(m.role || '');
+    setEditSpBattingStyle(m.batting_style || m.battingStyle || '');
+    setEditSpBowlingStyle(m.bowling_style || m.bowlingStyle || '');
+    setEditSpDob(m.dob || '');
+    setEditSpAgeCategory(m.age_category || m.ageCategory || '');
+    setEditSpTaluk(m.taluk || m.city || selectedSquadModal?.taluk || '');
+    setEditSpError(null);
+  };
+
+  const handleSaveSquadPlayer = async () => {
+    if (!editingSquadPlayer) return;
+    if (!editSpName.trim()) {
+      setEditSpError('Player name is required.');
+      return;
+    }
+    if (editSpEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editSpEmail.trim())) {
+      setEditSpError('Please enter a valid email address.');
+      return;
+    }
+    setIsSavingSquadPlayer(true);
+    setEditSpError(null);
+    const { teamId, playerIndex, player } = editingSquadPlayer;
+    const targetPlayerId = String(player.playerId || player.id || player._id || playerIndex);
+    const payload = {
+      name: editSpName.trim(),
+      email: editSpEmail.trim().toLowerCase(),
+      phone: editSpPhone.trim(),
+      aadhaar: editSpAadhaar.trim(),
+      jerseyNumber: editSpJersey.trim(),
+      role: editSpRole.trim(),
+      battingStyle: editSpBattingStyle.trim(),
+      bowlingStyle: editSpBowlingStyle.trim(),
+      dob: editSpDob.trim(),
+      ageCategory: editSpAgeCategory.trim(),
+      taluk: editSpTaluk.trim(),
+      city: editSpTaluk.trim(),
+      playerIndex
+    };
+    try {
+      const res = await adminApi.updateTeamMember(teamId, targetPlayerId, payload);
+      if (res?.success) {
+        const mergeMember = (m: any, i: number) =>
+          i === playerIndex
+            ? {
+                ...m,
+                name: payload.name,
+                playerName: payload.name,
+                email: payload.email,
+                playerEmail: payload.email,
+                phone: payload.phone,
+                mobile: payload.phone,
+                aadhaar: payload.aadhaar,
+                jersey_number: payload.jerseyNumber,
+                jerseyNumber: payload.jerseyNumber,
+                role: payload.role,
+                batting_style: payload.battingStyle,
+                battingStyle: payload.battingStyle,
+                bowling_style: payload.bowlingStyle,
+                bowlingStyle: payload.bowlingStyle,
+                dob: payload.dob,
+                age_category: payload.ageCategory,
+                ageCategory: payload.ageCategory,
+                taluk: payload.taluk,
+                city: payload.city
+              }
+            : m;
+        setSelectedSquadModal((prev: any) =>
+          prev ? { ...prev, members: (prev.members || []).map(mergeMember) } : prev
+        );
+        setTeams(prev =>
+          prev.map(tm =>
+            tm.teamId === teamId
+              ? { ...tm, members: (tm.members || []).map(mergeMember) }
+              : tm
+          )
+        );
+        setEditingSquadPlayer(null);
+        showSuccess('Player Updated', `${payload.name}'s registration details have been updated.`);
+      } else {
+        setEditSpError(res?.message || 'Failed to update player details.');
+      }
+    } catch (err: any) {
+      setEditSpError(err?.message || 'Failed to update player details.');
+    } finally {
+      setIsSavingSquadPlayer(false);
+    }
+  };
   const [selectedScorerModal, setSelectedScorerModal] = useState<any | null>(null);
   const [rejectionModal, setRejectionModal] = useState<{ id: string; type: 'SCORER' | 'TEAM' | 'UMPIRE'; name: string } | null>(null);
   const [rejectionReasonInput, setRejectionReasonInput] = useState<string>('Documents incomplete or credentials not fulfilled');
@@ -5532,19 +5641,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   onClose={() => setShowHomePopupModal(false)}
                 />
 
-                {/* Top Highlights Ticker Advertisements (Tamil & English) */}
-                <View style={[styles.newsFormCard, { marginBottom: 18 }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                      <View style={[styles.goldIconBox, { backgroundColor: '#fef3c7' }]}>
+                {/* Top Highlights Ticker Advertisements */}
+                <View style={[styles.newsFormCard, { marginBottom: 18 }, !isDesktop && { padding: 14 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+                      <View style={[styles.goldIconBox, { backgroundColor: '#fef3c7', flexShrink: 0 }]}>
                         <Ionicons name="megaphone-outline" size={16} color="#b45309" />
                       </View>
-                      <View>
-                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
-                          Top Highlights Advertisements (Tamil &amp; English)
-                        </Text>
-                        <Text style={{ fontSize: 12, color: '#64748b' }}>
-                          Running marquee ads displayed in the top Highlights bar on the Home page.
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={{ fontSize: isDesktop ? 15 : 14, fontWeight: '800', color: '#0f172a', flexShrink: 1 }}>
+                          Top Highlights Advertisements
                         </Text>
                       </View>
                     </View>
@@ -6003,19 +6109,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 </View>
 
                 {/* Publish Form Box */}
-                <View style={styles.newsFormCard}>
+                <View style={[styles.newsFormCard, !isDesktop && { padding: 14 }]}>
                   <View style={styles.newsFormHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name="create-outline" size={16} color="#0f172a" />
-                      <Text style={styles.newsFormTitle}>Publish Official Article or Notice</Text>
-                    </View>
-                    <View style={styles.tagDirectDispatch}>
-                      <Text style={styles.tagDirectDispatchText}>DIRECT ADMIN DISPATCH</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                      <Ionicons name="create-outline" size={16} color="#0f172a" style={{ flexShrink: 0 }} />
+                      <Text style={[styles.newsFormTitle, !isDesktop && { fontSize: 14 }]}>Publish Official Article or Notice</Text>
                     </View>
                   </View>
 
-                  <View style={styles.formRow}>
-                    <View style={styles.formGroup}>
+                  <View style={[styles.formRow, !isDesktop && { flexDirection: 'column', gap: 10 }]}>
+                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Article / Notice Title *</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6026,7 +6129,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       />
                     </View>
 
-                    <View style={styles.formGroup}>
+                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Category</Text>
                       <TextInput
                         style={styles.formInput}
@@ -6037,7 +6140,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       />
                     </View>
 
-                    <View style={styles.formGroup}>
+                    <View style={[styles.formGroup, !isDesktop && { flex: 0, width: '100%', minWidth: 0 }]}>
                       <Text style={styles.formLabel}>Author / Department</Text>
                       <TextInput
                         style={styles.formInput}
@@ -7311,56 +7414,58 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 </View>
               </View>
 
-              <View style={styles.squadTableContainer}>
-                <View style={styles.squadTableHeader}>
-                  <Text style={[styles.thCell, { width: 45 }]}>S.No</Text>
-                  <Text style={[styles.thCell, { width: 55 }]}>Jersey</Text>
-                  <Text style={[styles.thCell, { flex: 2 }]}>Player Details</Text>
-                  <Text style={[styles.thCell, { flex: 1.8 }]}>Phone & Aadhaar</Text>
-                  <Text style={[styles.thCell, { flex: 1.2 }]}>Playing Role</Text>
-                </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%' }}>
+                <View style={[styles.squadTableContainer, { minWidth: isDesktop ? '100%' : 520, width: '100%' }]}>
+                  <View style={styles.squadTableHeader}>
+                    <Text style={[styles.thCell, { width: 45 }]}>S.No</Text>
+                    <Text style={[styles.thCell, { flex: 1.8, minWidth: 160 }]}>Email</Text>
+                    <Text style={[styles.thCell, { flex: 1.8, minWidth: 165 }]}>Phone & Aadhaar</Text>
+                    <Text style={[styles.thCell, { width: 85, textAlign: 'center' }]}>Action</Text>
+                  </View>
 
-                {selectedSquadModal?.members && selectedSquadModal.members.length > 0 ? (
-                  selectedSquadModal.members.map((m: any, idx: number) => (
-                    <View key={m.playerId || m._id || idx} style={[styles.squadTableRow, idx % 2 === 1 && styles.rowAlt]}>
-                      <Text style={[styles.tdCell, { width: 45, fontWeight: '700', color: '#475569' }]}>{idx + 1}</Text>
-                      <Text style={[styles.tdCell, { width: 55, fontWeight: '700', color: '#0f172a' }]}>
-                        {(m.jersey_number || m.jerseyNumber) ? `#${m.jersey_number || m.jerseyNumber}` : '—'}
-                      </Text>
-                      <View style={{ flex: 2, paddingVertical: 4 }}>
-                        <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 13 }}>{m.name || m.playerName || 'Player'}</Text>
-                        <Text style={{ color: '#475569', fontSize: 12 }}>{m.email || m.playerEmail || m.playerId || '—'}</Text>
-                      </View>
-                      <View style={{ flex: 1.8, paddingVertical: 4, justifyContent: 'center' }}>
-                        {(m.phone || m.mobile) && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                            <Ionicons name="call-outline" size={11} color="#166534" />
-                            <Text style={{ color: '#166534', fontSize: 11, fontWeight: '700' }}>+91 {m.phone || m.mobile}</Text>
-                          </View>
-                        )}
-                        {m.aadhaar && (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                            <Ionicons name="card-outline" size={11} color="#991b1b" />
-                            <Text style={{ color: '#991b1b', fontSize: 11, fontWeight: '700' }}>UIDAI: {m.aadhaar}</Text>
-                          </View>
-                        )}
-                        {!m.phone && !m.mobile && !m.aadhaar && (
-                          <Text style={{ color: '#94a3b8', fontSize: 11 }}>—</Text>
-                        )}
-                      </View>
-                      <View style={{ flex: 1.2, justifyContent: 'center' }}>
-                        <View style={{ backgroundColor: '#fef3c7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, alignSelf: 'flex-start' }}>
-                          <Text style={{ color: '#b45309', fontWeight: '700', fontSize: 11 }}>{m.role || 'Player'}</Text>
+                  {selectedSquadModal?.members && selectedSquadModal.members.length > 0 ? (
+                    selectedSquadModal.members.map((m: any, idx: number) => (
+                      <View key={m.playerId || m._id || idx} style={[styles.squadTableRow, idx % 2 === 1 && styles.rowAlt]}>
+                        <Text style={[styles.tdCell, { width: 45, fontWeight: '700', color: '#475569' }]}>{idx + 1}</Text>
+                        <View style={{ flex: 1.8, minWidth: 160, paddingVertical: 4, justifyContent: 'center' }}>
+                          <Text style={{ color: '#0f172a', fontWeight: '600', fontSize: 12.5 }}>{m.email || m.playerEmail || '—'}</Text>
+                        </View>
+                        <View style={{ flex: 1.8, minWidth: 165, paddingVertical: 4, justifyContent: 'center' }}>
+                          {(m.phone || m.mobile) && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                              <Ionicons name="call-outline" size={11} color="#166534" />
+                              <Text style={{ color: '#166534', fontSize: 11, fontWeight: '700' }}>+91 {m.phone || m.mobile}</Text>
+                            </View>
+                          )}
+                          {m.aadhaar && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                              <Ionicons name="card-outline" size={11} color="#991b1b" />
+                              <Text style={{ color: '#991b1b', fontSize: 11, fontWeight: '700' }}>UIDAI: {m.aadhaar}</Text>
+                            </View>
+                          )}
+                          {!m.phone && !m.mobile && !m.aadhaar && (
+                            <Text style={{ color: '#94a3b8', fontSize: 11 }}>—</Text>
+                          )}
+                        </View>
+                        <View style={{ width: 85, alignItems: 'center', justifyContent: 'center' }}>
+                          <TouchableOpacity
+                            onPress={() => handleOpenEditSquadPlayer(selectedSquadModal.teamId, idx, m)}
+                            style={[styles.btnOutlineEdit, { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5 }]}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons name="create-outline" size={12} color="#1d4ed8" />
+                            <Text style={styles.btnOutlineEditText}>Edit</Text>
+                          </TouchableOpacity>
                         </View>
                       </View>
+                    ))
+                  ) : (
+                    <View style={{ padding: 20, alignItems: 'center' }}>
+                      <Text style={{ color: '#64748b' }}>No players registered for this squad yet.</Text>
                     </View>
-                  ))
-                ) : (
-                  <View style={{ padding: 20, alignItems: 'center' }}>
-                    <Text style={{ color: '#64748b' }}>No players registered for this squad yet.</Text>
-                  </View>
-                )}
-              </View>
+                  )}
+                </View>
+              </ScrollView>
             </ScrollView>
 
             <View style={styles.modalFooter}>
@@ -7382,6 +7487,123 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   <Text style={styles.modalApproveBtnText}>Approve Squad Registration</Text>
                 </TouchableOpacity>
               )}
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Edit Registered Squad Player Modal (All Registration Details) */}
+      <Modal
+        visible={!!editingSquadPlayer}
+        transparent
+        animationType="fade"
+        onRequestClose={() => { if (!isSavingSquadPlayer) setEditingSquadPlayer(null); }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalDialogLarge, !isDesktop && { maxWidth: Math.max(280, width - 20), maxHeight: '90%' }]}>
+            <View style={[styles.modalHeader, !isDesktop && { paddingHorizontal: 14, paddingVertical: 12 }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.modalTitle, !isDesktop && { fontSize: 15 }]}>
+                  Edit Registered Player Details
+                </Text>
+                <Text style={styles.modalSubtitle} numberOfLines={1}>
+                  {editingSquadPlayer?.player?.playerId ? `Player ID: ${editingSquadPlayer.player.playerId}` : 'Squad Member Registration'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => !isSavingSquadPlayer && setEditingSquadPlayer(null)}
+                style={[styles.modalCloseBtn, { flexShrink: 0 }]}
+              >
+                <Ionicons name="close" size={18} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={[styles.modalBodyScroll, !isDesktop && { padding: 12 }]} showsVerticalScrollIndicator>
+              {editSpError && (
+                <View style={{ backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                  <Text style={{ color: '#b91c1c', fontSize: 12, fontWeight: '700' }}>{editSpError}</Text>
+                </View>
+              )}
+
+              <View style={{ gap: 10 }}>
+                <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Full Name *</Text>
+                    <TextInput style={styles.formInput} value={editSpName} onChangeText={setEditSpName} placeholder="Player Full Name" placeholderTextColor="#94a3b8" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Email Address</Text>
+                    <TextInput style={styles.formInput} value={editSpEmail} onChangeText={setEditSpEmail} keyboardType="email-address" autoCapitalize="none" placeholder="player@email.com" placeholderTextColor="#94a3b8" />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Phone / Mobile</Text>
+                    <TextInput style={styles.formInput} value={editSpPhone} onChangeText={setEditSpPhone} keyboardType="phone-pad" placeholder="10-digit mobile" placeholderTextColor="#94a3b8" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Aadhaar Number</Text>
+                    <TextInput style={styles.formInput} value={editSpAadhaar} onChangeText={setEditSpAadhaar} keyboardType="number-pad" placeholder="12-digit Aadhaar" placeholderTextColor="#94a3b8" />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Jersey Number</Text>
+                    <TextInput style={styles.formInput} value={editSpJersey} onChangeText={setEditSpJersey} keyboardType="number-pad" placeholder="e.g. 10" placeholderTextColor="#94a3b8" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Playing Role</Text>
+                    <TextInput style={styles.formInput} value={editSpRole} onChangeText={setEditSpRole} placeholder="e.g. All-Rounder, Batsman" placeholderTextColor="#94a3b8" />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Batting Style</Text>
+                    <TextInput style={styles.formInput} value={editSpBattingStyle} onChangeText={setEditSpBattingStyle} placeholder="e.g. Right Hand Bat" placeholderTextColor="#94a3b8" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Bowling Style</Text>
+                    <TextInput style={styles.formInput} value={editSpBowlingStyle} onChangeText={setEditSpBowlingStyle} placeholder="e.g. Right Arm Fast Medium" placeholderTextColor="#94a3b8" />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Date of Birth</Text>
+                    <TextInput style={styles.formInput} value={editSpDob} onChangeText={setEditSpDob} placeholder="YYYY-MM-DD" placeholderTextColor="#94a3b8" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Age Category</Text>
+                    <TextInput style={styles.formInput} value={editSpAgeCategory} onChangeText={setEditSpAgeCategory} placeholder="e.g. Senior Men, Under-19" placeholderTextColor="#94a3b8" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.formLabel}>Taluk / City</Text>
+                    <TextInput style={styles.formInput} value={editSpTaluk} onChangeText={setEditSpTaluk} placeholder="e.g. Virudhunagar" placeholderTextColor="#94a3b8" />
+                  </View>
+                </View>
+              </View>
+            </ScrollView>
+
+            <View style={[styles.modalFooter, !isDesktop && { paddingHorizontal: 12, paddingVertical: 10 }]}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setEditingSquadPlayer(null)}
+                disabled={isSavingSquadPlayer}
+              >
+                <Text style={styles.modalCancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalApproveBtn, isSavingSquadPlayer && { opacity: 0.6 }]}
+                onPress={handleSaveSquadPlayer}
+                disabled={isSavingSquadPlayer}
+              >
+                <Text style={styles.modalApproveBtnText}>
+                  {isSavingSquadPlayer ? 'Saving...' : 'Save Player Changes'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -13215,8 +13437,10 @@ const styles: any = StyleSheet.create({
   },
   newsFormHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#e2e8f0',
     paddingBottom: 10,
@@ -13225,7 +13449,8 @@ const styles: any = StyleSheet.create({
   newsFormTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#0f172a'
+    color: '#0f172a',
+    flexShrink: 1
   },
   tagDirectDispatch: {
     backgroundColor: '#fef3c7',
