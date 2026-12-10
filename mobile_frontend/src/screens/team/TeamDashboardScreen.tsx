@@ -2476,10 +2476,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                         <Text style={styles.actionBtnIcon}>👥</Text>
                         <Text style={styles.actionBtnText}>View Squad</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.actionBtn} onPress={() => setActiveTab('allocation')}>
-                        <Text style={styles.actionBtnIcon}>📋</Text>
-                        <Text style={styles.actionBtnText}>Allocation</Text>
-                      </TouchableOpacity>
                       <TouchableOpacity style={styles.actionBtn} onPress={() => setActiveTab('schedule')}>
                         <Text style={styles.actionBtnIcon}>📅</Text>
                         <Text style={styles.actionBtnText}>Schedule</Text>
@@ -2535,9 +2531,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                     <View style={styles.card}>
                       <View style={styles.cardHeader}>
                         <Text style={styles.cardTitle}>Official Team Registration Details</Text>
-                        <View style={styles.verifiedTag}>
-                          <Text style={styles.verifiedTagText}>✓ BCCI / TNCA Approved</Text>
-                        </View>
                       </View>
 
                       <View style={styles.detailRow}>
@@ -2559,33 +2552,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                       <View style={styles.detailRow}>
                         <Text style={styles.detailLabel}>Verification Status:</Text>
                         <Text style={[styles.detailValueBold, { color: '#10b981' }]}>ACTIVE & VERIFIED</Text>
-                      </View>
-                    </View>
-
-                    {/* Home Stadium & Facilities */}
-                    <View style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle}>Home Ground & Training Facilities</Text>
-                        <TouchableOpacity style={styles.editBtnSmall} onPress={() => setIsEditProfileVisible(true)}>
-                          <Text style={styles.editBtnSmallText}>Edit Details ✏️</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Home Stadium / Ground:</Text>
-                        <Text style={styles.detailValueBold}>{homeGround}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Taluk / District Jurisdiction:</Text>
-                        <Text style={styles.detailValue}>{profile?.taluk || 'Virudhunagar'}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Captain:</Text>
-                        <Text style={[styles.detailValueBold, { color: '#f59e0b' }]}>{captain}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Vice-Captain:</Text>
-                        <Text style={styles.detailValueBold}>{viceCaptain}</Text>
                       </View>
                     </View>
 
