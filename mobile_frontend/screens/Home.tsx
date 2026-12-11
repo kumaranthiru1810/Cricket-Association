@@ -464,7 +464,7 @@ export default function HomeScreen() {
 
     const posKeyMap: Record<string, string> = {
       standings: 'pointsTable',
-      tournaments: 'matchCentre',
+      tournaments: 'pointsTable',
       playerRatings: 'stats',
       clubs: 'about',
       rules: 'about',
@@ -483,7 +483,7 @@ export default function HomeScreen() {
         matchCentre: 'cfvd-section-match-centre',
         pointsTable: 'cfvd-section-points-table',
         standings: 'cfvd-section-points-table',
-        tournaments: 'cfvd-section-match-centre',
+        tournaments: 'cfvd-section-points-table',
         stats: 'cfvd-section-stats',
         playerRatings: 'cfvd-section-stats',
         players: 'cfvd-section-players',
@@ -496,37 +496,64 @@ export default function HomeScreen() {
       };
 
       const targetId = idMap[secName] || idMap[resolvedKey] || secName;
+      const recordedY = sectionPositions[resolvedKey] ?? sectionPositions[secName];
       setTimeout(() => {
         const el = document.getElementById(targetId);
-        if (!el) return;
 
         let scrollParent: HTMLElement | null = null;
-        let curr: HTMLElement | null = el.parentElement;
-        while (curr && curr !== document.body && curr !== document.documentElement) {
-          const computed = window.getComputedStyle(curr);
-          if (computed.overflowY === 'auto' || computed.overflowY === 'scroll') {
-            scrollParent = curr;
-            break;
+        if (el) {
+          let curr: HTMLElement | null = el.parentElement;
+          while (curr && curr !== document.body && curr !== document.documentElement) {
+            const computed = window.getComputedStyle(curr);
+            if (
+              (computed.overflowY === 'auto' || computed.overflowY === 'scroll') &&
+              curr.scrollHeight > curr.clientHeight + 2
+            ) {
+              scrollParent = curr;
+              break;
+            }
+            curr = curr.parentElement;
           }
-          curr = curr.parentElement;
         }
 
-        const scrollNode =
-          scrollParent ||
+        const refScrollNode =
           (mainScrollRef.current as any)?.getScrollableNode?.() ||
           (mainScrollRef.current as any)?._nativeRef;
+        const scrollNode =
+          scrollParent ||
+          (refScrollNode && refScrollNode.scrollHeight > refScrollNode.clientHeight + 2 ? refScrollNode : null);
 
-        if (scrollNode && typeof scrollNode.getBoundingClientRect === 'function' && scrollNode !== document.documentElement && scrollNode !== document.body) {
+        if (el && scrollNode && typeof scrollNode.getBoundingClientRect === 'function' && scrollNode !== document.documentElement && scrollNode !== document.body) {
           const scrollRect = scrollNode.getBoundingClientRect();
           const elRect = el.getBoundingClientRect();
-          const computedTargetY = scrollNode.scrollTop + (elRect.top - scrollRect.top);
-          scrollNode.scrollTo({ top: Math.max(0, computedTargetY - 12), behavior: 'smooth' });
+          const computedTargetY = Math.max(0, scrollNode.scrollTop + (elRect.top - scrollRect.top) - 12);
+          try {
+            mainScrollRef.current?.scrollTo({ y: computedTargetY, animated: true });
+          } catch (_e1) {}
+          try {
+            scrollNode.scrollTo({ top: computedTargetY, behavior: 'smooth' });
+          } catch (_e2) {
+            scrollNode.scrollTop = computedTargetY;
+          }
           return;
         }
 
-        try {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } catch (_err) {}
+        if (typeof recordedY === 'number' && recordedY > 0) {
+          try {
+            mainScrollRef.current?.scrollTo({ y: Math.max(0, recordedY - 12), animated: true });
+          } catch (_e3) {}
+        }
+
+        if (el) {
+          try {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } catch (_err) {
+            try {
+              const elTop = el.getBoundingClientRect().top + window.scrollY;
+              window.scrollTo({ top: Math.max(0, elTop - 76), behavior: 'smooth' });
+            } catch (_err2) {}
+          }
+        }
       }, 60);
       return;
     }
@@ -1375,23 +1402,34 @@ export default function HomeScreen() {
                 );
 
                 if (Platform.OS === 'web') {
-                  return (
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.liveTickerScrollView}
-                      contentContainerStyle={{ flexDirection: 'row', alignItems: 'center' }}
-                    >
-                      <View
-                        style={{ flexDirection: 'row', alignItems: 'center', width: 'max-content' as any }}
-                        {...({
-                          className: `cfvd-ticker-track${tickerPaused || reducedMotion ? ' cfvd-ticker-paused' : ''}`,
-                        } as any)}
-                      >
-                        {renderTickerSegment('copy-a')}
-                        {!reducedMotion && renderTickerSegment('copy-b')}
-                      </View>
-                    </ScrollView>
+                  return React.createElement(
+                    'div',
+                    {
+                      style: {
+                        flex: 1,
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        display: 'flex',
+                        alignItems: 'center',
+                      },
+                    },
+                    React.createElement(
+                      'div',
+                      {
+                        className: `cfvd-ticker-track${tickerPaused ? ' cfvd-ticker-paused' : ''}`,
+                        style: {
+                          display: 'flex',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          flexShrink: 0,
+                          width: 'max-content',
+                          animation: 'cfvdTickerMarquee 32s linear infinite',
+                          animationPlayState: tickerPaused ? 'paused' : 'running',
+                        },
+                      },
+                      renderTickerSegment('copy-a'),
+                      renderTickerSegment('copy-b')
+                    )
                   );
                 }
 
@@ -1574,11 +1612,11 @@ export default function HomeScreen() {
                       justifyContent: 'center',
                     }
                   ]}
-                  onPress={() => navigate('Registration')}
+                  onPress={() => navigate('Registration', { initialRole: 'TEAM' })}
                   activeOpacity={0.85}
                 >
-                  <Ionicons name="person-add-outline" size={16} color={PORTAL_COLORS.yellowDarkText} style={{ marginRight: 6 }} />
-                  <Text style={[styles.heroBtnWhiteText, { color: PORTAL_COLORS.yellowDarkText, fontWeight: '700' }]} numberOfLines={1}>Player Portal</Text>
+                  <Ionicons name="people-outline" size={16} color={PORTAL_COLORS.yellowDarkText} style={{ marginRight: 6 }} />
+                  <Text style={[styles.heroBtnWhiteText, { color: PORTAL_COLORS.yellowDarkText, fontWeight: '700' }]} numberOfLines={1}>Team Portal</Text>
                 </TouchableOpacity>
               </View>
             </Reveal>

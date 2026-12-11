@@ -4360,24 +4360,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                         <Text style={styles.detailValueBold}>{coachPhone}</Text>
                       </View>
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Team Certification:</Text>
-                        <Text style={styles.detailValue}>{certification}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
                         <Text style={styles.detailLabel}>Home Stadium / Ground:</Text>
                         <Text style={styles.detailValue}>{homeGround}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Captain:</Text>
-                        <Text style={[styles.detailValueBold, { color: captain ? '#d97706' : '#94a3b8' }]}>
-                          {captain || 'Not Assigned'}
-                        </Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Vice-Captain:</Text>
-                        <Text style={[styles.detailValueBold, { color: viceCaptain ? '#0f172a' : '#94a3b8' }]}>
-                          {viceCaptain || 'Not Assigned'}
-                        </Text>
                       </View>
 
                       <TouchableOpacity
