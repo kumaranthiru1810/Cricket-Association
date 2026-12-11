@@ -319,13 +319,11 @@ export const styles = StyleSheet.create({
   },
   liveTickerInner: {
     width: '100%',
-    maxWidth: 1200,
-    alignSelf: 'center',
-    paddingHorizontal: Platform.OS === 'web' ? 20 : 14,
+    paddingHorizontal: Platform.OS === 'web' ? 16 : 12,
     paddingVertical: 7,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     overflow: 'hidden',
   },
   liveTickerBadge: {

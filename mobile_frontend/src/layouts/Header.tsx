@@ -25,6 +25,7 @@ import {
   setCurrentUser,
   setAuthToken,
   logoutAndClearAllSessions,
+  resolveImageUrl,
 } from '../services/api';
 import { Ionicons } from '@expo/vector-icons';
 import GlobalSearchModal from '../components/common/GlobalSearchModal';
@@ -210,11 +211,14 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const handleScrollToTop = () => {
-    if (propOnScrollToTop) {
-      propOnScrollToTop();
-    }
     setMegaMenuOpen(false);
+    setCfvdDropdownOpen(false);
     setIsNavOpen(false);
+    if (propOnScrollToTop && !pathname?.startsWith('/cfvd')) {
+      propOnScrollToTop();
+      return;
+    }
+    navigate('Home');
   };
 
   const handleScrollToSection = (secName: string) => {
@@ -231,7 +235,7 @@ export const Header: React.FC<HeaderProps> = ({
           matchCentre: 'cfvd-section-match-centre',
           pointsTable: 'cfvd-section-points-table',
           standings: 'cfvd-section-points-table',
-          tournaments: 'cfvd-section-tournaments',
+          tournaments: 'cfvd-section-points-table',
           stats: 'cfvd-section-stats',
           playerRatings: 'cfvd-section-stats',
           players: 'cfvd-section-players',
@@ -534,24 +538,6 @@ export const Header: React.FC<HeaderProps> = ({
           </TouchableOpacity>
 
           {!isMobile && user ? (
-            <>
-            {!isMobile && (
-              <View style={styles.userPillGroup}>
-                <TouchableOpacity onPress={handleNavigateToUserPortal} style={styles.portalBtn} activeOpacity={0.85}>
-                  <Text style={styles.portalBtnText} numberOfLines={1}>
-                    {user.name ? String(user.name).split(' ')[0] : 'Portal'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleLogout}
-                  style={styles.logoutIconBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Sign out"
-                >
-                  <Ionicons name="log-out-outline" size={16} color={PORTAL_COLORS.red} />
-                </TouchableOpacity>
-              </View>
-            )}
             <View style={styles.accountMenuWrapper}>
               <TouchableOpacity
                 style={styles.accountIconBtn}
@@ -560,7 +546,28 @@ export const Header: React.FC<HeaderProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Account menu"
               >
-                <Ionicons name="person-circle-outline" size={23} color="#f5c43d" />
+                {(() => {
+                  const rawPhoto =
+                    user.photo ||
+                    user.image_path ||
+                    user.profile_photo ||
+                    user.avatar ||
+                    user.player_details?.photo ||
+                    user.player_details?.image_path ||
+                    '';
+                  const photoUri = rawPhoto
+                    ? (String(rawPhoto).startsWith('data:') ? String(rawPhoto) : (resolveImageUrl(String(rawPhoto)) || ''))
+                    : '';
+                  return photoUri ? (
+                    <Image
+                      source={{ uri: photoUri }}
+                      style={{ width: 38, height: 38, borderRadius: 19 }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Ionicons name="person-circle-outline" size={23} color="#f5c43d" />
+                  );
+                })()}
               </TouchableOpacity>
 
               {accountMenuOpen && (
@@ -602,7 +609,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </View>
               )}
             </View>
-            </>
           ) : !user && !isSmallMobile ? (
             <TouchableOpacity onPress={() => navigate('Login')} style={styles.loginBtn} activeOpacity={0.85}>
               <Text style={styles.loginBtnText}>Sign In</Text>
@@ -966,6 +972,7 @@ const styles = StyleSheet.create({
     borderColor: '#d4af37',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   accountDropdownMenu: {
     position: 'absolute',
