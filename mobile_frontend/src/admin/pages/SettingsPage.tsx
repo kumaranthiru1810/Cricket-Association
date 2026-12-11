@@ -731,9 +731,56 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     setInfraFormOpen(true);
   };
 
+  const scrollCardIntoView = (elementId: string) => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      setTimeout(() => {
+        const el = document.getElementById(elementId);
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 90);
+    }
+  };
+
+  const isAlphaTextOnly = (v: string) => /^[A-Za-z\s.,'&()\-/]+$/.test(v.trim()) && /[A-Za-z]/.test(v);
+  const isDigitsOnly = (v: string) => /^\d+$/.test(v.trim());
+  const isValidAddress = (v: string) => /^[A-Za-z0-9\s.,'&()\-/#]+$/.test(v.trim()) && /[A-Za-z]/.test(v);
+  const isValidPitchType = (v: string) => /^[A-Za-z0-9\s.,'&()\-/+]+$/.test(v.trim()) && /[A-Za-z]/.test(v);
+  const isValidImageRef = (v: string) =>
+    /^https?:\/\/.+/i.test(v) || /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(v);
+
   const handleSaveInfra = async () => {
     if (!infraName.trim()) {
       showToast('Please enter the ground / facility name.', 'error');
+      return;
+    }
+    if (!isAlphaTextOnly(infraName)) {
+      showToast('Facility / Stadium Name must contain letters only (no numbers).', 'error');
+      return;
+    }
+    if (infraLocation.trim() && !isValidAddress(infraLocation)) {
+      showToast('Location / Address must include letters (numbers allowed, e.g. 12 Collectorate Rd).', 'error');
+      return;
+    }
+    if (infraCapacity.trim() && !isDigitsOnly(infraCapacity)) {
+      showToast('Capacity / Scale must contain numbers only.', 'error');
+      return;
+    }
+    if (infraPitchType.trim() && !isValidPitchType(infraPitchType)) {
+      showToast('Pitch Type must include descriptive letters (optional numbers allowed).', 'error');
+      return;
+    }
+    if (infraFacilitiesText.trim() && !isAlphaTextOnly(infraFacilitiesText)) {
+      showToast('Facilities / Amenities must contain text/letters only (no numbers).', 'error');
+      return;
+    }
+    const parsedImagesCheck = infraImageUrl
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const invalidImg = parsedImagesCheck.find((img) => !isValidImageRef(img));
+    if (invalidImg) {
+      showToast('Facility Photos must be valid http(s) URLs or JPG/PNG/WEBP uploads.', 'error');
       return;
     }
     setInfraSaving(true);
@@ -1131,7 +1178,9 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       />
 
       {/* STEALTH ADMIN EMBLEM ACCESS SECURITY CARD */}
-      <View style={{
+      <View
+        nativeID="settings-card-emblem"
+        style={{
         backgroundColor: '#ffffff',
         borderRadius: 12,
         borderWidth: 1,
@@ -1145,11 +1194,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         elevation: 2
       }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <View style={{ flex: 1, minWidth: 220 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="lock-closed" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '900', color: '#0f172a' }}>
+                <Text style={{ fontSize: 15, fontWeight: '900', color: '#0f172a', flexShrink: 1 }}>
                   Home Emblem Admin Login Trigger
                 </Text>
               </View>
@@ -1180,7 +1229,13 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
               thumbColor="#ffffff"
             />
             <TouchableOpacity
-              onPress={() => setEmblemExpanded(prev => !prev)}
+              onPress={() => {
+                setEmblemExpanded((prev) => {
+                  const next = !prev;
+                  if (next) scrollCardIntoView('settings-card-emblem');
+                  return next;
+                });
+              }}
               activeOpacity={0.8}
               style={{
                 paddingHorizontal: 12,
@@ -1352,7 +1407,9 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       </View>
 
       {/* ASSOCIATION RULE 15 • MATCH ATTENDANCE REQUIREMENT */}
-      <View style={{
+      <View
+        nativeID="settings-card-rule15"
+        style={{
         backgroundColor: '#ffffff',
         borderRadius: 14,
         borderWidth: 1,
@@ -1367,21 +1424,28 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       }}>
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => setRule15Expanded(prev => !prev)}
+          onPress={() => {
+            setRule15Expanded((prev) => {
+              const next = !prev;
+              if (next) scrollCardIntoView('settings-card-rule15');
+              return next;
+            });
+          }}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingHorizontal: 16,
+            paddingHorizontal: isMobile ? 12 : 16,
             paddingVertical: 14,
-            backgroundColor: rule15Enabled ? '#fffbeb' : '#f8fafc'
+            backgroundColor: rule15Enabled ? '#fffbeb' : '#f8fafc',
+            gap: 8
           }}
         >
-          <View style={{ flex: 1, marginRight: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="document-text-outline" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                <Text style={{ fontSize: isMobile ? 14 : 15, fontWeight: '800', color: '#0f172a', flexShrink: 1 }}>
                   Association Rule 15 • Match Attendance
                 </Text>
               </View>
@@ -1404,7 +1468,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
             </View>
           </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <Switch
               value={rule15Enabled}
               onValueChange={(val) => {
@@ -1577,24 +1641,32 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         shadowOpacity: 0.05,
         shadowRadius: 4,
         elevation: 2
-      }}>
+      }}
+      nativeID="settings-card-policy">
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => setPolicyExpanded(prev => !prev)}
+          onPress={() => {
+            setPolicyExpanded((prev) => {
+              const next = !prev;
+              if (next) scrollCardIntoView('settings-card-policy');
+              return next;
+            });
+          }}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingHorizontal: 16,
+            paddingHorizontal: isMobile ? 12 : 16,
             paddingVertical: 14,
-            backgroundColor: '#f8fafc'
+            backgroundColor: '#f8fafc',
+            gap: 8
           }}
         >
-          <View style={{ flex: 1, marginRight: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="shield-checkmark-outline" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                <Text style={{ fontSize: isMobile ? 14 : 15, fontWeight: '800', color: '#0f172a', flexShrink: 1 }}>
                   Privacy Policy (Website &amp; Portal)
                 </Text>
               </View>
@@ -1874,24 +1946,32 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         shadowOpacity: 0.05,
         shadowRadius: 4,
         elevation: 2
-      }}>
+      }}
+      nativeID="settings-card-terms">
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => setTermsExpanded(prev => !prev)}
+          onPress={() => {
+            setTermsExpanded((prev) => {
+              const next = !prev;
+              if (next) scrollCardIntoView('settings-card-terms');
+              return next;
+            });
+          }}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingHorizontal: 16,
+            paddingHorizontal: isMobile ? 12 : 16,
             paddingVertical: 14,
-            backgroundColor: '#f8fafc'
+            backgroundColor: '#f8fafc',
+            gap: 8
           }}
         >
-          <View style={{ flex: 1, marginRight: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="document-text-outline" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                <Text style={{ fontSize: isMobile ? 14 : 15, fontWeight: '800', color: '#0f172a', flexShrink: 1 }}>
                   Terms &amp; Conditions (Website &amp; Portal)
                 </Text>
               </View>
@@ -2287,16 +2367,16 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                      Facility / Stadium Name *
+                      Facility / Stadium Name * (Letters only)
                     </Text>
                     <TextInput
                       value={infraName}
-                      onChangeText={setInfraName}
+                      onChangeText={(t) => setInfraName(t.replace(/[0-9]/g, ''))}
                       placeholder="e.g. District Sports Complex Stadium"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraName.trim() && !isAlphaTextOnly(infraName) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2305,19 +2385,24 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraName.trim() && !isAlphaTextOnly(infraName) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Letters only — numbers are not allowed.
+                      </Text>
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                      Location / Address
+                      Location / Address (Letters &amp; Numbers)
                     </Text>
                     <TextInput
                       value={infraLocation}
-                      onChangeText={setInfraLocation}
-                      placeholder="e.g. Collectorate Road, Virudhunagar"
+                      onChangeText={(t) => setInfraLocation(t.replace(/[^A-Za-z0-9\s.,'&()\-/#]/g, ''))}
+                      placeholder="e.g. 12 Collectorate Road, Virudhunagar"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraLocation.trim() && !isValidAddress(infraLocation) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2326,22 +2411,28 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraLocation.trim() && !isValidAddress(infraLocation) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Address must include street or place letters (numbers optional).
+                      </Text>
+                    )}
                   </View>
                 </View>
 
                 <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                      Capacity / Scale
+                      Capacity / Scale (Numbers only)
                     </Text>
                     <TextInput
                       value={infraCapacity}
-                      onChangeText={setInfraCapacity}
-                      placeholder="e.g. 5,000+ Spectators"
+                      onChangeText={(t) => setInfraCapacity(t.replace(/[^0-9]/g, ''))}
+                      keyboardType="number-pad"
+                      placeholder="e.g. 5000"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraCapacity.trim() && !isDigitsOnly(infraCapacity) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2350,6 +2441,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraCapacity.trim() && !isDigitsOnly(infraCapacity) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Numbers only.
+                      </Text>
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
@@ -2357,12 +2453,12 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     </Text>
                     <TextInput
                       value={infraPitchType}
-                      onChangeText={setInfraPitchType}
+                      onChangeText={(t) => setInfraPitchType(t.replace(/[^A-Za-z0-9\s.,'&()\-/+]/g, ''))}
                       placeholder="e.g. Turf Wickets (4 Main + 6 Practice)"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraPitchType.trim() && !isValidPitchType(infraPitchType) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2371,6 +2467,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraPitchType.trim() && !isValidPitchType(infraPitchType) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Pitch type must describe the pitch using letters.
+                      </Text>
+                    )}
                   </View>
                 </View>
 
@@ -2388,16 +2489,16 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
 
                 <View>
                   <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                    Facilities / Amenities (comma-separated)
+                    Facilities / Amenities (comma-separated, letters only)
                   </Text>
                   <TextInput
                     value={infraFacilitiesText}
-                    onChangeText={setInfraFacilitiesText}
+                    onChangeText={(t) => setInfraFacilitiesText(t.replace(/[0-9]/g, ''))}
                     placeholder="e.g. Turf Wickets, Practice Nets, Pavilion, Dressing Rooms"
                     placeholderTextColor="#94a3b8"
                     style={{
                       borderWidth: 1,
-                      borderColor: '#cbd5e1',
+                      borderColor: infraFacilitiesText.trim() && !isAlphaTextOnly(infraFacilitiesText) ? '#dc2626' : '#cbd5e1',
                       borderRadius: 8,
                       paddingHorizontal: 10,
                       paddingVertical: 8,
@@ -2406,6 +2507,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                       backgroundColor: '#ffffff'
                     }}
                   />
+                  {!!infraFacilitiesText.trim() && !isAlphaTextOnly(infraFacilitiesText) && (
+                    <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                      Letters only — numbers are not allowed.
+                    </Text>
+                  )}
                 </View>
 
                 <View style={{ gap: 8 }}>

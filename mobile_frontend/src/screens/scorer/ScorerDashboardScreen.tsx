@@ -198,6 +198,14 @@ export default function ScorerDashboardScreen() {
     }
   };
 
+  // Format YYYY-MM-DD (or ISO timestamp) into DD/MM/YYYY for UI display
+  const formatDisplayDate = (rawDate: any): string => {
+    const raw = String(rawDate || '').split('T')[0].split(' ')[0].trim();
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+    return raw || '-';
+  };
+
   // Helper to parse date & time into a numeric timestamp for accurate sorting
   const parseMatchTimestamp = (m: any): number => {
     try {
@@ -330,11 +338,11 @@ export default function ScorerDashboardScreen() {
           Reason: {match.postponement?.reason || match.postponementReason || 'Reason not recorded'}
         </Text>
         <Text style={{ color: '#78350f', fontSize: 12, marginTop: 3 }}>
-          Original Schedule: 📅 {match.postponement?.original_date || match.originalDate || match.date || match.match_date} • ⏰ {match.postponement?.original_time || match.originalTime || match.time || match.match_time || '09:30 AM'}
+          Original Schedule: 📅 {formatDisplayDate(match.postponement?.original_date || match.originalDate || match.date || match.match_date)} • ⏰ {match.postponement?.original_time || match.originalTime || match.time || match.match_time || '09:30 AM'}
         </Text>
         {(match.postponement?.rescheduled_date || match.rescheduledDate) ? (
           <Text style={{ color: '#15803d', fontWeight: '700', fontSize: 13, marginTop: 4 }}>
-            📅 Rescheduled Date: {match.postponement?.rescheduled_date || match.rescheduledDate} • ⏰ {match.postponement?.rescheduled_time || match.rescheduledTime || '09:30 AM'}
+            📅 Rescheduled Date: {formatDisplayDate(match.postponement?.rescheduled_date || match.rescheduledDate)} • ⏰ {match.postponement?.rescheduled_time || match.rescheduledTime || '09:30 AM'}
           </Text>
         ) : (
           <Text style={{ color: '#b45309', fontStyle: 'italic', fontSize: 12, marginTop: 4 }}>
@@ -437,7 +445,7 @@ export default function ScorerDashboardScreen() {
                   {upcomingMatches[0].teamA?.name || upcomingMatches[0].teamA || 'Team A'} vs {upcomingMatches[0].teamB?.name || upcomingMatches[0].teamB || 'Team B'}
                 </Text>
                 <Text style={styles.upcomingBannerSub}>
-                  📅 {upcomingMatches[0].match_date || upcomingMatches[0].date} • ⏰ {upcomingMatches[0].match_time || upcomingMatches[0].time || '09:30 AM'}
+                  📅 {formatDisplayDate(upcomingMatches[0].match_date || upcomingMatches[0].date)} • ⏰ {upcomingMatches[0].match_time || upcomingMatches[0].time || '09:30 AM'}
                 </Text>
               </View>
               <View style={styles.upcomingBannerBtn}>
@@ -681,7 +689,7 @@ export default function ScorerDashboardScreen() {
                   </View>
                   <View style={styles.ackMetaRow}>
                     <Text style={styles.ackMetaText}>
-                      📅 {timingAckMatch.match_date || timingAckMatch.date}
+                      📅 {formatDisplayDate(timingAckMatch.match_date || timingAckMatch.date)}
                     </Text>
                     <Text style={styles.ackMetaText}>
                       📍 {timingAckMatch.venue || 'Kamarajar District Stadium'}
