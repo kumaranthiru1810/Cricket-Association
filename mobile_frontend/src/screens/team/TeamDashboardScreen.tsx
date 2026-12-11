@@ -2363,7 +2363,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           <PlayersIcon size={20} color="#2563eb" />
                         </View>
                         <View style={styles.kpiInfo}>
-                          <Text style={styles.kpiVal}>{squad.length || 15}</Text>
+                          <Text style={styles.kpiVal}>{squad.length}</Text>
                           <Text style={styles.kpiLabel}>Squad Players</Text>
                         </View>
                       </TouchableOpacity>
@@ -2409,7 +2409,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           <TournamentsIcon size={20} color="#d97706" />
                         </View>
                         <View style={styles.kpiInfo}>
-                          <Text style={styles.kpiVal}>{myRegistrations.length || 1}</Text>
+                          <Text style={styles.kpiVal}>{myRegistrations.length}</Text>
                           <Text style={styles.kpiLabel}>Tournaments Applied</Text>
                         </View>
                       </TouchableOpacity>

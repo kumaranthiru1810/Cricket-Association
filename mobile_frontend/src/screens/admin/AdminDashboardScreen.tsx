@@ -7505,6 +7505,15 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                             {isPostponed && (
                               <>
                                 <TouchableOpacity
+                                  style={[styles.btnOutlineEdit, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                                  onPress={() => handleOpenScheduleModal(m)}
+                                  activeOpacity={0.8}
+                                >
+                                  <Ionicons name="create-outline" size={12} color="#1d4ed8" />
+                                  <Text style={styles.btnOutlineEditText}>Edit</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
                                   style={[styles.btnOutlineEdit, { borderColor: '#0284c7', backgroundColor: '#e0f2fe', flexDirection: 'row', alignItems: 'center', gap: 4 }]}
                                   onPress={() => handleOpenRescheduleModal(m)}
                                   activeOpacity={0.8}
@@ -12164,7 +12173,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 )}
 
                 {/* Squad Allocation & Confirmation Status Details */}
-                {(selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' && (
+                {((selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' ||
+                (selectedMatchModal?.status || '').toUpperCase() === 'POSTPONED' ||
+                !!selectedMatchModal?.postponement?.is_postponed) && (
                   <View style={{
                     marginTop: 14,
                     padding: 12,
@@ -12248,7 +12259,9 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </Text>
                 </TouchableOpacity>
               )}
-              {(selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' && (
+              {((selectedMatchModal?.status || '').toUpperCase() === 'SCHEDULED' ||
+                (selectedMatchModal?.status || '').toUpperCase() === 'POSTPONED' ||
+                !!selectedMatchModal?.postponement?.is_postponed) && (
                 <TouchableOpacity
                   style={[
                     styles.modalApproveBtn,
