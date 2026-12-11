@@ -815,12 +815,6 @@ export default function MatchSetupScreen() {
           </Text>
         </View>
 
-        <View style={[styles.playerNumBadge, isPresent && styles.playerNumBadgePresent]}>
-          <Text style={[styles.playerNumber, isPresent && styles.playerNumberPresent]}>
-            #{p.jersey_number || idx + 1}
-          </Text>
-        </View>
-
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[styles.playerName, !isPresent && (isSubstitute ? styles.playerNameSub : styles.playerNameAbsent)]} numberOfLines={1}>
             {p.name}
@@ -2058,10 +2052,12 @@ function getStyles(isDesktop: boolean) {
     teamColHeader: {
       backgroundColor: '#040a1c',
       paddingHorizontal: 8,
-      paddingVertical: 5,
+      paddingVertical: 6,
       flexDirection: 'row',
       justifyContent: 'space-between',
-      alignItems: 'center'
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 6
     },
     teamColHeaderB: {
       backgroundColor: '#0b193d'
@@ -2111,7 +2107,8 @@ function getStyles(isDesktop: boolean) {
     playerBadgesRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 4
+      gap: 4,
+      flexShrink: 0
     },
     cBadge: {
       backgroundColor: '#fef08a',
