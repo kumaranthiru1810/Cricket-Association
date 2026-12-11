@@ -8441,7 +8441,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               </View>
 
               <View style={{ marginBottom: 12 }}>
-                <Text style={styles.formFieldLabel}>Email *</Text>
+                <Text style={styles.formFieldLabel}>Email (Username) *</Text>
                 <TextInput
                   style={styles.formTextInputCompact}
                   value={editCoachEmail}
@@ -8466,12 +8466,12 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               </View>
 
               <View style={{ marginBottom: 12 }}>
-                <Text style={styles.formFieldLabel}>Team Username *</Text>
+                <Text style={styles.formFieldLabel}>Team Name *</Text>
                 <TextInput
                   style={styles.formTextInputCompact}
                   value={editTeamName}
                   onChangeText={setEditTeamName}
-                  placeholder="Enter team username"
+                  placeholder="Enter team name"
                   placeholderTextColor="#94a3b8"
                 />
               </View>
@@ -8589,7 +8589,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
               </View>
 
               <View style={{ marginBottom: 12 }}>
-                <Text style={styles.formFieldLabel}>Email *</Text>
+                <Text style={styles.formFieldLabel}>Email (Username) *</Text>
                 <TextInput
                   style={styles.formTextInputCompact}
                   value={editOfficialEmail}

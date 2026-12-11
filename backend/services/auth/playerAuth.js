@@ -541,7 +541,12 @@ class PlayerAuth {
         aadhaar_card_image: aadhaarCardImage || null,
         bonafide_certificate_image: bonafideCertificateImage || null,
         offer_letter_image: offerLetterImage || null,
-        batting_style: battingStyle || 'Right-Handed Batsman',
+        batting_style: (() => {
+          const bh = String(batterHand || '').trim().toUpperCase();
+          if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+          if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+          return battingStyle || 'Right-Handed Batsman';
+        })(),
         bowling_style: bowlingStyle || 'Right-arm Fast',
         bowling_arm: bowlingArm || '',
         bowling_category: bowlingCategory || '',
@@ -677,7 +682,12 @@ class PlayerAuth {
         email: user.email,
         mobile: cleanPhone,
         role: role || 'Batter',
-        battingStyle: battingStyle || 'Right-Handed Batsman',
+        battingStyle: (() => {
+          const bh = String(batterHand || '').trim().toUpperCase();
+          if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+          if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+          return battingStyle || 'Right-Handed Batsman';
+        })(),
         bowlingStyle: bowlingStyle || 'None',
         photo: storedPhoto,
         category: category || 'Senior Men',

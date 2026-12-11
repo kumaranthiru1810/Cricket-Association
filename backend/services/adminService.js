@@ -106,12 +106,22 @@ async function getUsers(role = null, status = null, teamId = null) {
     .map(u => String(u.email).trim().toLowerCase());
   const userIds = users.map(u => u.id).filter(Boolean);
 
-  const [playerDocs, teamDocs] = await Promise.all([
+  const [playerDocs, teamDocs, teamRegDocs, teamPlayerDocs] = await Promise.all([
     db.models.Player
-      ? db.models.Player.find({ $or: [{ email: { $in: playerEmails } }, { id: { $in: userIds } }] }).lean().catch(() => [])
+      ? db.models.Player.find(
+          teamId && teamId !== 'ALL' && teamId !== 'undefined' && teamId !== 'null'
+            ? {}
+            : { $or: [{ email: { $in: playerEmails } }, { id: { $in: userIds } }] }
+        ).lean().catch(() => [])
       : Promise.resolve([]),
     db.models.Team
-      ? db.models.Team.find({}).select('id name short_name').lean().catch(() => [])
+      ? db.models.Team.find({}).select('id team_id name short_name').lean().catch(() => [])
+      : Promise.resolve([]),
+    db.models.TeamRegistration
+      ? db.models.TeamRegistration.find({}).select('id team_id team_name players').lean().catch(() => [])
+      : Promise.resolve([]),
+    db.models.TeamPlayer
+      ? db.models.TeamPlayer.find({}).select('player_id team_id team_name email name').lean().catch(() => [])
       : Promise.resolve([])
   ]);
 
@@ -125,15 +135,35 @@ async function getUsers(role = null, status = null, teamId = null) {
   const teamNameById = new Map();
   for (const t of teamDocs) {
     if (t.id) teamNameById.set(t.id, t.name);
+    if (t.team_id) teamNameById.set(t.team_id, t.name);
+  }
+  for (const tr of teamRegDocs) {
+    const trName = tr.team_name || tr.name;
+    if (tr.id && trName) teamNameById.set(tr.id, trName);
+    if (tr.team_id && trName) teamNameById.set(tr.team_id, trName);
+  }
+
+  const teamPlayerByPlayerId = new Map();
+  const teamPlayerByEmail = new Map();
+  for (const tp of teamPlayerDocs) {
+    if (tp.player_id) teamPlayerByPlayerId.set(String(tp.player_id), tp);
+    if (tp.email) teamPlayerByEmail.set(String(tp.email).trim().toLowerCase(), tp);
   }
 
   let enriched = users.map(u => {
-    const pDoc = (u.email ? playerMapByEmail.get(String(u.email).trim().toLowerCase()) : null) || playerMapById.get(u.id) || null;
+    const uEmail = u.email ? String(u.email).trim().toLowerCase() : '';
+    const pDoc = (uEmail ? playerMapByEmail.get(uEmail) : null) || playerMapById.get(u.id) || null;
+    const tpDoc = teamPlayerByPlayerId.get(String(u.id)) || (uEmail ? teamPlayerByEmail.get(uEmail) : null) || null;
     const mergedPlayerDetails = String(u.role || '').toUpperCase() === 'PLAYER'
       ? { ...(pDoc || {}), ...(u.player_details || {}) }
       : u.player_details;
-    const resolvedTeamId = mergedPlayerDetails?.team_id || pDoc?.team_id || null;
-    const resolvedTeamName = mergedPlayerDetails?.team_name || (resolvedTeamId ? teamNameById.get(resolvedTeamId) : null) || mergedPlayerDetails?.club_choice || null;
+    const resolvedTeamId = tpDoc?.team_id || mergedPlayerDetails?.team_id || pDoc?.team_id || null;
+    const resolvedTeamName =
+      tpDoc?.team_name ||
+      mergedPlayerDetails?.team_name ||
+      (resolvedTeamId ? teamNameById.get(resolvedTeamId) : null) ||
+      mergedPlayerDetails?.club_choice ||
+      null;
     const resolvedMobile = u.mobile || pDoc?.phone || pDoc?.mobile || mergedPlayerDetails?.phone || mergedPlayerDetails?.mobile || null;
 
     return {
@@ -153,8 +183,49 @@ async function getUsers(role = null, status = null, teamId = null) {
 
   if (teamId && teamId !== 'ALL' && teamId !== 'undefined' && teamId !== 'null') {
     const targetTeamName = (teamNameById.get(teamId) || '').toLowerCase().trim();
+    const matchingTeamIds = new Set([teamId]);
+    if (targetTeamName) {
+      for (const [tid, tname] of teamNameById.entries()) {
+        if (String(tname || '').toLowerCase().trim() === targetTeamName) {
+          matchingTeamIds.add(tid);
+        }
+      }
+    }
+
+    // Also include Player collection entries for this team if they don't have a User account
+    const existingIds = new Set(enriched.map(u => String(u.id || '')));
+    const existingEmails = new Set(enriched.map(u => String(u.email || '').toLowerCase().trim()).filter(Boolean));
+    const wantPlayerRole = !role || role === 'ALL' || String(role).toUpperCase() === 'PLAYER';
+    if (wantPlayerRole) {
+      for (const p of playerDocs) {
+        const pId = String(p.id || p._id || '');
+        const pEmail = String(p.email || '').toLowerCase().trim();
+        if ((pId && existingIds.has(pId)) || (pEmail && existingEmails.has(pEmail))) continue;
+        const pTeamId = p.team_id || '';
+        const pClub = String(p.club_choice || '').toLowerCase().trim();
+        const pTeamName = (pTeamId ? String(teamNameById.get(pTeamId) || '').toLowerCase().trim() : '') || pClub;
+        if (matchingTeamIds.has(pTeamId) || (targetTeamName && (pTeamName === targetTeamName || pClub === targetTeamName))) {
+          enriched.push({
+            id: pId,
+            name: p.name,
+            email: p.email || '',
+            username: p.email || pId,
+            role: 'PLAYER',
+            status: p.status === 'ACTIVE' || !p.status ? 'ACTIVE' : String(p.status).toUpperCase(),
+            mobile: p.phone || p.mobile || null,
+            team_id: pTeamId || teamId,
+            team_name: teamNameById.get(pTeamId) || p.club_choice || teamNameById.get(teamId) || null,
+            associationPlayerId: p.associationPlayerId || null,
+            player_details: p,
+            photo: p.photo || p.image_path || null,
+            created_at: p.created_at || p.createdAt || null
+          });
+        }
+      }
+    }
+
     enriched = enriched.filter(u => {
-      if (u.team_id === teamId) return true;
+      if (matchingTeamIds.has(u.team_id)) return true;
       if (targetTeamName && String(u.team_name || '').toLowerCase().trim() === targetTeamName) return true;
       if (targetTeamName && String(u.player_details?.club_choice || '').toLowerCase().trim() === targetTeamName) return true;
       return false;

@@ -315,9 +315,16 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     return 'Batsman';
   };
 
+  const resolvePlayerBattingLabel = (p: any): string => {
+    const bh = String(p?.player_details?.batter_hand || p?.batterHand || p?.batter_hand || '').trim().toUpperCase();
+    if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+    if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+    return String(p?.battingStyle || p?.batting || p?.batting_style || '').trim();
+  };
+
   const applyVerifiedPlayerToForm = (p: any) => {
     const mappedRole = normalizeLookupRole(p.role);
-    const batting = p.batting_style || 'Right-Handed Batsman';
+    const batting = resolvePlayerBattingLabel(p) || 'Right-Handed Batsman';
     const bowling = p.bowling_style || 'None';
     let arm = p.bowling_arm || 'Right-arm';
     let cat = p.bowling_category || 'Medium Pacer';
@@ -1272,7 +1279,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   const openEditPlayerModal = (player: any) => {
     setEditingPlayer(player);
     const r = player.role || 'Batsman';
-    const batting = player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman';
+    const batting = resolvePlayerBattingLabel(player) || 'Right-Handed Batsman';
     const bowling = player.bowlingStyle || player.bowling || player.bowling_style || 'None';
 
     let arm = 'Right-arm';
@@ -2753,7 +2760,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                         const rawPhotoUri = resolvePhotoUrl(player.photo || player.image || player.image_path);
                                         const photoUri = rawPhotoUri && !failedSquadImages[imgKey] ? rawPhotoUri : null;
                                         const roleLabel = player.role ? String(player.role).replace(/_/g, ' ') : 'Batter';
-                                        const batLabel = player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman';
+                                        const batLabel = resolvePlayerBattingLabel(player);
                                         const bowlLabel = player.bowlingStyle || player.bowling || player.bowling_style;
                                         const jerseyVal = player.jersey || player.jerseyNumber || player.jersey_number || (idx + 1);
                                         const statusLabel = player.status || 'Verified';
@@ -2945,7 +2952,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                   ) : null}
                                 </View>
                                 <Text style={styles.squadPlayerMeta} numberOfLines={1}>
-                                  #{jerseyVal} • {player.role ? String(player.role).replace(/_/g, ' ') : 'Batter'} • {player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman'}
+                                  #{jerseyVal} • {player.role ? String(player.role).replace(/_/g, ' ') : 'Batter'}
+                                  {resolvePlayerBattingLabel(player) ? ` • ${resolvePlayerBattingLabel(player)}` : ''}
                                   {player.bowlingStyle || player.bowling || player.bowling_style ? ` • ${player.bowlingStyle || player.bowling || player.bowling_style}` : ''}
                                 </Text>
                                 {player.email ? (
