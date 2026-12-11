@@ -622,14 +622,6 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
             </Text>
           </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={[styles.badgeLive, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-              <View style={[styles.championPulsingDot, { backgroundColor: '#10b981', width: 6, height: 6 }]} />
-              <Text style={styles.badgeLiveText}>
-                {match.status === 'Live' || match.status === 'LIVE'
-                  ? `LIVE • ${new Date(liveUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
-                  : (match.status || 'SCORECARD')}
-              </Text>
-            </View>
             {(params?.returnTo === 'LiveScoring' || params?.returnTo === 'Dashboard') && (
               <TouchableOpacity
                 style={styles.exitScorerHeaderBtn}

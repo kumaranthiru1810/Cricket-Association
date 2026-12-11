@@ -488,12 +488,15 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       showToast('Please enter a valid office address (min 5 chars).', 'error');
       return;
     }
-    if (trimmedPhone.length < 5) {
-      showToast('Please enter a valid phone number.', 'error');
+    const digitCount = trimmedPhone.replace(/\D/g, '').length;
+    if (/[a-zA-Z]/.test(trimmedPhone) || digitCount < 7) {
+      showToast('Please enter a valid phone number (digits only, min 7 digits).', 'error');
       return;
     }
-    if (!trimmedEmail.includes('@') || trimmedEmail.length < 5) {
-      showToast('Please enter a valid email address.', 'error');
+    const emailEntries = trimmedEmail.split(/[,;]+/).map(e => e.trim()).filter(Boolean);
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+    if (emailEntries.length === 0 || emailEntries.some(e => !emailRegex.test(e))) {
+      showToast('Please enter a valid email address (e.g. name@domain.com).', 'error');
       return;
     }
     setContactSaving(true);
@@ -1193,8 +1196,8 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         shadowRadius: 4,
         elevation: 2
       }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'stretch' : 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+          <View style={{ flex: isMobile ? undefined : 1, width: isMobile ? '100%' : undefined, minWidth: isMobile ? '100%' : 240 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="lock-closed" size={16} color="#0f172a" />
@@ -1218,7 +1221,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
             </Text>
           </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: isMobile ? 'space-between' : 'flex-end', gap: 10, width: isMobile ? '100%' : 'auto' }}>
             <Switch
               value={emblemEnabled}
               onValueChange={(val) => {
@@ -1560,7 +1563,9 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
               </Text>
               <TextInput
                 value={rule15Text}
-                onChangeText={setRule15Text}
+                onChangeText={(val) => setRule15Text(val.replace(/[^0-9]/g, ''))}
+                keyboardType="number-pad"
+                inputMode="numeric"
                 placeholder={`Rule 15: A minimum of ${rule15MinPlayers} players must be present at the start of each innings.`}
                 placeholderTextColor="#94a3b8"
                 style={{
@@ -3193,12 +3198,14 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
               </Text>
               <TextInput
                 value={contactPhone}
-                onChangeText={setContactPhone}
+                onChangeText={(val) => setContactPhone(val.replace(/[^0-9+\-\s,/()]/g, ''))}
+                keyboardType="phone-pad"
+                inputMode="tel"
                 placeholder="+91 94430 12345 / 04562 245678"
                 placeholderTextColor="#94a3b8"
                 style={{
                   borderWidth: 1,
-                  borderColor: '#cbd5e1',
+                  borderColor: contactPhone.trim().length > 0 && contactPhone.replace(/\D/g, '').length < 7 ? '#ef4444' : '#cbd5e1',
                   borderRadius: 8,
                   paddingHorizontal: 10,
                   paddingVertical: 8,
@@ -3207,6 +3214,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   backgroundColor: '#ffffff'
                 }}
               />
+              {contactPhone.trim().length > 0 && contactPhone.replace(/\D/g, '').length < 7 && (
+                <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                  Enter a valid phone number (at least 7 digits, no letters).
+                </Text>
+              )}
             </View>
 
             <View>
@@ -3215,14 +3227,21 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
               </Text>
               <TextInput
                 value={contactEmail}
-                onChangeText={setContactEmail}
+                onChangeText={(val) => setContactEmail(val.replace(/\s+/g, ''))}
                 placeholder="secretary@cfvd-cricket.org"
                 placeholderTextColor="#94a3b8"
                 autoCapitalize="none"
                 keyboardType="email-address"
+                inputMode="email"
                 style={{
                   borderWidth: 1,
-                  borderColor: '#cbd5e1',
+                  borderColor: (() => {
+                    const t = contactEmail.trim();
+                    if (!t) return '#cbd5e1';
+                    const entries = t.split(/[,;]+/).map(e => e.trim()).filter(Boolean);
+                    const rx = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+                    return entries.length === 0 || entries.some(e => !rx.test(e)) ? '#ef4444' : '#cbd5e1';
+                  })(),
                   borderRadius: 8,
                   paddingHorizontal: 10,
                   paddingVertical: 8,
@@ -3231,6 +3250,20 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   backgroundColor: '#ffffff'
                 }}
               />
+              {(() => {
+                const t = contactEmail.trim();
+                if (!t) return null;
+                const entries = t.split(/[,;]+/).map(e => e.trim()).filter(Boolean);
+                const rx = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+                if (entries.length === 0 || entries.some(e => !rx.test(e))) {
+                  return (
+                    <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                      Enter a valid email address (e.g. name@domain.com).
+                    </Text>
+                  );
+                }
+                return null;
+              })()}
             </View>
 
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingTop: 4 }}>

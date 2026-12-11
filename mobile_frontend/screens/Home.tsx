@@ -1564,9 +1564,9 @@ export default function HomeScreen() {
                   style={[
                     styles.heroBtnNavy,
                     isMobile && {
-                      flex: 1,
-                      minWidth: 0,
-                      paddingHorizontal: isSmallMobile ? 10 : 14,
+                      flexGrow: 1,
+                      flexShrink: 0,
+                      paddingHorizontal: isSmallMobile ? 12 : 16,
                       justifyContent: 'center',
                     }
                   ]}
@@ -1580,9 +1580,9 @@ export default function HomeScreen() {
                   style={[
                     styles.heroBtnWhite,
                     isMobile && {
-                      flex: 1,
-                      minWidth: 0,
-                      paddingHorizontal: isSmallMobile ? 10 : 14,
+                      flexGrow: 1,
+                      flexShrink: 0,
+                      paddingHorizontal: isSmallMobile ? 12 : 16,
                       justifyContent: 'center',
                     }
                   ]}
@@ -1631,7 +1631,7 @@ export default function HomeScreen() {
                 <Reveal delay={120} distance={0} duration={600} immediate>
                   {(() => {
                     const heroCrestSize = isMobile
-                      ? Math.min(windowWidth * 0.84, 340)
+                      ? Math.min(windowWidth - 48, 300)
                       : isMd
                         ? 270
                         : isLg

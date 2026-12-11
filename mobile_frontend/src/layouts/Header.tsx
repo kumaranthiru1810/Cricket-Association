@@ -728,16 +728,6 @@ export const Header: React.FC<HeaderProps> = ({
       {isMobile && isNavOpen && (
         <View style={styles.mobileDrawer}>
           <View style={styles.mobileDrawerGrid}>
-            {primaryNavLinks.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                onPress={item.onPress}
-                style={styles.mobileNavLink}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.mobileNavLinkText}>{item.label}</Text>
-              </TouchableOpacity>
-            ))}
             <TouchableOpacity
               onPress={() => setMobileCfvdOpen((prev) => !prev)}
               style={[styles.mobileNavLink, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
