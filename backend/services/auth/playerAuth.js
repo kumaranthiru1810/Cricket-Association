@@ -4,6 +4,7 @@
  */
 
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 const userModel = require('../../models/userModel');
 const teamRegistrationModel = require('../../models/teamRegistrationModel');
 const notificationModel = require('../../models/notificationModel');
@@ -469,13 +470,13 @@ class PlayerAuth {
     const cleanAadhaar = (aadhaar || aadhaarNumber || aadhaar_number) ? String(aadhaar || aadhaarNumber || aadhaar_number).replace(/\D/g, '') : null;
 
     const rawPlainPassword = password ? String(password).trim() : (isTeamAssistedReg ? `Cfvd@${Date.now().toString(36)}#9` : null);
-    const passwordHash = rawPlainPassword;
     if (googleProof || payload?.otp) {
-      const strength = validatePasswordStrength(passwordHash);
+      const strength = validatePasswordStrength(rawPlainPassword);
       if (!strength.valid) {
         throw { status: 400, message: strength.message };
       }
     }
+    const passwordHash = rawPlainPassword ? await bcrypt.hash(rawPlainPassword, 12) : null;
 
     // Guardian consent check for players under 18
     const parsedAge = age ? Number(String(age).trim()) : NaN;
