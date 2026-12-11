@@ -322,7 +322,18 @@ router.get('/profile', requireTeamAuth, async (req, res) => {
       city: team?.city || teamReg?.city || 'Virudhunagar',
       taluk: team?.taluk || teamReg?.taluk || 'Virudhunagar',
       coachName: team?.coach_name || teamReg?.coach_name || req.user?.name || 'Coach',
-      coachPhone: team?.phone || teamReg?.phone || req.user?.mobile || '+91 94431 23456',
+      coachPhone:
+        team?.phone ||
+        team?.coach_phone ||
+        team?.coach_mobile ||
+        team?.mobile ||
+        teamReg?.coach_phone ||
+        teamReg?.coach_mobile ||
+        teamReg?.phone ||
+        teamReg?.mobile ||
+        req.user?.mobile ||
+        req.user?.phone ||
+        '',
       coachEmail: coachEmail,
       captain: team?.captain || teamReg?.captain || '',
       viceCaptain: team?.vice_captain || teamReg?.vice_captain || '',
@@ -383,7 +394,10 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     if (rawInchargeName !== undefined && String(rawInchargeName).trim()) {
       updates.coach_name = String(rawInchargeName).trim();
     }
-    if (coachPhone !== undefined) updates.phone = coachPhone;
+    if (coachPhone !== undefined) {
+      updates.phone = coachPhone;
+      updates.coach_phone = coachPhone;
+    }
     if (homeGround !== undefined) updates.home_ground = homeGround;
     if (captain !== undefined) updates.captain = captain;
     if (viceCaptain !== undefined) updates.vice_captain = viceCaptain;
@@ -437,7 +451,11 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     // Also synchronize into TeamRegistration collection
     const regUpdates = {};
     if (updates.coach_name !== undefined) regUpdates.coach_name = updates.coach_name;
-    if (coachPhone !== undefined) regUpdates.phone = coachPhone;
+    if (coachPhone !== undefined) {
+      regUpdates.phone = coachPhone;
+      regUpdates.coach_phone = coachPhone;
+      regUpdates.coach_mobile = coachPhone;
+    }
     if (captain !== undefined) regUpdates.captain = captain;
     if (img !== undefined) {
       regUpdates.photo = updates.photo;

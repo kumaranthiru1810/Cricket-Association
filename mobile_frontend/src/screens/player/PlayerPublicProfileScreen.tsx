@@ -153,13 +153,16 @@ export default function PlayerPublicProfileScreen({
       {/* Top Header Bar */}
       <View style={[styles.navBar, { paddingTop: topInset, minHeight: 56 + topInset }]}>
         <TouchableOpacity style={styles.backBtn} onPress={handleBack} activeOpacity={0.8}>
-          <Ionicons name="arrow-back" size={20} color="#f5c43d" />
-          <Text style={styles.backBtnText}>Back</Text>
+          <Ionicons name="arrow-back" size={18} color="#f5c43d" />
+          <Text style={[styles.backBtnText, isMobile && { fontSize: 12.5 }]}>Back</Text>
         </TouchableOpacity>
-        <Text style={styles.navBarTitle} numberOfLines={1}>
+        <Text
+          style={[styles.navBarTitle, isMobile && { fontSize: 14.5, flex: 1, textAlign: 'center', marginLeft: 8 }]}
+          numberOfLines={isMobile ? undefined : 1}
+        >
           Player Career Profile
         </Text>
-        <View style={{ width: 40 }} />
+        {!isMobile && <View style={{ width: 40 }} />}
       </View>
 
       <ScrollView
@@ -168,10 +171,10 @@ export default function PlayerPublicProfileScreen({
         showsVerticalScrollIndicator={false}
       >
         {/* Player Hero Card */}
-        <View style={styles.heroCard}>
-          <View style={[styles.heroRow, isMobile && styles.heroRowMobile]}>
-            {/* Player Avatar / Photo */}
-            <View style={styles.avatarContainer}>
+        <View style={[styles.heroCard, isMobile && { padding: 16 }]}>
+          <View style={[styles.heroRow, isMobile && { flexDirection: 'row-reverse', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }]}>
+            {/* Player Avatar / Photo (Right Corner on Mobile via row-reverse, Left on Desktop) */}
+            <View style={[styles.avatarContainer, isMobile && { marginRight: 0, width: 72, height: 72, borderRadius: 36, flexShrink: 0 }]}>
               {resolveImageUrl(player.photo || player.image || player.profile_photo || player.image_path) && !photoImgError ? (
                 <Image
                   source={{ uri: resolveImageUrl(player.photo || player.image || player.profile_photo || player.image_path)! }}
@@ -180,7 +183,7 @@ export default function PlayerPublicProfileScreen({
                   onError={() => setPhotoImgError(true)}
                 />
               ) : (
-                <Text style={styles.avatarText}>
+                <Text style={[styles.avatarText, isMobile && { fontSize: 28 }]}>
                   {(player.name || 'P').charAt(0).toUpperCase()}
                 </Text>
               )}
@@ -191,9 +194,9 @@ export default function PlayerPublicProfileScreen({
               ) : null}
             </View>
 
-            {/* Main Info */}
-            <View style={styles.heroInfo}>
-              <View style={styles.badgesRow}>
+            {/* Main Info (Left on Mobile, Right on Desktop) */}
+            <View style={[styles.heroInfo, isMobile && { flex: 1, minWidth: 0, alignItems: 'flex-start' }]}>
+              <View style={[styles.badgesRow, isMobile && { justifyContent: 'flex-start' }]}>
                 <View style={styles.roleBadge}>
                   <Text style={styles.roleBadgeText}>
                     {(player.role || 'PLAYER').toUpperCase()}
@@ -215,11 +218,11 @@ export default function PlayerPublicProfileScreen({
                 </View>
               </View>
 
-              <Text style={styles.playerNameTitle}>{player.name}</Text>
+              <Text style={[styles.playerNameTitle, isMobile && { textAlign: 'left', fontSize: 21 }]}>{player.name}</Text>
 
               {/* Team Link Pill */}
               <TouchableOpacity
-                style={styles.teamLinkPill}
+                style={[styles.teamLinkPill, isMobile && { alignSelf: 'flex-start', maxWidth: '100%' }]}
                 onPress={handleOpenTeam}
                 activeOpacity={0.8}
               >
@@ -231,90 +234,107 @@ export default function PlayerPublicProfileScreen({
               </TouchableOpacity>
 
               {/* Playing Styles */}
-              <View style={styles.stylesRow}>
+              <View style={[styles.stylesRow, isMobile && { flexDirection: 'column', alignItems: 'flex-start', gap: 3, marginTop: 8 }]}>
                 <View style={styles.styleItem}>
                   <Text style={styles.styleLabel}>Batting:</Text>
-                  <Text style={styles.styleValue}>{player.batting_style || 'Right Hand Bat'}</Text>
+                  <Text style={styles.styleValue}>{player.batting_style || 'Not Specified'}</Text>
                 </View>
-                <View style={styles.styleDivider} />
+                {!isMobile && <View style={styles.styleDivider} />}
                 <View style={styles.styleItem}>
                   <Text style={styles.styleLabel}>Bowling:</Text>
-                  <Text style={styles.styleValue}>{player.bowling_style || 'Right Arm Medium'}</Text>
+                  <Text style={styles.styleValue}>{player.bowling_style || 'None'}</Text>
                 </View>
               </View>
             </View>
           </View>
 
-          {/* Quick Metrics Strip */}
-          <View style={styles.metricsStrip}>
-            <View style={styles.metricBox}>
-              <Text style={styles.metricLabel}>MATCHES</Text>
-              <Text style={styles.metricNumber}>{stats.matches || 0}</Text>
-              <Text style={styles.metricSub}>Appearances</Text>
+          {/* Quick Metrics Strip (2x2 Grid on Mobile, 4-col Strip on Desktop) */}
+          {isMobile ? (
+            <View style={{ marginTop: 14, gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.metricLabel}>MATCHES</Text>
+                  <Text style={styles.metricNumber}>{stats.matches || 0}</Text>
+                  <Text style={styles.metricSub}>Appearances</Text>
+                </View>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.metricLabel}>RUNS</Text>
+                  <Text style={[styles.metricNumber, { color: '#0284c7' }]}>{stats.batting?.runs || 0}</Text>
+                  <Text style={styles.metricSub}>HS: {stats.batting?.highest_score || 0}</Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.metricLabel}>STRIKE RATE</Text>
+                  <Text style={[styles.metricNumber, { color: '#b45309' }]}>{stats.batting?.strike_rate || '0.0'}</Text>
+                  <Text style={styles.metricSub}>Avg: {stats.batting?.average || '0.0'}</Text>
+                </View>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.metricLabel}>WICKETS</Text>
+                  <Text style={[styles.metricNumber, { color: '#16a34a' }]}>{stats.bowling?.wickets || 0}</Text>
+                  <Text style={styles.metricSub}>Econ: {stats.bowling?.economy || '0.0'}</Text>
+                </View>
+              </View>
             </View>
-
-            <View style={styles.metricDivider} />
-
-            <View style={styles.metricBox}>
-              <Text style={styles.metricLabel}>RUNS</Text>
-              <Text style={[styles.metricNumber, { color: '#0284c7' }]}>
-                {stats.batting?.runs || 0}
-              </Text>
-              <Text style={styles.metricSub}>HS: {stats.batting?.highest_score || 0}</Text>
+          ) : (
+            <View style={styles.metricsStrip}>
+              <View style={styles.metricBox}>
+                <Text style={styles.metricLabel}>MATCHES</Text>
+                <Text style={styles.metricNumber}>{stats.matches || 0}</Text>
+                <Text style={styles.metricSub}>Appearances</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricBox}>
+                <Text style={styles.metricLabel}>RUNS</Text>
+                <Text style={[styles.metricNumber, { color: '#0284c7' }]}>{stats.batting?.runs || 0}</Text>
+                <Text style={styles.metricSub}>HS: {stats.batting?.highest_score || 0}</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricBox}>
+                <Text style={styles.metricLabel}>STRIKE RATE</Text>
+                <Text style={[styles.metricNumber, { color: '#b45309' }]}>{stats.batting?.strike_rate || '0.0'}</Text>
+                <Text style={styles.metricSub}>Avg: {stats.batting?.average || '0.0'}</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricBox}>
+                <Text style={styles.metricLabel}>WICKETS</Text>
+                <Text style={[styles.metricNumber, { color: '#16a34a' }]}>{stats.bowling?.wickets || 0}</Text>
+                <Text style={styles.metricSub}>Econ: {stats.bowling?.economy || '0.0'}</Text>
+              </View>
             </View>
-
-            <View style={styles.metricDivider} />
-
-            <View style={styles.metricBox}>
-              <Text style={styles.metricLabel}>STRIKE RATE</Text>
-              <Text style={[styles.metricNumber, { color: '#b45309' }]}>
-                {stats.batting?.strike_rate || '0.0'}
-              </Text>
-              <Text style={styles.metricSub}>Avg: {stats.batting?.average || '0.0'}</Text>
-            </View>
-
-            <View style={styles.metricDivider} />
-
-            <View style={styles.metricBox}>
-              <Text style={styles.metricLabel}>WICKETS</Text>
-              <Text style={[styles.metricNumber, { color: '#16a34a' }]}>
-                {stats.bowling?.wickets || 0}
-              </Text>
-              <Text style={styles.metricSub}>Econ: {stats.bowling?.economy || '0.0'}</Text>
-            </View>
-          </View>
+          )}
         </View>
 
         {/* Tab Navigation */}
-        <View style={styles.tabsContainer}>
+        <View style={[styles.tabsContainer, isMobile && { gap: 8 }]}>
           <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'stats' && styles.tabButtonActive]}
+            style={[styles.tabButton, isMobile && { paddingVertical: 10, paddingHorizontal: 10 }, activeTab === 'stats' && styles.tabButtonActive]}
             onPress={() => setActiveTab('stats')}
             activeOpacity={0.8}
           >
             <Ionicons
               name="analytics-outline"
-              size={18}
+              size={isMobile ? 16 : 18}
               color={activeTab === 'stats' ? '#b45309' : '#64748b'}
-              style={{ marginRight: 8 }}
+              style={{ marginRight: 6 }}
             />
-            <Text style={[styles.tabButtonText, activeTab === 'stats' && styles.tabButtonTextActive]}>
+            <Text style={[styles.tabButtonText, isMobile && { fontSize: 12 }, activeTab === 'stats' && styles.tabButtonTextActive]} numberOfLines={1}>
               Career Statistics
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.tabButton, activeTab === 'matches' && styles.tabButtonActive]}
+            style={[styles.tabButton, isMobile && { paddingVertical: 10, paddingHorizontal: 10 }, activeTab === 'matches' && styles.tabButtonActive]}
             onPress={() => setActiveTab('matches')}
             activeOpacity={0.8}
           >
             <MaterialCommunityIcons
               name="cricket"
-              size={18}
+              size={isMobile ? 16 : 18}
               color={activeTab === 'matches' ? '#b45309' : '#64748b'}
-              style={{ marginRight: 8 }}
+              style={{ marginRight: 6 }}
             />
-            <Text style={[styles.tabButtonText, activeTab === 'matches' && styles.tabButtonTextActive]}>
+            <Text style={[styles.tabButtonText, isMobile && { fontSize: 12 }, activeTab === 'matches' && styles.tabButtonTextActive]} numberOfLines={1}>
               Match Appearances ({matchLog.length})
             </Text>
           </TouchableOpacity>
@@ -478,36 +498,82 @@ export default function PlayerPublicProfileScreen({
                 </Text>
               </View>
             ) : (
-              matchLog.map((m, idx) => (
-                <View key={m.id || idx} style={styles.matchCard}>
-                  <View style={styles.matchCardTopBar}>
-                    <Text style={styles.tournamentText}>{m.tournament}</Text>
-                    <View style={styles.matchStatusBadge}>
-                      <Text style={styles.matchStatusText}>{m.status}</Text>
+              matchLog.map((m, idx) => {
+                const st = String(m.status || '').toUpperCase();
+                return (
+                  <View key={m.id || idx} style={styles.matchCard}>
+                    <View style={styles.matchCardTopBar}>
+                      <Text style={[styles.tournamentText, { flex: 1, marginRight: 8 }]} numberOfLines={1}>{m.tournament}</Text>
+                      <View
+                        style={[
+                          styles.matchStatusBadge,
+                          st === 'LIVE'
+                            ? { backgroundColor: '#fef2f2', borderColor: '#ef4444' }
+                            : st === 'COMPLETED' || st === 'FINISHED'
+                            ? { backgroundColor: '#f0fdf4', borderColor: '#22c55e' }
+                            : { backgroundColor: '#eff6ff', borderColor: '#3b82f6' }
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.matchStatusText,
+                            st === 'LIVE'
+                              ? { color: '#dc2626' }
+                              : st === 'COMPLETED' || st === 'FINISHED'
+                              ? { color: '#15803d' }
+                              : { color: '#1d4ed8' }
+                          ]}
+                        >
+                          {st}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.matchOpponentText}>
+                      vs {m.opponent || 'Opponent'} • {m.date}
+                    </Text>
+
+                    <View style={[styles.matchScoresRow, isMobile && { flexDirection: 'column', gap: 4, alignItems: 'flex-start' }]}>
+                      <Text style={styles.matchScoreLabel}>
+                        {player.team_name || 'Team'}: <Text style={{ fontWeight: '800', color: '#0f172a' }}>{m.teamScore || 'Yet to bat'}</Text>
+                      </Text>
+                      <Text style={styles.matchScoreLabel}>
+                        {m.opponent || 'Opponent'}: <Text style={{ fontWeight: '800', color: '#0f172a' }}>{m.opponentScore || 'Yet to bat'}</Text>
+                      </Text>
+                    </View>
+
+                    {(Number(m.runsScored || 0) > 0 || Number(m.wicketsTaken || 0) > 0) && (
+                      <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                        {Number(m.runsScored || 0) > 0 && (
+                          <View style={{ backgroundColor: '#eff6ff', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1d4ed8' }}>
+                              Runs: {m.runsScored}
+                            </Text>
+                          </View>
+                        )}
+                        {Number(m.wicketsTaken || 0) > 0 && (
+                          <View style={{ backgroundColor: '#f0fdf4', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#15803d' }}>
+                              Wickets: {m.wicketsTaken}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
+
+                    <View style={[styles.matchFooterRow, { gap: 8 }]}>
+                      <Text style={[styles.matchResultText, { flex: 1 }]} numberOfLines={2}>{m.result}</Text>
+                      <TouchableOpacity
+                        style={styles.scorecardActionBtn}
+                        onPress={() => handleOpenScorecard(m.matchId || m.id)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.scorecardActionText}>Scorecard →</Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
-
-                  <Text style={styles.matchOpponentText}>
-                    vs {m.opponent} • {m.date}
-                  </Text>
-
-                  <View style={styles.matchScoresRow}>
-                    <Text style={styles.matchScoreLabel}>Team: {m.teamScore}</Text>
-                    <Text style={styles.matchScoreLabel}>Opponent: {m.opponentScore}</Text>
-                  </View>
-
-                  <View style={styles.matchFooterRow}>
-                    <Text style={styles.matchResultText}>{m.result}</Text>
-                    <TouchableOpacity
-                      style={styles.scorecardActionBtn}
-                      onPress={() => handleOpenScorecard(m.matchId || m.id)}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.scorecardActionText}>Scorecard →</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))
+                );
+              })
             )}
           </View>
         )}

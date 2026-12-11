@@ -215,10 +215,10 @@ export default function WagonWheel({
       sectorMap[s.key] = { runs: 0, balls: 0, fours: 0, sixes: 0 };
     });
 
-    // Only compute sector distributions for shots that have valid directions (boundaries 4s, 6s or explicit DB direction)
+    // Only compute sector distributions for boundaries (4s & 6s) matching the Wagon Wheel & Legend
     const validShots = batterDeliveries.filter(d => {
       const runs = Number(d.runsBatter) || 0;
-      return runs === 4 || runs === 6 || typeof d.shotAngle === 'number';
+      return runs === 4 || runs === 6;
     });
 
     validShots.forEach(d => {
@@ -284,15 +284,12 @@ export default function WagonWheel({
     };
   }, [batterDeliveries]);
 
-  // Filtered deliveries based on user selection (All shots or filtered by runs/sector)
+  // Filtered deliveries based on user selection (Boundaries: All Shots = 4s & 6s, or 4s, or 6s)
   const displayedDeliveries = useMemo(() => {
     return batterDeliveries.filter(d => {
       const runs = Number(d.runsBatter) || 0;
-
-      // Plot boundaries (4s & 6s) and any delivery with explicit DB shot direction
       const isBoundary = runs === 4 || runs === 6;
-      const hasExplicitDirection = typeof d.shotAngle === 'number';
-      if (!isBoundary && !hasExplicitDirection) {
+      if (!isBoundary) {
         return false;
       }
 
