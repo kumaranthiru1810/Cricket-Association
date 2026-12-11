@@ -162,13 +162,26 @@ export const UsersPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await adminApi.getUsers({
-        teamId: teamFilter !== 'ALL' ? teamFilter : undefined,
         status: statusFilter !== 'ALL' ? statusFilter : undefined
       });
       if (res && res.success) {
-        const playerUsers = (res.users || []).filter(
+        let playerUsers = (res.users || []).filter(
           (u: any) => (u.role || '').toUpperCase() === 'PLAYER'
         );
+        if (teamFilter !== 'ALL') {
+          const selectedTeamObj = teamsList.find(t => t.id === teamFilter);
+          const targetName = String(selectedTeamObj?.name || '').trim().toLowerCase();
+          playerUsers = playerUsers.filter((u: any) => {
+            const uTeamId = String(u.team_id || u.player_details?.team_id || '').trim();
+            if (uTeamId && uTeamId === teamFilter) return true;
+            if (targetName) {
+              const uTeamName = String(u.team_name || u.player_details?.team_name || '').trim().toLowerCase();
+              const uClub = String(u.player_details?.club_choice || '').trim().toLowerCase();
+              if (uTeamName === targetName || uClub === targetName) return true;
+            }
+            return false;
+          });
+        }
         setUsers(playerUsers);
       }
     } catch (e: any) {

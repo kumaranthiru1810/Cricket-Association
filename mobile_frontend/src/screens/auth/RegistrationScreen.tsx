@@ -1669,7 +1669,12 @@ export default function RegistrationScreen({
         role: pRole,
         category: pCategory,
         taluk: targetTaluk,
-        battingStyle: pBattingStyle,
+        battingStyle:
+          pBatterHand === 'LH'
+            ? 'Left-Handed Batsman'
+            : pBatterHand === 'RH'
+              ? 'Right-Handed Batsman'
+              : (pBattingStyle || undefined),
         bowlingStyle: computedBowlingStyle,
         bowlingArm: (isBowler || isAllRounder) ? pBowlingArm : undefined,
         bowlingCategory: (isBowler || isAllRounder) ? pBowlingCategory : undefined,
@@ -1925,11 +1930,11 @@ export default function RegistrationScreen({
     const targetTaluk = teamTaluk === 'Other' ? teamCustomTaluk.trim() : teamTaluk;
 
     const teamNameErr = validateTeamNameValue(teamName, 'Team Name');
-    const coachNameErr = coachName.trim() ? validateNameValue(coachName, 'Official Name') : null;
-    const coachEmailErr = coachEmail.trim() ? validateEmailValue(coachEmail, 'Official Email Address') : null;
-    const coachPhoneRes = coachMobile.trim() ? validatePhone(coachMobile, 'Official Phone Number') : { isValid: true, error: null };
+    const coachNameErr = validateNameValue(coachName, 'Official Name');
+    const coachEmailErr = validateEmailValue(coachEmail, 'Official Email Address');
+    const coachPhoneRes = validatePhone(coachMobile, 'Official Phone Number');
     const coachMobileErr = coachPhoneRes.isValid ? null : coachPhoneRes.error;
-    const coachAadhaarRes = coachAadhaar.trim() ? validateAadhaar(coachAadhaar) : { isValid: true, error: null };
+    const coachAadhaarRes = validateAadhaar(coachAadhaar);
     const coachAadhaarErr = coachAadhaarRes.isValid ? null : coachAadhaarRes.error;
 
     let talukErr: string | null = null;
@@ -3958,7 +3963,7 @@ export default function RegistrationScreen({
                       )}
                     </View>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Name (Optional)</Text>
+                      <Text style={styles.label}>Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
                         value={coachName}
@@ -3975,7 +3980,7 @@ export default function RegistrationScreen({
                         onBlur={() => {
                           const normalized = normalizeSpaces(coachName).toUpperCase();
                           if (normalized !== coachName) setCoachName(normalized);
-                          const err = normalized ? validateNameValue(normalized, 'Official Name') : null;
+                          const err = validateNameValue(normalized, 'Official Name');
                           setFieldErrors((prev) => ({ ...prev, name: err || undefined }));
                         }}
                         onKeyPress={(e) => preventInvalidNameKey(e, coachName)}
@@ -4037,7 +4042,7 @@ export default function RegistrationScreen({
                   {/* Row 2: Coach Email (left) & Coach Phone (right) */}
                   <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Email (Optional)</Text>
+                      <Text style={styles.label}>Email *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
                         value={coachEmail}
@@ -4052,10 +4057,8 @@ export default function RegistrationScreen({
                           setFieldErrors((prev) => ({ ...prev, email: err }));
                         }}
                         onBlur={() => {
-                          if (coachEmail) {
-                            const err = validateEmailValue(coachEmail, 'Official Email Address');
-                            setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
-                          }
+                          const err = validateEmailValue(coachEmail, 'Official Email Address');
+                          setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
                         }}
                         placeholder="e.g. thirukumaran18102006@gmail.com"
                         onKeyPress={preventSpaceKey}
@@ -4085,7 +4088,7 @@ export default function RegistrationScreen({
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="phone" size={13} color="#0284c7" />
-                          <Text style={styles.label}>Mobile (Optional)</Text>
+                          <Text style={styles.label}>Mobile *</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachMobile.replace(/\D/g, '').length === 10 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachMobile.replace(/\D/g, '').length === 10 ? '✓ 10/10 Digits' : `(${coachMobile.replace(/\D/g, '').length}/10)`}
@@ -4109,10 +4112,8 @@ export default function RegistrationScreen({
                             }
                           }}
                           onBlur={() => {
-                            if (coachMobile.trim()) {
-                              const res = validatePhone(coachMobile, 'Official Phone Number');
-                              setFieldErrors((prev) => ({ ...prev, coachMobile: res.isValid ? undefined : res.error }));
-                            }
+                            const res = validatePhone(coachMobile, 'Official Phone Number');
+                            setFieldErrors((prev) => ({ ...prev, coachMobile: res.isValid ? undefined : res.error }));
                           }}
                           placeholder="9876543210"
                           keyboardType="phone-pad"
@@ -4142,7 +4143,7 @@ export default function RegistrationScreen({
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="id-card" size={13} color="#b91c1c" />
-                          <Text style={styles.label}>Official Aadhaar Number (Optional)</Text>
+                          <Text style={styles.label}>Official Aadhaar Number *</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachAadhaar.replace(/\D/g, '').length === 12 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachAadhaar.replace(/\D/g, '').length === 12 ? '✓ 12/12 Digits' : `(${coachAadhaar.replace(/\D/g, '').length}/12)`}
@@ -4169,10 +4170,8 @@ export default function RegistrationScreen({
                             }
                           }}
                           onBlur={() => {
-                            if (coachAadhaar.trim()) {
-                              const res = validateAadhaar(coachAadhaar);
-                              setFieldErrors((prev) => ({ ...prev, coachAadhaar: res.isValid ? undefined : res.error }));
-                            }
+                            const res = validateAadhaar(coachAadhaar);
+                            setFieldErrors((prev) => ({ ...prev, coachAadhaar: res.isValid ? undefined : res.error }));
                           }}
                           placeholder="5432 9876 1234"
                           keyboardType="number-pad"
@@ -4193,7 +4192,7 @@ export default function RegistrationScreen({
                     </View>
 
                     <DropdownField
-                      label="Team Taluk Jurisdiction"
+                      label="Team Taluk Jurisdiction *"
                       value={teamTaluk}
                       options={dynamicTaluks}
                       onSelect={(val) => {

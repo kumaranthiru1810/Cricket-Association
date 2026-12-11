@@ -1551,11 +1551,10 @@ export default function HomeScreen() {
               <View
                 style={[
                   styles.heroButtonsRow,
+                  { flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: isMobile ? 8 : 12 },
                   isMobile && {
-                    flexDirection: isSmallMobile ? 'column' : 'row',
                     justifyContent: 'center',
                     alignSelf: 'center',
-                    gap: 10,
                     marginBottom: 24,
                     width: '100%',
                   }
@@ -1565,58 +1564,62 @@ export default function HomeScreen() {
                   style={[
                     styles.heroBtnNavy,
                     isMobile && {
-                      flex: isSmallMobile ? undefined : 1,
-                      width: isSmallMobile ? '100%' : undefined,
-                      minWidth: isSmallMobile ? '100%' : 140,
-                      maxWidth: isSmallMobile ? '100%' : 200,
+                      flex: 1,
+                      minWidth: 0,
+                      paddingHorizontal: isSmallMobile ? 10 : 14,
                       justifyContent: 'center',
                     }
                   ]}
                   onPress={() => scrollToSection('matchCentre')}
                   activeOpacity={0.85}
                 >
-                  <Animated.View style={[styles.heroRedDot, { opacity: reducedMotion ? 1 : pulseAnim }]} />
-                  <Text style={styles.heroBtnNavyText} numberOfLines={1}>Match Centre Live</Text>
+                  <Text style={styles.heroBtnNavyText} numberOfLines={1}>Match Centre</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[
                     styles.heroBtnWhite,
                     isMobile && {
-                      flex: isSmallMobile ? undefined : 1,
-                      width: isSmallMobile ? '100%' : undefined,
-                      minWidth: isSmallMobile ? '100%' : 140,
-                      maxWidth: isSmallMobile ? '100%' : 200,
+                      flex: 1,
+                      minWidth: 0,
+                      paddingHorizontal: isSmallMobile ? 10 : 14,
                       justifyContent: 'center',
                     }
                   ]}
                   onPress={() => {
-                    const targetMatch = publicMatches.find(m => (m.status || '').toLowerCase() === 'live') || publicMatches[0] || { id: 'M001' };
-                    handleOpenScorecard(targetMatch);
+                    const hasScore = (m: any) => {
+                      const st = String(m?.status || '').toLowerCase();
+                      if (st.includes('abandon') || st.includes('cancel') || st.includes('postpon')) return false;
+                      const sa = String(m?.team_a_score || m?.score_a || m?.scoreA || '').trim().toLowerCase();
+                      const sb = String(m?.team_b_score || m?.score_b || m?.scoreB || '').trim().toLowerCase();
+                      return (
+                        (sa && sa !== 'yet to bat' && sa !== 'not played' && sa !== '0/0 (0.0 ov)') ||
+                        (sb && sb !== 'yet to bat' && sb !== 'not played' && sb !== '0/0 (0.0 ov)') ||
+                        (Array.isArray(m?.innings) && m.innings.length > 0)
+                      );
+                    };
+                    const targetMatch =
+                      publicMatches.find(m => String(m?.status || '').toLowerCase() === 'live') ||
+                      publicMatches.find(m => {
+                        const st = String(m?.status || '').toLowerCase();
+                        return (st === 'completed' || st === 'finished') && hasScore(m);
+                      }) ||
+                      publicMatches.find(m => hasScore(m)) ||
+                      publicMatches.find(m => {
+                        const st = String(m?.status || '').toLowerCase();
+                        return st === 'completed' || st === 'finished';
+                      }) ||
+                      publicMatches[0];
+                    if (targetMatch) {
+                      handleOpenScorecard(targetMatch);
+                    } else {
+                      scrollToSection('matchCentre');
+                    }
                   }}
                   activeOpacity={0.85}
                 >
                   <Ionicons name="radio-outline" size={16} color={PORTAL_COLORS.ink} style={{ marginRight: 6 }} />
                   <Text style={styles.heroBtnWhiteText} numberOfLines={1}>Live Scorecard</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[
-                    styles.heroBtnWhite,
-                    { backgroundColor: PORTAL_COLORS.yellowSoft, borderColor: PORTAL_COLORS.yellow },
-                    isMobile && {
-                      flex: isSmallMobile ? undefined : 1,
-                      width: isSmallMobile ? '100%' : undefined,
-                      minWidth: isSmallMobile ? '100%' : 140,
-                      maxWidth: isSmallMobile ? '100%' : 200,
-                      justifyContent: 'center',
-                    }
-                  ]}
-                  onPress={() => navigate('Registration', { initialRole: 'TEAM' })}
-                  activeOpacity={0.85}
-                >
-                  <Ionicons name="people-outline" size={16} color={PORTAL_COLORS.yellowDarkText} style={{ marginRight: 6 }} />
-                  <Text style={[styles.heroBtnWhiteText, { color: PORTAL_COLORS.yellowDarkText, fontWeight: '700' }]} numberOfLines={1}>Team Portal</Text>
                 </TouchableOpacity>
               </View>
             </Reveal>
@@ -2829,21 +2832,21 @@ export default function HomeScreen() {
                               <View style={{ marginBottom: 8, paddingHorizontal: 4, alignItems: 'center' }}>
                                 <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0e184e', letterSpacing: 1, textAlign: 'center' }}>{grp.name}</Text>
                               </View>
-                              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
-                                <View style={[styles.tableBox, { minWidth: 740, width: '100%' }]}>
-                                  <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0, paddingHorizontal: 10 }]}>
-                                    <Text style={[styles.tableTh, { flex: 1.8, minWidth: 140, paddingRight: 6, color: '#ffffff' }]}>TEAM</Text>
-                                    <Text style={[styles.tableTh, { width: 44, textAlign: 'center', color: '#ffffff' }]}>POS</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>P</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>W</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>L</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>T</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.45, minWidth: 32, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.85, minWidth: 68, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.85, minWidth: 68, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.7, minWidth: 56, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
-                                    <Text style={[styles.tableTh, { flex: 0.6, minWidth: 48, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>PTS</Text>
-                                    <Text style={[styles.tableTh, { flex: 1.25, minWidth: 124, textAlign: 'center', color: '#ffffff' }]}>RESULTS</Text>
+                              <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                                <View style={[styles.tableBox, { minWidth: 620, width: '100%' }]}>
+                                  <View style={[styles.tableHeaderRow, { backgroundColor: '#0e184e', borderBottomWidth: 0, paddingHorizontal: 8 }]}>
+                                    <Text style={[styles.tableTh, { flex: 1.6, minWidth: 115, paddingRight: 6, color: '#ffffff' }]}>TEAM</Text>
+                                    <Text style={[styles.tableTh, { width: 36, textAlign: 'center', color: '#ffffff' }]}>POS</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.4, minWidth: 26, textAlign: 'center', color: '#ffffff' }]}>P</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.4, minWidth: 26, textAlign: 'center', color: '#ffffff' }]}>W</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.4, minWidth: 26, textAlign: 'center', color: '#ffffff' }]}>L</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.4, minWidth: 26, textAlign: 'center', color: '#ffffff' }]}>T</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.4, minWidth: 26, textAlign: 'center', color: '#ffffff' }]}>NR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.75, minWidth: 56, textAlign: 'center', color: '#ffffff' }]}>FOR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.75, minWidth: 58, textAlign: 'center', color: '#ffffff' }]}>AGAINST</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.65, minWidth: 50, textAlign: 'center', color: '#ffffff' }]}>NRR</Text>
+                                    <Text style={[styles.tableTh, { flex: 0.5, minWidth: 38, textAlign: 'center', color: '#facc15', fontWeight: '800' }]}>PTS</Text>
+                                    <Text style={[styles.tableTh, { flex: 1.15, minWidth: 96, textAlign: 'center', color: '#ffffff' }]}>RESULTS</Text>
                                   </View>
 
                                   {grp.rows.map((row: any, idx: number) => {
@@ -2854,11 +2857,11 @@ export default function HomeScreen() {
                                         key={row.team_id || row.teamId || idx}
                                         style={[
                                           styles.tableRow,
-                                          { paddingHorizontal: 10 },
+                                          { paddingHorizontal: 8 },
                                           idx % 2 === 1 && styles.tableRowAlt,
                                         ]}
                                       >
-                                        <View style={{ flex: 1.8, minWidth: 140, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
+                                        <View style={{ flex: 1.6, minWidth: 115, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
                                           {resolveImageUrl(row.logo || row.photo || row.image_path) ? (
                                             <Image
                                               source={{ uri: resolveImageUrl(row.logo || row.photo || row.image_path)! }}
@@ -2867,17 +2870,17 @@ export default function HomeScreen() {
                                           ) : null}
                                           <Text style={[styles.pointsTeamName, { textTransform: 'uppercase', flex: 1 }]} numberOfLines={1}>{teamTitle}</Text>
                                         </View>
-                                        <Text style={[styles.tableTd, { width: 44, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pPlayed}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pLost}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pTied}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.45, minWidth: 32, textAlign: 'center' }]}>{pNr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.85, minWidth: 68, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.85, minWidth: 68, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.7, minWidth: 56, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
-                                        <Text style={[styles.tableTd, { flex: 0.6, minWidth: 48, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
-                                        <View style={{ flex: 1.25, minWidth: 124, alignItems: 'center', justifyContent: 'center' }}>
+                                        <Text style={[styles.tableTd, { width: 36, textAlign: 'center', fontWeight: '800', color: '#0e184e' }]}>{standNum}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.4, minWidth: 26, textAlign: 'center' }]}>{pPlayed}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.4, minWidth: 26, textAlign: 'center', fontWeight: '700' }]}>{pWon}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.4, minWidth: 26, textAlign: 'center' }]}>{pLost}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.4, minWidth: 26, textAlign: 'center' }]}>{pTied}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.4, minWidth: 26, textAlign: 'center' }]}>{pNr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.75, minWidth: 56, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{forStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.75, minWidth: 58, textAlign: 'center', ...(PORTAL_FONTS.tabular as any) }]}>{againstStr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.65, minWidth: 50, textAlign: 'center', color: '#0284c7', fontWeight: '700', ...(PORTAL_FONTS.tabular as any) }]}>{pNrr}</Text>
+                                        <Text style={[styles.tableTd, { flex: 0.5, minWidth: 38, textAlign: 'center', color: PORTAL_COLORS.ink, fontWeight: '900', ...(PORTAL_FONTS.tabular as any) }]}>{pPts}</Text>
+                                        <View style={{ flex: 1.15, minWidth: 96, alignItems: 'center', justifyContent: 'center' }}>
                                           {renderFormBadges(recentForm, false)}
                                         </View>
                                       </View>
@@ -3345,7 +3348,7 @@ export default function HomeScreen() {
                       )}
                     </View>
                   ) : (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1, width: '100%' }}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
                     <View style={styles.tableBox}>
                       {false && (
                         <View style={{ width: '100%' }}>
@@ -3457,20 +3460,20 @@ export default function HomeScreen() {
                       )}
 
                       {perfTab === 'batting' && (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
-                          <View style={{ minWidth: 680, width: '100%' }}>
-                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 10 }]}>
-                              <Text style={[styles.tableTh, { width: 40, textAlign: 'center' }]}>Rank</Text>
-                              <Text style={[styles.tableTh, { flex: 1.5, minWidth: 130, paddingRight: 6 }]}>Player / Role</Text>
-                              <Text style={[styles.tableTh, { flex: 1.2, minWidth: 105, paddingRight: 6 }]}>Team</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Mat</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Inns</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>Best</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>Avg</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>SR</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>50s</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 38, textAlign: 'center' }]}>100s</Text>
-                              <Text style={[styles.tableTh, { flex: 0.6, minWidth: 48, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Runs</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                          <View style={{ minWidth: 590, width: '100%' }}>
+                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 8 }]}>
+                              <Text style={[styles.tableTh, { width: 46, textAlign: 'center' }]} numberOfLines={1}>Rank</Text>
+                              <Text style={[styles.tableTh, { flex: 1.4, minWidth: 118, paddingRight: 6 }]}>Player / Role</Text>
+                              <Text style={[styles.tableTh, { flex: 1.1, minWidth: 92, paddingRight: 6 }]}>Team</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 32, textAlign: 'center' }]}>Mat</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 32, textAlign: 'center' }]}>Inns</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 38, textAlign: 'center' }]}>Best</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 40, textAlign: 'center' }]}>Avg</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 40, textAlign: 'center' }]}>SR</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 32, textAlign: 'center' }]}>50s</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 36, textAlign: 'center' }]}>100s</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 42, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Runs</Text>
                             </View>
                             {paginatedBatting.map((p: any, idx: number) => {
                               const globalIdx = (safeBattingPage - 1) * PERF_PER_PAGE + idx;
@@ -3479,15 +3482,15 @@ export default function HomeScreen() {
                                   key={p.id || idx}
                                   style={[
                                     styles.tableRow,
-                                    { paddingHorizontal: 10 },
+                                    { paddingHorizontal: 8 },
                                     idx % 2 === 1 && styles.tableRowAlt,
                                     globalIdx < 3 && styles.tableRowQualified
                                   ]}
                                 >
-                                  <Text style={[styles.tableTd, { width: 40, textAlign: 'center', fontWeight: '700' }]}>
+                                  <Text style={[styles.tableTd, { width: 46, textAlign: 'center', fontWeight: '700' }]}>
                                     {p.stand || (globalIdx + 1)}
                                   </Text>
-                                  <View style={{ flex: 1.5, minWidth: 130, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
+                                  <View style={{ flex: 1.4, minWidth: 118, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
                                     {resolveImageUrl(p.photo || p.image || p.image_path) ? (
                                       <Image
                                         source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
@@ -3499,19 +3502,19 @@ export default function HomeScreen() {
                                       <Text style={styles.playerSubRole} numberOfLines={1}>{p.role || 'Batter'}</Text>
                                     </View>
                                   </View>
-                                  <Text style={[styles.tableTd, { flex: 1.2, minWidth: 105, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.mat ?? 0}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center', fontWeight: '700', color: '#b45309' }]}>{p.hs ?? p.runs ?? 0}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.average || p.avg || '0.0'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.strikeRate || p.sr || '0.0'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                  <Text style={[styles.tableTd, { flex: 1.1, minWidth: 92, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 32, textAlign: 'center' }]}>{p.mat ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 32, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 38, textAlign: 'center', fontWeight: '700', color: '#b45309' }]}>{p.hs ?? p.runs ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 40, textAlign: 'center' }]}>{p.average || p.avg || '0.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 40, textAlign: 'center' }]}>{p.strikeRate || p.sr || '0.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 32, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
                                     {p.fifties ?? (p.runs >= 100 ? 1 : 0)}
                                   </Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 38, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 36, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
                                     {p.hundreds ?? 0}
                                   </Text>
-                                  <Text style={[styles.tableTd, { flex: 0.6, minWidth: 48, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 42, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
                                     {p.runs || 0}
                                   </Text>
                                 </View>
@@ -3522,21 +3525,21 @@ export default function HomeScreen() {
                       )}
 
                       {perfTab === 'bowling' && (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
-                          <View style={{ minWidth: 700, width: '100%' }}>
-                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 10 }]}>
-                              <Text style={[styles.tableTh, { width: 40, textAlign: 'center' }]}>Rank</Text>
-                              <Text style={[styles.tableTh, { flex: 1.5, minWidth: 130, paddingRight: 6 }]}>Bowler / Style</Text>
-                              <Text style={[styles.tableTh, { flex: 1.2, minWidth: 105, paddingRight: 6 }]}>Team</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Mat</Text>
-                              <Text style={[styles.tableTh, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>Inns</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>Overs</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>Runs</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>Econ</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 48, textAlign: 'center' }]}>Best</Text>
-                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 34, textAlign: 'center' }]}>3w</Text>
-                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 34, textAlign: 'center' }]}>5w</Text>
-                              <Text style={[styles.tableTh, { flex: 0.55, minWidth: 46, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Wkts</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                          <View style={{ minWidth: 620, width: '100%' }}>
+                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 8 }]}>
+                              <Text style={[styles.tableTh, { width: 46, textAlign: 'center' }]} numberOfLines={1}>Rank</Text>
+                              <Text style={[styles.tableTh, { flex: 1.4, minWidth: 118, paddingRight: 6 }]}>Bowler / Style</Text>
+                              <Text style={[styles.tableTh, { flex: 1.1, minWidth: 92, paddingRight: 6 }]}>Team</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 30, textAlign: 'center' }]}>Mat</Text>
+                              <Text style={[styles.tableTh, { flex: 0.4, minWidth: 30, textAlign: 'center' }]}>Inns</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 38, textAlign: 'center' }]}>Overs</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 38, textAlign: 'center' }]}>Runs</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 40, textAlign: 'center' }]}>Econ</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 42, textAlign: 'center' }]}>Best</Text>
+                              <Text style={[styles.tableTh, { flex: 0.35, minWidth: 30, textAlign: 'center' }]}>3w</Text>
+                              <Text style={[styles.tableTh, { flex: 0.35, minWidth: 30, textAlign: 'center' }]}>5w</Text>
+                              <Text style={[styles.tableTh, { flex: 0.5, minWidth: 40, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>Wkts</Text>
                             </View>
                             {paginatedBowling.map((p: any, idx: number) => {
                               const globalIdx = (safeBowlingPage - 1) * PERF_PER_PAGE + idx;
@@ -3545,15 +3548,15 @@ export default function HomeScreen() {
                                   key={p.id || idx}
                                   style={[
                                     styles.tableRow,
-                                    { paddingHorizontal: 10 },
+                                    { paddingHorizontal: 8 },
                                     idx % 2 === 1 && styles.tableRowAlt,
                                     globalIdx < 3 && styles.tableRowQualified
                                   ]}
                                 >
-                                  <Text style={[styles.tableTd, { width: 40, textAlign: 'center', fontWeight: '700' }]}>
+                                  <Text style={[styles.tableTd, { width: 46, textAlign: 'center', fontWeight: '700' }]}>
                                     {p.stand || (globalIdx + 1)}
                                   </Text>
-                                  <View style={{ flex: 1.5, minWidth: 130, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
+                                  <View style={{ flex: 1.4, minWidth: 118, paddingRight: 6, flexDirection: 'row', alignItems: 'center' }}>
                                     {resolveImageUrl(p.photo || p.image || p.image_path) ? (
                                       <Image
                                         source={{ uri: resolveImageUrl(p.photo || p.image || p.image_path)! }}
@@ -3565,20 +3568,20 @@ export default function HomeScreen() {
                                       <Text style={styles.playerSubRole} numberOfLines={1}>{p.role || 'Bowler'}</Text>
                                     </View>
                                   </View>
-                                  <Text style={[styles.tableTd, { flex: 1.2, minWidth: 105, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.mat || 5}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.45, minWidth: 36, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>{p.overs || '20.0'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 44, textAlign: 'center' }]}>{p.runs_conceded ?? p.runs ?? 0}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'center' }]}>{p.economy || p.econ || '0.00'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 48, textAlign: 'center', fontWeight: '700', color: '#047857' }]}>{p.best || '—'}</Text>
-                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 34, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                  <Text style={[styles.tableTd, { flex: 1.1, minWidth: 92, paddingRight: 6 }]} numberOfLines={1}>{p.team || 'District Club'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 30, textAlign: 'center' }]}>{p.mat || 5}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 30, textAlign: 'center' }]}>{p.inns ?? p.mat ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 38, textAlign: 'center' }]}>{p.overs || '20.0'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 38, textAlign: 'center' }]}>{p.runs_conceded ?? p.runs ?? 0}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 40, textAlign: 'center' }]}>{p.economy || p.econ || '0.00'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 42, textAlign: 'center', fontWeight: '700', color: '#047857' }]}>{p.best || '—'}</Text>
+                                  <Text style={[styles.tableTd, { flex: 0.35, minWidth: 30, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
                                     {p.threeW ?? p.threeWkts ?? (p.wickets >= 3 ? 1 : 0)}
                                   </Text>
-                                  <Text style={[styles.tableTd, { flex: 0.4, minWidth: 34, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
+                                  <Text style={[styles.tableTd, { flex: 0.35, minWidth: 30, textAlign: 'center', fontWeight: '600', color: '#1e293b' }]}>
                                     {p.fiveW ?? p.fiveWkts ?? (p.wickets >= 5 ? 1 : 0)}
                                   </Text>
-                                  <Text style={[styles.tableTd, { flex: 0.55, minWidth: 46, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
+                                  <Text style={[styles.tableTd, { flex: 0.5, minWidth: 40, textAlign: 'right', color: '#0e184e', fontWeight: '800' }]}>
                                     {p.wickets || 0}
                                   </Text>
                                 </View>
@@ -3589,10 +3592,10 @@ export default function HomeScreen() {
                       )}
 
                       {perfTab === 'fielding' && (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
-                          <View style={{ minWidth: 640, width: '100%' }}>
-                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 10 }]}>
-                              <Text style={[styles.tableTh, { width: 40, textAlign: 'center' }]}>Rank</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={true} style={{ width: '100%' }} contentContainerStyle={{ flexGrow: 1 }}>
+                          <View style={{ minWidth: 580, width: '100%' }}>
+                            <View style={[styles.tableHeaderRow, { paddingHorizontal: 8 }]}>
+                              <Text style={[styles.tableTh, { width: 46, textAlign: 'center' }]} numberOfLines={1}>Rank</Text>
                               <Text style={[styles.tableTh, { flex: 1.5, minWidth: 135, paddingRight: 6 }]}>Player / Role</Text>
                               <Text style={[styles.tableTh, { flex: 1.2, minWidth: 110, paddingRight: 6 }]}>Team</Text>
                               <Text style={[styles.tableTh, { flex: 0.45, minWidth: 38, textAlign: 'center' }]}>Mat</Text>
@@ -4430,7 +4433,7 @@ export default function HomeScreen() {
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
-                      style={[styles.footerMotto, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}
+                      style={[styles.footerMotto, { fontSize: 11 }, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}
                     >
                       &quot;Enjoy the game and chase your dreams&quot;
                     </Text>
@@ -4467,13 +4470,19 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               </View>
 
-              <View style={[styles.footerCol, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
+              <View style={[styles.footerCol, !isMobile && { minWidth: 230 }, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                 <Text style={styles.footerColHeading}>Portal &amp; Access</Text>
                 <TouchableOpacity onPress={() => navigate('Login', { initialRole: 'SCORER' })}>
                   <Text style={styles.footerLink}>› Match Official Portal</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => navigate('Registration')}>
-                  <Text style={styles.footerLink}>› Team &amp; Player Registration Portal</Text>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={[styles.footerLink, Platform.OS === 'web' && ({ whiteSpace: 'nowrap' } as any)]}
+                  >
+                    › Team &amp; Player Registration Portal
+                  </Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => navigate('Admin')}>
                   <Text style={styles.footerLink}>› Admin Portal</Text>
@@ -4595,8 +4604,18 @@ export default function HomeScreen() {
                 style={styles.openFullScorecardCta}
                 onPress={() => {
                   setScorecardModalVisible(false);
-                  const targetMatch = realScorecardData?.match || activeScorecardMatchData || publicMatches[0] || { id: 'M001' };
-                  handleOpenScorecard(targetMatch);
+                  const targetMatch =
+                    realScorecardData?.match ||
+                    activeScorecardMatchData ||
+                    publicMatches.find(m => String(m?.status || '').toLowerCase() === 'live') ||
+                    publicMatches.find(m => {
+                      const st = String(m?.status || '').toLowerCase();
+                      return st === 'completed' || st === 'finished';
+                    }) ||
+                    publicMatches[0];
+                  if (targetMatch) {
+                    handleOpenScorecard(targetMatch);
+                  }
                 }}
                 activeOpacity={0.8}
               >

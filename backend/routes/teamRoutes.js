@@ -731,7 +731,12 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
         email: p.email,
         role: p.role,
         jerseyNumber: p.jersey_number || p.jerseyNumber || (idx + 1),
-        battingStyle: p.batting_style || p.battingStyle || 'Right Hand Bat',
+        battingStyle: (() => {
+          const bh = String(u?.player_details?.batter_hand || p.batter_hand || p.batterHand || '').trim().toUpperCase();
+          if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+          if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+          return p.batting_style || p.battingStyle || '';
+        })(),
         bowlingStyle: p.bowling_style || p.bowlingStyle || 'None',
         mobile: p.mobile || p.phone || '',
         aadhaar: u?.aadhaar || u?.aadhaar_number || u?.player_details?.aadhaar || '',
