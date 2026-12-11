@@ -43,6 +43,7 @@ import {
 } from '../components/Icons';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { adminApi } from '../services/adminApi';
+import { getTodayKolkata } from '../../utils/dateTimeValidation';
 import { useAdminLayout } from '../components/AdminLayout';
 import { DEFAULT_PRIVACY_POLICY_CONFIG } from '../../constants/privacyPolicy';
 import { DEFAULT_TERMS_OF_USE_CONFIG } from '../../constants/termsOfUse';
@@ -243,6 +244,12 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
   const isSmall = width < 480;
+  const todayIso = getTodayKolkata();
+  const [dateCalendarTarget, setDateCalendarTarget] = useState<'policy' | 'terms' | null>(null);
+  const [dateCalendarCursor, setDateCalendarCursor] = useState<{ year: number; month: number }>(() => {
+    const [y, m] = getTodayKolkata().split('-').map(Number);
+    return { year: y || new Date().getFullYear(), month: (m || 1) - 1 };
+  });
 
   // Normalize initial category
   const getInitialTab = (): string => {
@@ -581,10 +588,15 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
   const toIsoDateValue = (val: string): string => {
     const raw = String(val || '').trim();
     if (!raw) return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      const yr = parseInt(raw.slice(0, 4), 10);
+      return yr >= 1900 ? raw : '';
+    }
     // Match ordinal display format like "1st December, 2026" or "12 December 2026"
     const m = raw.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]+),?\s+(\d{4})$/);
     if (m) {
+      const yr = parseInt(m[3], 10);
+      if (yr < 1900) return '';
       const day = m[1].padStart(2, '0');
       const monthIdx = MONTHS_FULL.findIndex(mon => mon.toLowerCase().startsWith(m[2].toLowerCase().slice(0, 3)));
       if (monthIdx >= 0) {
@@ -594,6 +606,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     const parsed = new Date(raw);
     if (!Number.isNaN(parsed.getTime())) {
       const y = parsed.getFullYear();
+      if (y < 1900) return '';
       const mo = String(parsed.getMonth() + 1).padStart(2, '0');
       const d = String(parsed.getDate()).padStart(2, '0');
       return `${y}-${mo}-${d}`;
@@ -621,6 +634,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     const trimmedEmail = policyContactEmail.trim();
     if (trimmedEmail && !isValidEmail(trimmedEmail)) {
       showToast('Please enter a valid Privacy Contact Email address.', 'error');
+      return;
+    }
+    const policyIso = toIsoDateValue(policyLastUpdated);
+    if (policyIso && policyIso < todayIso) {
+      showToast('Last Modified Date cannot be a previous date. Please select today or a future date.', 'error');
       return;
     }
     setPolicySaving(true);
@@ -653,6 +671,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     const trimmedEmail = termsContactEmail.trim();
     if (trimmedEmail && !isValidEmail(trimmedEmail)) {
       showToast('Please enter a valid Contact Email address.', 'error');
+      return;
+    }
+    const termsIso = toIsoDateValue(termsLastUpdated);
+    if (termsIso && termsIso < todayIso) {
+      showToast('Last Modified Date cannot be a previous date. Please select today or a future date.', 'error');
       return;
     }
     setTermsSaving(true);
@@ -708,9 +731,56 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
     setInfraFormOpen(true);
   };
 
+  const scrollCardIntoView = (elementId: string) => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      setTimeout(() => {
+        const el = document.getElementById(elementId);
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 90);
+    }
+  };
+
+  const isAlphaTextOnly = (v: string) => /^[A-Za-z\s.,'&()\-/]+$/.test(v.trim()) && /[A-Za-z]/.test(v);
+  const isDigitsOnly = (v: string) => /^\d+$/.test(v.trim());
+  const isValidAddress = (v: string) => /^[A-Za-z0-9\s.,'&()\-/#]+$/.test(v.trim()) && /[A-Za-z]/.test(v);
+  const isValidPitchType = (v: string) => /^[A-Za-z0-9\s.,'&()\-/+]+$/.test(v.trim()) && /[A-Za-z]/.test(v);
+  const isValidImageRef = (v: string) =>
+    /^https?:\/\/.+/i.test(v) || /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(v);
+
   const handleSaveInfra = async () => {
     if (!infraName.trim()) {
       showToast('Please enter the ground / facility name.', 'error');
+      return;
+    }
+    if (!isAlphaTextOnly(infraName)) {
+      showToast('Facility / Stadium Name must contain letters only (no numbers).', 'error');
+      return;
+    }
+    if (infraLocation.trim() && !isValidAddress(infraLocation)) {
+      showToast('Location / Address must include letters (numbers allowed, e.g. 12 Collectorate Rd).', 'error');
+      return;
+    }
+    if (infraCapacity.trim() && !isDigitsOnly(infraCapacity)) {
+      showToast('Capacity / Scale must contain numbers only.', 'error');
+      return;
+    }
+    if (infraPitchType.trim() && !isValidPitchType(infraPitchType)) {
+      showToast('Pitch Type must include descriptive letters (optional numbers allowed).', 'error');
+      return;
+    }
+    if (infraFacilitiesText.trim() && !isAlphaTextOnly(infraFacilitiesText)) {
+      showToast('Facilities / Amenities must contain text/letters only (no numbers).', 'error');
+      return;
+    }
+    const parsedImagesCheck = infraImageUrl
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const invalidImg = parsedImagesCheck.find((img) => !isValidImageRef(img));
+    if (invalidImg) {
+      showToast('Facility Photos must be valid http(s) URLs or JPG/PNG/WEBP uploads.', 'error');
       return;
     }
     setInfraSaving(true);
@@ -1108,7 +1178,9 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       />
 
       {/* STEALTH ADMIN EMBLEM ACCESS SECURITY CARD */}
-      <View style={{
+      <View
+        nativeID="settings-card-emblem"
+        style={{
         backgroundColor: '#ffffff',
         borderRadius: 12,
         borderWidth: 1,
@@ -1122,11 +1194,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         elevation: 2
       }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-          <View style={{ flex: 1, minWidth: 220 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="lock-closed" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '900', color: '#0f172a' }}>
+                <Text style={{ fontSize: 15, fontWeight: '900', color: '#0f172a', flexShrink: 1 }}>
                   Home Emblem Admin Login Trigger
                 </Text>
               </View>
@@ -1157,7 +1229,13 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
               thumbColor="#ffffff"
             />
             <TouchableOpacity
-              onPress={() => setEmblemExpanded(prev => !prev)}
+              onPress={() => {
+                setEmblemExpanded((prev) => {
+                  const next = !prev;
+                  if (next) scrollCardIntoView('settings-card-emblem');
+                  return next;
+                });
+              }}
               activeOpacity={0.8}
               style={{
                 paddingHorizontal: 12,
@@ -1329,7 +1407,9 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       </View>
 
       {/* ASSOCIATION RULE 15 • MATCH ATTENDANCE REQUIREMENT */}
-      <View style={{
+      <View
+        nativeID="settings-card-rule15"
+        style={{
         backgroundColor: '#ffffff',
         borderRadius: 14,
         borderWidth: 1,
@@ -1344,21 +1424,28 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
       }}>
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => setRule15Expanded(prev => !prev)}
+          onPress={() => {
+            setRule15Expanded((prev) => {
+              const next = !prev;
+              if (next) scrollCardIntoView('settings-card-rule15');
+              return next;
+            });
+          }}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingHorizontal: 16,
+            paddingHorizontal: isMobile ? 12 : 16,
             paddingVertical: 14,
-            backgroundColor: rule15Enabled ? '#fffbeb' : '#f8fafc'
+            backgroundColor: rule15Enabled ? '#fffbeb' : '#f8fafc',
+            gap: 8
           }}
         >
-          <View style={{ flex: 1, marginRight: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="document-text-outline" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                <Text style={{ fontSize: isMobile ? 14 : 15, fontWeight: '800', color: '#0f172a', flexShrink: 1 }}>
                   Association Rule 15 • Match Attendance
                 </Text>
               </View>
@@ -1381,7 +1468,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
             </View>
           </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
             <Switch
               value={rule15Enabled}
               onValueChange={(val) => {
@@ -1554,24 +1641,32 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         shadowOpacity: 0.05,
         shadowRadius: 4,
         elevation: 2
-      }}>
+      }}
+      nativeID="settings-card-policy">
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => setPolicyExpanded(prev => !prev)}
+          onPress={() => {
+            setPolicyExpanded((prev) => {
+              const next = !prev;
+              if (next) scrollCardIntoView('settings-card-policy');
+              return next;
+            });
+          }}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingHorizontal: 16,
+            paddingHorizontal: isMobile ? 12 : 16,
             paddingVertical: 14,
-            backgroundColor: '#f8fafc'
+            backgroundColor: '#f8fafc',
+            gap: 8
           }}
         >
-          <View style={{ flex: 1, marginRight: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="shield-checkmark-outline" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                <Text style={{ fontSize: isMobile ? 14 : 15, fontWeight: '800', color: '#0f172a', flexShrink: 1 }}>
                   Privacy Policy (Website &amp; Portal)
                 </Text>
               </View>
@@ -1634,10 +1729,33 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   }}>
                     <input
                       type="date"
-                      value={toIsoDateValue(policyLastUpdated)}
+                      min={todayIso}
+                      value={(() => {
+                        const iso = toIsoDateValue(policyLastUpdated);
+                        return iso && iso >= todayIso ? iso : '';
+                      })()}
+                      onClick={(e: any) => {
+                        try { e.currentTarget?.showPicker?.(); } catch {}
+                      }}
                       onChange={(e: any) => {
                         const val = e.target.value;
-                        setPolicyLastUpdated(val ? formatDisplayDate(val) : '');
+                        if (!val) {
+                          setPolicyLastUpdated('');
+                          return;
+                        }
+                        if (val >= '1900-01-01' && val < todayIso) {
+                          showToast('Previous dates are not allowed. Please select today or a future date.', 'error');
+                          setPolicyLastUpdated(formatDisplayDate(todayIso));
+                          return;
+                        }
+                        setPolicyLastUpdated(formatDisplayDate(val));
+                      }}
+                      onBlur={() => {
+                        const iso = toIsoDateValue(policyLastUpdated);
+                        if (iso && iso < todayIso) {
+                          showToast('Previous dates are not allowed. Reset to today.', 'error');
+                          setPolicyLastUpdated(formatDisplayDate(todayIso));
+                        }
                       }}
                       style={{
                         width: '100%',
@@ -1652,22 +1770,34 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     />
                   </View>
                 ) : (
-                  <TextInput
-                    value={policyLastUpdated}
-                    onChangeText={setPolicyLastUpdated}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94a3b8"
+                  <TouchableOpacity
+                    onPress={() => {
+                      const iso = toIsoDateValue(policyLastUpdated);
+                      const base = iso && iso >= todayIso ? iso : todayIso;
+                      const [y, m] = base.split('-').map(Number);
+                      setDateCalendarCursor({ year: y, month: m - 1 });
+                      setDateCalendarTarget('policy');
+                    }}
                     style={{
                       borderWidth: 1,
                       borderColor: '#cbd5e1',
                       borderRadius: 10,
                       paddingHorizontal: 12,
-                      paddingVertical: 9,
-                      fontSize: 13,
-                      color: '#0f172a',
-                      backgroundColor: '#f8fafc'
+                      height: 40,
+                      backgroundColor: '#f8fafc',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
                     }}
-                  />
+                  >
+                    <Text style={{ fontSize: 13, color: policyLastUpdated ? '#0f172a' : '#94a3b8' }}>
+                      {(() => {
+                        const iso = toIsoDateValue(policyLastUpdated);
+                        return iso && iso >= todayIso ? policyLastUpdated : 'Select date from calendar';
+                      })()}
+                    </Text>
+                    <Ionicons name="calendar-outline" size={16} color="#475569" />
+                  </TouchableOpacity>
                 )}
               </View>
             </View>
@@ -1816,24 +1946,32 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         shadowOpacity: 0.05,
         shadowRadius: 4,
         elevation: 2
-      }}>
+      }}
+      nativeID="settings-card-terms">
         <TouchableOpacity
           activeOpacity={0.75}
-          onPress={() => setTermsExpanded(prev => !prev)}
+          onPress={() => {
+            setTermsExpanded((prev) => {
+              const next = !prev;
+              if (next) scrollCardIntoView('settings-card-terms');
+              return next;
+            });
+          }}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingHorizontal: 16,
+            paddingHorizontal: isMobile ? 12 : 16,
             paddingVertical: 14,
-            backgroundColor: '#f8fafc'
+            backgroundColor: '#f8fafc',
+            gap: 8
           }}
         >
-          <View style={{ flex: 1, marginRight: 12 }}>
+          <View style={{ flex: 1, minWidth: 0, marginRight: 4 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, maxWidth: '100%' }}>
                 <Ionicons name="document-text-outline" size={16} color="#0f172a" />
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                <Text style={{ fontSize: isMobile ? 14 : 15, fontWeight: '800', color: '#0f172a', flexShrink: 1 }}>
                   Terms &amp; Conditions (Website &amp; Portal)
                 </Text>
               </View>
@@ -1899,10 +2037,33 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   }}>
                     <input
                       type="date"
-                      value={toIsoDateValue(termsLastUpdated)}
+                      min={todayIso}
+                      value={(() => {
+                        const iso = toIsoDateValue(termsLastUpdated);
+                        return iso && iso >= todayIso ? iso : '';
+                      })()}
+                      onClick={(e: any) => {
+                        try { e.currentTarget?.showPicker?.(); } catch {}
+                      }}
                       onChange={(e: any) => {
                         const val = e.target.value;
-                        setTermsLastUpdated(val ? formatDisplayDate(val) : '');
+                        if (!val) {
+                          setTermsLastUpdated('');
+                          return;
+                        }
+                        if (val >= '1900-01-01' && val < todayIso) {
+                          showToast('Previous dates are not allowed. Please select today or a future date.', 'error');
+                          setTermsLastUpdated(formatDisplayDate(todayIso));
+                          return;
+                        }
+                        setTermsLastUpdated(formatDisplayDate(val));
+                      }}
+                      onBlur={() => {
+                        const iso = toIsoDateValue(termsLastUpdated);
+                        if (iso && iso < todayIso) {
+                          showToast('Previous dates are not allowed. Reset to today.', 'error');
+                          setTermsLastUpdated(formatDisplayDate(todayIso));
+                        }
                       }}
                       style={{
                         width: '100%',
@@ -1917,22 +2078,34 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     />
                   </View>
                 ) : (
-                  <TextInput
-                    value={termsLastUpdated}
-                    onChangeText={setTermsLastUpdated}
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor="#94a3b8"
+                  <TouchableOpacity
+                    onPress={() => {
+                      const iso = toIsoDateValue(termsLastUpdated);
+                      const base = iso && iso >= todayIso ? iso : todayIso;
+                      const [y, m] = base.split('-').map(Number);
+                      setDateCalendarCursor({ year: y, month: m - 1 });
+                      setDateCalendarTarget('terms');
+                    }}
                     style={{
                       borderWidth: 1,
                       borderColor: '#cbd5e1',
                       borderRadius: 10,
                       paddingHorizontal: 12,
-                      paddingVertical: 9,
-                      fontSize: 13,
-                      color: '#0f172a',
-                      backgroundColor: '#f8fafc'
+                      height: 40,
+                      backgroundColor: '#f8fafc',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
                     }}
-                  />
+                  >
+                    <Text style={{ fontSize: 13, color: termsLastUpdated ? '#0f172a' : '#94a3b8' }}>
+                      {(() => {
+                        const iso = toIsoDateValue(termsLastUpdated);
+                        return iso && iso >= todayIso ? termsLastUpdated : 'Select date from calendar';
+                      })()}
+                    </Text>
+                    <Ionicons name="calendar-outline" size={16} color="#475569" />
+                  </TouchableOpacity>
                 )}
               </View>
             </View>
@@ -2194,16 +2367,16 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                      Facility / Stadium Name *
+                      Facility / Stadium Name * (Letters only)
                     </Text>
                     <TextInput
                       value={infraName}
-                      onChangeText={setInfraName}
+                      onChangeText={(t) => setInfraName(t.replace(/[0-9]/g, ''))}
                       placeholder="e.g. District Sports Complex Stadium"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraName.trim() && !isAlphaTextOnly(infraName) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2212,19 +2385,24 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraName.trim() && !isAlphaTextOnly(infraName) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Letters only — numbers are not allowed.
+                      </Text>
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                      Location / Address
+                      Location / Address (Letters &amp; Numbers)
                     </Text>
                     <TextInput
                       value={infraLocation}
-                      onChangeText={setInfraLocation}
-                      placeholder="e.g. Collectorate Road, Virudhunagar"
+                      onChangeText={(t) => setInfraLocation(t.replace(/[^A-Za-z0-9\s.,'&()\-/#]/g, ''))}
+                      placeholder="e.g. 12 Collectorate Road, Virudhunagar"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraLocation.trim() && !isValidAddress(infraLocation) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2233,22 +2411,28 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraLocation.trim() && !isValidAddress(infraLocation) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Address must include street or place letters (numbers optional).
+                      </Text>
+                    )}
                   </View>
                 </View>
 
                 <View style={{ flexDirection: isMobile ? 'column' : 'row', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                      Capacity / Scale
+                      Capacity / Scale (Numbers only)
                     </Text>
                     <TextInput
                       value={infraCapacity}
-                      onChangeText={setInfraCapacity}
-                      placeholder="e.g. 5,000+ Spectators"
+                      onChangeText={(t) => setInfraCapacity(t.replace(/[^0-9]/g, ''))}
+                      keyboardType="number-pad"
+                      placeholder="e.g. 5000"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraCapacity.trim() && !isDigitsOnly(infraCapacity) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2257,6 +2441,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraCapacity.trim() && !isDigitsOnly(infraCapacity) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Numbers only.
+                      </Text>
+                    )}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
@@ -2264,12 +2453,12 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                     </Text>
                     <TextInput
                       value={infraPitchType}
-                      onChangeText={setInfraPitchType}
+                      onChangeText={(t) => setInfraPitchType(t.replace(/[^A-Za-z0-9\s.,'&()\-/+]/g, ''))}
                       placeholder="e.g. Turf Wickets (4 Main + 6 Practice)"
                       placeholderTextColor="#94a3b8"
                       style={{
                         borderWidth: 1,
-                        borderColor: '#cbd5e1',
+                        borderColor: infraPitchType.trim() && !isValidPitchType(infraPitchType) ? '#dc2626' : '#cbd5e1',
                         borderRadius: 8,
                         paddingHorizontal: 10,
                         paddingVertical: 8,
@@ -2278,6 +2467,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         backgroundColor: '#ffffff'
                       }}
                     />
+                    {!!infraPitchType.trim() && !isValidPitchType(infraPitchType) && (
+                      <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                        Pitch type must describe the pitch using letters.
+                      </Text>
+                    )}
                   </View>
                 </View>
 
@@ -2295,16 +2489,16 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
 
                 <View>
                   <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155', marginBottom: 4 }}>
-                    Facilities / Amenities (comma-separated)
+                    Facilities / Amenities (comma-separated, letters only)
                   </Text>
                   <TextInput
                     value={infraFacilitiesText}
-                    onChangeText={setInfraFacilitiesText}
+                    onChangeText={(t) => setInfraFacilitiesText(t.replace(/[0-9]/g, ''))}
                     placeholder="e.g. Turf Wickets, Practice Nets, Pavilion, Dressing Rooms"
                     placeholderTextColor="#94a3b8"
                     style={{
                       borderWidth: 1,
-                      borderColor: '#cbd5e1',
+                      borderColor: infraFacilitiesText.trim() && !isAlphaTextOnly(infraFacilitiesText) ? '#dc2626' : '#cbd5e1',
                       borderRadius: 8,
                       paddingHorizontal: 10,
                       paddingVertical: 8,
@@ -2313,6 +2507,11 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                       backgroundColor: '#ffffff'
                     }}
                   />
+                  {!!infraFacilitiesText.trim() && !isAlphaTextOnly(infraFacilitiesText) && (
+                    <Text style={{ fontSize: 11, color: '#dc2626', marginTop: 3 }}>
+                      Letters only — numbers are not allowed.
+                    </Text>
+                  )}
                 </View>
 
                 <View style={{ gap: 8 }}>
@@ -2335,19 +2534,51 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                         📸 + Upload Photo
                         <input
                           type="file"
-                          accept="image/*"
+                          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                           style={{ display: 'none' }}
                           onChange={(e: any) => {
                             const file = e.target?.files?.[0];
                             if (!file) return;
+                            const maxBytes = 2 * 1024 * 1024;
+                            const mime = String(file.type || '').toLowerCase();
+                            const name = String(file.name || '');
+                            const allowedMime = mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/png' || mime === 'image/webp';
+                            const allowedExt = /\.(jpe?g|png|webp)$/i.test(name);
+                            if (!allowedMime && !allowedExt) {
+                              showToast('Invalid format. Only JPG, PNG, or WEBP photos are allowed.', 'error');
+                              e.target.value = '';
+                              return;
+                            }
+                            if (file.size && file.size > maxBytes) {
+                              showToast('Photo is too large. Maximum allowed size is 2 MB.', 'error');
+                              e.target.value = '';
+                              return;
+                            }
                             const reader = new FileReader();
                             reader.onload = () => {
-                              if (typeof reader.result === 'string') {
-                                const uri = reader.result;
+                              if (typeof reader.result !== 'string') return;
+                              const uri = reader.result;
+                              const imgEl = new (window as any).Image();
+                              imgEl.onload = () => {
+                                const w = imgEl.naturalWidth || 0;
+                                const h = imgEl.naturalHeight || 0;
+                                if (w < 400 || h < 300) {
+                                  showToast('Photo resolution is too small. Minimum size is 400×300 px.', 'error');
+                                  return;
+                                }
+                                if (w > 1920 || h > 1080) {
+                                  showToast('Photo dimensions too large. Maximum allowed is 1920×1080 px.', 'error');
+                                  return;
+                                }
                                 setInfraImageUrl((prev) => (prev.trim() ? `${prev.trim()}\n${uri}` : uri));
-                              }
+                              };
+                              imgEl.onerror = () => {
+                                showToast('Unable to read image dimensions. Please try another JPG, PNG, or WEBP photo.', 'error');
+                              };
+                              imgEl.src = uri;
                             };
                             reader.readAsDataURL(file);
+                            e.target.value = '';
                           }}
                         />
                       </label>
@@ -2361,7 +2592,30 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                           });
                           if (!res.canceled && res.assets?.[0]) {
                             const asset = res.assets[0];
-                            const uri = asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri;
+                            const maxBytes = 2 * 1024 * 1024;
+                            const mime = String((asset as any).mimeType || '').toLowerCase();
+                            const uriName = String(asset.fileName || asset.uri || '');
+                            const allowedMime = !mime || mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/png' || mime === 'image/webp';
+                            const allowedExt = /\.(jpe?g|png|webp)$/i.test(uriName);
+                            if (!allowedMime && !allowedExt) {
+                              showToast('Invalid format. Only JPG, PNG, or WEBP photos are allowed.', 'error');
+                              return;
+                            }
+                            const approxBytes = asset.fileSize ?? (asset.base64 ? Math.floor(asset.base64.length * 0.75) : 0);
+                            if (approxBytes > maxBytes) {
+                              showToast('Photo is too large. Maximum allowed size is 2 MB.', 'error');
+                              return;
+                            }
+                            if ((asset.width && asset.width < 400) || (asset.height && asset.height < 300)) {
+                              showToast('Photo resolution is too small. Minimum size is 400×300 px.', 'error');
+                              return;
+                            }
+                            if ((asset.width && asset.width > 1920) || (asset.height && asset.height > 1080)) {
+                              showToast('Photo dimensions too large. Maximum allowed is 1920×1080 px.', 'error');
+                              return;
+                            }
+                            const outMime = mime && (mime === 'image/png' || mime === 'image/webp' || mime === 'image/jpeg') ? mime : 'image/jpeg';
+                            const uri = asset.base64 ? `data:${outMime};base64,${asset.base64}` : asset.uri;
                             setInfraImageUrl((prev) => (prev.trim() ? `${prev.trim()}\n${uri}` : uri));
                           }
                         }}
@@ -2371,6 +2625,9 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                       </TouchableOpacity>
                     )}
                   </View>
+                  <Text style={{ fontSize: 11, color: '#64748b' }}>
+                    Allowed: JPG, PNG, WEBP • Max 2 MB per photo • Dimensions: 400×300 to 1920×1080 px
+                  </Text>
                   {(() => {
                     const imgs = infraImageUrl.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
                     if (imgs.length === 0) return null;
@@ -2912,6 +3169,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 value={contactAddress}
                 onChangeText={setContactAddress}
                 placeholder="District Sports Complex Stadium, Collectorate Road, Virudhunagar – 626002, Tamil Nadu"
+                placeholderTextColor="#94a3b8"
                 multiline
                 numberOfLines={2}
                 style={{
@@ -2921,6 +3179,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   paddingHorizontal: 10,
                   paddingVertical: 8,
                   fontSize: 13,
+                  color: '#0f172a',
                   backgroundColor: '#ffffff',
                   minHeight: 54,
                   textAlignVertical: 'top'
@@ -2936,6 +3195,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 value={contactPhone}
                 onChangeText={setContactPhone}
                 placeholder="+91 94430 12345 / 04562 245678"
+                placeholderTextColor="#94a3b8"
                 style={{
                   borderWidth: 1,
                   borderColor: '#cbd5e1',
@@ -2943,6 +3203,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   paddingHorizontal: 10,
                   paddingVertical: 8,
                   fontSize: 13,
+                  color: '#0f172a',
                   backgroundColor: '#ffffff'
                 }}
               />
@@ -2956,6 +3217,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                 value={contactEmail}
                 onChangeText={setContactEmail}
                 placeholder="secretary@cfvd-cricket.org"
+                placeholderTextColor="#94a3b8"
                 autoCapitalize="none"
                 keyboardType="email-address"
                 style={{
@@ -2965,6 +3227,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
                   paddingHorizontal: 10,
                   paddingVertical: 8,
                   fontSize: 13,
+                  color: '#0f172a',
                   backgroundColor: '#ffffff'
                 }}
               />
@@ -3630,6 +3893,109 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
         onConfirm={confirmDelete}
         onCancel={() => setItemToDelete(null)}
       />
+
+      {/* Native Calendar Picker Modal (Today & Future Dates Only) */}
+      <Modal
+        visible={Boolean(dateCalendarTarget)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDateCalendarTarget(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', alignItems: 'center', padding: 20 }}>
+          <View style={{ width: '100%', maxWidth: 340, backgroundColor: '#ffffff', borderRadius: 16, padding: 16 }}>
+            {(() => {
+              const { year, month } = dateCalendarCursor;
+              const [minY, minM] = todayIso.split('-').map(Number);
+              const canGoPrev = year > minY || (year === minY && month > minM - 1);
+              const firstWeekday = new Date(year, month, 1).getDay();
+              const daysInMonth = new Date(year, month + 1, 0).getDate();
+              const currentSelectedIso = dateCalendarTarget === 'policy'
+                ? toIsoDateValue(policyLastUpdated)
+                : toIsoDateValue(termsLastUpdated);
+
+              return (
+                <>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                    <TouchableOpacity
+                      disabled={!canGoPrev}
+                      onPress={() => {
+                        if (!canGoPrev) return;
+                        setDateCalendarCursor(month === 0 ? { year: year - 1, month: 11 } : { year, month: month - 1 });
+                      }}
+                      style={{ padding: 6, opacity: canGoPrev ? 1 : 0.3 }}
+                    >
+                      <Ionicons name="chevron-back" size={18} color="#0f172a" />
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 14, fontWeight: '800', color: '#0f172a' }}>
+                      {MONTHS_FULL[month]} {year}
+                    </Text>
+                    <TouchableOpacity
+                      onPress={() => setDateCalendarCursor(month === 11 ? { year: year + 1, month: 0 } : { year, month: month + 1 })}
+                      style={{ padding: 6 }}
+                    >
+                      <Ionicons name="chevron-forward" size={18} color="#0f172a" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', marginBottom: 6 }}>
+                    {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+                      <Text key={d} style={{ flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '700', color: '#64748b' }}>
+                        {d}
+                      </Text>
+                    ))}
+                  </View>
+
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                    {Array.from({ length: firstWeekday }).map((_, i) => (
+                      <View key={`empty-${i}`} style={{ width: '14.28%', height: 36 }} />
+                    ))}
+                    {Array.from({ length: daysInMonth }).map((_, idx) => {
+                      const day = idx + 1;
+                      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                      const isPast = iso < todayIso;
+                      const isSelected = iso === currentSelectedIso;
+                      return (
+                        <TouchableOpacity
+                          key={iso}
+                          disabled={isPast}
+                          onPress={() => {
+                            const formatted = formatDisplayDate(iso);
+                            if (dateCalendarTarget === 'policy') setPolicyLastUpdated(formatted);
+                            else if (dateCalendarTarget === 'terms') setTermsLastUpdated(formatted);
+                            setDateCalendarTarget(null);
+                          }}
+                          style={{
+                            width: '14.28%',
+                            height: 36,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: 8,
+                            backgroundColor: isSelected ? '#1e3a8a' : 'transparent',
+                            opacity: isPast ? 0.3 : 1
+                          }}
+                        >
+                          <Text style={{ fontSize: 13, fontWeight: isSelected ? '800' : '600', color: isSelected ? '#ffffff' : '#0f172a' }}>
+                            {day}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 }}>
+                    <TouchableOpacity
+                      onPress={() => setDateCalendarTarget(null)}
+                      style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#f1f5f9' }}
+                    >
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155' }}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              );
+            })()}
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
