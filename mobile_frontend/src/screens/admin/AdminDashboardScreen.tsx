@@ -403,7 +403,16 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
     setEditTeamName(team.teamName || '');
     setEditCoachName(team.coach?.name || '');
     setEditCoachEmail(team.coach?.email || '');
-    setEditCoachPhone(team.coach?.phone || team.coach?.mobile || team.coachPhone || team.phone || '');
+    const rawPh = String(
+      team.coach?.phone ||
+      team.coach?.mobile ||
+      team.coachPhone ||
+      team.coach_phone ||
+      team.phone ||
+      team.mobile ||
+      ''
+    ).trim();
+    setEditCoachPhone(rawPh === '-' || rawPh === '—' ? '' : rawPh);
     setEditTeamTaluk(team.taluk || 'Virudhunagar');
     let formattedSubDate = '';
     if (team.registrationDate) {
@@ -1300,10 +1309,14 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
           if (r.type === 'TEAM') {
             const tName = (r.name || r.team_name || '').trim();
             if (tName) seenTeamNames.add(tName.toLowerCase());
+            const rawTeamPhone = String(r.coachPhone || r.phone || r.details?.coachPhone || r.details?.phone || r.details?.mobile || '').trim();
+            const cleanTeamPhone = rawTeamPhone === '-' || rawTeamPhone === '—' ? '' : rawTeamPhone;
             backendTeams.push({
               teamId: r.id || r.mongoId || `TEAM-${idx + 101}`,
               teamName: tName || 'Registered Club',
-              coach: { name: r.contactName || r.name, email: r.contactEmail || r.email || '' },
+              coach: { name: r.contactName || r.name, email: r.contactEmail || r.email || '', phone: cleanTeamPhone },
+              coachPhone: cleanTeamPhone,
+              phone: cleanTeamPhone,
               taluk: r.taluk || r.details?.taluk || 'Virudhunagar',
               status: normStatus,
               adminApprovalStatus: normStatus,
@@ -1376,10 +1389,14 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             if (s === 'APPROVED' || s === 'ACTIVE') normStatus = 'Approved';
             else if (s === 'REJECTED') normStatus = 'Rejected';
 
+            const rawTeamPhone = String(t.coach_phone || t.coach_mobile || t.coachPhone || t.phone || t.mobile || '').trim();
+            const cleanTeamPhone = rawTeamPhone === '-' || rawTeamPhone === '—' ? '' : rawTeamPhone;
             backendTeams.push({
               teamId: t.id || t.team_id || t._id || `TEAM-${idx + 201}`,
               teamName: tName,
-              coach: { name: t.coach_name || 'Official', email: t.coach_email || t.email || '' },
+              coach: { name: t.coach_name || 'Official', email: t.coach_email || t.email || '', phone: cleanTeamPhone },
+              coachPhone: cleanTeamPhone,
+              phone: cleanTeamPhone,
               taluk: t.taluk || t.city || 'Virudhunagar',
               status: normStatus,
               adminApprovalStatus: normStatus,

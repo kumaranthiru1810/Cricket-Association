@@ -2068,10 +2068,20 @@ async function getTournaments() {
 
 async function getTeams() {
   await db.initDb();
-  const [teams, regs] = await Promise.all([
+  const [teams, regs, coachUsers] = await Promise.all([
     db.models.Team.find({}).sort({ name: 1 }).lean(),
-    db.models.TeamRegistration.find({}).sort({ created_at: -1 }).lean()
+    db.models.TeamRegistration.find({}).sort({ created_at: -1 }).lean(),
+    db.models.User
+      ? db.models.User.find({ role: { $in: ['COACH', 'TEAM'] } }).select('email mobile phone').lean().catch(() => [])
+      : Promise.resolve([])
   ]);
+
+  const userPhoneByEmail = {};
+  (coachUsers || []).forEach(u => {
+    const em = String(u.email || '').trim().toLowerCase();
+    const ph = u.mobile || u.phone || '';
+    if (em && ph) userPhoneByEmail[em] = ph;
+  });
 
   const list = [];
   const seenNames = new Set();
@@ -2080,6 +2090,8 @@ async function getTeams() {
     const name = r.team_name || r.name;
     if (name && !seenNames.has(name.toLowerCase())) {
       seenNames.add(name.toLowerCase());
+      const em = String(r.coach_email || '').trim().toLowerCase();
+      const cPhone = r.coach_phone || r.coach_mobile || r.phone || r.mobile || userPhoneByEmail[em] || '';
       list.push({
         id: r.id,
         team_id: r.id,
@@ -2088,7 +2100,11 @@ async function getTeams() {
         taluk: r.taluk || r.city || 'Virudhunagar',
         coach_name: r.coach_name || 'Coach',
         coach_email: r.coach_email || '',
-        status: r.status || 'ACTIVE'
+        coach_phone: cPhone,
+        coachPhone: cPhone,
+        phone: cPhone,
+        status: r.status || 'ACTIVE',
+        created_at: r.created_at || r.createdAt || null
       });
     }
   });
@@ -2097,7 +2113,14 @@ async function getTeams() {
     const name = t.name || t.team_name;
     if (name && !seenNames.has(name.toLowerCase())) {
       seenNames.add(name.toLowerCase());
-      list.push(t);
+      const em = String(t.coach_email || '').trim().toLowerCase();
+      const cPhone = t.phone || t.coach_phone || t.coach_mobile || t.mobile || userPhoneByEmail[em] || '';
+      list.push({
+        ...t,
+        coach_phone: cPhone,
+        coachPhone: cPhone,
+        phone: cPhone
+      });
     }
   });
 

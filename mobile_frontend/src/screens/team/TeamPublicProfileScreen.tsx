@@ -93,7 +93,28 @@ export default function TeamPublicProfileScreen({
           if (res.team) setTeam(res.team);
           if (res.stats) setStats(res.stats);
           if (Array.isArray(res.squad)) setSquad(res.squad);
-          if (Array.isArray(res.matches)) setMatches(res.matches);
+          if (Array.isArray(res.matches)) {
+            const seenIds = new Set<string>();
+            const seenSigs = new Set<string>();
+            const deduped = res.matches.filter((m: any) => {
+              const mid = String(m.id || m.matchId || '').trim();
+              if (mid && seenIds.has(mid)) return false;
+              const sig = [
+                String(m.tournament || '').trim().toLowerCase(),
+                String(m.date || '').trim(),
+                String(m.opponentName || '').trim().toLowerCase(),
+                String(m.venue || '').trim().toLowerCase(),
+                String(m.status || '').trim().toUpperCase(),
+                String(m.teamScore || '').trim(),
+                String(m.opponentScore || '').trim()
+              ].join('::');
+              if (seenSigs.has(sig)) return false;
+              if (mid) seenIds.add(mid);
+              seenSigs.add(sig);
+              return true;
+            });
+            setMatches(deduped);
+          }
         }
         if (isMounted && histRes && histRes.success) {
           setTeamHistory(histRes);
@@ -129,15 +150,18 @@ export default function TeamPublicProfileScreen({
   return (
     <View style={styles.screenContainer}>
       {/* Top Header Bar */}
-      <View style={[styles.navBar, { paddingTop: topInset, minHeight: 56 + topInset }]}>
+      <View style={[styles.navBar, isMobile && { paddingHorizontal: 12 }, { paddingTop: topInset, minHeight: 56 + topInset }]}>
         <TouchableOpacity style={styles.backBtn} onPress={handleBack} activeOpacity={0.8}>
-          <Ionicons name="arrow-back" size={20} color="#f5c43d" />
-          <Text style={styles.backBtnText}>Back to Portal</Text>
+          <Ionicons name="arrow-back" size={18} color="#f5c43d" />
+          <Text style={[styles.backBtnText, isMobile && { fontSize: 12.5 }]}>{isMobile ? 'Back' : 'Back to Portal'}</Text>
         </TouchableOpacity>
-        <Text style={styles.navBarTitle} numberOfLines={1}>
+        <Text
+          style={[styles.navBarTitle, isMobile && { fontSize: 14.5, flex: 1, textAlign: 'center', marginLeft: 8 }]}
+          numberOfLines={isMobile ? undefined : 1}
+        >
           Team Performance Profile
         </Text>
-        <View style={{ width: 40 }} />
+        {!isMobile && <View style={{ width: 40 }} />}
       </View>
 
       <ScrollView
@@ -146,10 +170,10 @@ export default function TeamPublicProfileScreen({
         showsVerticalScrollIndicator={false}
       >
         {/* Team Hero Card */}
-        <View style={styles.heroCard}>
-          <View style={[styles.heroRow, isMobile && styles.heroRowMobile]}>
-            {/* Team Crest / Logo */}
-            <View style={styles.crestContainer}>
+        <View style={[styles.heroCard, isMobile && { padding: 16 }]}>
+          <View style={[styles.heroRow, isMobile && { flexDirection: 'row-reverse', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }]}>
+            {/* Team Crest / Logo (Right Corner on Mobile via row-reverse, Left on Desktop) */}
+            <View style={[styles.crestContainer, isMobile && { marginRight: 0, width: 72, height: 72, borderRadius: 36, flexShrink: 0 }]}>
               {resolveImageUrl(team.logo || team.photo || team.image || team.image_path) && !crestImgError ? (
                 <Image
                   source={{ uri: resolveImageUrl(team.logo || team.photo || team.image || team.image_path)! }}
@@ -158,13 +182,13 @@ export default function TeamPublicProfileScreen({
                   onError={() => setCrestImgError(true)}
                 />
               ) : (
-                <MaterialCommunityIcons name="shield-crown" size={48} color="#f59e0b" />
+                <MaterialCommunityIcons name="shield-crown" size={isMobile ? 38 : 48} color="#f59e0b" />
               )}
             </View>
 
-            {/* Team Main Info */}
-            <View style={styles.heroInfo}>
-              <View style={styles.badgesRow}>
+            {/* Team Main Info (Left on Mobile, Right on Desktop) */}
+            <View style={[styles.heroInfo, isMobile && { flex: 1, minWidth: 0, alignItems: 'flex-start' }]}>
+              <View style={[styles.badgesRow, isMobile && { justifyContent: 'flex-start' }]}>
                 <View style={styles.statusBadge}>
                   <Text style={styles.statusBadgeText}>CFVD AFFILIATED CLUB</Text>
                 </View>
@@ -174,9 +198,9 @@ export default function TeamPublicProfileScreen({
                 </View>
               </View>
 
-              <Text style={styles.teamNameTitle}>{team.name}</Text>
+              <Text style={[styles.teamNameTitle, isMobile && { textAlign: 'left', fontSize: 21 }]}>{team.name}</Text>
 
-              <View style={styles.coachRow}>
+              <View style={[styles.coachRow, isMobile && { justifyContent: 'flex-start' }]}>
                 <Ionicons name="person-outline" size={14} color="#d97706" style={{ marginRight: 6 }} />
                 <Text style={styles.coachLabel}>
                   Team Manager:{' '}
@@ -186,52 +210,124 @@ export default function TeamPublicProfileScreen({
             </View>
           </View>
 
-          {/* Key Statistics Strip */}
-          <View style={styles.statsStrip}>
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>MATCHES</Text>
-              <Text style={styles.statNumber}>{stats.played || 0}</Text>
-              <Text style={styles.statSubText}>
-                {stats.won || 0}W • {stats.lost || 0}L
-              </Text>
+          {/* Key Statistics Strip (2x2 Grid on Mobile, 4-col Strip on Desktop) */}
+          {isMobile ? (
+            <View style={{ marginTop: 14, gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.statLabel}>MATCHES</Text>
+                  <Text style={styles.statNumber}>{stats.played || 0}</Text>
+                  <Text style={styles.statSubText}>{stats.won || 0}W • {stats.lost || 0}L</Text>
+                </View>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.statLabel}>RUN RATE</Text>
+                  <Text style={[styles.statNumber, { color: '#0284c7' }]}>{stats.runRate || '—'}</Text>
+                  <Text style={styles.statSubText}>Runs / Over</Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.statLabel}>NET RUN RATE</Text>
+                  <Text style={[styles.statNumber, { color: String(stats.nrr || '').startsWith('+') ? '#16a34a' : '#dc2626' }]}>
+                    {stats.nrr || '+0.000'}
+                  </Text>
+                  <Text style={styles.statSubText}>Tournament NRR</Text>
+                </View>
+                <View style={{ flex: 1, backgroundColor: '#f8fafc', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', borderWidth: 1, borderColor: '#e2e8f0' }}>
+                  <Text style={styles.statLabel}>POINTS</Text>
+                  <Text style={[styles.statNumber, { color: '#d97706' }]}>{stats.points || 0}</Text>
+                  <Text style={styles.statSubText}>{stats.winPercentage || 0}% Win Rate</Text>
+                </View>
+              </View>
             </View>
-
-            <View style={styles.statDivider} />
-
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>RUN RATE</Text>
-              <Text style={[styles.statNumber, { color: '#0284c7' }]}>
-                {stats.runRate || '—'}
-              </Text>
-              <Text style={styles.statSubText}>Runs / Over</Text>
+          ) : (
+            <View style={styles.statsStrip}>
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>MATCHES</Text>
+                <Text style={styles.statNumber}>{stats.played || 0}</Text>
+                <Text style={styles.statSubText}>{stats.won || 0}W • {stats.lost || 0}L</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>RUN RATE</Text>
+                <Text style={[styles.statNumber, { color: '#0284c7' }]}>{stats.runRate || '—'}</Text>
+                <Text style={styles.statSubText}>Runs / Over</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>NET RUN RATE</Text>
+                <Text style={[styles.statNumber, { color: String(stats.nrr || '').startsWith('+') ? '#16a34a' : '#dc2626' }]}>
+                  {stats.nrr || '+0.000'}
+                </Text>
+                <Text style={styles.statSubText}>Tournament NRR</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statBox}>
+                <Text style={styles.statLabel}>POINTS</Text>
+                <Text style={[styles.statNumber, { color: '#d97706' }]}>{stats.points || 0}</Text>
+                <Text style={styles.statSubText}>{stats.winPercentage || 0}% Win Rate</Text>
+              </View>
             </View>
-
-            <View style={styles.statDivider} />
-
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>NET RUN RATE</Text>
-              <Text
-                style={[
-                  styles.statNumber,
-                  { color: String(stats.nrr || '').startsWith('+') ? '#16a34a' : '#dc2626' },
-                ]}
-              >
-                {stats.nrr || '+0.000'}
-              </Text>
-              <Text style={styles.statSubText}>Tournament NRR</Text>
-            </View>
-
-            <View style={styles.statDivider} />
-
-            <View style={styles.statBox}>
-              <Text style={styles.statLabel}>POINTS</Text>
-              <Text style={[styles.statNumber, { color: '#d97706' }]}>{stats.points || 0}</Text>
-              <Text style={styles.statSubText}>{stats.winPercentage || 0}% Win Rate</Text>
-            </View>
-          </View>
+          )}
         </View>
 
         {/* Tab Navigation (Matches / Scorecards vs Squad) */}
+        {isMobile ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ marginBottom: 14, flexGrow: 0, flexShrink: 0 }}
+            contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+          >
+            <TouchableOpacity
+              style={[styles.tabButton, { flex: undefined, flexGrow: 0, flexShrink: 0, paddingVertical: 10, paddingHorizontal: 14 }, activeTab === 'matches' && styles.tabButtonActive]}
+              onPress={() => setActiveTab('matches')}
+              activeOpacity={0.8}
+            >
+              <MaterialCommunityIcons
+                name="cricket"
+                size={16}
+                color={activeTab === 'matches' ? '#b45309' : '#64748b'}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={[styles.tabButtonText, { fontSize: 12.5 }, activeTab === 'matches' && styles.tabButtonTextActive]} numberOfLines={1}>
+                Match Scorecards ({matches.length})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.tabButton, { flex: undefined, flexGrow: 0, flexShrink: 0, paddingVertical: 10, paddingHorizontal: 14 }, activeTab === 'squad' && styles.tabButtonActive]}
+              onPress={() => setActiveTab('squad')}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="people-outline"
+                size={16}
+                color={activeTab === 'squad' ? '#b45309' : '#64748b'}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={[styles.tabButtonText, { fontSize: 12.5 }, activeTab === 'squad' && styles.tabButtonTextActive]} numberOfLines={1}>
+                Team Members & Squad ({squad.length})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.tabButton, { flex: undefined, flexGrow: 0, flexShrink: 0, paddingVertical: 10, paddingHorizontal: 14 }, activeTab === 'history' && styles.tabButtonActive]}
+              onPress={() => setActiveTab('history')}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="trophy-outline"
+                size={16}
+                color={activeTab === 'history' ? '#b45309' : '#64748b'}
+                style={{ marginRight: 6 }}
+              />
+              <Text style={[styles.tabButtonText, { fontSize: 12.5 }, activeTab === 'history' && styles.tabButtonTextActive]} numberOfLines={1}>
+                Trophies & History ({(teamHistory?.championships || []).length})
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
+        ) : (
         <View style={styles.tabsContainer}>
           <TouchableOpacity
             style={[styles.tabButton, activeTab === 'matches' && styles.tabButtonActive]}
@@ -280,6 +376,7 @@ export default function TeamPublicProfileScreen({
             </Text>
           </TouchableOpacity>
         </View>
+        )}
 
         {loading ? (
           <CricketLoader fullScreen={false} />
