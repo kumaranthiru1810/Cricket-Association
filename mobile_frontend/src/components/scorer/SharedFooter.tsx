@@ -26,9 +26,6 @@ export default function SharedFooter({ style }: Props) {
           <View style={styles.brandTextWrap}>
             <View style={styles.brandTitleLine}>
               <Text style={styles.brandTitle}>Cricket Federation of Virudhunagar District</Text>
-              <View style={styles.statusPill}>
-                <Text style={styles.statusPillText}>TNCA Affiliated</Text>
-              </View>
             </View>
             <Text style={styles.brandSubtitle}>Official Scorer & Match Operations Portal</Text>
           </View>

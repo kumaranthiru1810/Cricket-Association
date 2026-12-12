@@ -1194,6 +1194,72 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
   const [highlightsAdError, setHighlightsAdError] = useState<string | null>(null);
   const [highlightsAdSuccess, setHighlightsAdSuccess] = useState<string | null>(null);
   const [showTamilKeyboard, setShowTamilKeyboard] = useState<boolean>(true);
+  const [isVoiceListening, setIsVoiceListening] = useState<boolean>(false);
+  const voiceRecognitionRef = useRef<any>(null);
+
+  const handleToggleVoiceInput = () => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      setHighlightsAdError('Voice-to-text microphone is supported in web browsers (Chrome, Edge, Safari).');
+      return;
+    }
+
+    if (isVoiceListening && voiceRecognitionRef.current) {
+      try {
+        voiceRecognitionRef.current.stop();
+      } catch { }
+      setIsVoiceListening(false);
+      return;
+    }
+
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setHighlightsAdError('Voice-to-text is not supported in this browser. Please use Google Chrome, Microsoft Edge, or Safari.');
+      return;
+    }
+
+    try {
+      setHighlightsAdError(null);
+      setHighlightsAdSuccess(null);
+      const recognition = new SpeechRecognition();
+      recognition.lang = newHighlightAdLang === 'TA' ? 'ta-IN' : 'en-IN';
+      recognition.interimResults = true;
+      recognition.continuous = true;
+
+      const baseText = newHighlightAdText.trim();
+
+      recognition.onresult = (event: any) => {
+        let spoken = '';
+        for (let i = 0; i < event.results.length; i++) {
+          spoken += event.results[i][0]?.transcript || '';
+        }
+        const cleaned = spoken.trim();
+        if (cleaned) {
+          setNewHighlightAdText(baseText ? `${baseText} ${cleaned}` : cleaned);
+        }
+      };
+
+      recognition.onerror = (event: any) => {
+        setIsVoiceListening(false);
+        if (event?.error === 'not-allowed' || event?.error === 'service-not-allowed') {
+          setHighlightsAdError('Microphone access was blocked. Please allow microphone permission in your browser.');
+        } else if (event?.error !== 'aborted') {
+          setHighlightsAdError(`Voice input stopped (${event?.error || 'mic error'}). Please try again.`);
+        }
+      };
+
+      recognition.onend = () => {
+        setIsVoiceListening(false);
+        voiceRecognitionRef.current = null;
+      };
+
+      voiceRecognitionRef.current = recognition;
+      recognition.start();
+      setIsVoiceListening(true);
+    } catch (err: any) {
+      setIsVoiceListening(false);
+      setHighlightsAdError(err?.message || 'Unable to start voice-to-text microphone.');
+    }
+  };
 
   useEffect(() => {
     if (activeTab === 'content') {
@@ -5963,6 +6029,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => {
+                          if (isVoiceListening && voiceRecognitionRef.current) {
+                            try { voiceRecognitionRef.current.stop(); } catch { }
+                            setIsVoiceListening(false);
+                          }
                           setNewHighlightAdLang('EN');
                           setHighlightsAdError(null);
                           setHighlightsAdSuccess(null);
@@ -5981,48 +6051,97 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         </Text>
                       </TouchableOpacity>
                     </View>
-                    {newHighlightAdLang === 'TA' && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <TouchableOpacity
-                        onPress={() => setShowTamilKeyboard(prev => !prev)}
+                        onPress={handleToggleVoiceInput}
                         style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 5,
                           paddingHorizontal: 10,
                           paddingVertical: 5,
                           borderRadius: 6,
-                          backgroundColor: showTamilKeyboard ? '#fef3c7' : '#f1f5f9',
+                          backgroundColor: isVoiceListening ? '#fef2f2' : '#eef2ff',
                           borderWidth: 1,
-                          borderColor: showTamilKeyboard ? '#f59e0b' : '#cbd5e1',
+                          borderColor: isVoiceListening ? '#dc2626' : '#6366f1',
                         }}
                       >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400e' }}>
-                          ⌨️ {showTamilKeyboard ? 'Hide Tamil Keyboard' : 'Show Tamil Keyboard'}
+                        <Ionicons
+                          name={isVoiceListening ? 'mic' : 'mic-outline'}
+                          size={14}
+                          color={isVoiceListening ? '#dc2626' : '#4338ca'}
+                        />
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: isVoiceListening ? '#dc2626' : '#3730a3' }}>
+                          {isVoiceListening
+                            ? 'Listening... (Stop)'
+                            : newHighlightAdLang === 'TA' ? 'Speak Tamil (Mic)' : 'Speak English (Mic)'}
                         </Text>
                       </TouchableOpacity>
-                    )}
+                      {newHighlightAdLang === 'TA' && (
+                        <TouchableOpacity
+                          onPress={() => setShowTamilKeyboard(prev => !prev)}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 6,
+                            backgroundColor: showTamilKeyboard ? '#fef3c7' : '#f1f5f9',
+                            borderWidth: 1,
+                            borderColor: showTamilKeyboard ? '#f59e0b' : '#cbd5e1',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400e' }}>
+                            ⌨️ {showTamilKeyboard ? 'Hide Tamil Keyboard' : 'Show Tamil Keyboard'}
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </View>
 
                   <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 10, marginBottom: 10 }}>
-                    <TextInput
-                      value={newHighlightAdText}
-                      onChangeText={(txt) => {
-                        setNewHighlightAdText(txt);
-                        if (highlightsAdError) setHighlightsAdError(null);
-                        if (highlightsAdSuccess) setHighlightsAdSuccess(null);
-                      }}
-                      placeholder={newHighlightAdLang === 'TA' ? 'தமிழில் விளம்பர வாசகத்தை உள்ளிடவும்...' : 'Enter English advertisement text...'}
-                      placeholderTextColor="#94a3b8"
-                      {...(Platform.OS === 'web' ? ({ lang: newHighlightAdLang === 'TA' ? 'ta' : 'en' } as any) : {})}
-                      style={{
-                        flex: 1,
-                        borderWidth: 1,
-                        borderColor: highlightsAdError ? '#ef4444' : '#cbd5e1',
-                        borderRadius: 8,
-                        paddingHorizontal: 12,
-                        paddingVertical: 10,
-                        fontSize: 13,
-                        color: '#0f172a',
-                        backgroundColor: '#ffffff',
-                      }}
-                    />
+                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                      <TextInput
+                        value={newHighlightAdText}
+                        onChangeText={(txt) => {
+                          setNewHighlightAdText(txt);
+                          if (highlightsAdError) setHighlightsAdError(null);
+                          if (highlightsAdSuccess) setHighlightsAdSuccess(null);
+                        }}
+                        placeholder={newHighlightAdLang === 'TA' ? 'தமிழில் விளம்பர வாசகத்தை உள்ளிடவும் அல்லது Mic அழுத்தவும்...' : 'Enter English text or tap Mic to speak...'}
+                        placeholderTextColor="#94a3b8"
+                        {...(Platform.OS === 'web' ? ({ lang: newHighlightAdLang === 'TA' ? 'ta' : 'en' } as any) : {})}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          borderWidth: 1,
+                          borderColor: isVoiceListening ? '#dc2626' : (highlightsAdError ? '#ef4444' : '#cbd5e1'),
+                          borderRadius: 8,
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          fontSize: 13,
+                          color: '#0f172a',
+                          backgroundColor: '#ffffff',
+                        }}
+                      />
+                      <TouchableOpacity
+                        onPress={handleToggleVoiceInput}
+                        accessibilityLabel="Voice to Text Microphone"
+                        style={{
+                          width: 42,
+                          height: 42,
+                          borderRadius: 8,
+                          backgroundColor: isVoiceListening ? '#dc2626' : '#0e184e',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Ionicons
+                          name={isVoiceListening ? 'stop-circle-outline' : 'mic'}
+                          size={20}
+                          color="#ffffff"
+                        />
+                      </TouchableOpacity>
+                    </View>
                     <TouchableOpacity
                       disabled={isSavingHighlightsAds || !newHighlightAdText.trim()}
                       onPress={async () => {
@@ -6220,9 +6339,30 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                   {newHighlightAdLang === 'TA' && showTamilKeyboard && (
                     <View style={{ backgroundColor: '#fffbeb', borderColor: '#fde68a', borderWidth: 1, borderRadius: 8, padding: 10, marginBottom: 12 }}>
-                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400e', marginBottom: 6 }}>
-                        தமிழ் விசைப்பலகை (On-Screen Tamil Keyboard)
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#92400e' }}>
+                          தமிழ் விசைப்பலகை (On-Screen Tamil Keyboard)
+                        </Text>
+                        <TouchableOpacity
+                          onPress={handleToggleVoiceInput}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 999,
+                            backgroundColor: isVoiceListening ? '#dc2626' : '#ffffff',
+                            borderWidth: 1,
+                            borderColor: isVoiceListening ? '#dc2626' : '#f59e0b',
+                          }}
+                        >
+                          <Ionicons name="mic" size={12} color={isVoiceListening ? '#ffffff' : '#b45309'} />
+                          <Text style={{ fontSize: 10.5, fontWeight: '800', color: isVoiceListening ? '#ffffff' : '#92400e' }}>
+                            {isVoiceListening ? 'Listening...' : 'Voice to Text'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
                         {[
                           'அ', 'ஆ', 'இ', 'ஈ', 'உ', 'ஊ', 'எ', 'ஏ', 'ஐ', 'ஒ', 'ஓ', 'ஔ', 'ஃ',

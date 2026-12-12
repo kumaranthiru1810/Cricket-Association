@@ -607,12 +607,12 @@ export default function RegistrationScreen({
   const [pStudyLevel, setPStudyLevel] = useState<'COLLEGE' | 'SCHOOL'>('COLLEGE');
   const [pBranchYearSec, setPBranchYearSec] = useState<string>('');
   const [pClassSection, setPClassSection] = useState<string>('');
-  const [pBatterHand, setPBatterHand] = useState<'RH' | 'LH'>('RH');
-  const [pBatterPosition, setPBatterPosition] = useState<'OPEN' | 'TOP_ORDER' | 'MIDDLE_ORDER'>('TOP_ORDER');
-  const [pBowlerHand, setPBowlerHand] = useState<'RH' | 'LH' | ''>('RH');
-  const [pBowlerType, setPBowlerType] = useState<'MEDIUM' | 'OFF_SPIN' | 'LEG_SPINNER' | 'ORTHODOX' | 'CHINAMAN' | ''>('MEDIUM');
-  const [pIsWicketKeeper, setPIsWicketKeeper] = useState<boolean>(false);
-  const [pIsCaptain, setPIsCaptain] = useState<boolean>(false);
+  const [pBatterHand, setPBatterHand] = useState<'RH' | 'LH' | ''>('');
+  const [pBatterPosition, setPBatterPosition] = useState<'OPEN' | 'TOP_ORDER' | 'MIDDLE_ORDER' | ''>('');
+  const [pBowlerHand, setPBowlerHand] = useState<'RH' | 'LH' | ''>('');
+  const [pBowlerType, setPBowlerType] = useState<'MEDIUM' | 'OFF_SPIN' | 'LEG_SPINNER' | 'ORTHODOX' | 'CHINAMAN' | ''>('');
+  const [pIsWicketKeeper, setPIsWicketKeeper] = useState<boolean | null>(null);
+  const [pIsCaptain, setPIsCaptain] = useState<boolean | null>(null);
   const [pTeamId, setPTeamId] = useState<string>(lockedTeamId || '');
   const [pAadhaarCardImage, setPAadhaarCardImage] = useState<string>('');
   const [pBonafideImage, setPBonafideImage] = useState<string>('');
@@ -1691,8 +1691,8 @@ export default function RegistrationScreen({
         batterPosition: pBatterPosition,
         bowlerHand: pBowlerHand,
         bowlerType: pBowlerType,
-        isWicketKeeper: pIsWicketKeeper,
-        isCaptain: pIsCaptain,
+        isWicketKeeper: Boolean(pIsWicketKeeper),
+        isCaptain: Boolean(pIsCaptain),
         aadhaarCardImage: pAadhaarCardImage || undefined,
         bonafideCertificateImage: pOccupationType === 'STUDYING' ? (pBonafideImage || undefined) : undefined,
         offerLetterImage: pOccupationType === 'WORKING' ? (pOfferLetterImage || undefined) : undefined,
@@ -1925,11 +1925,11 @@ export default function RegistrationScreen({
     const targetTaluk = teamTaluk === 'Other' ? teamCustomTaluk.trim() : teamTaluk;
 
     const teamNameErr = validateTeamNameValue(teamName, 'Team Name');
-    const coachNameErr = coachName.trim() ? validateNameValue(coachName, 'Official Name') : null;
-    const coachEmailErr = coachEmail.trim() ? validateEmailValue(coachEmail, 'Official Email Address') : null;
-    const coachPhoneRes = coachMobile.trim() ? validatePhone(coachMobile, 'Official Phone Number') : { isValid: true, error: null };
+    const coachNameErr = !coachName.trim() ? 'Official Name is required.' : validateNameValue(coachName, 'Official Name');
+    const coachEmailErr = !coachEmail.trim() ? 'Official Email Address is required.' : validateEmailValue(coachEmail, 'Official Email Address');
+    const coachPhoneRes = !coachMobile.trim() ? { isValid: false, error: 'Official Mobile Number is required.' } : validatePhone(coachMobile, 'Official Phone Number');
     const coachMobileErr = coachPhoneRes.isValid ? null : coachPhoneRes.error;
-    const coachAadhaarRes = coachAadhaar.trim() ? validateAadhaar(coachAadhaar) : { isValid: true, error: null };
+    const coachAadhaarRes = !coachAadhaar.trim() ? { isValid: false, error: 'Official Aadhaar Number is required.' } : validateAadhaar(coachAadhaar);
     const coachAadhaarErr = coachAadhaarRes.isValid ? null : coachAadhaarRes.error;
 
     let talukErr: string | null = null;
@@ -3380,20 +3380,8 @@ export default function RegistrationScreen({
                     <Text style={styles.sectionHeaderText}>🏏 3. CRICKET PROFILE</Text>
                   </View>
 
-                  {/* Row 3: Playing Role (left) & Taluk Jurisdiction (right) Dropdowns */}
+                  {/* Row 3: Taluk Jurisdiction & Age Category Dropdowns */}
                   <FormRow isMobile={isMobile}>
-                    <DropdownField
-                      label="Playing Role"
-                      value={pRole}
-                      options={
-                        teamMode
-                          ? dynamicPlayerRoles.filter(
-                              (r) => !['wicket keeper', 'captain', 'vice captain'].includes(r.toLowerCase())
-                            )
-                          : dynamicPlayerRoles
-                      }
-                      onSelect={handleRoleChange}
-                    />
                     <DropdownField
                       label="Taluk Jurisdiction"
                       value={pTaluk}
@@ -3403,6 +3391,12 @@ export default function RegistrationScreen({
                         if (val !== 'Other') setPCustomTaluk('');
                         setFieldErrors((prev) => ({ ...prev, taluk: undefined }));
                       }}
+                    />
+                    <DropdownField
+                      label="Age Category"
+                      value={pCategory}
+                      options={dynamicAgeCategories}
+                      onSelect={setPCategory}
                     />
                   </FormRow>
 
@@ -3431,79 +3425,6 @@ export default function RegistrationScreen({
                     </FormRow>
                   )}
 
-                  {/* Common Cricketing Attributes: Batting Style & Age Category */}
-                  <FormRow isMobile={isMobile}>
-                    <DropdownField
-                      label="Batting Style"
-                      value={pBattingStyle}
-                      options={dynamicBattingStyles}
-                      onSelect={setPBattingStyle}
-                    />
-                    <DropdownField
-                      label="Age Category"
-                      value={pCategory}
-                      options={dynamicAgeCategories}
-                      onSelect={setPCategory}
-                    />
-                  </FormRow>
-
-                  {/* Dynamic Role Specialization Columns */}
-                  {/* Case 1: Bowler Additional Fields */}
-                  {isBowler && (
-                    <>
-                      <FormRow isMobile={isMobile}>
-                        <DropdownField
-                          label="Bowling Arm"
-                          value={pBowlingArm}
-                          options={BOWLING_ARMS}
-                          onSelect={handleBowlingArmChange}
-                        />
-                        <DropdownField
-                          label="Bowling Type"
-                          value={pBowlingCategory}
-                          options={BOWLING_CATEGORIES}
-                          onSelect={handleBowlingCategoryChange}
-                        />
-                      </FormRow>
-                      <FormRow isMobile={isMobile}>
-                        <DropdownField
-                          label="Bowling Action / Sub-Type"
-                          value={pBowlingAction}
-                          options={getBowlingActionOptions(pBowlingArm, pBowlingCategory)}
-                          onSelect={setPBowlingAction}
-                        />
-                      </FormRow>
-                    </>
-                  )}
-
-                  {/* Case 2: All-Rounder Additional Fields */}
-                  {isAllRounder && (
-                    <>
-                      <FormRow isMobile={isMobile}>
-                        <DropdownField
-                          label="Bowling Arm"
-                          value={pBowlingArm}
-                          options={BOWLING_ARMS}
-                          onSelect={handleBowlingArmChange}
-                        />
-                        <DropdownField
-                          label="Bowling Type"
-                          value={pBowlingCategory}
-                          options={BOWLING_CATEGORIES}
-                          onSelect={handleBowlingCategoryChange}
-                        />
-                      </FormRow>
-                      <FormRow isMobile={isMobile}>
-                        <DropdownField
-                          label="Bowling Action / Sub-Type"
-                          value={pBowlingAction}
-                          options={getBowlingActionOptions(pBowlingArm, pBowlingCategory)}
-                          onSelect={setPBowlingAction}
-                        />
-                      </FormRow>
-                    </>
-                  )}
-
                   {/* Case 3: Wicket Keeper Additional Fields */}
                   {isWicketKeeper && (
                     <FormRow isMobile={isMobile}>
@@ -3524,7 +3445,7 @@ export default function RegistrationScreen({
                         {(['RH', 'LH'] as const).map((h) => (
                           <TouchableOpacity
                             key={`bh-${h}`}
-                            onPress={() => setPBatterHand(h)}
+                            onPress={() => setPBatterHand(pBatterHand === h ? '' : h)}
                             style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pBatterHand === h ? '#0f2452' : '#cbd5e1', backgroundColor: pBatterHand === h ? '#0f2452' : '#fff' }}
                           >
                             <Text style={{ fontSize: 11, fontWeight: '800', color: pBatterHand === h ? '#facc15' : '#334155' }}>{h}</Text>
@@ -3537,7 +3458,7 @@ export default function RegistrationScreen({
                         ] as const).map((pos) => (
                           <TouchableOpacity
                             key={pos.k}
-                            onPress={() => setPBatterPosition(pos.k)}
+                            onPress={() => setPBatterPosition(pBatterPosition === pos.k ? '' : pos.k)}
                             style={{ paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pBatterPosition === pos.k ? '#0f2452' : '#cbd5e1', backgroundColor: pBatterPosition === pos.k ? '#0f2452' : '#fff' }}
                           >
                             <Text style={{ fontSize: 11, fontWeight: '700', color: pBatterPosition === pos.k ? '#facc15' : '#334155' }}>{pos.l}</Text>
@@ -3573,22 +3494,37 @@ export default function RegistrationScreen({
                         ))}
                       </View>
 
-                      {!teamMode && (
-                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>Wicket Keeper:</Text>
-                        {[true, false].map((wk) => (
-                          <TouchableOpacity
-                            key={String(wk)}
-                            onPress={() => setPIsWicketKeeper(wk)}
-                            style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pIsWicketKeeper === wk ? '#0f2452' : '#cbd5e1', backgroundColor: pIsWicketKeeper === wk ? '#0f2452' : '#fff' }}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: '800', color: pIsWicketKeeper === wk ? '#facc15' : '#334155' }}>
-                              {wk ? 'YES' : 'NO'}
-                            </Text>
-                          </TouchableOpacity>
-                        ))}
+                      <View style={{ flexDirection: 'row', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>Wicket Keeper:</Text>
+                          {[true, false].map((wk) => (
+                            <TouchableOpacity
+                              key={String(wk)}
+                              onPress={() => setPIsWicketKeeper(pIsWicketKeeper === wk ? null : wk)}
+                              style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pIsWicketKeeper === wk ? '#0f2452' : '#cbd5e1', backgroundColor: pIsWicketKeeper === wk ? '#0f2452' : '#fff' }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: pIsWicketKeeper === wk ? '#facc15' : '#334155' }}>
+                                {wk ? 'YES' : 'NO'}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+
+                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#475569' }}>Captain:</Text>
+                          {[true, false].map((cap) => (
+                            <TouchableOpacity
+                              key={`cap-${String(cap)}`}
+                              onPress={() => setPIsCaptain(pIsCaptain === cap ? null : cap)}
+                              style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, borderWidth: 1, borderColor: pIsCaptain === cap ? '#0f2452' : '#cbd5e1', backgroundColor: pIsCaptain === cap ? '#0f2452' : '#fff' }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '800', color: pIsCaptain === cap ? '#facc15' : '#334155' }}>
+                                {cap ? 'YES' : 'NO'}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
                       </View>
-                      )}
                     </View>
 
                   {/* Dynamic Cricketing Profile Summary Pill */}
@@ -3600,7 +3536,6 @@ export default function RegistrationScreen({
                     <Text style={styles.sectionHeaderText}>🏫 4. EDUCATION &amp; ADDRESS</Text>
                   </View>
                   <View style={{ backgroundColor: '#f8fafc', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#cbd5e1', gap: 12, marginBottom: 10 }}>
-                    {!teamMode && (
                     <View style={[styles.formRow, isMobile && { flexDirection: 'column' }]}>
                       <View ref={setFieldRef('fatherName')} style={{ flex: 1 }}>
                         <Text style={styles.label}>Father&apos;s Name *</Text>
@@ -3626,7 +3561,6 @@ export default function RegistrationScreen({
                         {fieldErrors.fatherName ? <Text style={styles.fieldErrorText}>⚠️ {fieldErrors.fatherName}</Text> : null}
                       </View>
                     </View>
-                    )}
 
                     {/* Studying / Working Section */}
                     <View style={{ gap: 8 }}>
@@ -3635,7 +3569,7 @@ export default function RegistrationScreen({
                         {([
                           { key: 'STUDYING', label: '🎓 Studying (School / College)' },
                           { key: 'WORKING', label: '💼 Working (Govt / Bank / Institution)' },
-                          { key: 'NONE', label: 'Other' }
+                          { key: 'NONE', label: 'Home District' }
                         ] as const).map((opt) => (
                           <TouchableOpacity
                             key={opt.key}
@@ -4024,7 +3958,7 @@ export default function RegistrationScreen({
                       )}
                     </View>
                     <View ref={setFieldRef('name')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Name (Optional)</Text>
+                      <Text style={styles.label}>Name *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.name && styles.inputError]}
                         value={coachName}
@@ -4103,7 +4037,7 @@ export default function RegistrationScreen({
                   {/* Row 2: Coach Email (left) & Coach Phone (right) */}
                   <FormRow isMobile={isMobile}>
                     <View ref={setFieldRef('email')} style={{ flex: 1 }}>
-                      <Text style={styles.label}>Email (Optional)</Text>
+                      <Text style={styles.label}>Email *</Text>
                       <TextInput
                         style={[styles.input, fieldErrors.email && styles.inputError]}
                         value={coachEmail}
@@ -4151,7 +4085,7 @@ export default function RegistrationScreen({
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="phone" size={13} color="#0284c7" />
-                          <Text style={styles.label}>Mobile (Optional)</Text>
+                          <Text style={styles.label}>Mobile *</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachMobile.replace(/\D/g, '').length === 10 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachMobile.replace(/\D/g, '').length === 10 ? '✓ 10/10 Digits' : `(${coachMobile.replace(/\D/g, '').length}/10)`}
@@ -4208,7 +4142,7 @@ export default function RegistrationScreen({
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <FontAwesome name="id-card" size={13} color="#b91c1c" />
-                          <Text style={styles.label}>Official Aadhaar Number (Optional)</Text>
+                          <Text style={styles.label}>Official Aadhaar Number *</Text>
                         </View>
                         <Text style={{ fontSize: 10, color: coachAadhaar.replace(/\D/g, '').length === 12 ? '#16a34a' : '#64748b', fontWeight: '700' }}>
                           {coachAadhaar.replace(/\D/g, '').length === 12 ? '✓ 12/12 Digits' : `(${coachAadhaar.replace(/\D/g, '').length}/12)`}
