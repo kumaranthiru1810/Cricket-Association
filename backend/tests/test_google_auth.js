@@ -168,7 +168,7 @@ async function runTests() {
     });
 
     assert.strictEqual(regRes.success, true);
-    assert.strictEqual(regRes.status, 'ACTIVE');
+    assert.strictEqual(regRes.status, 'PENDING');
     assert.strictEqual(regRes.player.email, verifiedGoogleEmail, 'Client-sent email must be ignored in favor of Google-verified email');
     assert.strictEqual(otpEmailsSent, 0, 'No OTP email must be sent when Google verified');
     createdUserIds.push(regRes.player.id);

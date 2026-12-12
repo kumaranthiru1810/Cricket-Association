@@ -3,8 +3,8 @@
  * Reusable, Professional, Responsive Data Table for Cricket Association Admin Panel.
  */
 
-import React, { useState, useMemo } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, useWindowDimensions } from 'react-native';
+import React, { useState, useMemo, useRef } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, useWindowDimensions, Platform } from 'react-native';
 import { SearchIcon, ChevronLeftIcon, ChevronRightIcon } from './Icons';
 import EmptyState from './EmptyState';
 import { TableSkeleton } from './LoadingSkeleton';
@@ -56,6 +56,10 @@ export function DataTable<T extends Record<string, any>>({
   const [currentPage, setCurrentPage] = useState(1);
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [tableContentWidth, setTableContentWidth] = useState<number>(0);
+  const topScrollRef = useRef<any>(null);
+  const tableScrollRef = useRef<any>(null);
+  const syncingScrollRef = useRef<'top' | 'table' | null>(null);
 
   // Filtered & Sorted Data
   const processedData = useMemo(() => {
@@ -150,11 +154,77 @@ export function DataTable<T extends Record<string, any>>({
         </View>
       )}
 
+      {/* Top Pagination Bar */}
+      {processedData.length > pageSize && (
+        <View style={[styles.paginationBar, { borderTopWidth: 0, borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }, isMobile && { flexWrap: 'wrap', gap: 10, justifyContent: 'center' }]}>
+          <Text style={[styles.paginationInfo, isMobile && { textAlign: 'center', width: '100%' }]}>
+            Showing {(currentPage - 1) * pageSize + 1} to{' '}
+            {Math.min(currentPage * pageSize, processedData.length)} of {processedData.length} records
+          </Text>
+
+          <View style={styles.paginationControls}>
+            <TouchableOpacity
+              style={[styles.pageBtn, currentPage === 1 && styles.pageBtnDisabled]}
+              onPress={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={currentPage === 1}
+            >
+              <ChevronLeftIcon size={14} color={currentPage === 1 ? '#cbd5e1' : '#334155'} />
+              <Text style={[styles.pageBtnText, currentPage === 1 && styles.pageBtnTextDisabled]}>Prev</Text>
+            </TouchableOpacity>
+
+            <Text style={styles.pageNum}>
+              Page {currentPage} of {totalPages}
+            </Text>
+
+            <TouchableOpacity
+              style={[styles.pageBtn, currentPage === totalPages && styles.pageBtnDisabled]}
+              onPress={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              disabled={currentPage === totalPages}
+            >
+              <Text style={[styles.pageBtnText, currentPage === totalPages && styles.pageBtnTextDisabled]}>Next</Text>
+              <ChevronRightIcon size={14} color={currentPage === totalPages ? '#cbd5e1' : '#334155'} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* Synced Top Horizontal Scrollbar (Web) */}
+      {Platform.OS === 'web' && processedData.length > 0 && tableContentWidth > 0 && (
+        <ScrollView
+          ref={topScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={true}
+          scrollEventThrottle={16}
+          onScroll={(e) => {
+            if (syncingScrollRef.current === 'table') return;
+            syncingScrollRef.current = 'top';
+            tableScrollRef.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false });
+            setTimeout(() => { syncingScrollRef.current = null; }, 30);
+          }}
+          style={{ width: '100%', height: 14, backgroundColor: '#f8fafc', borderBottomWidth: 1, borderBottomColor: '#e2e8f0' }}
+        >
+          <View style={{ width: tableContentWidth, height: 1 }} />
+        </ScrollView>
+      )}
+
       {/* Table Content */}
       {processedData.length === 0 ? (
         <EmptyState title={emptyTitle} description={emptyDescription} />
       ) : (
-        <ScrollView horizontal showsHorizontalScrollIndicator={true} style={styles.scrollWrapper}>
+        <ScrollView
+          ref={tableScrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={true}
+          scrollEventThrottle={16}
+          onContentSizeChange={(w) => setTableContentWidth(w)}
+          onScroll={(e) => {
+            if (Platform.OS !== 'web' || syncingScrollRef.current === 'top') return;
+            syncingScrollRef.current = 'table';
+            topScrollRef.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false });
+            setTimeout(() => { syncingScrollRef.current = null; }, 30);
+          }}
+          style={styles.scrollWrapper}
+        >
           <View style={styles.table}>
             {/* Table Header */}
             <View style={styles.headerRow}>

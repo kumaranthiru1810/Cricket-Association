@@ -1669,7 +1669,12 @@ export default function RegistrationScreen({
         role: pRole,
         category: pCategory,
         taluk: targetTaluk,
-        battingStyle: pBattingStyle,
+        battingStyle:
+          pBatterHand === 'LH'
+            ? 'Left-Handed Batsman'
+            : pBatterHand === 'RH'
+              ? 'Right-Handed Batsman'
+              : (pBattingStyle || undefined),
         bowlingStyle: computedBowlingStyle,
         bowlingArm: (isBowler || isAllRounder) ? pBowlingArm : undefined,
         bowlingCategory: (isBowler || isAllRounder) ? pBowlingCategory : undefined,
@@ -2038,7 +2043,6 @@ export default function RegistrationScreen({
         name: `${teamName.trim()} (Manager: ${coachName.trim()})`,
         email: coachEmail.trim().toLowerCase(),
         role: 'Club & Institution Team',
-        certificationLevel: `${players.length} Squad Players`,
         taluk: targetTaluk
       });
       setShowApprovalPendingModal(true);
@@ -3304,14 +3308,14 @@ export default function RegistrationScreen({
 
                       {/* Upload Aadhaar Card Image */}
                       <View style={{ marginTop: 10, gap: 6 }}>
-                        <Text style={styles.label}>Upload Aadhaar Card (JPG/PNG)</Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <Text style={styles.label}>Upload Aadhaar Card (JPG / JPEG / PNG)</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap', maxWidth: '100%' }}>
                           {Platform.OS === 'web' ? (
                             <label
                               style={{
-                                backgroundColor: '#1e3a8a',
+                                backgroundColor: '#0f2452',
                                 color: '#ffffff',
-                                padding: '8px 14px',
+                                padding: '9px 14px',
                                 borderRadius: 7,
                                 fontSize: 12,
                                 fontWeight: 700,
@@ -3322,11 +3326,20 @@ export default function RegistrationScreen({
                               🪪 {pAadhaarCardImage ? 'Change Aadhaar Card' : 'Upload Aadhaar Card'}
                               <input
                                 type="file"
-                                accept="image/*"
+                                accept=".jpg,.jpeg,.png,image/jpeg,image/png"
                                 style={{ display: 'none' }}
                                 onChange={(e: any) => {
                                   const file = e.target?.files?.[0];
                                   if (!file) return;
+                                  const mime = String(file.type || '').toLowerCase();
+                                  const name = String(file.name || '');
+                                  const validMime = mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/png';
+                                  const validExt = /\.(jpe?g|png)$/i.test(name);
+                                  if (!validMime && !validExt) {
+                                    warnAndScroll('Invalid Format', 'Please upload a JPG, JPEG, or PNG image of your Aadhaar card.');
+                                    e.target.value = '';
+                                    return;
+                                  }
                                   const reader = new FileReader();
                                   reader.onload = () => {
                                     if (typeof reader.result === 'string') {
@@ -3334,6 +3347,7 @@ export default function RegistrationScreen({
                                     }
                                   };
                                   reader.readAsDataURL(file);
+                                  e.target.value = '';
                                 }}
                               />
                             </label>
@@ -3342,17 +3356,27 @@ export default function RegistrationScreen({
                               onPress={async () => {
                                 const res = await ImagePicker.launchImageLibraryAsync({
                                   mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                                  quality: 0.7,
+                                  allowsEditing: false,
+                                  quality: 0.85,
                                   base64: true
                                 });
                                 if (!res.canceled && res.assets?.[0]) {
                                   const asset = res.assets[0];
+                                  const mime = String((asset as any).mimeType || '').toLowerCase();
+                                  const uriName = String(asset.fileName || asset.uri || '');
+                                  const validMime = !mime || mime === 'image/jpeg' || mime === 'image/jpg' || mime === 'image/png';
+                                  const validExt = /\.(jpe?g|png)$/i.test(uriName);
+                                  if (!validMime && !validExt) {
+                                    warnAndScroll('Invalid Format', 'Please upload a JPG, JPEG, or PNG image of your Aadhaar card.');
+                                    return;
+                                  }
+                                  const outMime = mime === 'image/png' ? 'image/png' : 'image/jpeg';
                                   setPAadhaarCardImage(
-                                    asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri
+                                    asset.base64 ? `data:${outMime};base64,${asset.base64}` : asset.uri
                                   );
                                 }
                               }}
-                              style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 7 }}
+                              style={{ backgroundColor: '#0f2452', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 7 }}
                             >
                               <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>
                                 🪪 {pAadhaarCardImage ? 'Change Aadhaar Card' : 'Upload Aadhaar Card'}
@@ -3360,11 +3384,30 @@ export default function RegistrationScreen({
                             </TouchableOpacity>
                           )}
                           {Boolean(pAadhaarCardImage) && (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                              <Image
-                                source={{ uri: pAadhaarCardImage }}
-                                style={{ width: 64, height: 42, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1' }}
-                              />
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: '100%' }}>
+                              <View
+                                style={{
+                                  width: 84,
+                                  height: 54,
+                                  borderRadius: 6,
+                                  borderWidth: 1,
+                                  borderColor: '#cbd5e1',
+                                  backgroundColor: '#ffffff',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  overflow: 'hidden'
+                                }}
+                              >
+                                <Image
+                                  source={{ uri: pAadhaarCardImage }}
+                                  style={{
+                                    width: '100%',
+                                    height: '100%',
+                                    ...(Platform.OS === 'web' ? ({ objectFit: 'contain' } as any) : {})
+                                  }}
+                                  resizeMode="contain"
+                                />
+                              </View>
                               <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#166534' }}>✓ Uploaded</Text>
                             </View>
                           )}
@@ -3975,7 +4018,7 @@ export default function RegistrationScreen({
                         onBlur={() => {
                           const normalized = normalizeSpaces(coachName).toUpperCase();
                           if (normalized !== coachName) setCoachName(normalized);
-                          const err = normalized ? validateNameValue(normalized, 'Official Name') : null;
+                          const err = validateNameValue(normalized, 'Official Name');
                           setFieldErrors((prev) => ({ ...prev, name: err || undefined }));
                         }}
                         onKeyPress={(e) => preventInvalidNameKey(e, coachName)}
@@ -4052,10 +4095,8 @@ export default function RegistrationScreen({
                           setFieldErrors((prev) => ({ ...prev, email: err }));
                         }}
                         onBlur={() => {
-                          if (coachEmail) {
-                            const err = validateEmailValue(coachEmail, 'Official Email Address');
-                            setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
-                          }
+                          const err = validateEmailValue(coachEmail, 'Official Email Address');
+                          setFieldErrors((prev) => ({ ...prev, email: err || undefined }));
                         }}
                         placeholder="e.g. thirukumaran18102006@gmail.com"
                         onKeyPress={preventSpaceKey}
@@ -4109,10 +4150,8 @@ export default function RegistrationScreen({
                             }
                           }}
                           onBlur={() => {
-                            if (coachMobile.trim()) {
-                              const res = validatePhone(coachMobile, 'Official Phone Number');
-                              setFieldErrors((prev) => ({ ...prev, coachMobile: res.isValid ? undefined : res.error }));
-                            }
+                            const res = validatePhone(coachMobile, 'Official Phone Number');
+                            setFieldErrors((prev) => ({ ...prev, coachMobile: res.isValid ? undefined : res.error }));
                           }}
                           placeholder="9876543210"
                           keyboardType="phone-pad"
@@ -4169,10 +4208,8 @@ export default function RegistrationScreen({
                             }
                           }}
                           onBlur={() => {
-                            if (coachAadhaar.trim()) {
-                              const res = validateAadhaar(coachAadhaar);
-                              setFieldErrors((prev) => ({ ...prev, coachAadhaar: res.isValid ? undefined : res.error }));
-                            }
+                            const res = validateAadhaar(coachAadhaar);
+                            setFieldErrors((prev) => ({ ...prev, coachAadhaar: res.isValid ? undefined : res.error }));
                           }}
                           placeholder="5432 9876 1234"
                           keyboardType="number-pad"
@@ -4193,7 +4230,7 @@ export default function RegistrationScreen({
                     </View>
 
                     <DropdownField
-                      label="Team Taluk Jurisdiction"
+                      label="Team Taluk Jurisdiction *"
                       value={teamTaluk}
                       options={dynamicTaluks}
                       onSelect={(val) => {
@@ -5842,7 +5879,7 @@ export default function RegistrationScreen({
                     <Image
                       source={require('../../../assets/cricket_verification_hero.png')}
                       style={styles.approvalMobileHeroImage}
-                      resizeMode="cover"
+                      resizeMode="contain"
                     />
                     <TouchableOpacity
                       onPress={() => {
@@ -5852,7 +5889,7 @@ export default function RegistrationScreen({
                       style={styles.approvalMobileCloseCircle}
                       activeOpacity={0.7}
                     >
-                      <Text style={styles.approvalCloseX}>✕</Text>
+                      <Text style={[styles.approvalCloseX, { color: '#ffffff' }]}>✕</Text>
                     </TouchableOpacity>
                     <View style={styles.approvalMobileTopOverlay}>
                       <Image
@@ -7340,8 +7377,10 @@ const styles = StyleSheet.create({
   },
   approvalMobileHeroWrap: {
     width: '100%',
-    height: 200,
-    position: 'relative'
+    height: 240,
+    backgroundColor: '#0a1936',
+    position: 'relative',
+    overflow: 'hidden'
   },
   approvalMobileHeroImage: {
     width: '100%',
@@ -7351,14 +7390,14 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#dc2626',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#f59e0b',
+    borderWidth: 1.5,
+    borderColor: '#fecaca',
     zIndex: 10
   },
   approvalMobileTopOverlay: {
@@ -7368,7 +7407,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(15, 23, 42, 0.7)',
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6
@@ -7377,7 +7416,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 8,
     left: 10,
-    right: 10
+    right: 10,
+    backgroundColor: 'rgba(10, 25, 54, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 8
   },
   approvalAppLogo: {
     width: 36,

@@ -181,18 +181,31 @@ export const AssignPlayerTeamPanel: React.FC = () => {
     });
   }, [players, teams, directorySearch, directoryFilter, directoryTeamId]);
 
+  const formatTeamCode = (id?: string | null): string =>
+    String(id || '')
+      .replace(/TEAM-VRD-/gi, 'TEAM-CFVD-')
+      .replace(/^VRD-/i, 'CFVD-');
+
   const editFilteredTeams = useMemo(() => {
+    const curId = editingPlayer?.teamId ? String(editingPlayer.teamId).trim() : '';
+    const curName = editingPlayer?.teamName ? String(editingPlayer.teamName).trim().toLowerCase() : '';
+    const available = teams.filter((t) => {
+      if (curId && (String(t.id) === curId || String(t.teamId) === curId)) return false;
+      if (curName && String(t.name || '').trim().toLowerCase() === curName) return false;
+      return true;
+    });
     const q = editTeamSearch.trim().toLowerCase();
-    if (!q) return teams.slice(0, 25);
-    return teams
+    if (!q) return available.slice(0, 25);
+    return available
       .filter(
         (t) =>
           t.name.toLowerCase().includes(q) ||
           (t.shortName && t.shortName.toLowerCase().includes(q)) ||
+          (t.teamId && formatTeamCode(t.teamId).toLowerCase().includes(q)) ||
           (t.teamId && String(t.teamId).toLowerCase().includes(q))
       )
       .slice(0, 25);
-  }, [teams, editTeamSearch]);
+  }, [teams, editTeamSearch, editingPlayer]);
 
   const handleAssignSubmit = async () => {
     if (!selectedTeam) {
@@ -233,9 +246,9 @@ export const AssignPlayerTeamPanel: React.FC = () => {
 
   const openEditModal = (player: AssignablePlayer) => {
     setEditingPlayer(player);
-    const currentTeam = teams.find((t) => String(t.id) === String(player.teamId) || String(t.teamId) === String(player.teamId)) || null;
-    setEditSelectedTeam(currentTeam);
-    setEditTeamSearch(currentTeam ? currentTeam.name : '');
+    setEditSelectedTeam(null);
+    setEditTeamSearch('');
+    setShowEditTeamDropdown(false);
     setEditRemark(player.transferRemark || '');
     setEditAcknowledgeLetter(player.acknowledgeLetter || null);
   };
@@ -514,7 +527,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                       numberOfLines={1}
                     >
                       {editSelectedTeam
-                        ? `${editSelectedTeam.name} (${editSelectedTeam.teamId})`
+                        ? `${editSelectedTeam.name} (${formatTeamCode(editSelectedTeam.teamId)})`
                         : 'Select target team...'}
                     </Text>
                   </View>
@@ -553,7 +566,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                             <View style={{ flex: 1 }}>
                               <Text style={styles.dropdownItemTitle}>{t.name}</Text>
                               <Text style={styles.dropdownItemMeta}>
-                                {t.teamId} • {t.taluk || t.city || 'Virudhunagar'}
+                                {formatTeamCode(t.teamId)} • {t.taluk || t.city || 'Virudhunagar'}
                               </Text>
                             </View>
                             {isSel && <Ionicons name="checkmark-circle" size={18} color="#1e3a8a" />}

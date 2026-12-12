@@ -748,7 +748,7 @@ class AdminDashboardController {
     try {
       const { search, status } = req.query;
       const [teams, playerCountsResult, teamPlayerCountsResult] = await Promise.all([
-        db.models.Team.find({}).select('id team_id name team_name short_name city taluk coach_name coach_email logo photo image_path status stats created_at createdAt').sort({ created_at: 1, name: 1 }).lean(),
+        db.models.Team.find({}).select('id team_id name team_name short_name city taluk coach_name coach_email phone coach_phone coach_mobile mobile logo photo image_path status stats created_at createdAt').sort({ created_at: 1, name: 1 }).lean(),
         db.models.Player.aggregate([{ $group: { _id: '$team_id', count: { $sum: 1 } } }]),
         db.models.TeamPlayer.aggregate([{ $group: { _id: '$team_id', count: { $sum: 1 } } }])
       ]);
@@ -757,21 +757,26 @@ class AdminDashboardController {
       (teamPlayerCountsResult || []).forEach(r => { if (r._id) playerCounts[r._id] = (playerCounts[r._id] || 0) + r.count; });
       (playerCountsResult || []).forEach(r => { if (r._id) playerCounts[r._id] = (playerCounts[r._id] || 0) + r.count; });
 
-      let list = (teams || []).map(t => ({
-        id: t.id,
-        teamId: t.team_id || t.id,
-        name: t.name || t.team_name,
-        shortName: t.short_name || 'CC',
-        city: t.city || 'Virudhunagar',
-        coachName: t.coach_name || 'Staff Coach',
-        coachEmail: t.coach_email || 'contact@cfvd.org',
-        logo: t.logo || t.photo || t.image_path || null,
-        photo: t.photo || t.logo || t.image_path || null,
-        image_path: t.image_path || t.photo || t.logo || null,
-        status: (t.status || 'ACTIVE').toUpperCase(),
-        created_at: t.created_at || t.createdAt || null,
-        playerCount: playerCounts[t.id] || (playerCounts[t.team_id] || 15)
-      }));
+      let list = (teams || []).map(t => {
+        const cPhone = t.phone || t.coach_phone || t.coach_mobile || t.mobile || '';
+        return {
+          id: t.id,
+          teamId: t.team_id || t.id,
+          name: t.name || t.team_name,
+          shortName: t.short_name || 'CC',
+          city: t.city || 'Virudhunagar',
+          coachName: t.coach_name || 'Staff Coach',
+          coachEmail: t.coach_email || 'contact@cfvd.org',
+          coachPhone: cPhone,
+          phone: cPhone,
+          logo: t.logo || t.photo || t.image_path || null,
+          photo: t.photo || t.logo || t.image_path || null,
+          image_path: t.image_path || t.photo || t.logo || null,
+          status: (t.status || 'ACTIVE').toUpperCase(),
+          created_at: t.created_at || t.createdAt || null,
+          playerCount: playerCounts[t.id] || (playerCounts[t.team_id] || 15)
+        };
+      });
 
       if (search) {
         const q = search.toLowerCase();

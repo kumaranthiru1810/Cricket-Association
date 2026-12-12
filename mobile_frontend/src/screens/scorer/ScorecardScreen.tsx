@@ -82,6 +82,8 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
     }
   }, []);
 
+  const isScorerContext = Boolean(scorerNav?.navigate) || params?.returnTo === 'LiveScoring' || params?.returnTo === 'Dashboard';
+
   const handleBack = () => {
     if (params?.returnTo === 'Home') {
       if (typeof onExit === 'function') onExit();
@@ -616,20 +618,14 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
             <Text style={styles.backText}>
               {params?.returnTo === 'Home'
                 ? '← Exit / Back'
-                : match.status === 'Live' || match.status === 'LIVE'
+                : isScorerContext && (match.status === 'Live' || match.status === 'LIVE')
                   ? '← Back to Live Scoring'
-                  : '← Exit / Matches'}
+                  : isScorerContext
+                    ? '← Exit / Matches'
+                    : '← Exit to Website'}
             </Text>
           </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <View style={[styles.badgeLive, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-              <View style={[styles.championPulsingDot, { backgroundColor: '#10b981', width: 6, height: 6 }]} />
-              <Text style={styles.badgeLiveText}>
-                {match.status === 'Live' || match.status === 'LIVE'
-                  ? `LIVE • ${new Date(liveUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
-                  : (match.status || 'SCORECARD')}
-              </Text>
-            </View>
             {(params?.returnTo === 'LiveScoring' || params?.returnTo === 'Dashboard') && (
               <TouchableOpacity
                 style={styles.exitScorerHeaderBtn}
@@ -2399,7 +2395,9 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
               </TouchableOpacity>
             </View>
             <Text style={styles.exitModalBodyText}>
-              Click "Exit Screen" menu to exit from the scoring engine and give yes to exit. All recorded scores and deliveries are safely preserved in the database.
+              {isScorerContext
+                ? 'Click "Exit Screen" menu to exit from the scoring engine and give yes to exit. All recorded scores and deliveries are safely preserved in the database.'
+                : 'Do you want to exit this scorecard and return to the website?'}
             </Text>
 
             <View style={styles.exitModalActionsRow}>
@@ -2411,7 +2409,7 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                 <Text style={styles.exitCancelBtnText}>Cancel</Text>
               </TouchableOpacity>
 
-              {(match.status === 'Live' || match.status === 'LIVE' || params?.returnTo === 'LiveScoring') && (
+              {isScorerContext && (match.status === 'Live' || match.status === 'LIVE' || params?.returnTo === 'LiveScoring') && (
                 <TouchableOpacity
                   style={[styles.exitActionBtn, { backgroundColor: '#d97706' }]}
                   onPress={() => {
@@ -2424,20 +2422,22 @@ export default function ScorecardScreen({ onExit, initialMatchId, initialParams 
                 </TouchableOpacity>
               )}
 
-              <TouchableOpacity
-                style={[styles.exitActionBtn, { backgroundColor: '#1e3a8a' }]}
-                onPress={() => {
-                  setShowExitModal(false);
-                  if (scorerNav?.navigate) {
-                    scorerNav.navigate('Dashboard');
-                  } else if (onExit) {
-                    onExit();
-                  }
-                }}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.exitActionBtnText}>📋 Match List</Text>
-              </TouchableOpacity>
+              {isScorerContext && (
+                <TouchableOpacity
+                  style={[styles.exitActionBtn, { backgroundColor: '#1e3a8a' }]}
+                  onPress={() => {
+                    setShowExitModal(false);
+                    if (scorerNav?.navigate) {
+                      scorerNav.navigate('Dashboard');
+                    } else if (onExit) {
+                      onExit();
+                    }
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.exitActionBtnText}>📋 Match List</Text>
+                </TouchableOpacity>
+              )}
 
               <TouchableOpacity
                 style={[styles.exitActionBtn, { backgroundColor: '#dc2626' }]}
