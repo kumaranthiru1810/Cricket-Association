@@ -5,7 +5,7 @@
  */
 
 import { Platform } from 'react-native';
-import { API_URL } from '../../services/api';
+import { API_URL, getAuthToken } from '../../services/api';
 export { API_URL };
 
 const ADMIN_TOKEN_KEY = 'cfvd_admin_token';
@@ -136,7 +136,7 @@ export const setStoredAdminUser = (user: any | null, remember = true) => {
 };
 
 async function adminRequest(endpoint: string, options: RequestInit = {}) {
-  const token = getStoredAdminToken();
+  const token = getStoredAdminToken() || getStoredSuperAdminToken() || getAuthToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {})
