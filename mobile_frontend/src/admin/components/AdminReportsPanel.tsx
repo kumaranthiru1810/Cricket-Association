@@ -44,6 +44,11 @@ export default function AdminReportsPanel() {
   const [selectedTeamName, setSelectedTeamName] = useState<string>('ALL');
   const [teamDropdownOpen, setTeamDropdownOpen] = useState<boolean>(false);
   const [teamPrintModalVisible, setTeamPrintModalVisible] = useState<boolean>(false);
+  const [scorecardModalVisible, setScorecardModalVisible] = useState<boolean>(false);
+  const [scorecardMatchRow, setScorecardMatchRow] = useState<any>(null);
+  const [scorecardLoading, setScorecardLoading] = useState<boolean>(false);
+  const [scorecardError, setScorecardError] = useState<string | null>(null);
+  const [scorecardData, setScorecardData] = useState<any>(null);
 
   const loadReport = useCallback(async (p: PeriodType, d: string) => {
     setLoading(true);
@@ -488,6 +493,223 @@ export default function AdminReportsPanel() {
     }
   };
 
+  const handleOpenMatchScorecard = async (matchRow: any) => {
+    const matchId = matchRow?.id || matchRow?._id;
+    setScorecardMatchRow(matchRow);
+    setScorecardData(null);
+    setScorecardError(null);
+    setScorecardModalVisible(true);
+    if (!matchId) {
+      setScorecardError('Match ID is missing.');
+      return;
+    }
+    setScorecardLoading(true);
+    try {
+      const res = await ScorerApi.getScorecard(String(matchId));
+      const payload = res?.data || res;
+      if (payload && (payload.match || Array.isArray(payload.innings))) {
+        setScorecardData(payload);
+      } else {
+        setScorecardError('Detailed scorecard data is not available for this match.');
+      }
+    } catch (_err: any) {
+      setScorecardError('Failed to load match scorecard.');
+    } finally {
+      setScorecardLoading(false);
+    }
+  };
+
+  const handlePrintMatchScorecard = async () => {
+    const m = scorecardData?.match || scorecardMatchRow;
+    if (!m) return;
+    const teamA = m.teamA || m.team_a_name || 'Team A';
+    const teamB = m.teamB || m.team_b_name || 'Team B';
+    const inningsList: any[] = Array.isArray(scorecardData?.innings) ? scorecardData.innings : [];
+    const potm =
+      m.playerOfTheMatch ||
+      m.potm_player_name ||
+      m.player_of_match ||
+      scorecardData?.playerOfTheMatch ||
+      scorecardMatchRow?.potm_player_name ||
+      '';
+
+    if (Platform.OS !== 'web') {
+      const innLines = inningsList.map((inn: any, idx: number) => {
+        const total = inn.totalRuns ?? inn.runs ?? 0;
+        const wkts = inn.wickets ?? 0;
+        const ov = inn.overs ?? `${inn.oversNum ?? 0}.${inn.balls ?? 0}`;
+        return `Innings ${idx + 1} (${inn.battingTeam || ''}): ${total}/${wkts} (${ov} ov)`;
+      });
+      await Share.share({
+        message: `CFVD Match Scorecard: ${teamA} vs ${teamB}\n${m.result_summary || m.result || ''}\n\n${innLines.join('\n')}`,
+        title: `CFVD Scorecard - ${teamA} vs ${teamB}`
+      }).catch(() => {});
+      return;
+    }
+
+    const inningsHtml = inningsList.length > 0
+      ? inningsList.map((inn: any, idx: number) => {
+          const total = inn.totalRuns ?? inn.runs ?? 0;
+          const wkts = inn.wickets ?? 0;
+          const ov = inn.overs ?? `${inn.oversNum ?? 0}.${inn.balls ?? 0}`;
+          const batters: any[] = Array.isArray(inn.batters) ? inn.batters : [];
+          const bowlers: any[] = Array.isArray(inn.bowlers) ? inn.bowlers : [];
+          const extrasTotal = inn.extras?.total ?? 0;
+          const extrasBreakdown = inn.extras?.breakdown ? ` (${escapeHtml(inn.extras.breakdown)})` : '';
+          const fowList: any[] = Array.isArray(inn.fallOfWickets) ? inn.fallOfWickets : [];
+
+          return `
+            <div style="margin-top:18px;page-break-inside:avoid;">
+              <div style="display:flex;justify-content:space-between;align-items:center;background:#0e184e;color:#fff;padding:8px 12px;border-radius:6px 6px 0 0;">
+                <strong style="font-size:13px;">Innings ${idx + 1}: ${escapeHtml(inn.battingTeam || 'Batting Team')}</strong>
+                <strong style="font-size:13px;color:#fcd34d;">${escapeHtml(total)}/${escapeHtml(wkts)} (${escapeHtml(ov)} ov)</strong>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Batter</th>
+                    <th>Dismissal</th>
+                    <th style="width:45px;text-align:center;">R</th>
+                    <th style="width:45px;text-align:center;">B</th>
+                    <th style="width:45px;text-align:center;">4s</th>
+                    <th style="width:45px;text-align:center;">6s</th>
+                    <th style="width:55px;text-align:center;">SR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${batters.length > 0 ? batters.map((b: any) => `
+                    <tr>
+                      <td><strong>${escapeHtml(b.name || 'Batter')}</strong></td>
+                      <td style="color:#475569;">${escapeHtml(b.dismissal || (b.isOut ? 'out' : 'not out'))}</td>
+                      <td style="text-align:center;font-weight:800;">${escapeHtml(b.runs ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(b.balls ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(b.fours ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(b.sixes ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(typeof b.strikeRate === 'number' ? b.strikeRate.toFixed(1) : (b.strikeRate ?? '0.0'))}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="7" style="text-align:center;color:#64748b;">No batting entries recorded.</td></tr>'}
+                  <tr style="background:#f8fafc;">
+                    <td colspan="2"><strong>Extras</strong>${extrasBreakdown}</td>
+                    <td colspan="5"><strong>${escapeHtml(extrasTotal)}</strong></td>
+                  </tr>
+                  <tr style="background:#eff6ff;">
+                    <td colspan="2"><strong>Total</strong></td>
+                    <td colspan="5"><strong>${escapeHtml(total)}/${escapeHtml(wkts)} (${escapeHtml(ov)} overs)</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <table style="margin-top:8px;">
+                <thead>
+                  <tr>
+                    <th>Bowler (${escapeHtml(inn.bowlingTeam || 'Opposition')})</th>
+                    <th style="width:48px;text-align:center;">O</th>
+                    <th style="width:45px;text-align:center;">M</th>
+                    <th style="width:45px;text-align:center;">R</th>
+                    <th style="width:45px;text-align:center;">W</th>
+                    <th style="width:45px;text-align:center;">NB</th>
+                    <th style="width:45px;text-align:center;">WD</th>
+                    <th style="width:55px;text-align:center;">ECO</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${bowlers.length > 0 ? bowlers.map((bw: any) => `
+                    <tr>
+                      <td><strong>${escapeHtml(bw.name || 'Bowler')}</strong></td>
+                      <td style="text-align:center;">${escapeHtml(bw.overs ?? '0.0')}</td>
+                      <td style="text-align:center;">${escapeHtml(bw.maidens ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(bw.runs ?? 0)}</td>
+                      <td style="text-align:center;font-weight:800;color:#0e184e;">${escapeHtml(bw.wickets ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(bw.noBalls ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(bw.wides ?? 0)}</td>
+                      <td style="text-align:center;">${escapeHtml(typeof bw.economy === 'number' ? bw.economy.toFixed(2) : (bw.economy ?? '0.00'))}</td>
+                    </tr>
+                  `).join('') : '<tr><td colspan="8" style="text-align:center;color:#64748b;">No bowling figures recorded.</td></tr>'}
+                </tbody>
+              </table>
+
+              ${fowList.length > 0 ? `
+                <div style="margin-top:6px;padding:8px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:4px;font-size:11px;color:#334155;">
+                  <strong>Fall of Wickets:</strong> ${fowList.map((f: any, fi: number) => {
+                    if (typeof f === 'string') return escapeHtml(f);
+                    return `${escapeHtml(f.score ?? '-')}-${escapeHtml(f.wicket ?? fi + 1)} (${escapeHtml(f.batter || 'Batter')}, ${escapeHtml(f.over || '-')} ov)`;
+                  }).join(' • ')}
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')
+      : `<p style="text-align:center;color:#64748b;padding:20px;">Detailed innings scorecard not recorded. Summary: ${escapeHtml(scorecardMatchRow?.score_a || '—')} | ${escapeHtml(scorecardMatchRow?.score_b || '—')}</p>`;
+
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>CFVD Match Scorecard - ${escapeHtml(teamA)} vs ${escapeHtml(teamB)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; padding: 24px; background: #fff; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0e184e; padding-bottom: 12px; margin-bottom: 14px; }
+    .title { font-size: 18px; font-weight: 900; color: #0e184e; margin: 0; }
+    .subtitle { font-size: 12px; color: #475569; margin-top: 2px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; font-size: 12px; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; line-height: 1.4; border: 1.5px solid #94a3b8; }
+    th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; vertical-align: middle; }
+    th { background: #f1f5f9; color: #0f172a; font-weight: 800; }
+    .footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #cbd5e1; display: flex; justify-content: space-between; font-size: 11px; color: #64748b; }
+    @media print { @page { size: A4 portrait; margin: 10mm; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">CRICKET FEDERATION OF VIRUDHUNAGAR DISTRICT</div>
+      <div class="subtitle">Official Match Scorecard • ${escapeHtml(m.tournamentName || scorecardMatchRow?.tournament_name || 'CFVD League')}</div>
+    </div>
+    <div style="text-align:right;font-size:11px;color:#475569;">
+      <div><strong>${escapeHtml(m.date || scorecardMatchRow?.match_date || '')}</strong></div>
+      <div>Generated: ${new Date().toLocaleDateString()}</div>
+    </div>
+  </div>
+  <div class="meta">
+    <div><strong>Match:</strong> ${escapeHtml(teamA)} vs ${escapeHtml(teamB)}</div>
+    ${m.venue || scorecardMatchRow?.venue ? `<div><strong>Venue:</strong> ${escapeHtml(m.venue || scorecardMatchRow?.venue)}</div>` : ''}
+    ${m.result || scorecardMatchRow?.result_summary ? `<div><strong>Result:</strong> ${escapeHtml(m.result || scorecardMatchRow?.result_summary)}</div>` : ''}
+    ${potm ? `<div><strong>Man of the Match:</strong> ${escapeHtml(potm)}</div>` : ''}
+  </div>
+  ${inningsHtml}
+  <div class="footer">
+    <div>CFVD Official Digital Records • Admin Console</div>
+    <div>Authorized Signatory / District Secretary</div>
+  </div>
+</body>
+</html>`;
+
+    if (typeof document !== 'undefined') {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      document.body.appendChild(iframe);
+      const doc = iframe.contentWindow?.document;
+      if (doc) {
+        doc.open();
+        doc.write(html);
+        doc.close();
+        setTimeout(() => {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+          setTimeout(() => {
+            try { document.body.removeChild(iframe); } catch (_e) {}
+          }, 1500);
+        }, 250);
+      }
+    }
+  };
+
   return (
     <ScrollView ref={scrollRef} style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
       {/* Header & Controls */}
@@ -778,7 +1000,7 @@ export default function AdminReportsPanel() {
                       </Text>
                     </View>
                     <ScrollView horizontal showsHorizontalScrollIndicator>
-                      <View style={{ minWidth: 740 }}>
+                      <View style={{ minWidth: 850 }}>
                         <View style={s.thRow}>
                           <Text style={[s.th, { width: 100 }]}>Date</Text>
                           <Text style={[s.th, { width: 150 }]}>Tournament</Text>
@@ -786,6 +1008,7 @@ export default function AdminReportsPanel() {
                           <Text style={[s.th, { width: 140 }]}>Score</Text>
                           <Text style={[s.th, { width: 180 }]}>Match Result</Text>
                           <Text style={[s.th, { width: 90 }]}>Status</Text>
+                          <Text style={[s.th, { width: 110, textAlign: 'center' }]}>Scorecard</Text>
                         </View>
                         {g.matches.map((m: any, idx: number) => {
                           const isTeamA = String(m.team_a_name || '').trim() === g.teamName;
@@ -798,6 +1021,14 @@ export default function AdminReportsPanel() {
                               <Text style={[s.tdSub, { width: 140 }]}>{m.score_a || '—'} | {m.score_b || '—'}</Text>
                               <Text style={[s.td, { width: 180 }]} numberOfLines={2}>{m.result_summary || '—'}</Text>
                               <Text style={[s.tdBold, { width: 90 }]}>{m.status || '—'}</Text>
+                              <View style={{ width: 110, alignItems: 'center' }}>
+                                <TouchableOpacity
+                                  style={s.scorecardRowBtn}
+                                  onPress={() => handleOpenMatchScorecard(m)}
+                                >
+                                  <Text style={s.scorecardRowBtnText}>📊 Scorecard</Text>
+                                </TouchableOpacity>
+                              </View>
                             </View>
                           );
                         })}
@@ -834,7 +1065,7 @@ export default function AdminReportsPanel() {
               <Text style={s.emptyText}>Data not found for {dateValue}.</Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator>
-                <View style={{ minWidth: 960 }}>
+                <View style={{ minWidth: 1080 }}>
                   <View style={s.thRow}>
                     <Text style={[s.th, { width: 105 }]}>Date</Text>
                     <Text style={[s.th, { width: 155 }]}>Tournament</Text>
@@ -843,6 +1074,7 @@ export default function AdminReportsPanel() {
                     <Text style={[s.th, { width: 135 }]}>⭐ Man of the Match</Text>
                     <Text style={[s.th, { width: 195 }]}>🏆 Points</Text>
                     <Text style={[s.th, { width: 90 }]}>Status</Text>
+                    <Text style={[s.th, { width: 115, textAlign: 'center' }]}>Scorecard</Text>
                   </View>
                   {filteredReportMatches.map((m: any, idx: number) => (
                     <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
@@ -863,6 +1095,14 @@ export default function AdminReportsPanel() {
                         {m.points_summary || '—'}
                       </Text>
                       <Text style={[s.td, { width: 90 }]}>{m.status}</Text>
+                      <View style={{ width: 115, alignItems: 'center' }}>
+                        <TouchableOpacity
+                          style={s.scorecardRowBtn}
+                          onPress={() => handleOpenMatchScorecard(m)}
+                        >
+                          <Text style={s.scorecardRowBtnText}>📊 View / Print</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -1191,6 +1431,185 @@ export default function AdminReportsPanel() {
           </View>
         </View>
       </Modal>
+
+      {/* Admin-Only Match Scorecard Preview & Print Modal */}
+      <Modal
+        visible={scorecardModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setScorecardModalVisible(false)}
+      >
+        <View style={[s.printModalOverlay, isMobile && { padding: 8 }]}>
+          <View style={[s.printModalSheet, isMobile && { maxWidth: Math.max(280, winWidth - 16), height: '94%', borderRadius: 10 }]}>
+            <View style={[s.printModalToolbar, isMobile && { paddingHorizontal: 12, paddingVertical: 10 }]}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.printModalToolbarTitle}>
+                  Official Match Scorecard
+                </Text>
+                <Text style={s.printModalToolbarSub} numberOfLines={1}>
+                  {scorecardMatchRow
+                    ? `${scorecardMatchRow.team_a_name || 'Team A'} vs ${scorecardMatchRow.team_b_name || 'Team B'} • ${scorecardMatchRow.match_date || ''}`
+                    : 'Match Scorecard'}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <TouchableOpacity
+                  style={[s.printActionBtn, scorecardLoading && { opacity: 0.6 }]}
+                  onPress={handlePrintMatchScorecard}
+                  disabled={scorecardLoading}
+                >
+                  <Text style={s.printActionBtnText}>🖨️ Print Scorecard</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.printCloseBtn}
+                  onPress={() => setScorecardModalVisible(false)}
+                >
+                  <Text style={s.printCloseBtnText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: isMobile ? 12 : 20 }}>
+              {scorecardLoading ? (
+                <View style={{ padding: 40, alignItems: 'center' }}>
+                  <ActivityIndicator size="large" color="#0e184e" />
+                  <Text style={{ marginTop: 10, color: '#64748b', fontSize: 13 }}>Loading match scorecard...</Text>
+                </View>
+              ) : scorecardError ? (
+                <View style={{ padding: 20, backgroundColor: '#fef2f2', borderRadius: 10, borderWidth: 1, borderColor: '#fecaca' }}>
+                  <Text style={{ color: '#991b1b', fontWeight: '700', fontSize: 13 }}>{scorecardError}</Text>
+                  {scorecardMatchRow && (
+                    <Text style={{ color: '#475569', fontSize: 12, marginTop: 6 }}>
+                      Summary: {scorecardMatchRow.score_a || '—'} | {scorecardMatchRow.score_b || '—'} • {scorecardMatchRow.result_summary || ''}
+                    </Text>
+                  )}
+                </View>
+              ) : (
+                <View style={{ gap: 16 }}>
+                  <View style={s.sheetHeader}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.sheetOrgTitle}>
+                        {(scorecardData?.match?.teamA || scorecardMatchRow?.team_a_name || 'Team A')} vs {(scorecardData?.match?.teamB || scorecardMatchRow?.team_b_name || 'Team B')}
+                      </Text>
+                      <Text style={s.sheetOrgSub}>
+                        {scorecardData?.match?.tournamentName || scorecardMatchRow?.tournament_name || 'CFVD Tournament'} • {scorecardData?.match?.date || scorecardMatchRow?.match_date || ''}
+                      </Text>
+                      {(scorecardData?.match?.result || scorecardMatchRow?.result_summary) ? (
+                        <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#0369a1', marginTop: 4 }}>
+                          {scorecardData?.match?.result || scorecardMatchRow?.result_summary}
+                        </Text>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  {Array.isArray(scorecardData?.innings) && scorecardData.innings.length > 0 ? (
+                    scorecardData.innings.map((inn: any, innIdx: number) => {
+                      const total = inn.totalRuns ?? inn.runs ?? 0;
+                      const wkts = inn.wickets ?? 0;
+                      const ov = inn.overs ?? `${inn.oversNum ?? 0}.${inn.balls ?? 0}`;
+                      const batters: any[] = Array.isArray(inn.batters) ? inn.batters : [];
+                      const bowlers: any[] = Array.isArray(inn.bowlers) ? inn.bowlers : [];
+                      const fowList: any[] = Array.isArray(inn.fallOfWickets) ? inn.fallOfWickets : [];
+
+                      return (
+                        <View key={`sc-inn-${innIdx}`} style={{ borderWidth: 1.5, borderColor: '#94a3b8', borderRadius: 10, overflow: 'hidden' }}>
+                          <View style={{ backgroundColor: '#0e184e', paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                            <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>
+                              Innings {innIdx + 1}: {inn.battingTeam || 'Batting Team'}
+                            </Text>
+                            <Text style={{ color: '#fcd34d', fontWeight: '800', fontSize: 13 }}>
+                              {total}/{wkts} ({ov} ov)
+                            </Text>
+                          </View>
+
+                          <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%' }}>
+                            <View style={{ minWidth: 640 }}>
+                              <View style={s.thRow}>
+                                <Text style={[s.th, { width: 170 }]}>Batter</Text>
+                                <Text style={[s.th, { width: 190 }]}>Dismissal</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>R</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>B</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>4s</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>6s</Text>
+                                <Text style={[s.th, { width: 72, textAlign: 'center' }]}>SR</Text>
+                              </View>
+                              {batters.map((b: any, bi: number) => (
+                                <View key={`b-${bi}`} style={[s.tdRow, bi % 2 === 1 && s.tdRowAlt]}>
+                                  <Text style={[s.tdBold, { width: 170 }]} numberOfLines={2}>{b.name || 'Batter'}</Text>
+                                  <Text style={[s.tdSub, { width: 190 }]} numberOfLines={2}>{b.dismissal || (b.isOut ? 'out' : 'not out')}</Text>
+                                  <Text style={[s.tdBold, { width: 52, textAlign: 'center' }]}>{b.runs ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center' }]}>{b.balls ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center' }]}>{b.fours ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center' }]}>{b.sixes ?? 0}</Text>
+                                  <Text style={[s.td, { width: 72, textAlign: 'center' }]}>
+                                    {typeof b.strikeRate === 'number' ? b.strikeRate.toFixed(1) : (b.strikeRate ?? '0.0')}
+                                  </Text>
+                                </View>
+                              ))}
+                              <View style={[s.tdRow, { backgroundColor: '#f8fafc' }]}>
+                                <Text style={[s.tdBold, { width: 360 }]}>
+                                  Extras {inn.extras?.breakdown ? `(${inn.extras.breakdown})` : ''}
+                                </Text>
+                                <Text style={[s.tdBold, { width: 280 }]}>{inn.extras?.total ?? 0}</Text>
+                              </View>
+                            </View>
+                          </ScrollView>
+
+                          <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%', borderTopWidth: 1, borderTopColor: '#cbd5e1' }}>
+                            <View style={{ minWidth: 640 }}>
+                              <View style={s.thRow}>
+                                <Text style={[s.th, { width: 220 }]}>Bowler ({inn.bowlingTeam || 'Opposition'})</Text>
+                                <Text style={[s.th, { width: 60, textAlign: 'center' }]}>O</Text>
+                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>M</Text>
+                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>R</Text>
+                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>W</Text>
+                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>NB</Text>
+                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>WD</Text>
+                                <Text style={[s.th, { width: 85, textAlign: 'center' }]}>ECO</Text>
+                              </View>
+                              {bowlers.map((bw: any, bwi: number) => (
+                                <View key={`bw-${bwi}`} style={[s.tdRow, bwi % 2 === 1 && s.tdRowAlt]}>
+                                  <Text style={[s.tdBold, { width: 220 }]} numberOfLines={2}>{bw.name || 'Bowler'}</Text>
+                                  <Text style={[s.td, { width: 60, textAlign: 'center' }]}>{bw.overs ?? '0.0'}</Text>
+                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.maidens ?? 0}</Text>
+                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.runs ?? 0}</Text>
+                                  <Text style={[s.tdBold, { width: 55, textAlign: 'center', color: '#0e184e' }]}>{bw.wickets ?? 0}</Text>
+                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.noBalls ?? 0}</Text>
+                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.wides ?? 0}</Text>
+                                  <Text style={[s.td, { width: 85, textAlign: 'center' }]}>
+                                    {typeof bw.economy === 'number' ? bw.economy.toFixed(2) : (bw.economy ?? '0.00')}
+                                  </Text>
+                                </View>
+                              ))}
+                            </View>
+                          </ScrollView>
+
+                          {fowList.length > 0 && (
+                            <View style={{ padding: 10, backgroundColor: '#f8fafc', borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
+                              <Text style={{ fontSize: 11.5, color: '#334155' }}>
+                                <Text style={{ fontWeight: '800' }}>Fall of Wickets: </Text>
+                                {fowList.map((f: any, fi: number) =>
+                                  typeof f === 'string'
+                                    ? f
+                                    : `${f.score ?? '-'}-${f.wicket ?? fi + 1} (${f.batter || 'Batter'}, ${f.over || '-'} ov)`
+                                ).join(' • ')}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })
+                  ) : (
+                    <Text style={s.emptyText}>
+                      No ball-by-ball innings scorecard recorded yet. Score Summary: {scorecardMatchRow?.score_a || '—'} | {scorecardMatchRow?.score_b || '—'}
+                    </Text>
+                  )}
+                </View>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -1397,5 +1816,16 @@ const s = StyleSheet.create({
     alignItems: 'flex-end',
     flexWrap: 'wrap',
     gap: 12
+  },
+  scorecardRowBtn: {
+    backgroundColor: '#0e184e',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6
+  },
+  scorecardRowBtnText: {
+    color: '#ffffff',
+    fontSize: 11.5,
+    fontWeight: '700'
   }
 });
