@@ -1211,18 +1211,7 @@ export default function HomeScreen() {
       return kb.secondary - ka.secondary;
     });
 
-  // In "All Records" view, avoid showing duplicate cards for the same player & identical score (e.g. 5 Wkts 10/0 + Best Bowler 10/0)
-  const filteredPlayers = playerFilter === 'all'
-    ? sortedFilteredPlayers.filter((p, idx, arr) => {
-        const pidKey = String(p.playerId || p.name || '').trim().toLowerCase();
-        const scoreKey = String(p.milestoneScore || '').trim().toLowerCase();
-        if (!pidKey || !scoreKey) return true;
-        return arr.findIndex(other =>
-          String(other.playerId || other.name || '').trim().toLowerCase() === pidKey &&
-          String(other.milestoneScore || '').trim().toLowerCase() === scoreKey
-        ) === idx;
-      })
-    : sortedFilteredPlayers;
+  const filteredPlayers = sortedFilteredPlayers;
 
   return (
     <View style={styles.rootContainer}>
