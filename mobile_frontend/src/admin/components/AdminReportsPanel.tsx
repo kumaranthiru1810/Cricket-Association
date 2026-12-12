@@ -878,26 +878,31 @@ export default function AdminReportsPanel() {
             {tournaments.length === 0 ? (
               <Text style={s.emptyText}>Data not found for {dateValue}.</Text>
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%' }}>
-                <View style={{ minWidth: 740, paddingBottom: 4 }}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator
+                style={{ width: '100%' }}
+                contentContainerStyle={{ flexGrow: 1, width: isMobile ? undefined : '100%' }}
+              >
+                <View style={{ width: '100%', ...(isMobile ? { minWidth: 740 } : {}), paddingBottom: 4 }}>
                   <View style={s.thRow}>
-                    <Text style={[s.th, { width: 200 }]}>Tournament</Text>
-                    <Text style={[s.th, { width: 120 }]}>Format</Text>
-                    <Text style={[s.th, { width: 170 }]}>Dates</Text>
+                    <Text style={[s.th, { flex: 1.5, minWidth: 0, flexShrink: 1 }]}>Tournament</Text>
+                    <Text style={[s.th, { flex: 1, minWidth: 0, flexShrink: 1 }]}>Format</Text>
+                    <Text style={[s.th, { width: 165 }]}>Dates</Text>
                     <Text style={[s.th, { width: 65, textAlign: 'center' }]}>Teams</Text>
                     <Text style={[s.th, { width: 70, textAlign: 'center' }]}>Matches</Text>
-                    <Text style={[s.th, { width: 100 }]}>Status</Text>
-                    <Text style={[s.th, { width: 140 }]}>Champion</Text>
+                    <Text style={[s.th, { width: 115 }]}>Status</Text>
+                    <Text style={[s.th, { flex: 1, minWidth: 0, flexShrink: 1 }]}>Champion</Text>
                   </View>
                   {tournaments.map((t: any, idx: number) => (
                     <View key={t.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
-                      <Text style={[s.tdBold, { width: 200 }]} numberOfLines={2}>{t.name}</Text>
-                      <Text style={[s.td, { width: 120 }]}>{t.format}</Text>
-                      <Text style={[s.td, { width: 170 }]}>{t.start_date} → {t.end_date}</Text>
+                      <Text style={[s.tdBold, { flex: 1.5, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{t.name}</Text>
+                      <Text style={[s.td, { flex: 1, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{t.format}</Text>
+                      <Text style={[s.td, { width: 165 }]}>{t.start_date} → {t.end_date}</Text>
                       <Text style={[s.td, { width: 65, textAlign: 'center' }]}>{t.teams_count}</Text>
                       <Text style={[s.tdBold, { width: 70, textAlign: 'center' }]}>{t.matches_in_period}</Text>
-                      <Text style={[s.td, { width: 100 }]}>{t.status}</Text>
-                      <Text style={[s.td, { width: 140, color: '#b45309', fontWeight: '700' }]}>{t.champion}</Text>
+                      <Text style={[s.td, { width: 115 }]} numberOfLines={2}>{t.status}</Text>
+                      <Text style={[s.td, { flex: 1, minWidth: 0, flexShrink: 1, color: '#b45309', fontWeight: '700' }]} numberOfLines={2}>{t.champion}</Text>
                     </View>
                   ))}
                 </View>
@@ -999,34 +1004,39 @@ export default function AdminReportsPanel() {
                         Played: {g.total} • Won: {g.won} • Lost: {g.lost} • Tie/Abn/NR: {g.other}
                       </Text>
                     </View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator>
-                      <View style={{ minWidth: 850 }}>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator
+                      style={{ width: '100%' }}
+                      contentContainerStyle={{ flexGrow: 1, width: isMobile ? undefined : '100%' }}
+                    >
+                      <View style={{ width: '100%', ...(isMobile ? { minWidth: 820 } : {}) }}>
                         <View style={s.thRow}>
-                          <Text style={[s.th, { width: 100 }]}>Date</Text>
-                          <Text style={[s.th, { width: 150 }]}>Tournament</Text>
-                          <Text style={[s.th, { width: 170 }]}>Opponent</Text>
-                          <Text style={[s.th, { width: 140 }]}>Score</Text>
-                          <Text style={[s.th, { width: 180 }]}>Match Result</Text>
-                          <Text style={[s.th, { width: 90 }]}>Status</Text>
-                          <Text style={[s.th, { width: 110, textAlign: 'center' }]}>Scorecard</Text>
+                          <Text style={[s.th, { width: 92 }]}>Date</Text>
+                          <Text style={[s.th, { width: 95 }]}>Tournament</Text>
+                          <Text style={[s.th, { flex: 1.1, minWidth: 0, flexShrink: 1 }]}>Opponent</Text>
+                          <Text style={[s.th, { width: 90 }]}>Score</Text>
+                          <Text style={[s.th, { flex: 1.5, minWidth: 0, flexShrink: 1 }]}>Match Result</Text>
+                          <Text style={[s.th, { width: 92 }]}>Status</Text>
+                          <Text style={[s.th, { width: 118, textAlign: 'center', paddingRight: 0 }]}>Scorecard</Text>
                         </View>
                         {g.matches.map((m: any, idx: number) => {
                           const isTeamA = String(m.team_a_name || '').trim() === g.teamName;
                           const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
                           return (
                             <View key={`${g.teamName}-${m.id || idx}`} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
-                              <Text style={[s.tdBold, { width: 100 }]}>{m.match_date}</Text>
-                              <Text style={[s.td, { width: 150 }]} numberOfLines={2}>{m.tournament_name || '—'}</Text>
-                              <Text style={[s.tdBold, { width: 170 }]} numberOfLines={2}>vs {opponent}</Text>
-                              <Text style={[s.tdSub, { width: 140 }]}>{m.score_a || '—'} | {m.score_b || '—'}</Text>
-                              <Text style={[s.td, { width: 180 }]} numberOfLines={2}>{m.result_summary || '—'}</Text>
-                              <Text style={[s.tdBold, { width: 90 }]}>{m.status || '—'}</Text>
-                              <View style={{ width: 110, alignItems: 'center' }}>
+                              <Text style={[s.tdBold, { width: 92 }]}>{m.match_date}</Text>
+                              <Text style={[s.td, { width: 95 }]} numberOfLines={2}>{m.tournament_name || '—'}</Text>
+                              <Text style={[s.tdBold, { flex: 1.1, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>vs {opponent}</Text>
+                              <Text style={[s.tdSub, { width: 90 }]} numberOfLines={2}>{m.score_a || '—'} | {m.score_b || '—'}</Text>
+                              <Text style={[s.td, { flex: 1.5, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{m.result_summary || '—'}</Text>
+                              <Text style={[s.tdBold, { width: 92 }]} numberOfLines={1}>{m.status || '—'}</Text>
+                              <View style={{ width: 118, alignItems: 'center' }}>
                                 <TouchableOpacity
                                   style={s.scorecardRowBtn}
                                   onPress={() => handleOpenMatchScorecard(m)}
                                 >
-                                  <Text style={s.scorecardRowBtnText}>📊 Scorecard</Text>
+                                  <Text style={s.scorecardRowBtnText} numberOfLines={1}>📊 Scorecard</Text>
                                 </TouchableOpacity>
                               </View>
                             </View>
@@ -1064,43 +1074,48 @@ export default function AdminReportsPanel() {
             {filteredReportMatches.length === 0 ? (
               <Text style={s.emptyText}>Data not found for {dateValue}.</Text>
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator>
-                <View style={{ minWidth: 1080 }}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator
+                style={{ width: '100%' }}
+                contentContainerStyle={{ flexGrow: 1, width: isMobile ? undefined : '100%' }}
+              >
+                <View style={{ width: '100%', ...(isMobile ? { minWidth: 920 } : {}) }}>
                   <View style={s.thRow}>
-                    <Text style={[s.th, { width: 105 }]}>Date</Text>
-                    <Text style={[s.th, { width: 155 }]}>Tournament</Text>
-                    <Text style={[s.th, { width: 210 }]}>Match & Scores</Text>
-                    <Text style={[s.th, { width: 175 }]}>Result</Text>
-                    <Text style={[s.th, { width: 135 }]}>⭐ Man of the Match</Text>
-                    <Text style={[s.th, { width: 195 }]}>🏆 Points</Text>
-                    <Text style={[s.th, { width: 90 }]}>Status</Text>
-                    <Text style={[s.th, { width: 115, textAlign: 'center' }]}>Scorecard</Text>
+                    <Text style={[s.th, { width: 88 }]}>Date</Text>
+                    <Text style={[s.th, { width: 86 }]}>Tournament</Text>
+                    <Text style={[s.th, { flex: 1.2, minWidth: 0, flexShrink: 1 }]}>Match & Scores</Text>
+                    <Text style={[s.th, { flex: 1.5, minWidth: 0, flexShrink: 1 }]}>Result</Text>
+                    <Text style={[s.th, { width: 96 }]}>⭐ POTM</Text>
+                    <Text style={[s.th, { flex: 1.1, minWidth: 0, flexShrink: 1 }]}>🏆 Points</Text>
+                    <Text style={[s.th, { width: 88 }]}>Status</Text>
+                    <Text style={[s.th, { width: 118, textAlign: 'center', paddingRight: 0 }]}>Scorecard</Text>
                   </View>
                   {filteredReportMatches.map((m: any, idx: number) => (
                     <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
-                      <View style={{ width: 105 }}>
+                      <View style={{ width: 88, paddingRight: 6 }}>
                         <Text style={s.tdBold}>{m.match_date}</Text>
                         <Text style={s.tdSub}>{m.match_time}</Text>
                       </View>
-                      <Text style={[s.td, { width: 155 }]} numberOfLines={2}>{m.tournament_name}</Text>
-                      <View style={{ width: 210 }}>
+                      <Text style={[s.td, { width: 86 }]} numberOfLines={2}>{m.tournament_name}</Text>
+                      <View style={{ flex: 1.2, minWidth: 0, flexShrink: 1, paddingRight: 8 }}>
                         <Text style={s.tdBold} numberOfLines={2}>{m.team_a_name} vs {m.team_b_name}</Text>
-                        <Text style={s.tdSub}>{m.score_a} | {m.score_b}</Text>
+                        <Text style={s.tdSub} numberOfLines={1}>{m.score_a} | {m.score_b}</Text>
                       </View>
-                      <Text style={[s.td, { width: 175 }]} numberOfLines={2}>{m.result_summary}</Text>
-                      <Text style={[s.tdBold, { width: 135, color: '#b45309' }]} numberOfLines={2}>
+                      <Text style={[s.td, { flex: 1.5, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{m.result_summary}</Text>
+                      <Text style={[s.tdBold, { width: 96, color: '#b45309' }]} numberOfLines={2}>
                         {m.potm_player_name || m.player_of_match || m.playerOfTheMatch || '—'}
                       </Text>
-                      <Text style={[s.tdBold, { width: 195, color: '#0369a1' }]} numberOfLines={2}>
+                      <Text style={[s.tdBold, { flex: 1.1, minWidth: 0, flexShrink: 1, color: '#0369a1' }]} numberOfLines={2}>
                         {m.points_summary || '—'}
                       </Text>
-                      <Text style={[s.td, { width: 90 }]}>{m.status}</Text>
-                      <View style={{ width: 115, alignItems: 'center' }}>
+                      <Text style={[s.td, { width: 88 }]} numberOfLines={1}>{m.status}</Text>
+                      <View style={{ width: 118, alignItems: 'center' }}>
                         <TouchableOpacity
                           style={s.scorecardRowBtn}
                           onPress={() => handleOpenMatchScorecard(m)}
                         >
-                          <Text style={s.scorecardRowBtnText}>📊 View / Print</Text>
+                          <Text style={s.scorecardRowBtnText} numberOfLines={1}>📊 View / Print</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -1118,24 +1133,29 @@ export default function AdminReportsPanel() {
             {postponedList.length === 0 ? (
               <Text style={s.emptyText}>No postponed matches recorded for {dateValue}.</Text>
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator>
-                <View style={{ minWidth: 780 }}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator
+                style={{ width: '100%' }}
+                contentContainerStyle={{ flexGrow: 1, width: isMobile ? undefined : '100%' }}
+              >
+                <View style={{ width: '100%', ...(isMobile ? { minWidth: 740 } : {}) }}>
                   <View style={s.thRow}>
-                    <Text style={[s.th, { width: 110 }]}>Date</Text>
-                    <Text style={[s.th, { width: 170 }]}>Tournament</Text>
-                    <Text style={[s.th, { width: 200 }]}>Match</Text>
-                    <Text style={[s.th, { width: 200 }]}>Postponement Reason</Text>
+                    <Text style={[s.th, { width: 100 }]}>Date</Text>
+                    <Text style={[s.th, { flex: 1, minWidth: 0, flexShrink: 1 }]}>Tournament</Text>
+                    <Text style={[s.th, { flex: 1.3, minWidth: 0, flexShrink: 1 }]}>Match</Text>
+                    <Text style={[s.th, { flex: 1.5, minWidth: 0, flexShrink: 1 }]}>Postponement Reason</Text>
                     <Text style={[s.th, { width: 120 }]}>Rescheduled To</Text>
                   </View>
                   {postponedList.map((m: any, idx: number) => (
                     <View key={m.id || idx} style={[s.tdRow, idx % 2 === 1 && s.tdRowAlt]}>
-                      <View style={{ width: 110 }}>
+                      <View style={{ width: 100, paddingRight: 6 }}>
                         <Text style={s.tdBold}>{m.original_date || m.match_date}</Text>
                         <Text style={s.tdSub}>{m.match_time}</Text>
                       </View>
-                      <Text style={[s.td, { width: 170 }]} numberOfLines={2}>{m.tournament_name}</Text>
-                      <Text style={[s.tdBold, { width: 200 }]} numberOfLines={2}>{m.team_a_name} vs {m.team_b_name}</Text>
-                      <View style={{ width: 200 }}>
+                      <Text style={[s.td, { flex: 1, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{m.tournament_name}</Text>
+                      <Text style={[s.tdBold, { flex: 1.3, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{m.team_a_name} vs {m.team_b_name}</Text>
+                      <View style={{ flex: 1.5, minWidth: 0, flexShrink: 1, paddingRight: 8 }}>
                         <Text style={[s.td, { color: '#b45309' }]} numberOfLines={2}>
                           {m.postponed_reason || 'Weather / Administrative'}
                         </Text>
@@ -1513,7 +1533,7 @@ export default function AdminReportsPanel() {
 
                       return (
                         <View key={`sc-inn-${innIdx}`} style={{ borderWidth: 1.5, borderColor: '#94a3b8', borderRadius: 10, overflow: 'hidden' }}>
-                          <View style={{ backgroundColor: '#0e184e', paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                          <View style={{ backgroundColor: '#0e184e', paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.16)' }}>
                             <Text style={{ color: '#ffffff', fontWeight: '800', fontSize: 13 }}>
                               Innings {innIdx + 1}: {inn.battingTeam || 'Batting Team'}
                             </Text>
@@ -1522,61 +1542,77 @@ export default function AdminReportsPanel() {
                             </Text>
                           </View>
 
-                          <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%' }}>
-                            <View style={{ minWidth: 640 }}>
-                              <View style={s.thRow}>
-                                <Text style={[s.th, { width: 170 }]}>Batter</Text>
-                                <Text style={[s.th, { width: 190 }]}>Dismissal</Text>
-                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>R</Text>
-                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>B</Text>
-                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>4s</Text>
-                                <Text style={[s.th, { width: 52, textAlign: 'center' }]}>6s</Text>
-                                <Text style={[s.th, { width: 72, textAlign: 'center' }]}>SR</Text>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator
+                            style={{ width: '100%' }}
+                            contentContainerStyle={{ flexGrow: 1, width: isMobile ? undefined : '100%' }}
+                          >
+                            <View style={{ width: '100%', ...(isMobile ? { minWidth: 600 } : {}) }}>
+                              <View style={[s.thRow, { borderTopLeftRadius: 0, borderTopRightRadius: 0, backgroundColor: '#1e293b' }]}>
+                                <Text style={[s.th, { flex: 1.2, minWidth: 0, flexShrink: 1 }]}>Batter</Text>
+                                <Text style={[s.th, { flex: 1.4, minWidth: 0, flexShrink: 1 }]}>Dismissal</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>R</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>B</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>4s</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>6s</Text>
+                                <Text style={[s.th, { width: 72, textAlign: 'center', paddingRight: 0 }]}>SR</Text>
                               </View>
                               {batters.map((b: any, bi: number) => (
                                 <View key={`b-${bi}`} style={[s.tdRow, bi % 2 === 1 && s.tdRowAlt]}>
-                                  <Text style={[s.tdBold, { width: 170 }]} numberOfLines={2}>{b.name || 'Batter'}</Text>
-                                  <Text style={[s.tdSub, { width: 190 }]} numberOfLines={2}>{b.dismissal || (b.isOut ? 'out' : 'not out')}</Text>
-                                  <Text style={[s.tdBold, { width: 52, textAlign: 'center' }]}>{b.runs ?? 0}</Text>
-                                  <Text style={[s.td, { width: 52, textAlign: 'center' }]}>{b.balls ?? 0}</Text>
-                                  <Text style={[s.td, { width: 52, textAlign: 'center' }]}>{b.fours ?? 0}</Text>
-                                  <Text style={[s.td, { width: 52, textAlign: 'center' }]}>{b.sixes ?? 0}</Text>
-                                  <Text style={[s.td, { width: 72, textAlign: 'center' }]}>
+                                  <Text style={[s.tdBold, { flex: 1.2, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{b.name || 'Batter'}</Text>
+                                  <Text style={[s.tdSub, { flex: 1.4, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{b.dismissal || (b.isOut ? 'out' : 'not out')}</Text>
+                                  <Text style={[s.tdBold, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{b.runs ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{b.balls ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{b.fours ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{b.sixes ?? 0}</Text>
+                                  <Text style={[s.td, { width: 72, textAlign: 'center', paddingRight: 0 }]}>
                                     {typeof b.strikeRate === 'number' ? b.strikeRate.toFixed(1) : (b.strikeRate ?? '0.0')}
                                   </Text>
                                 </View>
                               ))}
                               <View style={[s.tdRow, { backgroundColor: '#f8fafc' }]}>
-                                <Text style={[s.tdBold, { width: 360 }]}>
+                                <Text style={[s.tdBold, { flex: 2.6, minWidth: 0, flexShrink: 1 }]}>
                                   Extras {inn.extras?.breakdown ? `(${inn.extras.breakdown})` : ''}
                                 </Text>
-                                <Text style={[s.tdBold, { width: 280 }]}>{inn.extras?.total ?? 0}</Text>
+                                <Text style={[s.tdBold, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{inn.extras?.total ?? 0}</Text>
+                                <View style={{ width: 228 }} />
+                              </View>
+                              <View style={[s.tdRow, { backgroundColor: '#eff6ff', borderBottomWidth: 0 }]}>
+                                <Text style={[s.tdBold, { flex: 2.6, minWidth: 0, flexShrink: 1, color: '#0e184e' }]}>Total</Text>
+                                <Text style={[s.tdBold, { width: 52, textAlign: 'center', paddingRight: 0, color: '#0e184e' }]}>{total}/{wkts}</Text>
+                                <Text style={[s.tdSub, { width: 228, textAlign: 'right', paddingRight: 8 }]}>({ov} overs)</Text>
                               </View>
                             </View>
                           </ScrollView>
 
-                          <ScrollView horizontal showsHorizontalScrollIndicator style={{ width: '100%', borderTopWidth: 1, borderTopColor: '#cbd5e1' }}>
-                            <View style={{ minWidth: 640 }}>
-                              <View style={s.thRow}>
-                                <Text style={[s.th, { width: 220 }]}>Bowler ({inn.bowlingTeam || 'Opposition'})</Text>
-                                <Text style={[s.th, { width: 60, textAlign: 'center' }]}>O</Text>
-                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>M</Text>
-                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>R</Text>
-                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>W</Text>
-                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>NB</Text>
-                                <Text style={[s.th, { width: 55, textAlign: 'center' }]}>WD</Text>
-                                <Text style={[s.th, { width: 85, textAlign: 'center' }]}>ECO</Text>
+                          <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator
+                            style={{ width: '100%', borderTopWidth: 1.5, borderTopColor: '#cbd5e1' }}
+                            contentContainerStyle={{ flexGrow: 1, width: isMobile ? undefined : '100%' }}
+                          >
+                            <View style={{ width: '100%', ...(isMobile ? { minWidth: 600 } : {}) }}>
+                              <View style={[s.thRow, { borderTopLeftRadius: 0, borderTopRightRadius: 0, backgroundColor: '#1e293b' }]}>
+                                <Text style={[s.th, { flex: 1.5, minWidth: 0, flexShrink: 1 }]}>Bowler ({inn.bowlingTeam || 'Opposition'})</Text>
+                                <Text style={[s.th, { width: 56, textAlign: 'center', paddingRight: 0 }]}>O</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>M</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>R</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>W</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>NB</Text>
+                                <Text style={[s.th, { width: 52, textAlign: 'center', paddingRight: 0 }]}>WD</Text>
+                                <Text style={[s.th, { width: 76, textAlign: 'center', paddingRight: 0 }]}>ECO</Text>
                               </View>
                               {bowlers.map((bw: any, bwi: number) => (
-                                <View key={`bw-${bwi}`} style={[s.tdRow, bwi % 2 === 1 && s.tdRowAlt]}>
-                                  <Text style={[s.tdBold, { width: 220 }]} numberOfLines={2}>{bw.name || 'Bowler'}</Text>
-                                  <Text style={[s.td, { width: 60, textAlign: 'center' }]}>{bw.overs ?? '0.0'}</Text>
-                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.maidens ?? 0}</Text>
-                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.runs ?? 0}</Text>
-                                  <Text style={[s.tdBold, { width: 55, textAlign: 'center', color: '#0e184e' }]}>{bw.wickets ?? 0}</Text>
-                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.noBalls ?? 0}</Text>
-                                  <Text style={[s.td, { width: 55, textAlign: 'center' }]}>{bw.wides ?? 0}</Text>
-                                  <Text style={[s.td, { width: 85, textAlign: 'center' }]}>
+                                <View key={`bw-${bwi}`} style={[s.tdRow, bwi % 2 === 1 && s.tdRowAlt, bwi === bowlers.length - 1 && { borderBottomWidth: 0 }]}>
+                                  <Text style={[s.tdBold, { flex: 1.5, minWidth: 0, flexShrink: 1 }]} numberOfLines={2}>{bw.name || 'Bowler'}</Text>
+                                  <Text style={[s.td, { width: 56, textAlign: 'center', paddingRight: 0 }]}>{bw.overs ?? '0.0'}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{bw.maidens ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{bw.runs ?? 0}</Text>
+                                  <Text style={[s.tdBold, { width: 52, textAlign: 'center', paddingRight: 0, color: '#0e184e' }]}>{bw.wickets ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{bw.noBalls ?? 0}</Text>
+                                  <Text style={[s.td, { width: 52, textAlign: 'center', paddingRight: 0 }]}>{bw.wides ?? 0}</Text>
+                                  <Text style={[s.td, { width: 76, textAlign: 'center', paddingRight: 0 }]}>
                                     {typeof bw.economy === 'number' ? bw.economy.toFixed(2) : (bw.economy ?? '0.00')}
                                   </Text>
                                 </View>
@@ -1819,9 +1855,12 @@ const s = StyleSheet.create({
   },
   scorecardRowBtn: {
     backgroundColor: '#0e184e',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 6
+    borderRadius: 6,
+    minWidth: 104,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   scorecardRowBtnText: {
     color: '#ffffff',
