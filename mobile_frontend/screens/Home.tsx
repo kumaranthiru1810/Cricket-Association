@@ -500,36 +500,49 @@ export default function HomeScreen() {
       setTimeout(() => {
         const el = document.getElementById(targetId);
 
-        let scrollParent: HTMLElement | null = null;
+        const refScrollNode: HTMLElement | null =
+          (mainScrollRef.current as any)?.getScrollableNode?.() ||
+          (mainScrollRef.current as any)?._nativeRef ||
+          null;
+
+        const isScrollableEl = (node: HTMLElement | null): node is HTMLElement => {
+          if (!node || node === document.body || node === document.documentElement) return false;
+          const computed = window.getComputedStyle(node);
+          const overflowY = computed.overflowY;
+          return (
+            (overflowY === 'auto' || overflowY === 'scroll') &&
+            node.scrollHeight > node.clientHeight + 2
+          );
+        };
+
+        // Prefer the scrollable ancestor that is actually scrolled (scrollTop > 0), or refScrollNode if window isn't scrolled
+        let scrollNode: HTMLElement | null = null;
         if (el) {
           let curr: HTMLElement | null = el.parentElement;
+          let firstScrollable: HTMLElement | null = null;
           while (curr && curr !== document.body && curr !== document.documentElement) {
-            const computed = window.getComputedStyle(curr);
-            if (
-              (computed.overflowY === 'auto' || computed.overflowY === 'scroll') &&
-              curr.scrollHeight > curr.clientHeight + 2
-            ) {
-              scrollParent = curr;
-              break;
+            if (isScrollableEl(curr)) {
+              if (!firstScrollable) firstScrollable = curr;
+              if (curr.scrollTop > 0) {
+                scrollNode = curr;
+                break;
+              }
             }
             curr = curr.parentElement;
           }
+          if (!scrollNode && window.scrollY === 0) {
+            if (isScrollableEl(refScrollNode)) {
+              scrollNode = refScrollNode;
+            } else if (firstScrollable) {
+              scrollNode = firstScrollable;
+            }
+          }
         }
 
-        const refScrollNode =
-          (mainScrollRef.current as any)?.getScrollableNode?.() ||
-          (mainScrollRef.current as any)?._nativeRef;
-        const scrollNode =
-          scrollParent ||
-          (refScrollNode && refScrollNode.scrollHeight > refScrollNode.clientHeight + 2 ? refScrollNode : null);
-
-        if (el && scrollNode && typeof scrollNode.getBoundingClientRect === 'function' && scrollNode !== document.documentElement && scrollNode !== document.body) {
+        if (el && scrollNode && typeof scrollNode.getBoundingClientRect === 'function') {
           const scrollRect = scrollNode.getBoundingClientRect();
           const elRect = el.getBoundingClientRect();
           const computedTargetY = Math.max(0, scrollNode.scrollTop + (elRect.top - scrollRect.top) - 12);
-          try {
-            mainScrollRef.current?.scrollTo({ y: computedTargetY, animated: true });
-          } catch (_e1) {}
           try {
             scrollNode.scrollTo({ top: computedTargetY, behavior: 'smooth' });
           } catch (_e2) {
@@ -538,21 +551,23 @@ export default function HomeScreen() {
           return;
         }
 
+        if (el) {
+          try {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+          } catch (_err) {
+            try {
+              const elTop = el.getBoundingClientRect().top + window.scrollY;
+              window.scrollTo({ top: Math.max(0, elTop - 12), behavior: 'smooth' });
+              return;
+            } catch (_err2) {}
+          }
+        }
+
         if (typeof recordedY === 'number' && recordedY > 0) {
           try {
             mainScrollRef.current?.scrollTo({ y: Math.max(0, recordedY - 12), animated: true });
           } catch (_e3) {}
-        }
-
-        if (el) {
-          try {
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          } catch (_err) {
-            try {
-              const elTop = el.getBoundingClientRect().top + window.scrollY;
-              window.scrollTo({ top: Math.max(0, elTop - 76), behavior: 'smooth' });
-            } catch (_err2) {}
-          }
         }
       }, 60);
       return;
@@ -4456,10 +4471,10 @@ export default function HomeScreen() {
 
               <View style={[styles.footerCol, isMobile && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minWidth: 0 }]}>
                 <Text style={styles.footerColHeading}>Match Centre</Text>
-                <TouchableOpacity onPress={() => scrollToSection('matchCentre')}>
+                <TouchableOpacity onPress={() => { setMatchFilter('all'); setMatchPage(1); scrollToSection('matchCentre'); }}>
                   <Text style={styles.footerLink}>› Live Scores</Text>
                 </TouchableOpacity>
-                <TouchableOpacity onPress={() => scrollToSection('matchCentre')}>
+                <TouchableOpacity onPress={() => { setMatchFilter('all'); setMatchPage(1); scrollToSection('matchCentre'); }}>
                   <Text style={styles.footerLink}>› Fixtures &amp; Results</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => scrollToSection('pointsTable')}>
