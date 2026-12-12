@@ -2303,7 +2303,7 @@ export const SettingsPage: React.FC<Props> = ({ initialCategory, onNavigate }) =
           <View style={{ padding: 16, borderTopWidth: 1, borderTopColor: '#f1f5f9', gap: 14 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#475569' }}>
-                Manage TNCA-style infrastructure cards stored in MongoDB
+                Manage infrastructure cards stored in MongoDB
               </Text>
               <TouchableOpacity
                 onPress={() => {

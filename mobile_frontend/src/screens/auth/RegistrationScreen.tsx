@@ -1930,6 +1930,11 @@ export default function RegistrationScreen({
     const targetTaluk = teamTaluk === 'Other' ? teamCustomTaluk.trim() : teamTaluk;
 
     const teamNameErr = validateTeamNameValue(teamName, 'Team Name');
+    const coachNameErr = !coachName.trim() ? 'Official Name is required.' : validateNameValue(coachName, 'Official Name');
+    const coachEmailErr = !coachEmail.trim() ? 'Official Email Address is required.' : validateEmailValue(coachEmail, 'Official Email Address');
+    const coachPhoneRes = !coachMobile.trim() ? { isValid: false, error: 'Official Mobile Number is required.' } : validatePhone(coachMobile, 'Official Phone Number');
+    const coachMobileErr = coachPhoneRes.isValid ? null : coachPhoneRes.error;
+    const coachAadhaarRes = !coachAadhaar.trim() ? { isValid: false, error: 'Official Aadhaar Number is required.' } : validateAadhaar(coachAadhaar);
     const coachNameErr = validateNameValue(coachName, 'Official Name');
     const coachEmailErr = validateEmailValue(coachEmail, 'Official Email Address');
     const coachPhoneRes = validatePhone(coachMobile, 'Official Phone Number');

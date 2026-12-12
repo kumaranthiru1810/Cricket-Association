@@ -533,7 +533,7 @@ export default function MatchCard({ match, variant = 'upcoming' }: Props) {
         <View style={styles.officialsHeaderRow}>
           <Text style={styles.officialsSectionLabel}>MATCH OFFICIALS &amp; GOVERNANCE APPOINTMENTS</Text>
           <View style={styles.tncaSealPill}>
-            <Text style={styles.tncaSealText}>CFVD • TNCA AFFILIATED</Text>
+            <Text style={styles.tncaSealText}>CFVD OFFICIAL</Text>
           </View>
         </View>
 

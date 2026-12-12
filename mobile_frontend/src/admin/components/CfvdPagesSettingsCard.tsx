@@ -289,7 +289,7 @@ export default function CfvdPagesSettingsCard({ isMobile, showToast }: Props) {
           {activeSubTab === 'officeBearers' && (
             <View style={styles.section}>
               <View style={[styles.rowBetween, isMobile && { flexDirection: 'column', alignItems: 'flex-start' }]}>
-                <Text style={styles.sectionHeading}>Office Bearers (TNCA 3-Column Portrait Grid)</Text>
+                <Text style={styles.sectionHeading}>Office Bearers (3-Column Portrait Grid)</Text>
                 <TouchableOpacity
                   onPress={() =>
                     setPages((prev) => ({
