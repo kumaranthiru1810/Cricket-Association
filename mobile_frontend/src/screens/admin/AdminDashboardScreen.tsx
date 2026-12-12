@@ -4243,7 +4243,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     )}
                   </View>
                 </View>
-                <View style={styles.dynamicSyncHeaderGroup}>
+                <View style={[styles.dynamicSyncHeaderGroup, !isDesktop && { flexWrap: 'wrap', gap: 8, width: '100%' }]}>
                   <View style={styles.liveSyncBadgeContainer}>
                     <View style={[styles.pulsingLiveDot, isLiveReloading && styles.pulsingLiveDotActive]} />
                     <Text style={styles.liveSyncBadgeText}>
@@ -4422,34 +4422,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 </View>
                 )}
-
-                {/* Dynamic Live Scorer Status Strip */}
-                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f5f3ff', borderColor: '#ddd6fe' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Ionicons name="clipboard-outline" size={16} color="#4338ca" />
-                    <Text style={[styles.dynamicRegistryText, { color: '#4338ca' }]}>
-                      LIVE SCORER REGISTRY • {scorerTotal} Registered • {scorerApproved} Authorized • {scorerPending} Awaiting Review
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <View style={styles.badgeCategoryPurple}>
-                      <Text style={styles.badgeCategoryPurpleText}>Grade A Panel</Text>
-                    </View>
-                    <View style={styles.badgeCategoryIndigo}>
-                      <Text style={styles.badgeCategoryIndigoText}>Digital Arbiters</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.roundReloadBtnSm, isLiveReloading && styles.roundReloadBtnSpinning]}
-                      onPress={handleLiveReload}
-                      activeOpacity={0.7}
-                      accessibilityLabel="Reload live scorers"
-                    >
-                      <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                        <Ionicons name="sync" size={14} color="#0a1936" />
-                      </Animated.View>
-                    </TouchableOpacity>
-                  </View>
-                </View>
 
                 {/* SEARCH & FILTER TOOLBAR */}
                 <View style={styles.toolbarCard}>
@@ -4818,34 +4790,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 </View>
                 )}
-
-                {/* Dynamic Live Umpire Status Strip */}
-                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
-                  <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, isDesktop ? { flex: 1, minWidth: 0 } : { width: '100%' }]}>
-                    <MaterialCommunityIcons name="scale-balance" size={16} color="#0369a1" />
-                    <Text style={[styles.dynamicRegistryText, { color: '#0369a1', flex: 1, flexShrink: 1 }]}>
-                      LIVE UMPIRE REGISTRY • {umpireTotal} Officials • {umpireApproved} Accredited • {umpirePending} Pending Review
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: isDesktop ? 'flex-end' : 'space-between' }}>
-                    <View style={styles.badgeCategoryCyan}>
-                      <Text style={styles.badgeCategoryCyanText}>BCCI & TNCA Panel</Text>
-                    </View>
-                    <View style={styles.badgeCategoryEmerald}>
-                      <Text style={styles.badgeCategoryEmeraldText}>Certified Match Arbiters</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.roundReloadBtnSm, isLiveReloading && styles.roundReloadBtnSpinning]}
-                      onPress={handleLiveReload}
-                      activeOpacity={0.7}
-                      accessibilityLabel="Reload live umpires"
-                    >
-                      <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                        <Ionicons name="sync" size={14} color="#0a1936" />
-                      </Animated.View>
-                    </TouchableOpacity>
-                  </View>
-                </View>
 
                 {/* SEARCH & FILTER TOOLBAR */}
                 <View style={[styles.toolbarCard, { zIndex: 50, position: 'relative' }]}>
