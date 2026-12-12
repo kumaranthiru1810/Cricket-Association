@@ -60,6 +60,7 @@ export const UsersPage: React.FC = () => {
   // Edit / View Modal
   const [activeUser, setActiveUser] = useState<any | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
   const [editMobile, setEditMobile] = useState('');
@@ -485,8 +486,15 @@ export const UsersPage: React.FC = () => {
 
   // Edit user submission handler
   const handleSaveEdit = async () => {
+    if (!activeUser || isSavingEdit) return;
     if (!editName.trim() || !editEmail.trim()) {
       showToast('Name and Email are required.', 'error');
+      return;
+    }
+
+    const targetUserId = activeUser.id || activeUser._id;
+    if (!targetUserId) {
+      showToast('Unable to identify player record ID.', 'error');
       return;
     }
 
@@ -496,7 +504,7 @@ export const UsersPage: React.FC = () => {
         const res = await adminApi.sendSuperAdminOtp(
           'CHANGE_ROLE',
           { newRole: 'ADMIN' },
-          activeUser.id,
+          targetUserId,
           activeUser.email
         );
         if (res && res.success) {
@@ -519,8 +527,22 @@ export const UsersPage: React.FC = () => {
       }
     }
 
+    setIsSavingEdit(true);
     try {
-      await adminApi.updateUser(activeUser.id, {
+      const derivedBattingStyle = editBatterHand === 'LH' ? 'Left Hand Bat' : 'Right Hand Bat';
+      const bowlerTypeLabels: Record<string, string> = {
+        MEDIUM: 'Medium',
+        FAST: 'Fast',
+        OFF_SPIN: 'Off Break',
+        LEG_SPINNER: 'Leg Spin',
+        ORTHODOX: 'Orthodox',
+        CHINAMAN: 'Chinaman'
+      };
+      const derivedBowlingStyle = editBowlerHand
+        ? `${editBowlerHand === 'LH' ? 'Left Arm' : 'Right Arm'}${editBowlerType ? ` ${bowlerTypeLabels[editBowlerType] || editBowlerType.replace(/_/g, ' ')}` : ''}`
+        : 'None';
+
+      await adminApi.updateUser(targetUserId, {
         name: editName.trim(),
         email: editEmail.trim(),
         ...(String(editRole).toUpperCase() !== 'PLAYER' ? {
@@ -544,6 +566,8 @@ export const UsersPage: React.FC = () => {
             category: editCategory,
             role: editPlayingRole,
             playing_role: editPlayingRole,
+            batting_style: derivedBattingStyle,
+            bowling_style: derivedBowlingStyle,
             occupation_type: editOccupationType,
             working_institution: editOccupationType === 'WORKING' ? editWorkingInst.trim() : '',
             studying_institution: editOccupationType === 'STUDYING' ? editStudyingInst.trim() : '',
@@ -579,11 +603,14 @@ export const UsersPage: React.FC = () => {
           }
         } : {})
       });
-      showToast('User record updated successfully.', 'success');
+      showToast('Player record updated and saved to database.', 'success');
+      setIsEditMode(false);
       setActiveUser(null);
-      loadUsers();
+      await loadUsers();
     } catch (err: any) {
       showToast(`Update error: ${err.message}`, 'error');
+    } finally {
+      setIsSavingEdit(false);
     }
   };
 
@@ -1716,8 +1743,12 @@ export const UsersPage: React.FC = () => {
                     <TouchableOpacity style={styles.btnCancel} onPress={() => setIsEditMode(false)}>
                       <Text style={styles.btnCancelText}>Cancel</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.btnSave} onPress={handleSaveEdit}>
-                      <Text style={styles.btnSaveText}>Save Changes</Text>
+                    <TouchableOpacity
+                      style={[styles.btnSave, isSavingEdit && { opacity: 0.7 }]}
+                      onPress={handleSaveEdit}
+                      disabled={isSavingEdit}
+                    >
+                      <Text style={styles.btnSaveText}>{isSavingEdit ? 'Saving...' : 'Save Changes'}</Text>
                     </TouchableOpacity>
                   </>
                 ) : (

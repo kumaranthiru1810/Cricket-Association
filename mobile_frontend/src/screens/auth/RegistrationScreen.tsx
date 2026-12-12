@@ -303,7 +303,6 @@ export default function RegistrationScreen({
   const isMobile = windowWidth < 640;
 
   const [activeRole, setActiveRole] = useState<RegistrationRole>(getInitialRole());
-  const [isDemoFilled, setIsDemoFilled] = useState<boolean>(false);
   const [isSampleSquadFilled, setIsSampleSquadFilled] = useState<boolean>(false);
   const activeRoleObj = availableRoles.find((r) => r.key === activeRole) || availableRoles[0];
 
@@ -1143,164 +1142,6 @@ export default function RegistrationScreen({
     setStatusType(null);
   };
 
-  // Quick fill / one-click clear helper for demo/testing registration across all 4 roles
-  const handleDemoFill = () => {
-    setFieldErrors({});
-    setStatusMessage(null);
-    setStatusType(null);
-
-    if (isDemoFilled) {
-      setPassword('');
-      setConfirmPassword('');
-      setIsEmailVerified(false);
-      setOtpCode('');
-
-      if (activeRole === 'PLAYER') {
-        setPName('');
-        setPEmail('');
-        setPMobile('');
-        setPAadhaar('');
-        setPRole('Batsman');
-        setPCategory('Senior Men');
-        setPTaluk('Virudhunagar');
-        setPBattingStyle('Right-Handed Batsman');
-        setPClub('');
-        setPFatherName('');
-        setPDob('');
-        setPAge('');
-        setPPlaceOfBirth('');
-        setPAddress('');
-        setPOccupationType('STUDYING');
-        setPStudyingInstitution('');
-        setPStudyLevel('COLLEGE');
-        setPBranchYearSec('');
-        setPClassSection('');
-        setPWorkingInstitution('');
-        setPDeclarationPlace('');
-        setPPhoto('');
-        setPAgreed(false);
-      } else if (activeRole === 'TEAM') {
-        setTeamName('');
-        setCoachName('');
-        setCoachEmail('');
-        setCoachMobile('');
-        setCoachAadhaar('');
-        setTeamTaluk('Virudhunagar');
-        setPlayers([]);
-        setTeamAgreed(false);
-        setIsSampleSquadFilled(false);
-      } else if (activeRole === 'SCORER') {
-        setSName('');
-        setSEmail('');
-        setSMobile('');
-        setSTaluk('Virudhunagar');
-        setSLevel('District Certified');
-        setSAgreed(false);
-      } else if (activeRole === 'UMPIRE') {
-        setUName('');
-        setUEmail('');
-        setUMobile('');
-        setUDob('');
-        setUGender('Male');
-        setUExperience('');
-        setUYearsOfExperience('');
-        setUQualification('District Certified Umpire');
-        setUDistrict('Virudhunagar');
-        setUState('Tamil Nadu');
-        setUSpecialization('On-field Umpire');
-        setUAgreed(false);
-      }
-
-      setIsDemoFilled(false);
-      setStatusMessage('🧹 Demo data cleared.');
-      setStatusType('success');
-      return;
-    }
-
-    const demoPass = 'test1234'; // ggignore
-    setPassword(demoPass);
-    setConfirmPassword(demoPass);
-    setIsEmailVerified(false);
-    setOtpCode('');
-
-    if (activeRole === 'PLAYER') {
-      setPName('M. SARAVANAN');
-      setPEmail('saravanan.r@strikerscc.org');
-      setPMobile('9876543210');
-      setPAadhaar('5432 9876 1234');
-      setPRole('Batsman');
-      setPCategory('Senior Men');
-      setPTaluk('Virudhunagar');
-      setPBattingStyle('Right-Handed Batsman');
-      setPClub('VIRUDHUNAGAR STRIKERS CRICKET CLUB');
-      setPFatherName('R. MURUGAN');
-      setPDob('15/05/2004');
-      setPAge('22');
-      setPPlaceOfBirth('VIRUDHUNAGAR');
-      setPAddress('12, Gandhi Nagar, Near Kamarajar Stadium, Virudhunagar, 626001');
-      setPOccupationType('STUDYING');
-      setPStudyingInstitution('VHNSN COLLEGE VIRUDHUNAGAR');
-      setPStudyLevel('COLLEGE');
-      setPBranchYearSec('BSC COMPUTER SCIENCE III YEAR A');
-      setPBatterHand('RH');
-      setPBatterPosition('TOP_ORDER');
-      setPBowlerHand('RH');
-      setPBowlerType('MEDIUM');
-      setPIsWicketKeeper(false);
-      setPDeclarationPlace('VIRUDHUNAGAR');
-      setPDeclarationDate(getTodayYyyyMmDd());
-      setPAgreed(true);
-      setStatusMessage('⚡ Demo Player form filled for preview! Clicking "Send Verification OTP" will clear demo data.');
-      setStatusType('success');
-    } else if (activeRole === 'TEAM') {
-      setTeamName('Virudhunagar Super Strikers CC');
-      setCoachName('Coach Murugan');
-      setCoachEmail('coach.murugan@strikerscc.org');
-      setCoachMobile('9842112345');
-      setCoachAadhaar('5432 9876 1234');
-      setTeamTaluk('Virudhunagar');
-      const squad: SquadPlayer[] = SAMPLE_15_SQUAD.map((item, idx) => ({
-        id: `sample-${idx + 1}-${Date.now()}`,
-        name: item.name,
-        email: item.email,
-        role: item.role,
-        phone: `98421${String(10000 + idx + 1).slice(-5)}`,
-        mobile: `98421${String(10000 + idx + 1).slice(-5)}`,
-        aadhaar: `5432 9876 ${String(1000 + idx + 1)}`
-      }));
-      setPlayers(squad);
-      setIsSampleSquadFilled(true);
-      setTeamAgreed(true);
-      setStatusMessage('⚡ Demo Team & 15 Squad Players filled! Click "✕ Clear Demo" to reset.');
-      setStatusType('success');
-    } else if (activeRole === 'SCORER') {
-      setSName('Ramesh Kumar');
-      setSEmail('ramesh.scorer@cfvd.org');
-      setSMobile('9876543211');
-      setSTaluk('Virudhunagar');
-      setSLevel('District Certified');
-      setSAgreed(true);
-      setStatusMessage('⚡ Demo Official Scorer filled! Click "✕ Clear Demo" to reset.');
-      setStatusType('success');
-    } else if (activeRole === 'UMPIRE') {
-      setUName('Sundaram');
-      setUEmail('sundaram.umpire@cfvd.org');
-      setUMobile('9876543212');
-      setUDob('1985-05-15');
-      setUGender('Male');
-      setUExperience('10');
-      setUYearsOfExperience('10');
-      setUQualification('District Certified Umpire');
-      setUDistrict('Virudhunagar');
-      setUState('Tamil Nadu');
-      setUSpecialization('On-field Umpire');
-      setUAgreed(true);
-      setStatusMessage('⚡ Demo Official Umpire filled! Click "✕ Clear Demo" to reset.');
-      setStatusType('success');
-    }
-    setIsDemoFilled(true);
-  };
-
   // Step 1: Send Email Verification OTP
   const handleSendEmailOtp = async (customEmail?: string, customName?: string) => {
     setStatusMessage(null);
@@ -1408,12 +1249,6 @@ export default function RegistrationScreen({
 
   // Open Cricket OTP Popup Modal
   const openOtpModal = async (triggerSend: boolean = true) => {
-    if (isDemoFilled) {
-      handleDemoFill(); // Clears all demo data
-      showWarning('Demo Data Cleared', 'Demo preview has been cleared. Please enter your real details and then verify your email.');
-      return;
-    }
-
     setStatusMessage(null);
     setStatusType(null);
     setOtpModalError(null);
@@ -2928,14 +2763,6 @@ export default function RegistrationScreen({
 
                   {!teamMode && (
                   <View style={[styles.headerRightActions, isMobile && { width: '100%' }]}>
-                    {/* <TouchableOpacity
-                      style={styles.demoFillBtn}
-                      activeOpacity={0.8}
-                      onPress={handleDemoFill}
-                    >
-                      <Text style={styles.demoFillBtnText}>⚡ Demo Fill</Text>
-                    </TouchableOpacity> */}
-
                     {/* Dropdown Box for Selecting Role */}
                     <View style={[styles.roleDropdownWrapper, isMobile && { maxWidth: '100%', width: '100%', minWidth: 0 }]}>
                       <Text style={styles.roleDropdownLabel}>Registration Category *</Text>
@@ -3967,9 +3794,6 @@ export default function RegistrationScreen({
                   <View style={styles.sectionHeaderBox}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                       <Text style={[styles.sectionHeaderText, { flex: 1, flexShrink: 1 }]}>🛡️ TEAM CLUB</Text>
-                      <TouchableOpacity onPress={handleDemoFill} style={{ flexShrink: 0 }}>
-                        <Text style={styles.demoFillLink}>{isDemoFilled ? '✕ Clear Demo' : '⚡ Demo Fill'}</Text>
-                      </TouchableOpacity>
                     </View>
                   </View>
 
@@ -4680,9 +4504,6 @@ export default function RegistrationScreen({
                   <View style={styles.sectionHeaderBox}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                       <Text style={[styles.sectionHeaderText, { flex: 1, flexShrink: 1 }]}>📋 OFFICIAL SCORER ENROLLMENT</Text>
-                      <TouchableOpacity onPress={handleDemoFill} style={{ flexShrink: 0 }}>
-                        <Text style={styles.demoFillLink}>{isDemoFilled ? '✕ Clear Demo' : '⚡ Demo Fill'}</Text>
-                      </TouchableOpacity>
                     </View>
                   </View>
 
@@ -4942,9 +4763,6 @@ export default function RegistrationScreen({
                   <View style={styles.sectionHeaderBox}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
                       <Text style={[styles.sectionHeaderText, { flex: 1, flexShrink: 1 }]}>⚖️ OFFICIAL UMPIRE REGISTRATION & ACCREDITATION</Text>
-                      <TouchableOpacity onPress={handleDemoFill} style={{ flexShrink: 0 }}>
-                        <Text style={styles.demoFillLink}>{isDemoFilled ? '✕ Clear Demo' : '⚡ Demo Fill'}</Text>
-                      </TouchableOpacity>
                     </View>
                   </View>
 
@@ -6107,30 +5925,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 10,
     flexWrap: 'wrap'
-  },
-  demoFillBtn: {
-    backgroundColor: '#fef08a',
-    borderColor: '#eab308',
-    borderWidth: 1.5,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 2
-  },
-  demoFillBtnText: {
-    color: '#854d0e',
-    fontWeight: '800',
-    fontSize: 12,
-    letterSpacing: 0.3
-  },
-  demoFillLink: {
-    color: '#b45309',
-    fontWeight: '800',
-    fontSize: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 2
   },
   logoContainer: { alignItems: 'center', marginBottom: 8, marginTop: 4 },
   logo: { width: 44, height: 44, marginBottom: 2 },

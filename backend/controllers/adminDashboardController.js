@@ -7,12 +7,54 @@
 
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
+const mongoose = require('mongoose');
 const db = require('../config/db');
 const adminService = require('../services/adminService');
 const { validateScheduleDateTime } = require('../utils/dateTimeValidation');
 const { sendListResponse } = require('../utils/responseHelper');
 
 const { JWT_SECRET } = require('../config/env');
+
+function buildIdFilter(id) {
+  const conditions = [{ id }];
+  if (mongoose.Types.ObjectId.isValid(id)) {
+    conditions.push({ _id: id });
+  }
+  return conditions.length === 1 ? conditions[0] : { $or: conditions };
+}
+
+function normalizePlayerRoleEnum(rawRole, isWicketKeeper = false) {
+  if (isWicketKeeper) return 'WICKET_KEEPER';
+  const upper = String(rawRole || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (upper.includes('KEEPER') || upper === 'WK') return 'WICKET_KEEPER';
+  if (upper.includes('ALL') && upper.includes('ROUND')) return 'ALL_ROUNDER';
+  if (upper.includes('BOWL')) return 'BOWLER';
+  if (upper.includes('BAT')) return 'BATTER';
+  return 'BATTER';
+}
+
+function deriveBattingStyle(pd = {}) {
+  if (pd.batting_style) return pd.batting_style;
+  if (!pd.batter_hand) return undefined;
+  return String(pd.batter_hand).toUpperCase() === 'LH' ? 'Left Hand Bat' : 'Right Hand Bat';
+}
+
+function deriveBowlingStyle(pd = {}) {
+  if (pd.bowling_style) return pd.bowling_style;
+  if (!pd.bowler_hand && !pd.bowler_type) return undefined;
+  if (!pd.bowler_hand && String(pd.bowler_type || '').toUpperCase() === 'NONE') return 'None';
+  const arm = String(pd.bowler_hand || 'RH').toUpperCase() === 'LH' ? 'Left Arm' : 'Right Arm';
+  const typeMap = {
+    MEDIUM: 'Medium',
+    FAST: 'Fast',
+    OFF_SPIN: 'Off Break',
+    LEG_SPINNER: 'Leg Spin',
+    ORTHODOX: 'Orthodox',
+    CHINAMAN: 'Chinaman'
+  };
+  const bt = typeMap[String(pd.bowler_type || '').toUpperCase()] || String(pd.bowler_type || '').replace(/_/g, ' ').trim();
+  return bt ? `${arm} ${bt}` : arm;
+}
 
 class AdminDashboardController {
   /**
@@ -502,6 +544,12 @@ class AdminDashboardController {
       const cleanPlainPassword = (password !== undefined && String(password).trim().length >= 6) ? String(password).trim() : null;
       const passwordHashUpdate = cleanPlainPassword;
 
+      const userFilter = buildIdFilter(id);
+      const existingUser = await db.models.User.findOne(userFilter).lean();
+      if (!existingUser) {
+        return res.status(404).json({ success: false, message: 'User not found.' });
+      }
+
       const updateFields = {
         ...(name !== undefined && { name: String(name).trim() }),
         ...(cleanEmail !== undefined && { email: cleanEmail }),
@@ -515,41 +563,75 @@ class AdminDashboardController {
         updated_at: new Date()
       };
 
-      if (photo !== undefined) {
-        updateFields['player_details.photo'] = photo || null;
-        updateFields['player_details.image_path'] = photo || null;
-      }
+      const hasExistingPlayerDetails =
+        existingUser.player_details &&
+        typeof existingUser.player_details === 'object' &&
+        !Array.isArray(existingUser.player_details);
 
-      if (player_details && typeof player_details === 'object') {
-        for (const [k, v] of Object.entries(player_details)) {
-          if (v !== undefined) {
-            updateFields[`player_details.${k}`] = v;
-          }
-        }
+      const enrichedPlayerDetails = player_details && typeof player_details === 'object'
+        ? { ...player_details }
+        : null;
+
+      if (enrichedPlayerDetails) {
+        const derivedBat = deriveBattingStyle(enrichedPlayerDetails);
+        const derivedBowl = deriveBowlingStyle(enrichedPlayerDetails);
+        if (derivedBat && !enrichedPlayerDetails.batting_style) enrichedPlayerDetails.batting_style = derivedBat;
+        if (derivedBowl && !enrichedPlayerDetails.bowling_style) enrichedPlayerDetails.bowling_style = derivedBowl;
         if (cleanMobile !== undefined) {
-          updateFields['player_details.phone'] = cleanMobile;
-          updateFields['player_details.mobile'] = cleanMobile;
+          enrichedPlayerDetails.phone = cleanMobile;
+          enrichedPlayerDetails.mobile = cleanMobile;
         }
         if (cleanAadhaar !== undefined) {
-          updateFields['player_details.aadhaar'] = cleanAadhaar;
-          updateFields['player_details.aadhaar_number'] = cleanAadhaar;
+          enrichedPlayerDetails.aadhaar = cleanAadhaar;
+          enrichedPlayerDetails.aadhaar_number = cleanAadhaar;
+        }
+      }
+
+      if (!hasExistingPlayerDetails && (enrichedPlayerDetails || photo !== undefined)) {
+        updateFields.player_details = {
+          ...(enrichedPlayerDetails || {}),
+          ...(photo !== undefined ? { photo: photo || null, image_path: photo || null } : {})
+        };
+      } else {
+        if (photo !== undefined) {
+          updateFields['player_details.photo'] = photo || null;
+          updateFields['player_details.image_path'] = photo || null;
+        }
+        if (enrichedPlayerDetails) {
+          for (const [k, v] of Object.entries(enrichedPlayerDetails)) {
+            if (v !== undefined) {
+              updateFields[`player_details.${k}`] = v;
+            }
+          }
         }
       }
 
       if (scorer_details && typeof scorer_details === 'object') {
-        for (const [k, v] of Object.entries(scorer_details)) {
-          if (v !== undefined) updateFields[`scorer_details.${k}`] = v;
+        const hasExistingScorerDetails =
+          existingUser.scorer_details && typeof existingUser.scorer_details === 'object';
+        if (!hasExistingScorerDetails) {
+          updateFields.scorer_details = { ...scorer_details };
+        } else {
+          for (const [k, v] of Object.entries(scorer_details)) {
+            if (v !== undefined) updateFields[`scorer_details.${k}`] = v;
+          }
         }
       }
 
       if (umpire_details && typeof umpire_details === 'object') {
-        for (const [k, v] of Object.entries(umpire_details)) {
-          if (v !== undefined) updateFields[`umpire_details.${k}`] = v;
+        const hasExistingUmpireDetails =
+          existingUser.umpire_details && typeof existingUser.umpire_details === 'object';
+        if (!hasExistingUmpireDetails) {
+          updateFields.umpire_details = { ...umpire_details };
+        } else {
+          for (const [k, v] of Object.entries(umpire_details)) {
+            if (v !== undefined) updateFields[`umpire_details.${k}`] = v;
+          }
         }
       }
 
       const updated = await db.models.User.findOneAndUpdate(
-        { id },
+        { _id: existingUser._id },
         { $set: updateFields },
         { returnDocument: 'after' }
       ).lean();
@@ -559,19 +641,56 @@ class AdminDashboardController {
       }
 
       if (String(updated.role || '').toUpperCase() === 'PLAYER') {
-        await db.models.Player.updateMany(
-          { $or: [{ id }, ...(cleanEmail ? [{ email: cleanEmail }] : [])] },
-          {
-            $set: {
-              ...(name !== undefined && { name: String(name).trim() }),
-              ...(cleanEmail !== undefined && { email: cleanEmail }),
-              ...(cleanMobile !== undefined && { phone: cleanMobile, mobile: cleanMobile }),
-              ...(cleanAadhaar !== undefined && { aadhaar: cleanAadhaar }),
-              ...(player_details?.batting_style && { batting_style: player_details.batting_style }),
-              ...(player_details?.bowling_style && { bowling_style: player_details.bowling_style })
+        const playerMatchOr = [
+          { id: updated.id },
+          ...(cleanEmail ? [{ email: cleanEmail }] : []),
+          ...(existingUser.email && existingUser.email !== cleanEmail ? [{ email: existingUser.email }] : [])
+        ];
+        const mergedPd = updated.player_details || enrichedPlayerDetails || {};
+        const syncedBatting = deriveBattingStyle(mergedPd);
+        const syncedBowling = deriveBowlingStyle(mergedPd);
+        const syncedRoleEnum = mergedPd.role || mergedPd.playing_role
+          ? normalizePlayerRoleEnum(mergedPd.role || mergedPd.playing_role, Boolean(mergedPd.is_wicket_keeper))
+          : undefined;
+
+        await Promise.all([
+          db.models.Player.updateMany(
+            { $or: playerMatchOr },
+            {
+              $set: {
+                ...(name !== undefined && { name: String(name).trim() }),
+                ...(cleanEmail !== undefined && { email: cleanEmail }),
+                ...(cleanMobile !== undefined && { phone: cleanMobile, mobile: cleanMobile }),
+                ...(cleanAadhaar !== undefined && { aadhaar: cleanAadhaar }),
+                ...(photo !== undefined && { photo: photo || null, image_path: photo || null }),
+                ...(status !== undefined && { status: String(status).toUpperCase() }),
+                ...(syncedRoleEnum && { role: syncedRoleEnum }),
+                ...(mergedPd.is_wicket_keeper !== undefined && { is_wicket_keeper: Boolean(mergedPd.is_wicket_keeper) }),
+                ...(syncedBatting && { batting_style: syncedBatting }),
+                ...(syncedBowling && { bowling_style: syncedBowling }),
+                updated_at: new Date()
+              }
             }
-          }
-        ).catch(() => {});
+          ).catch(() => {}),
+          db.models.TeamPlayer.updateMany(
+            {
+              $or: [
+                { player_id: updated.id },
+                ...(cleanEmail ? [{ player_email: cleanEmail }] : []),
+                ...(existingUser.email && existingUser.email !== cleanEmail ? [{ player_email: existingUser.email }] : [])
+              ]
+            },
+            {
+              $set: {
+                ...(name !== undefined && { player_name: String(name).trim() }),
+                ...(cleanEmail !== undefined && { player_email: cleanEmail }),
+                ...(photo !== undefined && { photo: photo || null, image_path: photo || null }),
+                ...(syncedRoleEnum && { player_role: syncedRoleEnum }),
+                updated_at: new Date()
+              }
+            }
+          ).catch(() => {})
+        ]);
       }
 
       return res.status(200).json({ success: true, message: 'User updated successfully.', user: updated });
@@ -704,17 +823,25 @@ class AdminDashboardController {
    */
   async createPlayer(req, res) {
     try {
+      await db.initDb();
       const { name, teamId, role, jerseyNumber, battingStyle, bowlingStyle } = req.body;
       if (!name) return res.status(400).json({ success: false, message: 'Player name is required.' });
 
       const newId = 'P-' + Date.now();
-      await db.query(
-        `INSERT INTO players (id, team_id, name, jersey_number, role, batting_style, bowling_style, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW())`,
-        [newId, teamId || null, name, jerseyNumber || null, role || 'BATTER', battingStyle || 'RIGHT_HAND', bowlingStyle || 'NONE']
-      );
+      const player = await db.models.Player.create({
+        id: newId,
+        team_id: teamId || 'POOL',
+        name: String(name).trim(),
+        jersey_number: jerseyNumber ? Number(jerseyNumber) : 0,
+        role: normalizePlayerRoleEnum(role),
+        batting_style: battingStyle || 'Right Hand Bat',
+        bowling_style: bowlingStyle || 'None',
+        status: 'ACTIVE',
+        created_at: new Date(),
+        updated_at: new Date()
+      });
 
-      return res.status(201).json({ success: true, message: 'Player added successfully.' });
+      return res.status(201).json({ success: true, message: 'Player added successfully.', player });
     } catch (err) {
       return res.status(500).json({ success: false, message: err.message });
     }
@@ -729,13 +856,64 @@ class AdminDashboardController {
       if (req.body.associationPlayerId !== undefined || req.body.association_player_id !== undefined) {
         return res.status(403).json({ success: false, message: 'Association Player ID is permanent and cannot be modified.' });
       }
+      await db.initDb();
       const { name, teamId, role, jerseyNumber, battingStyle, bowlingStyle, status } = req.body;
-      await db.query(
-        `UPDATE players SET name = ?, team_id = ?, role = ?, jersey_number = ?, batting_style = ?, bowling_style = ?, status = ?, updated_at = NOW()
-         WHERE id = ?`,
-        [name, teamId, role, jerseyNumber, battingStyle, bowlingStyle, status, id]
-      );
-      return res.status(200).json({ success: true, message: 'Player updated successfully.' });
+      const filter = buildIdFilter(id);
+
+      const playerUpdate = {
+        ...(name !== undefined && { name: String(name).trim() }),
+        ...(teamId !== undefined && { team_id: teamId }),
+        ...(role !== undefined && { role: normalizePlayerRoleEnum(role) }),
+        ...(jerseyNumber !== undefined && { jersey_number: jerseyNumber ? Number(jerseyNumber) : 0 }),
+        ...(battingStyle !== undefined && { batting_style: battingStyle }),
+        ...(bowlingStyle !== undefined && { bowling_style: bowlingStyle }),
+        ...(status !== undefined && { status: String(status).toUpperCase() }),
+        updated_at: new Date()
+      };
+
+      const updatedPlayer = await db.models.Player.findOneAndUpdate(
+        filter,
+        { $set: playerUpdate },
+        { returnDocument: 'after' }
+      ).lean();
+
+      if (updatedPlayer) {
+        const userMatch = [{ id: updatedPlayer.id }, ...(updatedPlayer.email ? [{ email: updatedPlayer.email }] : [])];
+        await db.models.User.updateMany(
+          { $or: userMatch },
+          {
+            $set: {
+              ...(name !== undefined && { name: String(name).trim() }),
+              ...(status !== undefined && { status: String(status).toUpperCase() }),
+              ...(teamId !== undefined && { 'player_details.team_id': teamId }),
+              ...(role !== undefined && { 'player_details.role': role, 'player_details.playing_role': role }),
+              ...(battingStyle !== undefined && { 'player_details.batting_style': battingStyle }),
+              ...(bowlingStyle !== undefined && { 'player_details.bowling_style': bowlingStyle }),
+              updated_at: new Date()
+            }
+          }
+        ).catch(() => {});
+        return res.status(200).json({ success: true, message: 'Player updated successfully.', player: updatedPlayer });
+      }
+
+      const teamPlayerUpdate = {
+        ...(name !== undefined && { player_name: String(name).trim() }),
+        ...(teamId !== undefined && { team_id: teamId }),
+        ...(role !== undefined && { player_role: normalizePlayerRoleEnum(role) }),
+        updated_at: new Date()
+      };
+
+      const updatedTeamPlayer = await db.models.TeamPlayer.findOneAndUpdate(
+        filter,
+        { $set: teamPlayerUpdate },
+        { returnDocument: 'after' }
+      ).lean();
+
+      if (updatedTeamPlayer) {
+        return res.status(200).json({ success: true, message: 'Player updated successfully.', player: updatedTeamPlayer });
+      }
+
+      return res.status(404).json({ success: false, message: 'Player not found.' });
     } catch (err) {
       return res.status(500).json({ success: false, message: err.message });
     }

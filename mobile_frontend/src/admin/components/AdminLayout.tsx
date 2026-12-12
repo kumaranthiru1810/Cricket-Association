@@ -7,6 +7,7 @@ import React, { useState, createContext, useContext } from 'react';
 import { View, Text, StyleSheet, Dimensions, Platform, useWindowDimensions } from 'react-native';
 import AdminSidebar, { AdminRouteKey } from './AdminSidebar';
 import AdminTopbar from './AdminTopbar';
+import { showSuccess, showError, showInfo, showWarning } from '../../utils/sweetalert';
 
 interface ToastOptions {
   type: 'success' | 'error' | 'info' | 'warning';
@@ -22,7 +23,12 @@ interface AdminLayoutContextType {
 }
 
 const AdminLayoutContext = createContext<AdminLayoutContextType>({
-  showToast: () => {},
+  showToast: (message: string, type: 'success' | 'error' | 'info' | 'warning' = 'success') => {
+    if (type === 'error') showError(message);
+    else if (type === 'warning') showWarning(message);
+    else if (type === 'info') showInfo(message);
+    else showSuccess(message);
+  },
   pendingApprovalsCount: 0,
   setPendingApprovalsCount: () => {},
   liveMatchesCount: 0,
