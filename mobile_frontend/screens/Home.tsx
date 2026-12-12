@@ -6,7 +6,7 @@
  * sections, cards, tables, and interactivity of bundled.html WITHOUT any <iframe> or WebView.
  */
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   View,
@@ -26,7 +26,7 @@ import {
   ViewStyle,
   DimensionValue,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
   preventInvalidNameKey,
@@ -48,7 +48,7 @@ import {
   bsAlert,
 } from '../src/styles/bootstrapTheme';
 import UmpireSignalOverlay, { UmpireSignalEvent, UmpireSignalsGalleryModal } from '../src/components/common/UmpireSignalOverlay';
-import Header from '../src/layouts/Header';
+import Header, { consumePendingHomeScrollSection } from '../src/layouts/Header';
 import BroadcastLiveBallAction from '../src/components/common/BroadcastLiveBallAction';
 import { VPLEventBanner, VPLSoundControls } from '../src/components/common/VPLEventBanner';
 import { mapBallToEvents, normalizeExtraType, normalizeDismissal } from '../src/utils/vplEventMapper';
@@ -505,60 +505,37 @@ export default function HomeScreen() {
           (mainScrollRef.current as any)?._nativeRef ||
           null;
 
-        const isScrollableEl = (node: HTMLElement | null): node is HTMLElement => {
-          if (!node || node === document.body || node === document.documentElement) return false;
-          const computed = window.getComputedStyle(node);
-          const overflowY = computed.overflowY;
-          return (
-            (overflowY === 'auto' || overflowY === 'scroll') &&
-            node.scrollHeight > node.clientHeight + 2
-          );
-        };
-
-        // Prefer the scrollable ancestor that is actually scrolled (scrollTop > 0), or refScrollNode if window isn't scrolled
-        let scrollNode: HTMLElement | null = null;
-        if (el) {
-          let curr: HTMLElement | null = el.parentElement;
-          let firstScrollable: HTMLElement | null = null;
-          while (curr && curr !== document.body && curr !== document.documentElement) {
-            if (isScrollableEl(curr)) {
-              if (!firstScrollable) firstScrollable = curr;
-              if (curr.scrollTop > 0) {
-                scrollNode = curr;
-                break;
-              }
-            }
-            curr = curr.parentElement;
-          }
-          if (!scrollNode && window.scrollY === 0) {
-            if (isScrollableEl(refScrollNode)) {
-              scrollNode = refScrollNode;
-            } else if (firstScrollable) {
-              scrollNode = firstScrollable;
-            }
-          }
-        }
-
-        if (el && scrollNode && typeof scrollNode.getBoundingClientRect === 'function') {
-          const scrollRect = scrollNode.getBoundingClientRect();
+        if (
+          el &&
+          refScrollNode &&
+          typeof refScrollNode.getBoundingClientRect === 'function' &&
+          refScrollNode.scrollHeight > refScrollNode.clientHeight + 2
+        ) {
+          const scrollRect = refScrollNode.getBoundingClientRect();
           const elRect = el.getBoundingClientRect();
-          const computedTargetY = Math.max(0, scrollNode.scrollTop + (elRect.top - scrollRect.top) - 12);
+          const computedTargetY = Math.max(0, refScrollNode.scrollTop + (elRect.top - scrollRect.top) - 12);
           try {
-            scrollNode.scrollTo({ top: computedTargetY, behavior: 'smooth' });
+            refScrollNode.scrollTo({ top: computedTargetY, behavior: 'smooth' });
           } catch (_e2) {
-            scrollNode.scrollTop = computedTargetY;
+            refScrollNode.scrollTop = computedTargetY;
           }
+          try {
+            mainScrollRef.current?.scrollTo?.({ y: computedTargetY, animated: true });
+          } catch (_e3) {}
           return;
         }
 
         if (el) {
           try {
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const elTop = el.getBoundingClientRect().top + window.scrollY;
+            window.scrollTo({ top: Math.max(0, elTop - 76), behavior: 'smooth' });
+            if (window.scrollY === 0 && typeof recordedY === 'number' && recordedY > 0) {
+              mainScrollRef.current?.scrollTo?.({ y: Math.max(0, recordedY - 12), animated: true });
+            }
             return;
           } catch (_err) {
             try {
-              const elTop = el.getBoundingClientRect().top + window.scrollY;
-              window.scrollTo({ top: Math.max(0, elTop - 12), behavior: 'smooth' });
+              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
               return;
             } catch (_err2) {}
           }
@@ -569,7 +546,7 @@ export default function HomeScreen() {
             mainScrollRef.current?.scrollTo({ y: Math.max(0, recordedY - 12), animated: true });
           } catch (_e3) {}
         }
-      }, 60);
+      }, 120);
       return;
     }
 
@@ -582,8 +559,37 @@ export default function HomeScreen() {
     }
   };
 
-  // State: Mobile Nav Menu
+  // State: Mobile Nav Menu & Active Nav
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [activeNav, setActiveNav] = useState<string>('home');
+
+  useFocusEffect(
+    useCallback(() => {
+      const pending = consumePendingHomeScrollSection();
+      if (!pending) return;
+      setActiveNav(pending);
+      const t = setTimeout(() => {
+        if (pending === 'home') {
+          if (Platform.OS === 'web' && typeof document !== 'undefined') {
+            try {
+              const scrollNode =
+                (mainScrollRef.current as any)?.getScrollableNode?.() ||
+                (mainScrollRef.current as any)?._nativeRef ||
+                document.querySelector('div[class*="r-overflowY"]');
+              if (scrollNode && typeof scrollNode.scrollTo === 'function') {
+                scrollNode.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (_e) {}
+          }
+          mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+        } else {
+          scrollToSection(pending);
+        }
+      }, 150);
+      return () => clearTimeout(t);
+    }, [])
+  );
 
   // State: Match Centre Filter & Pagination
   const [matchFilter, setMatchFilter] = useState<'all' | 'results'>('all');
@@ -1275,6 +1281,8 @@ export default function HomeScreen() {
         isMobile={isMobile}
         mobileNavOpen={mobileNavOpen}
         setMobileNavOpen={setMobileNavOpen}
+        activeNav={activeNav}
+        onSelectNav={setActiveNav}
       />
 
       {/* ─── LIVE / HIGHLIGHTS TICKER BAR (DIRECTLY BELOW NAVBAR) ────────────────────── */}

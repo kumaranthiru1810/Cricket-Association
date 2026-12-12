@@ -34,6 +34,36 @@ import { MOTION_EASING_CSS, useReducedMotion } from '../utils/motion';
 
 const IMG_LOGO = require('../../assets/logo_transparent.png');
 
+let pendingHomeScrollSection: string | null = null;
+
+export function setPendingHomeScrollSection(secName: string | null): void {
+  pendingHomeScrollSection = secName;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      if (secName) {
+        window.sessionStorage.setItem('cfvd_pending_scroll_section', secName);
+      } else {
+        window.sessionStorage.removeItem('cfvd_pending_scroll_section');
+      }
+    } catch (_e) {}
+  }
+}
+
+export function consumePendingHomeScrollSection(): string | null {
+  let target = pendingHomeScrollSection;
+  pendingHomeScrollSection = null;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    try {
+      const stored = window.sessionStorage.getItem('cfvd_pending_scroll_section');
+      if (stored) {
+        if (!target) target = stored;
+        window.sessionStorage.removeItem('cfvd_pending_scroll_section');
+      }
+    } catch (_e) {}
+  }
+  return target;
+}
+
 export interface HeaderProps {
   sessionUser?: any;
   onLogout?: () => void;
@@ -218,39 +248,20 @@ export const Header: React.FC<HeaderProps> = ({
       propOnScrollToTop();
       return;
     }
+    setPendingHomeScrollSection('home');
     navigate('Home');
   };
 
   const handleScrollToSection = (secName: string) => {
     setMegaMenuOpen(false);
+    setCfvdDropdownOpen(false);
     setIsNavOpen(false);
     if (propScrollToSection) {
       propScrollToSection(secName);
       return;
     }
+    setPendingHomeScrollSection(secName);
     navigate('Home');
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      setTimeout(() => {
-        const idMap: Record<string, string> = {
-          matchCentre: 'cfvd-section-match-centre',
-          pointsTable: 'cfvd-section-points-table',
-          standings: 'cfvd-section-points-table',
-          tournaments: 'cfvd-section-points-table',
-          stats: 'cfvd-section-stats',
-          playerRatings: 'cfvd-section-stats',
-          players: 'cfvd-section-players',
-          about: 'cfvd-section-about',
-          academy: 'cfvd-section-about',
-          committee: 'cfvd-section-about',
-          grounds: 'cfvd-section-about',
-          news: 'cfvd-section-news',
-          contact: 'cfvd-section-contact',
-        };
-        const targetId = idMap[secName] || secName;
-        const el = document.getElementById(targetId);
-        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 300);
-    }
   };
 
   const handleLogout = async () => {
@@ -730,13 +741,52 @@ export const Header: React.FC<HeaderProps> = ({
       {isMobile && isNavOpen && (
         <View style={styles.mobileDrawer}>
           <View style={styles.mobileDrawerGrid}>
+            {primaryNavLinks.map((item) => {
+              const isActive = activeNav === item.id;
+              return (
+                <TouchableOpacity
+                  key={item.id}
+                  onPress={item.onPress}
+                  style={[
+                    styles.mobileNavLink,
+                    isActive && { backgroundColor: PORTAL_COLORS.yellowSoft, borderBottomColor: 'transparent' },
+                  ]}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.mobileNavLinkText,
+                      isActive && { color: PORTAL_COLORS.yellowDarkText, fontWeight: '700' },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+
             <TouchableOpacity
               onPress={() => setMobileCfvdOpen((prev) => !prev)}
-              style={[styles.mobileNavLink, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+              style={[
+                styles.mobileNavLink,
+                { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+                activeNav === 'cfvd' && { backgroundColor: PORTAL_COLORS.yellowSoft, borderBottomColor: 'transparent' },
+              ]}
               activeOpacity={0.75}
             >
-              <Text style={styles.mobileNavLinkText}>CFVD</Text>
-              <Ionicons name={mobileCfvdOpen ? 'chevron-up' : 'chevron-down'} size={15} color={PORTAL_COLORS.ink} />
+              <Text
+                style={[
+                  styles.mobileNavLinkText,
+                  activeNav === 'cfvd' && { color: PORTAL_COLORS.yellowDarkText, fontWeight: '700' },
+                ]}
+              >
+                CFVD
+              </Text>
+              <Ionicons
+                name={mobileCfvdOpen ? 'chevron-up' : 'chevron-down'}
+                size={15}
+                color={activeNav === 'cfvd' ? PORTAL_COLORS.yellowDarkText : PORTAL_COLORS.ink}
+              />
             </TouchableOpacity>
             {mobileCfvdOpen && (
               <View style={{ paddingLeft: 12, gap: 4 }}>
@@ -763,24 +813,6 @@ export const Header: React.FC<HeaderProps> = ({
                 })}
               </View>
             )}
-            <TouchableOpacity
-              onPress={() => handleOpenCfvdPage('/cfvd/infrastructure')}
-              style={styles.mobileNavLink}
-            >
-              <Text style={styles.mobileNavLinkText}>Grounds &amp; Facilities</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => handleOpenCfvdPage('/cfvd/about')}
-              style={styles.mobileNavLink}
-            >
-              <Text style={styles.mobileNavLinkText}>Academy &amp; Colleges</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => handleOpenCfvdPage('/cfvd/office-bearers')}
-              style={styles.mobileNavLink}
-            >
-              <Text style={styles.mobileNavLinkText}>Committee</Text>
-            </TouchableOpacity>
             {user ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
                 <TouchableOpacity
