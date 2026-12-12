@@ -240,7 +240,9 @@ export const Header: React.FC<HeaderProps> = ({
           playerRatings: 'cfvd-section-stats',
           players: 'cfvd-section-players',
           about: 'cfvd-section-about',
-          grounds: 'cfvd-section-grounds',
+          academy: 'cfvd-section-about',
+          committee: 'cfvd-section-about',
+          grounds: 'cfvd-section-about',
           news: 'cfvd-section-news',
           contact: 'cfvd-section-contact',
         };

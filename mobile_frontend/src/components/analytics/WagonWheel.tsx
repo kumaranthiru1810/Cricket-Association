@@ -42,6 +42,7 @@ export interface ShotDelivery {
 
 export interface BatterProfile {
   id: string;
+  playerId?: string;
   name: string;
   runs: number;
   balls: number;
@@ -178,7 +179,7 @@ export default function WagonWheel({
         dismissal: 'All Batters Combined'
       } as BatterProfile;
     }
-    return batters.find(b => b.id === activeBatterId) || batters[0];
+    return batters.find(b => b.id === activeBatterId || b.playerId === activeBatterId) || batters[0];
   }, [batters, activeBatterId, deliveries]);
 
   // Filter deliveries belonging to this batter or entire team
@@ -190,13 +191,37 @@ export default function WagonWheel({
       return [];
     }
     if (!currentBatter) return [];
-    const id = currentBatter.id ? String(currentBatter.id) : '';
+    const candidateIds = [
+      currentBatter.playerId,
+      (currentBatter as any).player_id,
+      currentBatter.id
+    ]
+      .filter(Boolean)
+      .map(v => String(v).trim());
+    const batterNameNorm = String(currentBatter.name || '').trim().toLowerCase();
 
     const matched = (deliveries || []).filter(d => {
       if (!d) return false;
-      const sId = String(d.strikerId || (d as any).striker_id || '').trim();
-      if (!sId || !id) return false;
-      return sId === id;
+      const sId = String(
+        d.strikerId ||
+        (d as any).striker_id ||
+        (d as any).batterId ||
+        (d as any).batter_id ||
+        ''
+      ).trim();
+      if (sId && candidateIds.includes(sId)) return true;
+
+      const sNameNorm = String(
+        (d as any).strikerName ||
+        (d as any).striker_name ||
+        (d as any).batterName ||
+        (d as any).batter_name ||
+        ''
+      ).trim().toLowerCase();
+      if (batterNameNorm && batterNameNorm !== 'batter' && sNameNorm && sNameNorm === batterNameNorm) {
+        return true;
+      }
+      return false;
     }).map(d => resolveDeliveryAngleAndDist(d));
 
     return matched;
@@ -217,7 +242,7 @@ export default function WagonWheel({
 
     // Only compute sector distributions for boundaries (4s & 6s) matching the Wagon Wheel & Legend
     const validShots = batterDeliveries.filter(d => {
-      const runs = Number(d.runsBatter) || 0;
+      const runs = Number(d.runsBatter ?? (d as any).runs_batter ?? (d as any).runs ?? 0) || 0;
       return runs === 4 || runs === 6;
     });
 
@@ -287,7 +312,7 @@ export default function WagonWheel({
   // Filtered deliveries based on user selection (Boundaries: All Shots = 4s & 6s, or 4s, or 6s)
   const displayedDeliveries = useMemo(() => {
     return batterDeliveries.filter(d => {
-      const runs = Number(d.runsBatter) || 0;
+      const runs = Number(d.runsBatter ?? (d as any).runs_batter ?? (d as any).runs ?? 0) || 0;
       const isBoundary = runs === 4 || runs === 6;
       if (!isBoundary) {
         return false;
