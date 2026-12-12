@@ -47,7 +47,7 @@ function validateBody(schema) {
 
 // 1. Delivery Recording & Editing Schema
 const deliverySchema = z.object({
-  runsBatter: z.coerce.number().min(0).max(20).optional().default(0),
+  runsBatter: z.coerce.number().min(0).max(7).optional().default(0),
   runsExtras: z.coerce.number().min(0).max(20).optional().default(0),
   runs: z.coerce.number().min(0).max(7).optional(),
   extraType: z.enum(['NONE', 'WIDE', 'NO_BALL', 'BYE', 'LEG_BYE', 'PENALTY']).optional().default('NONE'),

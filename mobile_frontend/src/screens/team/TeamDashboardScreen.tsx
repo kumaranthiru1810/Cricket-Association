@@ -315,9 +315,16 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
     return 'Batsman';
   };
 
+  const resolvePlayerBattingLabel = (p: any): string => {
+    const bh = String(p?.player_details?.batter_hand || p?.batterHand || p?.batter_hand || '').trim().toUpperCase();
+    if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+    if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+    return String(p?.battingStyle || p?.batting || p?.batting_style || '').trim();
+  };
+
   const applyVerifiedPlayerToForm = (p: any) => {
     const mappedRole = normalizeLookupRole(p.role);
-    const batting = p.batting_style || 'Right-Handed Batsman';
+    const batting = resolvePlayerBattingLabel(p) || 'Right-Handed Batsman';
     const bowling = p.bowling_style || 'None';
     let arm = p.bowling_arm || 'Right-arm';
     let cat = p.bowling_category || 'Medium Pacer';
@@ -934,15 +941,19 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   const handleSaveProfile = async () => {
     setProfileFeedback(null);
 
-    const cleanInchargeName = editCoachName.trim();
+    const cleanInchargeName = editCoachName.replace(/\s+/g, ' ').trim();
     if (!cleanInchargeName || cleanInchargeName.length < 2) {
       setProfileFeedback({ message: 'Please enter a valid Team Incharge Name (at least 2 characters).', type: 'error' });
       return;
     }
+    if (!/^[A-Za-z][A-Za-z.\s'-]*$/.test(cleanInchargeName)) {
+      setProfileFeedback({ message: 'Team Incharge Name can only contain letters, spaces, dots (.), and hyphens (-).', type: 'error' });
+      return;
+    }
 
     const cleanPhone = editCoachPhone.replace(/\D/g, '');
-    if (!/^\d{10}$/.test(cleanPhone)) {
-      setProfileFeedback({ message: 'Please enter a valid 10-digit mobile number (numbers only).', type: 'error' });
+    if (!/^[6-9]\d{9}$/.test(cleanPhone) || /^(\d)\1{9}$/.test(cleanPhone)) {
+      setProfileFeedback({ message: 'Please enter a valid 10-digit Indian mobile number starting with 6-9.', type: 'error' });
       return;
     }
 
@@ -1272,7 +1283,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
   const openEditPlayerModal = (player: any) => {
     setEditingPlayer(player);
     const r = player.role || 'Batsman';
-    const batting = player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman';
+    const batting = resolvePlayerBattingLabel(player) || 'Right-Handed Batsman';
     const bowling = player.bowlingStyle || player.bowling || player.bowling_style || 'None';
 
     let arm = 'Right-arm';
@@ -2053,10 +2064,13 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
               <MenuIcon size={20} color="#f59e0b" />
             </TouchableOpacity>
           )}
-          <Image source={IMG_LOGO} style={[styles.brandLogo, !isDesktop && { width: 34, height: 34 }]} resizeMode="contain" />
-          <View style={{ marginLeft: !isDesktop ? 8 : 10, flexShrink: 1 }}>
-            <Text style={[styles.brandTitleMain, !isDesktop && { fontSize: 13 }]} numberOfLines={1}>
-              {!isDesktop ? 'CRICKET ASSOC.' : 'CRICKET ASSOCIATION'}
+          <Image source={IMG_LOGO} style={[styles.brandLogo, !isDesktop && { width: 32, height: 32 }]} resizeMode="contain" />
+          <View style={{ marginLeft: !isDesktop ? 8 : 10, flex: 1, minWidth: 0 }}>
+            <Text
+              style={[styles.brandTitleMain, !isDesktop && { fontSize: 11, lineHeight: 14 }]}
+              numberOfLines={isDesktop ? 1 : undefined}
+            >
+              CRICKET FEDERATION OF VIRUDHUNAGAR
             </Text>
             <Text style={[styles.brandTitleSub, !isDesktop && { fontSize: 9.5 }]} numberOfLines={1}>
               {!isDesktop ? `Team • ${teamName}` : `Official Team Portal • ${teamName}`}
@@ -2222,7 +2236,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                   </View>
                 )}
 
-                {/* Global Page Header Banner */}
+                {/* Global Page Header Banner (hidden on squad tab since Official Squad & Players has its own header) */}
+                {activeTab !== 'squad' && (
                 <View style={[styles.pageHeaderBanner, !isDesktop && { paddingHorizontal: 14, paddingVertical: 10, gap: 8 }]}>
                   <View style={{ flex: 1, minWidth: !isDesktop ? 160 : 200 }}>
                     <Text style={[styles.pageHeaderTitle, !isDesktop && { fontSize: 15 }]}>{getPageTitle(activeTab)}</Text>
@@ -2258,6 +2273,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                     </View>
                   </View>
                 </View>
+                )}
 
                 {errorMessage && (
                   <View style={styles.errorBannerBox}>
@@ -2356,7 +2372,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           <PlayersIcon size={20} color="#2563eb" />
                         </View>
                         <View style={styles.kpiInfo}>
-                          <Text style={styles.kpiVal}>{squad.length || 15}</Text>
+                          <Text style={styles.kpiVal}>{squad.length}</Text>
                           <Text style={styles.kpiLabel}>Squad Players</Text>
                         </View>
                       </TouchableOpacity>
@@ -2402,7 +2418,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                           <TournamentsIcon size={20} color="#d97706" />
                         </View>
                         <View style={styles.kpiInfo}>
-                          <Text style={styles.kpiVal}>{myRegistrations.length || 1}</Text>
+                          <Text style={styles.kpiVal}>{myRegistrations.length}</Text>
                           <Text style={styles.kpiLabel}>Tournaments Applied</Text>
                         </View>
                       </TouchableOpacity>
@@ -2476,10 +2492,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                         <Text style={styles.actionBtnIcon}>👥</Text>
                         <Text style={styles.actionBtnText}>View Squad</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.actionBtn} onPress={() => setActiveTab('allocation')}>
-                        <Text style={styles.actionBtnIcon}>📋</Text>
-                        <Text style={styles.actionBtnText}>Allocation</Text>
-                      </TouchableOpacity>
                       <TouchableOpacity style={styles.actionBtn} onPress={() => setActiveTab('schedule')}>
                         <Text style={styles.actionBtnIcon}>📅</Text>
                         <Text style={styles.actionBtnText}>Schedule</Text>
@@ -2535,9 +2547,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                     <View style={styles.card}>
                       <View style={styles.cardHeader}>
                         <Text style={styles.cardTitle}>Official Team Registration Details</Text>
-                        <View style={styles.verifiedTag}>
-                          <Text style={styles.verifiedTagText}>✓ BCCI / TNCA Approved</Text>
-                        </View>
                       </View>
 
                       <View style={styles.detailRow}>
@@ -2559,33 +2568,6 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                       <View style={styles.detailRow}>
                         <Text style={styles.detailLabel}>Verification Status:</Text>
                         <Text style={[styles.detailValueBold, { color: '#10b981' }]}>ACTIVE & VERIFIED</Text>
-                      </View>
-                    </View>
-
-                    {/* Home Stadium & Facilities */}
-                    <View style={styles.card}>
-                      <View style={styles.cardHeader}>
-                        <Text style={styles.cardTitle}>Home Ground & Training Facilities</Text>
-                        <TouchableOpacity style={styles.editBtnSmall} onPress={() => setIsEditProfileVisible(true)}>
-                          <Text style={styles.editBtnSmallText}>Edit Details ✏️</Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Home Stadium / Ground:</Text>
-                        <Text style={styles.detailValueBold}>{homeGround}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Taluk / District Jurisdiction:</Text>
-                        <Text style={styles.detailValue}>{profile?.taluk || 'Virudhunagar'}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Captain:</Text>
-                        <Text style={[styles.detailValueBold, { color: '#f59e0b' }]}>{captain}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Vice-Captain:</Text>
-                        <Text style={styles.detailValueBold}>{viceCaptain}</Text>
                       </View>
                     </View>
 
@@ -2787,7 +2769,7 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                         const rawPhotoUri = resolvePhotoUrl(player.photo || player.image || player.image_path);
                                         const photoUri = rawPhotoUri && !failedSquadImages[imgKey] ? rawPhotoUri : null;
                                         const roleLabel = player.role ? String(player.role).replace(/_/g, ' ') : 'Batter';
-                                        const batLabel = player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman';
+                                        const batLabel = resolvePlayerBattingLabel(player);
                                         const bowlLabel = player.bowlingStyle || player.bowling || player.bowling_style;
                                         const jerseyVal = player.jersey || player.jerseyNumber || player.jersey_number || (idx + 1);
                                         const statusLabel = player.status || 'Verified';
@@ -2979,7 +2961,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                   ) : null}
                                 </View>
                                 <Text style={styles.squadPlayerMeta} numberOfLines={1}>
-                                  #{jerseyVal} • {player.role ? String(player.role).replace(/_/g, ' ') : 'Batter'} • {player.battingStyle || player.batting || player.batting_style || 'Right-Handed Batsman'}
+                                  #{jerseyVal} • {player.role ? String(player.role).replace(/_/g, ' ') : 'Batter'}
+                                  {resolvePlayerBattingLabel(player) ? ` • ${resolvePlayerBattingLabel(player)}` : ''}
                                   {player.bowlingStyle || player.bowling || player.bowling_style ? ` • ${player.bowlingStyle || player.bowling || player.bowling_style}` : ''}
                                 </Text>
                                 {player.email ? (
@@ -3115,15 +3098,18 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                               : ((tour.max_teams || 16) - (tour.approved_teams_count || 0));
 
                             return (
-                              <View key={tour.id || tour._id} style={styles.tourCardCoach}>
-                                <View style={styles.tourCardHeader}>
-                                  <View style={{ flex: 1 }}>
+                              <View key={tour.id || tour._id} style={[styles.tourCardCoach, !isDesktop && { padding: 14 }]}>
+                                <View style={[styles.tourCardHeader, !isDesktop && { flexDirection: 'column', alignItems: 'flex-start', gap: 8 }]}>
+                                  <View style={{ flex: 1, width: '100%', minWidth: 0 }}>
                                     <Text style={styles.tourCardName}>{tour.name}</Text>
-                                    <Text style={styles.tourCardVenue}>📍 {tour.venue || 'Virudhunagar District'}</Text>
+                                    <Text style={styles.tourCardVenue} numberOfLines={!isDesktop ? 2 : 3}>
+                                      📍 {tour.venue || 'Virudhunagar District'}
+                                    </Text>
                                   </View>
 
                                   <View style={[
                                     styles.tourStatusBadge,
+                                    { alignSelf: 'flex-start' },
                                     isOpen ? styles.tourStatusBadgeOpen : styles.tourStatusBadgeClosed
                                   ]}>
                                     <Text style={[
@@ -3135,26 +3121,26 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                                   </View>
                                 </View>
 
-                                <View style={styles.tourMetaRow}>
-                                  <View style={styles.tourMetaCol}>
+                                <View style={[styles.tourMetaRow, !isDesktop && { flexWrap: 'wrap', gap: 8, padding: 10, backgroundColor: '#f8fafc', borderRadius: 10 }]}>
+                                  <View style={[styles.tourMetaCol, !isDesktop && { flex: 0, width: '48%', backgroundColor: '#ffffff', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#e2e8f0' }]}>
                                     <Text style={styles.tourMetaLabel}>FORMAT</Text>
-                                    <Text style={styles.tourMetaVal}>{tour.format || tour.tournament_type || 'T20'}</Text>
+                                    <Text style={styles.tourMetaVal} numberOfLines={1}>{tour.format || tour.tournament_type || 'T20'}</Text>
                                   </View>
-                                  <View style={styles.tourMetaCol}>
+                                  <View style={[styles.tourMetaCol, !isDesktop && { flex: 0, width: '48%', backgroundColor: '#ffffff', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#e2e8f0' }]}>
                                     <Text style={styles.tourMetaLabel}>SLOTS LEFT</Text>
-                                    <Text style={[styles.tourMetaVal, { color: slotsLeft > 0 ? '#10b981' : '#ef4444' }]}>
+                                    <Text style={[styles.tourMetaVal, { color: slotsLeft > 0 ? '#10b981' : '#ef4444' }]} numberOfLines={1}>
                                       {slotsLeft > 0 ? `${slotsLeft} Slots` : 'FULL'}
                                     </Text>
                                   </View>
-                                  <View style={styles.tourMetaCol}>
+                                  <View style={[styles.tourMetaCol, !isDesktop && { flex: 0, width: '48%', backgroundColor: '#ffffff', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#e2e8f0' }]}>
                                     <Text style={styles.tourMetaLabel}>DATES</Text>
-                                    <Text style={styles.tourMetaVal}>
+                                    <Text style={styles.tourMetaVal} numberOfLines={1}>
                                       {tour.start_date ? tour.start_date.split('T')[0] : 'Upcoming'}
                                     </Text>
                                   </View>
-                                  <View style={styles.tourMetaCol}>
+                                  <View style={[styles.tourMetaCol, !isDesktop && { flex: 0, width: '48%', backgroundColor: '#ffffff', borderRadius: 8, padding: 8, borderWidth: 1, borderColor: '#e2e8f0' }]}>
                                     <Text style={styles.tourMetaLabel}>DEADLINE</Text>
-                                    <Text style={styles.tourMetaVal}>
+                                    <Text style={styles.tourMetaVal} numberOfLines={1}>
                                       {tour.registration_end_date ? tour.registration_end_date.split('T')[0] : 'Open'}
                                     </Text>
                                   </View>
@@ -4394,24 +4380,8 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                         <Text style={styles.detailValueBold}>{coachPhone}</Text>
                       </View>
                       <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Team Certification:</Text>
-                        <Text style={styles.detailValue}>{certification}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
                         <Text style={styles.detailLabel}>Home Stadium / Ground:</Text>
                         <Text style={styles.detailValue}>{homeGround}</Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Captain:</Text>
-                        <Text style={[styles.detailValueBold, { color: captain ? '#d97706' : '#94a3b8' }]}>
-                          {captain || 'Not Assigned'}
-                        </Text>
-                      </View>
-                      <View style={styles.detailRow}>
-                        <Text style={styles.detailLabel}>Appointed Vice-Captain:</Text>
-                        <Text style={[styles.detailValueBold, { color: viceCaptain ? '#0f172a' : '#94a3b8' }]}>
-                          {viceCaptain || 'Not Assigned'}
-                        </Text>
                       </View>
 
                       <TouchableOpacity
@@ -5024,20 +4994,31 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
                 <TextInput
                   style={styles.inputField}
                   value={editCoachName}
-                  onChangeText={setEditCoachName}
-                  placeholder="Enter Team Incharge Name"
+                  onChangeText={(text) => {
+                    const sanitized = text.replace(/[^A-Za-z.\s'-]/g, '').replace(/\s{2,}/g, ' ');
+                    setEditCoachName(sanitized);
+                  }}
+                  onBlur={() => setEditCoachName((prev) => prev.replace(/\s+/g, ' ').trim().toUpperCase())}
+                  placeholder="Enter Team Incharge Name (letters only)"
                   placeholderTextColor="#64748b"
+                  autoCapitalize="characters"
+                  maxLength={80}
                 />
               </View>
 
               {/* Editable Field: Coach Mobile (10-digit numbers only) */}
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Manager Mobile / Contact Phone * (10 Digits)</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.inputLabel}>Manager Mobile / Contact Phone * (10 Digits)</Text>
+                  <Text style={{ fontSize: 10.5, fontWeight: '700', color: /^[6-9]\d{9}$/.test(editCoachPhone) ? '#16a34a' : '#64748b' }}>
+                    {editCoachPhone.length}/10
+                  </Text>
+                </View>
                 <TextInput
                   style={styles.inputField}
                   value={editCoachPhone}
                   onChangeText={(text) => setEditCoachPhone(text.replace(/\D/g, '').slice(0, 10))}
-                  placeholder="Enter 10-digit mobile number"
+                  placeholder="Enter 10-digit mobile number (starts with 6-9)"
                   placeholderTextColor="#64748b"
                   keyboardType="number-pad"
                   maxLength={10}

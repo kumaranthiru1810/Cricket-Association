@@ -124,13 +124,6 @@ export const getTeamNavItems = (badges?: {
     badgeType: 'gold'
   },
   {
-    key: 'allocation',
-    label: 'Allocation',
-    icon: (c) => <SettingsIcon size={18} color={c} />,
-    badge: badges?.allocationPendingCount,
-    badgeType: 'orange'
-  },
-  {
     key: 'schedule',
     label: 'Schedule',
     icon: (c) => <CricketBatIcon size={18} color={c} />,

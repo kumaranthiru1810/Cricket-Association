@@ -17,7 +17,7 @@ import {
   Dimensions,
   StatusBar,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppNavigation } from '../navigation/AppNavigator';
 import {
@@ -25,6 +25,7 @@ import {
   setCurrentUser,
   setAuthToken,
   logoutAndClearAllSessions,
+  resolveImageUrl,
 } from '../services/api';
 import { Ionicons } from '@expo/vector-icons';
 import GlobalSearchModal from '../components/common/GlobalSearchModal';
@@ -78,8 +79,9 @@ export const Header: React.FC<HeaderProps> = ({
         ? Math.max(insets.top, StatusBar.currentHeight || 0, 24)
         : Math.max(insets.top, 20);
 
+  const pathname = usePathname();
   const [internalActiveNav, setInternalActiveNav] = useState<string>('home');
-  const activeNav = propActiveNav !== undefined ? propActiveNav : internalActiveNav;
+  const activeNav = propActiveNav !== undefined ? propActiveNav : (pathname?.startsWith('/cfvd') ? 'cfvd' : internalActiveNav);
 
   // Inject Left-to-Right Hover Underline CSS for Web
   useEffect(() => {
@@ -209,11 +211,14 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   const handleScrollToTop = () => {
-    if (propOnScrollToTop) {
-      propOnScrollToTop();
-    }
     setMegaMenuOpen(false);
+    setCfvdDropdownOpen(false);
     setIsNavOpen(false);
+    if (propOnScrollToTop && !pathname?.startsWith('/cfvd')) {
+      propOnScrollToTop();
+      return;
+    }
+    navigate('Home');
   };
 
   const handleScrollToSection = (secName: string) => {
@@ -230,12 +235,14 @@ export const Header: React.FC<HeaderProps> = ({
           matchCentre: 'cfvd-section-match-centre',
           pointsTable: 'cfvd-section-points-table',
           standings: 'cfvd-section-points-table',
-          tournaments: 'cfvd-section-tournaments',
+          tournaments: 'cfvd-section-points-table',
           stats: 'cfvd-section-stats',
           playerRatings: 'cfvd-section-stats',
           players: 'cfvd-section-players',
           about: 'cfvd-section-about',
-          grounds: 'cfvd-section-grounds',
+          academy: 'cfvd-section-about',
+          committee: 'cfvd-section-about',
+          grounds: 'cfvd-section-about',
           news: 'cfvd-section-news',
           contact: 'cfvd-section-contact',
         };
@@ -488,23 +495,33 @@ export const Header: React.FC<HeaderProps> = ({
                       : { elevation: 8 })
                   }}
                 >
-                  {CFVD_DROPDOWN_ITEMS.map((item) => (
-                    <TouchableOpacity
-                      key={item.route}
-                      onPress={() => handleOpenCfvdPage(item.route)}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 10,
-                        paddingHorizontal: 14,
-                        paddingVertical: 10
-                      }}
-                      activeOpacity={0.75}
-                    >
-                      <Ionicons name={item.icon as any} size={15} color={PORTAL_COLORS.ink} />
-                      <Text style={{ fontSize: 13, fontWeight: '700', color: PORTAL_COLORS.ink }}>{item.label}</Text>
-                    </TouchableOpacity>
-                  ))}
+                  {CFVD_DROPDOWN_ITEMS.map((item) => {
+                    const isItemSelected = pathname === item.route;
+                    return (
+                      <TouchableOpacity
+                        key={item.route}
+                        onPress={() => handleOpenCfvdPage(item.route)}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          paddingHorizontal: 14,
+                          paddingVertical: 10,
+                          backgroundColor: isItemSelected ? PORTAL_COLORS.yellowSoft : 'transparent'
+                        }}
+                        activeOpacity={0.75}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                          <Ionicons name={item.icon as any} size={15} color={isItemSelected ? PORTAL_COLORS.yellowDarkText : PORTAL_COLORS.ink} />
+                          <Text style={{ fontSize: 13, fontWeight: isItemSelected ? '800' : '700', color: isItemSelected ? PORTAL_COLORS.yellowDarkText : PORTAL_COLORS.ink }}>{item.label}</Text>
+                        </View>
+                        {isItemSelected && (
+                          <Ionicons name="arrow-forward" size={14} color={PORTAL_COLORS.yellowDarkText} />
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
               )}
             </View>
@@ -523,22 +540,6 @@ export const Header: React.FC<HeaderProps> = ({
           </TouchableOpacity>
 
           {!isMobile && user ? (
-            <>
-            <View style={styles.userPillGroup}>
-              <TouchableOpacity onPress={handleNavigateToUserPortal} style={styles.portalBtn} activeOpacity={0.85}>
-                <Text style={styles.portalBtnText} numberOfLines={1}>
-                  {user.name ? String(user.name).split(' ')[0] : 'Portal'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleLogout}
-                style={styles.logoutIconBtn}
-                accessibilityRole="button"
-                accessibilityLabel="Sign out"
-              >
-                <Ionicons name="log-out-outline" size={16} color={PORTAL_COLORS.red} />
-              </TouchableOpacity>
-            </View>
             <View style={styles.accountMenuWrapper}>
               <TouchableOpacity
                 style={styles.accountIconBtn}
@@ -547,7 +548,28 @@ export const Header: React.FC<HeaderProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Account menu"
               >
-                <Ionicons name="person-circle-outline" size={23} color="#f5c43d" />
+                {(() => {
+                  const rawPhoto =
+                    user.photo ||
+                    user.image_path ||
+                    user.profile_photo ||
+                    user.avatar ||
+                    user.player_details?.photo ||
+                    user.player_details?.image_path ||
+                    '';
+                  const photoUri = rawPhoto
+                    ? (String(rawPhoto).startsWith('data:') ? String(rawPhoto) : (resolveImageUrl(String(rawPhoto)) || ''))
+                    : '';
+                  return photoUri ? (
+                    <Image
+                      source={{ uri: photoUri }}
+                      style={{ width: 38, height: 38, borderRadius: 19 }}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Ionicons name="person-circle-outline" size={23} color="#f5c43d" />
+                  );
+                })()}
               </TouchableOpacity>
 
               {accountMenuOpen && (
@@ -589,7 +611,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </View>
               )}
             </View>
-            </>
           ) : !user && !isSmallMobile ? (
             <TouchableOpacity onPress={() => navigate('Login')} style={styles.loginBtn} activeOpacity={0.85}>
               <Text style={styles.loginBtnText}>Sign In</Text>
@@ -642,12 +663,12 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </TouchableOpacity>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
             <TouchableOpacity
               onPress={handleNavigateToUserPortal}
               style={{
                 paddingHorizontal: 10,
-                paddingVertical: 5,
+                paddingVertical: 6,
                 borderRadius: 7,
                 backgroundColor: '#0e184e'
               }}
@@ -657,11 +678,23 @@ export const Header: React.FC<HeaderProps> = ({
             </TouchableOpacity>
             <TouchableOpacity
               onPress={handleLogout}
-              style={[styles.logoutIconBtn, { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8 }]}
+              style={[
+                styles.logoutIconBtn,
+                {
+                  width: 'auto',
+                  height: 'auto',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4,
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: 7
+                }
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Sign out"
             >
-              <Ionicons name="log-out-outline" size={15} color={PORTAL_COLORS.red} />
+              <Ionicons name="log-out-outline" size={14} color={PORTAL_COLORS.red} />
               <Text style={{ color: PORTAL_COLORS.red, fontSize: 11, fontWeight: '800' }}>Logout</Text>
             </TouchableOpacity>
           </View>
@@ -697,16 +730,6 @@ export const Header: React.FC<HeaderProps> = ({
       {isMobile && isNavOpen && (
         <View style={styles.mobileDrawer}>
           <View style={styles.mobileDrawerGrid}>
-            {primaryNavLinks.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                onPress={item.onPress}
-                style={styles.mobileNavLink}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.mobileNavLinkText}>{item.label}</Text>
-              </TouchableOpacity>
-            ))}
             <TouchableOpacity
               onPress={() => setMobileCfvdOpen((prev) => !prev)}
               style={[styles.mobileNavLink, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
@@ -717,38 +740,74 @@ export const Header: React.FC<HeaderProps> = ({
             </TouchableOpacity>
             {mobileCfvdOpen && (
               <View style={{ paddingLeft: 12, gap: 4 }}>
-                {CFVD_DROPDOWN_ITEMS.map((item) => (
-                  <TouchableOpacity
-                    key={item.route}
-                    onPress={() => handleOpenCfvdPage(item.route)}
-                    style={[styles.mobileNavLink, { flexDirection: 'row', alignItems: 'center', gap: 8 }]}
-                    activeOpacity={0.75}
-                  >
-                    <Ionicons name={item.icon as any} size={14} color={PORTAL_COLORS.grey} />
-                    <Text style={[styles.mobileNavLinkText, { fontSize: 13 }]}>{item.label}</Text>
-                  </TouchableOpacity>
-                ))}
+                {CFVD_DROPDOWN_ITEMS.map((item) => {
+                  const isItemSelected = pathname === item.route;
+                  return (
+                    <TouchableOpacity
+                      key={item.route}
+                      onPress={() => handleOpenCfvdPage(item.route)}
+                      style={[
+                        styles.mobileNavLink,
+                        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+                        isItemSelected && { backgroundColor: PORTAL_COLORS.yellowSoft, borderRadius: 8, paddingHorizontal: 8 }
+                      ]}
+                      activeOpacity={0.75}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Ionicons name={item.icon as any} size={14} color={isItemSelected ? PORTAL_COLORS.yellowDarkText : PORTAL_COLORS.grey} />
+                        <Text style={[styles.mobileNavLinkText, { fontSize: 13 }, isItemSelected && { color: PORTAL_COLORS.yellowDarkText, fontWeight: '800' }]}>{item.label}</Text>
+                      </View>
+                      {isItemSelected && <Ionicons name="arrow-forward" size={14} color={PORTAL_COLORS.yellowDarkText} />}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             )}
             <TouchableOpacity
-              onPress={() => handleNavClick('grounds', () => handleScrollToSection('grounds'))}
+              onPress={() => handleOpenCfvdPage('/cfvd/infrastructure')}
               style={styles.mobileNavLink}
             >
               <Text style={styles.mobileNavLinkText}>Grounds &amp; Facilities</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => handleNavClick('academy', () => handleScrollToSection('academy'))}
+              onPress={() => handleOpenCfvdPage('/cfvd/about')}
               style={styles.mobileNavLink}
             >
               <Text style={styles.mobileNavLinkText}>Academy &amp; Colleges</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => handleNavClick('committee', () => handleScrollToSection('committee'))}
+              onPress={() => handleOpenCfvdPage('/cfvd/office-bearers')}
               style={styles.mobileNavLink}
             >
               <Text style={styles.mobileNavLinkText}>Committee</Text>
             </TouchableOpacity>
-            {!user && (
+            {user ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#e2e8f0' }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setIsNavOpen(false);
+                    handleNavigateToUserPortal();
+                  }}
+                  style={[styles.portalBtn, { flex: 1, alignItems: 'center' }]}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.portalBtnText} numberOfLines={1}>
+                    {user.name ? `${String(user.name).split(' ')[0]} Portal` : 'Dashboard'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    setIsNavOpen(false);
+                    handleLogout();
+                  }}
+                  style={[styles.logoutIconBtn, { paddingHorizontal: 14, width: 'auto', flexDirection: 'row', gap: 6 }]}
+                  activeOpacity={0.85}
+                >
+                  <Ionicons name="log-out-outline" size={16} color={PORTAL_COLORS.red} />
+                  <Text style={{ color: PORTAL_COLORS.red, fontSize: 12.5, fontWeight: '700' }}>Logout</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
               <TouchableOpacity
                 onPress={() => handleNavClick('login', () => navigate('Login'))}
                 style={[styles.loginBtn, { alignSelf: 'flex-start', marginTop: 6 }]}
@@ -765,13 +824,25 @@ export const Header: React.FC<HeaderProps> = ({
         onClose={() => setSearchModalOpen(false)}
         onSelectPlayer={(player: any) => {
           setSearchModalOpen(false);
-          const pid = typeof player === 'string' ? player : player?.id || player?._id;
-          if (pid) router.push(`/player/${pid}` as any);
+          const pid = typeof player === 'string' ? player : player?.id || player?.player_id || player?._id;
+          const pName = typeof player === 'object' ? (player?.name || player?.playerName || '') : '';
+          if (pid) {
+            router.push({
+              pathname: '/player-detail/[playerId]',
+              params: { playerId: String(pid), ...(pName ? { playerName: String(pName) } : {}) },
+            } as any);
+          }
         }}
         onSelectTeam={(team: any) => {
           setSearchModalOpen(false);
-          const tid = typeof team === 'string' ? team : team?.id || team?._id;
-          if (tid) router.push(`/team/${tid}` as any);
+          const tid = typeof team === 'string' ? team : team?.id || team?.team_id || team?._id;
+          const tName = typeof team === 'object' ? (team?.name || team?.team_name || '') : '';
+          if (tid) {
+            router.push({
+              pathname: '/team-detail/[teamId]',
+              params: { teamId: String(tid), ...(tName ? { teamName: String(tName) } : {}) },
+            } as any);
+          }
         }}
       />
     </View>
@@ -893,6 +964,7 @@ const styles = StyleSheet.create({
     borderColor: '#d4af37',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   accountDropdownMenu: {
     position: 'absolute',

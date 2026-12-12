@@ -42,6 +42,7 @@ export interface ShotDelivery {
 
 export interface BatterProfile {
   id: string;
+  playerId?: string;
   name: string;
   runs: number;
   balls: number;
@@ -178,7 +179,7 @@ export default function WagonWheel({
         dismissal: 'All Batters Combined'
       } as BatterProfile;
     }
-    return batters.find(b => b.id === activeBatterId) || batters[0];
+    return batters.find(b => b.id === activeBatterId || b.playerId === activeBatterId) || batters[0];
   }, [batters, activeBatterId, deliveries]);
 
   // Filter deliveries belonging to this batter or entire team
@@ -190,21 +191,40 @@ export default function WagonWheel({
       return [];
     }
     if (!currentBatter) return [];
-    const id = currentBatter.id ? String(currentBatter.id) : '';
+    const candidateIds = [
+      currentBatter.playerId,
+      (currentBatter as any).player_id,
+      currentBatter.id
+    ]
+      .filter(Boolean)
+      .map(v => String(v).trim());
+    const batterNameNorm = String(currentBatter.name || '').trim().toLowerCase();
 
     const matched = (deliveries || []).filter(d => {
       if (!d) return false;
-      const sId = d.strikerId ? String(d.strikerId) : '';
-      if (!sId || !id) return false;
-      if (sId === id) return true;
-      if (id.includes(sId) || sId.includes(id)) return true;
+      const sId = String(
+        d.strikerId ||
+        (d as any).striker_id ||
+        (d as any).batterId ||
+        (d as any).batter_id ||
+        ''
+      ).trim();
+      if (sId && candidateIds.includes(sId)) return true;
+
+      const sNameNorm = String(
+        (d as any).strikerName ||
+        (d as any).striker_name ||
+        (d as any).batterName ||
+        (d as any).batter_name ||
+        ''
+      ).trim().toLowerCase();
+      if (batterNameNorm && batterNameNorm !== 'batter' && sNameNorm && sNameNorm === batterNameNorm) {
+        return true;
+      }
       return false;
     }).map(d => resolveDeliveryAngleAndDist(d));
 
-    if (matched.length > 0) return matched;
-
-    // Fallback generator if real deliveries list is empty
-    return generateSyntheticShots(currentBatter);
+    return matched;
   }, [deliveries, currentBatter, activeBatterId]);
 
   // Calculate sector and playing area percentages
@@ -220,19 +240,19 @@ export default function WagonWheel({
       sectorMap[s.key] = { runs: 0, balls: 0, fours: 0, sixes: 0 };
     });
 
-    // Only compute sector distributions for shots that have valid directions (boundaries 4s, 6s or explicit)
+    // Only compute sector distributions for boundaries (4s & 6s) matching the Wagon Wheel & Legend
     const validShots = batterDeliveries.filter(d => {
-      const runs = Number(d.runsBatter) || 0;
-      return runs === 4 || runs === 6 || (typeof d.shotAngle === 'number' && Boolean(d.shotZone || d.fieldingPosition));
+      const runs = Number(d.runsBatter ?? (d as any).runs_batter ?? (d as any).runs ?? 0) || 0;
+      return runs === 4 || runs === 6;
     });
 
     validShots.forEach(d => {
       const runs = Number(d.runsBatter) || 0;
       totalRuns += runs;
-      const angle = (typeof d.shotAngle === 'number' ? d.shotAngle : 315) % 360;
+      const angle = ((typeof d.shotAngle === 'number' ? d.shotAngle : 315) % 360 + 360) % 360;
 
-      // Off vs Leg
-      if (angle >= 180 && angle <= 360) {
+      // Off vs Leg (RHB facing UP: 0°-180° is Right/Off-Side, 180°-360° is Left/Leg-Side)
+      if (angle >= 0 && angle < 180) {
         offRuns += runs;
         offBalls++;
       } else {
@@ -265,8 +285,8 @@ export default function WagonWheel({
       }
     });
 
-    const offPct = totalRuns > 0 ? Math.round((offRuns / totalRuns) * 100) : 50;
-    const legPct = totalRuns > 0 ? 100 - offPct : 50;
+    const offPct = totalRuns > 0 ? Math.round((offRuns / totalRuns) * 100) : 0;
+    const legPct = totalRuns > 0 ? 100 - offPct : 0;
 
     return {
       totalRuns,
@@ -289,16 +309,12 @@ export default function WagonWheel({
     };
   }, [batterDeliveries]);
 
-  // Filtered deliveries based on user selection (All shots or filtered by runs/sector)
+  // Filtered deliveries based on user selection (Boundaries: All Shots = 4s & 6s, or 4s, or 6s)
   const displayedDeliveries = useMemo(() => {
     return batterDeliveries.filter(d => {
-      const runs = Number(d.runsBatter) || 0;
-
-      // In cricket scoring, wagon wheel direction is only recorded for boundaries (4s & 6s).
-      // Non-boundary shots (dots, 1s, 2s, 3s) have unknown direction and must not be plotted.
+      const runs = Number(d.runsBatter ?? (d as any).runs_batter ?? (d as any).runs ?? 0) || 0;
       const isBoundary = runs === 4 || runs === 6;
-      const hasExplicitDirection = typeof d.shotAngle === 'number' && Boolean(d.shotZone || d.fieldingPosition);
-      if (!isBoundary && !hasExplicitDirection) {
+      if (!isBoundary) {
         return false;
       }
 
@@ -615,7 +631,7 @@ export default function WagonWheel({
                 activeOpacity={0.7}
               >
                 <Text style={[styles.filterPillText, runFilter === 'ALL' && styles.filterPillTextActive]}>
-                  All Shots ({runCounts.fours + runCounts.sixes})
+                  All Shots ({stats.totalBalls})
                 </Text>
               </TouchableOpacity>
 
@@ -734,33 +750,8 @@ export default function WagonWheel({
                   strokeDasharray={[5, 4]}
                 />
 
-                {/* Clean Infield Off / Leg Badges (Zero text collision) */}
+                {/* Clean Infield Leg (Left) / Off (Right) Badges matching 8-sector orientation */}
                 <G x={cx - 52} y={cy - 8}>
-                  <Rect
-                    x="-22"
-                    y="-8"
-                    width="44"
-                    height="16"
-                    rx="8"
-                    fill="rgba(14, 116, 144, 0.55)"
-                    stroke="rgba(56, 189, 248, 0.65)"
-                    strokeWidth="1"
-                  />
-                  <SvgText
-                    x="0"
-                    y="1"
-                    fill="#a5f3fc"
-                    fontSize="8.5"
-                    fontWeight="800"
-                    letterSpacing="0.5"
-                    textAnchor="middle"
-                    alignmentBaseline="central"
-                  >
-                    OFF
-                  </SvgText>
-                </G>
-
-                <G x={cx + 52} y={cy - 8}>
                   <Rect
                     x="-22"
                     y="-8"
@@ -782,6 +773,31 @@ export default function WagonWheel({
                     alignmentBaseline="central"
                   >
                     LEG
+                  </SvgText>
+                </G>
+
+                <G x={cx + 52} y={cy - 8}>
+                  <Rect
+                    x="-22"
+                    y="-8"
+                    width="44"
+                    height="16"
+                    rx="8"
+                    fill="rgba(14, 116, 144, 0.55)"
+                    stroke="rgba(56, 189, 248, 0.65)"
+                    strokeWidth="1"
+                  />
+                  <SvgText
+                    x="0"
+                    y="1"
+                    fill="#a5f3fc"
+                    fontSize="8.5"
+                    fontWeight="800"
+                    letterSpacing="0.5"
+                    textAnchor="middle"
+                    alignmentBaseline="central"
+                  >
+                    OFF
                   </SvgText>
                 </G>
 

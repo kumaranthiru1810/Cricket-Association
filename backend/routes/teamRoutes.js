@@ -322,7 +322,18 @@ router.get('/profile', requireTeamAuth, async (req, res) => {
       city: team?.city || teamReg?.city || 'Virudhunagar',
       taluk: team?.taluk || teamReg?.taluk || 'Virudhunagar',
       coachName: team?.coach_name || teamReg?.coach_name || req.user?.name || 'Coach',
-      coachPhone: team?.phone || teamReg?.phone || req.user?.mobile || '+91 94431 23456',
+      coachPhone:
+        team?.phone ||
+        team?.coach_phone ||
+        team?.coach_mobile ||
+        team?.mobile ||
+        teamReg?.coach_phone ||
+        teamReg?.coach_mobile ||
+        teamReg?.phone ||
+        teamReg?.mobile ||
+        req.user?.mobile ||
+        req.user?.phone ||
+        '',
       coachEmail: coachEmail,
       captain: team?.captain || teamReg?.captain || '',
       viceCaptain: team?.vice_captain || teamReg?.vice_captain || '',
@@ -383,7 +394,10 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     if (rawInchargeName !== undefined && String(rawInchargeName).trim()) {
       updates.coach_name = String(rawInchargeName).trim();
     }
-    if (coachPhone !== undefined) updates.phone = coachPhone;
+    if (coachPhone !== undefined) {
+      updates.phone = coachPhone;
+      updates.coach_phone = coachPhone;
+    }
     if (homeGround !== undefined) updates.home_ground = homeGround;
     if (captain !== undefined) updates.captain = captain;
     if (viceCaptain !== undefined) updates.vice_captain = viceCaptain;
@@ -437,7 +451,11 @@ router.put('/profile', requireTeamAuth, async (req, res) => {
     // Also synchronize into TeamRegistration collection
     const regUpdates = {};
     if (updates.coach_name !== undefined) regUpdates.coach_name = updates.coach_name;
-    if (coachPhone !== undefined) regUpdates.phone = coachPhone;
+    if (coachPhone !== undefined) {
+      regUpdates.phone = coachPhone;
+      regUpdates.coach_phone = coachPhone;
+      regUpdates.coach_mobile = coachPhone;
+    }
     if (captain !== undefined) regUpdates.captain = captain;
     if (img !== undefined) {
       regUpdates.photo = updates.photo;
@@ -731,7 +749,12 @@ router.get('/squad', requireTeamAuth, async (req, res) => {
         email: p.email,
         role: p.role,
         jerseyNumber: p.jersey_number || p.jerseyNumber || (idx + 1),
-        battingStyle: p.batting_style || p.battingStyle || 'Right Hand Bat',
+        battingStyle: (() => {
+          const bh = String(u?.player_details?.batter_hand || p.batter_hand || p.batterHand || '').trim().toUpperCase();
+          if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+          if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+          return p.batting_style || p.battingStyle || '';
+        })(),
         bowlingStyle: p.bowling_style || p.bowlingStyle || 'None',
         mobile: p.mobile || p.phone || '',
         aadhaar: u?.aadhaar || u?.aadhaar_number || u?.player_details?.aadhaar || '',
@@ -1911,6 +1934,8 @@ router.post('/register-player', requireTeamAuth, async (req, res) => {
         jersey_number: nextJersey,
         batting_style: createdPlayer.battingStyle || 'Right-Handed Batsman',
         bowling_style: createdPlayer.bowlingStyle || 'None',
+        is_captain: Boolean(req.body?.isCaptain),
+        is_wicket_keeper: Boolean(req.body?.isWicketKeeper),
         status: 'ACTIVE',
         stats: { runs: 0, balls: 0, wickets: 0 }
       });
@@ -1938,6 +1963,8 @@ router.post('/register-player', requireTeamAuth, async (req, res) => {
           jersey_number: nextJersey,
           batting_style: createdPlayer.battingStyle || 'Right-Handed Batsman',
           bowling_style: createdPlayer.bowlingStyle || 'None',
+          is_captain: Boolean(req.body?.isCaptain),
+          is_wicket_keeper: Boolean(req.body?.isWicketKeeper),
           mobile: createdPlayer.mobile || '',
           photo: createdPlayer.photo || null,
           image_path: createdPlayer.photo || null,

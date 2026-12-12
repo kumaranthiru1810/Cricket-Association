@@ -111,8 +111,7 @@ export function usePortalWebStyles(): void {
         }
         @media (prefers-reduced-motion: reduce) {
           .cfvd-shimmer-bar::after,
-          .cfvd-live-pulse,
-          .cfvd-ticker-track {
+          .cfvd-live-pulse {
             animation: none !important;
           }
         }

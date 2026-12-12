@@ -4,6 +4,7 @@
  */
 
 const jwt = require('jsonwebtoken');
+const bcrypt = require('bcryptjs');
 const userModel = require('../../models/userModel');
 const teamRegistrationModel = require('../../models/teamRegistrationModel');
 const notificationModel = require('../../models/notificationModel');
@@ -469,13 +470,13 @@ class PlayerAuth {
     const cleanAadhaar = (aadhaar || aadhaarNumber || aadhaar_number) ? String(aadhaar || aadhaarNumber || aadhaar_number).replace(/\D/g, '') : null;
 
     const rawPlainPassword = password ? String(password).trim() : (isTeamAssistedReg ? `Cfvd@${Date.now().toString(36)}#9` : null);
-    const passwordHash = rawPlainPassword;
     if (googleProof || payload?.otp) {
-      const strength = validatePasswordStrength(passwordHash);
+      const strength = validatePasswordStrength(rawPlainPassword);
       if (!strength.valid) {
         throw { status: 400, message: strength.message };
       }
     }
+    const passwordHash = rawPlainPassword ? await bcrypt.hash(rawPlainPassword, 12) : null;
 
     // Guardian consent check for players under 18
     const parsedAge = age ? Number(String(age).trim()) : NaN;
@@ -541,7 +542,12 @@ class PlayerAuth {
         aadhaar_card_image: aadhaarCardImage || null,
         bonafide_certificate_image: bonafideCertificateImage || null,
         offer_letter_image: offerLetterImage || null,
-        batting_style: battingStyle || 'Right-Handed Batsman',
+        batting_style: (() => {
+          const bh = String(batterHand || '').trim().toUpperCase();
+          if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+          if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+          return battingStyle || 'Right-Handed Batsman';
+        })(),
         bowling_style: bowlingStyle || 'Right-arm Fast',
         bowling_arm: bowlingArm || '',
         bowling_category: bowlingCategory || '',
@@ -677,7 +683,12 @@ class PlayerAuth {
         email: user.email,
         mobile: cleanPhone,
         role: role || 'Batter',
-        battingStyle: battingStyle || 'Right-Handed Batsman',
+        battingStyle: (() => {
+          const bh = String(batterHand || '').trim().toUpperCase();
+          if (bh === 'LH' || bh === 'LHB' || bh.includes('LEFT')) return 'Left-Handed Batsman';
+          if (bh === 'RH' || bh === 'RHB' || bh.includes('RIGHT')) return 'Right-Handed Batsman';
+          return battingStyle || 'Right-Handed Batsman';
+        })(),
         bowlingStyle: bowlingStyle || 'None',
         photo: storedPhoto,
         category: category || 'Senior Men',

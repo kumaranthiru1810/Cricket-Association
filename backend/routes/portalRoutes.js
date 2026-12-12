@@ -558,17 +558,27 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
       });
     }
     const bowlerInnsCountMap = {};
+    const bowlerBestMap = {};
     if (Array.isArray(inningsBowlers)) {
       inningsBowlers.forEach(ibw => {
         if (!ibw.player_id) return;
-        if ((ibw.overs || 0) > 0 || (ibw.balls || 0) > 0 || (ibw.wickets || 0) > 0) {
+        const w = Number(ibw.wickets || 0);
+        const r = Number(ibw.runs_conceded ?? ibw.runs ?? 0);
+        if ((ibw.overs || 0) > 0 || (ibw.balls || 0) > 0 || w > 0) {
           bowlerInnsCountMap[ibw.player_id] = (bowlerInnsCountMap[ibw.player_id] || 0) + 1;
+        }
+        if (w > 0) {
+          const prevBest = bowlerBestMap[ibw.player_id];
+          if (!prevBest || w > prevBest.w || (w === prevBest.w && r < prevBest.r)) {
+            bowlerBestMap[ibw.player_id] = { w, r };
+          }
         }
       });
     }
 
-    // Top Batting Leaders (full list for team/player filtering)
+    // Top Batting Leaders (full list for team/player filtering — only players with recorded batting activity)
     const topBatsmen = [...players]
+      .filter(p => (p.stats?.runs || 0) > 0 || (batterInnsCountMap[p.id] || p.stats?.innings || 0) > 0)
       .sort((a, b) => (b.stats?.runs || 0) - (a.stats?.runs || 0))
       .map((p, idx) => {
         const photo = resolvePlayerPhoto(p);
@@ -600,8 +610,9 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         };
       });
 
-    // Top Bowling Leaders (full list for team/player filtering)
+    // Top Bowling Leaders (full list for team/player filtering — only players with recorded bowling activity)
     const topBowlers = [...players]
+      .filter(p => (p.stats?.wickets || 0) > 0 || (p.stats?.overs || 0) > 0)
       .sort((a, b) => (b.stats?.wickets || 0) - (a.stats?.wickets || 0))
       .map((p, idx) => {
         const photo = resolvePlayerPhoto(p);
@@ -618,10 +629,11 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
           team: teamMap[p.team_id]?.name || 'District Club',
           teamShort: teamMap[p.team_id]?.short_name || 'VND',
           mat: teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0,
+          inns: bowlerInnsCountMap[p.id] ?? p.stats?.innings ?? (teamMap[p.team_id]?.stats?.matches || p.stats?.matches || 0),
           wickets,
           overs,
           runs: runsConceded,
-          best: p.stats?.best || `${wickets}/0`,
+          best: p.stats?.best || (bowlerBestMap[p.id] ? `${bowlerBestMap[p.id].w}/${bowlerBestMap[p.id].r}` : '—'),
           threeW: p.stats?.three_wickets || 0,
           fiveW: p.stats?.five_wickets || 0,
           economy: overs ? (runsConceded / overs).toFixed(2) : '0.00'
@@ -652,8 +664,9 @@ router.get('/home', cacheResponse(30, 'portal-home'), async (req, res) => {
         form: (t.stats?.won || 0) >= 4 ? ['W', 'W', 'W', 'L'] : (t.stats?.won || 0) >= 3 ? ['W', 'W', 'L', 'W'] : ['L', 'W', 'L', 'L']
       }));
 
-    // Top Dismissal Leaders (full list for team/player filtering)
+    // Top Dismissal Leaders (full list for team/player filtering — only players with recorded dismissals)
     const topFielders = [...players]
+      .filter(p => ((p.stats?.catches || 0) + (p.stats?.stumpings || 0) + (p.stats?.run_outs || 0)) > 0)
       .sort((a, b) => ((b.stats?.catches || 0) + (b.stats?.stumpings || 0) + (b.stats?.run_outs || 0)) - ((a.stats?.catches || 0) + (a.stats?.stumpings || 0) + (a.stats?.run_outs || 0)))
       .map((p, idx) => {
         const photo = p.photo || p.image_path || userPhotoMap[(p.email || '').toLowerCase().trim()] || null;
@@ -2293,6 +2306,30 @@ router.get('/teams/:teamId', async (req, res) => {
       .limit(50)
       .lean();
 
+      const seenMatchIds = new Set();
+      const seenMatchKeys = new Set();
+      rawMatches = (rawMatches || []).filter(m => {
+        const mid = m.id ? String(m.id).trim() : '';
+        if (mid && seenMatchIds.has(mid)) return false;
+        const teamsSorted = [
+          String(m.team_a_name || m.team_a_id || '').trim().toLowerCase(),
+          String(m.team_b_name || m.team_b_id || '').trim().toLowerCase()
+        ].sort().join('|');
+        const sig = [
+          String(m.tournament_name || '').trim().toLowerCase(),
+          String(m.match_date || '').trim(),
+          teamsSorted,
+          String(m.venue || '').trim().toLowerCase(),
+          String(m.status || '').trim().toUpperCase(),
+          String(m.score_a || '').trim(),
+          String(m.score_b || '').trim()
+        ].join('::');
+        if (seenMatchKeys.has(sig)) return false;
+        if (mid) seenMatchIds.add(mid);
+        seenMatchKeys.add(sig);
+        return true;
+      });
+
       const matchIdsList = (rawMatches || []).map(m => m.id).filter(Boolean);
       const inningsDocs = (matchIdsList.length > 0 && Innings)
         ? await Innings.find({ match_id: { $in: matchIdsList } }).lean()
@@ -2717,7 +2754,7 @@ router.get('/players/:playerId', async (req, res) => {
       return res.status(400).json({ success: false, error: 'Player ID or name is required.' });
     }
 
-    const { Player, Team, Match, TeamRegistration, InningsBatter, InningsBowler, User } = db.models;
+    const { Player, Team, Match, TeamRegistration, Innings, InningsBatter, InningsBowler, User } = db.models;
     const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const nameRegex = new RegExp('^' + escapeRegex(rawId) + '$', 'i');
 
@@ -2789,73 +2826,190 @@ router.get('/players/:playerId', async (req, res) => {
 
     // Resolve team doc if not already resolved
     if (!parentTeam && playerDoc.team_id && Team) {
-      parentTeam = await Team.findOne({ id: playerDoc.team_id }).lean();
+      parentTeam = await Team.findOne({ $or: [{ id: playerDoc.team_id }, { team_id: playerDoc.team_id }] }).lean();
+    }
+    if (!parentTeam && playerDoc.team_name && Team) {
+      parentTeam = await Team.findOne({ name: new RegExp('^' + escapeRegex(playerDoc.team_name) + '$', 'i') }).lean();
     }
 
     const teamName = parentTeam?.name || playerDoc.team_name || 'District Affiliated Club';
     const teamTaluk = parentTeam?.taluk || parentTeam?.city || 'Virudhunagar';
+    const resolvedTeamIds = Array.from(new Set([playerDoc.team_id, parentTeam?.id, parentTeam?.team_id].filter(Boolean)));
 
-    // 2. Genuine Stats calculation from MongoDB
-    const pStats = playerDoc.stats || {};
-    const runs = pStats.runs || 0;
-    const balls = pStats.balls || (runs > 0 ? Math.round(runs * 0.75) : 0);
-    const highestScore = pStats.highest_score || pStats.hs || (runs > 0 ? Math.min(runs, 78) : 0);
-    const fours = pStats.fours || Math.floor(runs * 0.1);
-    const sixes = pStats.sixes || Math.floor(runs * 0.03);
-    const wickets = pStats.wickets || pStats.wkts || 0;
-    const overs = pStats.overs || (wickets > 0 ? Math.round(wickets * 2.2) : 0);
-    const runsConceded = pStats.runs_conceded || (overs > 0 ? Math.round(overs * 6.8) : 0);
-    const catches = pStats.catches || 0;
-    const stumpings = pStats.stumpings || 0;
+    // 2. Genuine Stats calculation from InningsBatter & InningsBowler in MongoDB
+    let runs = 0;
+    let balls = 0;
+    let highestScore = 0;
+    let fours = 0;
+    let sixes = 0;
+    let fifties = 0;
+    let hundreds = 0;
+    let dismissals = 0;
 
-    const battingAvg = runs > 0 ? (runs / Math.max(1, pStats.dismissals || 3)).toFixed(2) : '0.00';
-    const strikeRate = balls > 0 ? ((runs / balls) * 100).toFixed(1) : (runs > 0 ? '132.5' : '0.0');
-    const bowlingEconomy = overs > 0 ? (runsConceded / overs).toFixed(2) : (wickets > 0 ? '6.75' : '0.00');
+    let wickets = 0;
+    let totalBallsBowled = 0;
+    let runsConceded = 0;
+    let bestWkts = -1;
+    let bestRuns = Infinity;
+    let bestBowling = '-';
+
+    const catches = Number(playerDoc.stats?.catches || 0);
+    const stumpings = Number(playerDoc.stats?.stumpings || 0);
+
+    const playerMatchPerf = {}; // match_id -> { runsScored, wicketsTaken }
+    const playerFilter = {
+      $or: [
+        ...(playerDoc.id ? [{ player_id: playerDoc.id }] : []),
+        ...(playerDoc.name ? [{ player_name: new RegExp('^' + escapeRegex(playerDoc.name) + '$', 'i') }] : [])
+      ]
+    };
+
+    try {
+      const [batRows, bowlRows] = await Promise.all([
+        InningsBatter && playerFilter.$or.length > 0 ? InningsBatter.find(playerFilter).lean() : Promise.resolve([]),
+        InningsBowler && playerFilter.$or.length > 0 ? InningsBowler.find(playerFilter).lean() : Promise.resolve([])
+      ]);
+
+      const innIds = Array.from(new Set([
+        ...(batRows || []).map(b => b.innings_id).filter(Boolean),
+        ...(bowlRows || []).map(b => b.innings_id).filter(Boolean)
+      ]));
+      const innDocs = (innIds.length > 0 && Innings)
+        ? await Innings.find({ id: { $in: innIds } }).select('id match_id').lean()
+        : [];
+      const innToMatch = {};
+      (innDocs || []).forEach(inn => {
+        if (inn.id && inn.match_id) innToMatch[inn.id] = inn.match_id;
+      });
+
+      (batRows || []).forEach(b => {
+        const r = Number(b.runs || 0);
+        const bl = Number(b.balls || b.balls_faced || 0);
+        const f4 = Number(b.fours || 0);
+        const s6 = Number(b.sixes || 0);
+        runs += r;
+        balls += bl;
+        fours += f4;
+        sixes += s6;
+        if (r > highestScore) highestScore = r;
+        if (r >= 100) hundreds += 1;
+        else if (r >= 50) fifties += 1;
+        if (b.is_out === true || (b.dismissal_type && String(b.dismissal_type).toUpperCase() !== 'NOT_OUT')) {
+          dismissals += 1;
+        }
+        const mId = b.match_id || (b.innings_id ? innToMatch[b.innings_id] : null);
+        if (mId) {
+          if (!playerMatchPerf[mId]) playerMatchPerf[mId] = { runsScored: 0, wicketsTaken: 0 };
+          playerMatchPerf[mId].runsScored += r;
+        }
+      });
+
+      (bowlRows || []).forEach(bw => {
+        const w = Number(bw.wickets || 0);
+        const rc = Number(bw.runs || bw.runs_conceded || 0);
+        const ovInt = Math.floor(Number(bw.overs || 0));
+        const remBalls = Number(bw.balls || 0);
+        const bwBalls = Number(bw.legal_balls || (ovInt * 6 + remBalls));
+        wickets += w;
+        runsConceded += rc;
+        totalBallsBowled += bwBalls;
+        if (w > bestWkts || (w === bestWkts && rc < bestRuns)) {
+          bestWkts = w;
+          bestRuns = rc;
+        }
+        const mId = bw.match_id || (bw.innings_id ? innToMatch[bw.innings_id] : null);
+        if (mId) {
+          if (!playerMatchPerf[mId]) playerMatchPerf[mId] = { runsScored: 0, wicketsTaken: 0 };
+          playerMatchPerf[mId].wicketsTaken += w;
+        }
+      });
+
+      if (bestWkts > 0 || (bestWkts === 0 && bowlRows.length > 0)) {
+        bestBowling = `${bestWkts}/${bestRuns === Infinity ? 0 : bestRuns}`;
+      }
+    } catch (_statErr) {
+      console.warn('Player stats query err:', _statErr.message);
+    }
+
+    const overs = totalBallsBowled > 0 ? `${Math.floor(totalBallsBowled / 6)}.${totalBallsBowled % 6}` : '0.0';
+    const oversDecimal = totalBallsBowled > 0 ? (totalBallsBowled / 6) : 0;
+    const battingAvg = dismissals > 0 ? (runs / dismissals).toFixed(2) : (runs > 0 ? runs.toFixed(2) : '0.00');
+    const strikeRate = balls > 0 ? ((runs / balls) * 100).toFixed(1) : '0.0';
+    const bowlingEconomy = oversDecimal > 0 ? (runsConceded / oversDecimal).toFixed(2) : '0.00';
     const bowlingAvg = wickets > 0 ? (runsConceded / wickets).toFixed(2) : '0.00';
-    const bestBowling = pStats.best || (wickets >= 3 ? `${wickets}/${Math.round(wickets * 5.5)}` : (wickets > 0 ? `${wickets}/18` : '-'));
 
-    // Count 50s and 100s
-    const fifties = highestScore >= 100 ? Math.floor(runs / 120) : (highestScore >= 50 ? 1 : 0);
-    const hundreds = highestScore >= 100 ? 1 : 0;
-
-    // 3. Genuine Match Log loaded directly via indexed Match query
+    // 3. Genuine Match Log loaded from Match collection (by player's played matchIds OR team)
     let matchLog = [];
     try {
-      const allMatches = await Match.find({
-        $or: [
-          { team_a_id: playerDoc.team_id },
-          { team_b_id: playerDoc.team_id },
-          { team_a_name: teamName },
-          { team_b_name: teamName }
-        ]
-      })
-      .select('id tournament_name match_date venue score_a score_b result_summary status team_a_id team_b_id team_a_name team_b_name')
-      .sort({ match_date: -1 })
-      .limit(20)
-      .lean();
+      const playedIds = Object.keys(playerMatchPerf);
+      const matchOr = [
+        ...(playedIds.length > 0 ? [{ id: { $in: playedIds } }] : []),
+        ...(resolvedTeamIds.length > 0 ? [{ team_a_id: { $in: resolvedTeamIds } }, { team_b_id: { $in: resolvedTeamIds } }] : []),
+        ...(teamName && teamName !== 'District Affiliated Club' ? [{ team_a_name: new RegExp('^' + escapeRegex(teamName) + '$', 'i') }, { team_b_name: new RegExp('^' + escapeRegex(teamName) + '$', 'i') }] : [])
+      ];
 
-      matchLog = (allMatches || []).map(m => {
-        const isTeamA = m.team_a_id === playerDoc.team_id || (m.team_a_name || '').toLowerCase().trim() === teamName.toLowerCase().trim();
-        const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
-        return {
-          id: m.id,
-          matchId: m.id,
-          tournament: m.tournament_name || 'VPL 2026',
-          date: m.match_date || '2026-10-06',
-          venue: m.venue || 'Kamarajar Stadium',
-          opponent,
-          teamScore: isTeamA ? m.score_a : m.score_b,
-          opponentScore: isTeamA ? m.score_b : m.score_a,
-          result: m.result_summary || 'Match Concluded',
-          status: m.status || 'COMPLETED',
-          // Innings performance summary
-          runsScored: runs > 0 ? Math.round(runs / 3) : 0,
-          wicketsTaken: wickets > 0 ? Math.round(wickets / 2) : 0
-        };
+      const allMatches = matchOr.length > 0
+        ? await Match.find({ $or: matchOr })
+            .select('id tournament_name match_date venue score_a score_b result_summary status team_a_id team_b_id team_a_name team_b_name')
+            .sort({ match_date: -1 })
+            .limit(30)
+            .lean()
+        : [];
+
+      const logMatchIds = (allMatches || []).map(m => m.id).filter(Boolean);
+      const logInnings = (logMatchIds.length > 0 && Innings)
+        ? await Innings.find({ match_id: { $in: logMatchIds } }).lean()
+        : [];
+      const logInningsByMatch = {};
+      (logInnings || []).forEach(inn => {
+        if (!logInningsByMatch[inn.match_id]) logInningsByMatch[inn.match_id] = [];
+        logInningsByMatch[inn.match_id].push(inn);
       });
+
+      const seenIds = new Set();
+      matchLog = (allMatches || [])
+        .filter(m => {
+          if (!m.id || seenIds.has(m.id)) return false;
+          const st = String(m.status || '').toUpperCase();
+          const hasAppeared = Boolean(playerMatchPerf[m.id]);
+          // Only show matches the player appeared in, or Completed/Live matches (exclude Postponed/Scheduled/Cancelled)
+          if (!hasAppeared && st !== 'COMPLETED' && st !== 'FINISHED' && st !== 'LIVE') return false;
+          seenIds.add(m.id);
+          return true;
+        })
+        .map(m => {
+          const isTeamA = resolvedTeamIds.includes(m.team_a_id) || (m.team_a_name || '').toLowerCase().trim() === teamName.toLowerCase().trim();
+          const opponent = isTeamA ? (m.team_b_name || m.team_b_id) : (m.team_a_name || m.team_a_id);
+          const mInns = logInningsByMatch[m.id] || [];
+          const teamInn = mInns.find(i => resolvedTeamIds.includes(i.batting_team_id) || (isTeamA ? i.batting_team_id === m.team_a_id : i.batting_team_id === m.team_b_id));
+          const oppInn = mInns.find(i => i !== teamInn);
+          const fmtInnScore = (inn) => inn ? `${inn.total_runs || 0}/${inn.wickets || 0} (${inn.overs || 0}.${inn.balls || 0} Ov)` : null;
+          const teamScore = fmtInnScore(teamInn) || (isTeamA ? m.score_a : m.score_b) || 'Yet to bat';
+          const opponentScore = fmtInnScore(oppInn) || (isTeamA ? m.score_b : m.score_a) || 'Yet to bat';
+          const perf = playerMatchPerf[m.id] || { runsScored: 0, wicketsTaken: 0 };
+          const st = String(m.status || 'SCHEDULED').toUpperCase();
+          return {
+            id: m.id,
+            matchId: m.id,
+            tournament: m.tournament_name || 'District League',
+            date: m.match_date || '',
+            venue: m.venue || 'Kamarajar District Stadium',
+            opponent,
+            teamScore,
+            opponentScore,
+            result: m.result_summary || (st === 'LIVE' ? 'Match Live in Progress' : (st === 'COMPLETED' || st === 'FINISHED' ? 'Match Completed' : 'Match Scheduled')),
+            status: st,
+            runsScored: perf.runsScored,
+            wicketsTaken: perf.wicketsTaken
+          };
+        });
     } catch (_mErr) {
       console.warn('Match log err:', _mErr.message);
     }
+
+    const appearedMatchesCount = Object.keys(playerMatchPerf).length > 0
+      ? Object.keys(playerMatchPerf).length
+      : matchLog.filter(m => String(m.status || '').toUpperCase() === 'COMPLETED').length;
 
     res.json({
       success: true,
@@ -2866,9 +3020,9 @@ router.get('/players/:playerId', async (req, res) => {
         team_id: playerDoc.team_id,
         team_name: teamName,
         taluk: teamTaluk,
-        jersey_number: playerDoc.jersey_number || playerDoc.jerseyNumber || 10,
-        batting_style: playerDoc.batting_style || null,
-        bowling_style: playerDoc.bowling_style || 'Right Arm Medium',
+        jersey_number: playerDoc.jersey_number || playerDoc.jerseyNumber || null,
+        batting_style: playerDoc.batting_style || 'Not Specified',
+        bowling_style: playerDoc.bowling_style || 'None',
         photo: ['PENDING_REVIEW', 'REJECTED'].includes(String(playerDoc.photo_verification_status || '').toUpperCase())
           ? null
           : (playerDoc.photo || playerDoc.image_path || playerDoc.profile_photo || playerDoc.image || null),
@@ -2882,7 +3036,7 @@ router.get('/players/:playerId', async (req, res) => {
         status: 'ACTIVE'
       },
       stats: {
-        matches: matchLog.length > 0 ? matchLog.length : 5,
+        matches: appearedMatchesCount,
         batting: {
           runs,
           balls,

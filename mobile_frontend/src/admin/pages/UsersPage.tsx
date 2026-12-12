@@ -54,7 +54,6 @@ export const UsersPage: React.FC = () => {
   const [teamFilter, setTeamFilter] = useState('ALL');
   const [teamsList, setTeamsList] = useState<Array<{ id: string; name: string }>>([]);
   const [statusFilter, setStatusFilter] = useState('ALL');
-  const [photoVerifyOnly, setPhotoVerifyOnly] = useState(false);
   const [teamDropdownOpen, setTeamDropdownOpen] = useState(false);
   const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
 
@@ -163,14 +162,27 @@ export const UsersPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await adminApi.getUsers({
-        teamId: teamFilter !== 'ALL' ? teamFilter : undefined,
         status: statusFilter !== 'ALL' ? statusFilter : undefined
       });
       if (res && res.success) {
-        const nonAdminUsers = (res.users || []).filter(
-          (u: any) => !['ADMIN', 'SUPER_ADMIN', 'COACH', 'SCORER'].includes((u.role || '').toUpperCase())
+        let playerUsers = (res.users || []).filter(
+          (u: any) => (u.role || '').toUpperCase() === 'PLAYER'
         );
-        setUsers(nonAdminUsers);
+        if (teamFilter !== 'ALL') {
+          const selectedTeamObj = teamsList.find(t => t.id === teamFilter);
+          const targetName = String(selectedTeamObj?.name || '').trim().toLowerCase();
+          playerUsers = playerUsers.filter((u: any) => {
+            const uTeamId = String(u.team_id || u.player_details?.team_id || '').trim();
+            if (uTeamId && uTeamId === teamFilter) return true;
+            if (targetName) {
+              const uTeamName = String(u.team_name || u.player_details?.team_name || '').trim().toLowerCase();
+              const uClub = String(u.player_details?.club_choice || '').trim().toLowerCase();
+              if (uTeamName === targetName || uClub === targetName) return true;
+            }
+            return false;
+          });
+        }
+        setUsers(playerUsers);
       }
     } catch (e: any) {
       showToast(`Failed to load users: ${e.message}`, 'error');
@@ -511,8 +523,10 @@ export const UsersPage: React.FC = () => {
       await adminApi.updateUser(activeUser.id, {
         name: editName.trim(),
         email: editEmail.trim(),
-        username: editUsername.trim() || editEmail.trim(),
-        ...(editPassword.trim() ? { password: editPassword.trim() } : {}),
+        ...(String(editRole).toUpperCase() !== 'PLAYER' ? {
+          username: editUsername.trim() || editEmail.trim(),
+          ...(editPassword.trim() ? { password: editPassword.trim() } : {}),
+        } : {}),
         ...(editPhoto ? { photo: editPhoto } : {}),
         mobile: editMobile.trim(),
         aadhaar: editAadhaar.trim(),
@@ -698,7 +712,6 @@ export const UsersPage: React.FC = () => {
             </View>
           );
         }
-        const pvs = String(item.photo_verification_status || item.player_details?.photo_verification_status || '').toUpperCase();
         return (
           <View style={{ gap: 4, alignItems: 'flex-start' }}>
             <StatusBadge status={item.status || 'ACTIVE'} size="sm" />
@@ -711,13 +724,6 @@ export const UsersPage: React.FC = () => {
               <Text style={{ fontSize: 9.5, color: '#64748b' }} numberOfLines={1}>
                 {item.suspend_reason}
               </Text>
-            )}
-            {String(item.role || '').toUpperCase() === 'PLAYER' && (pvs === 'PENDING_REVIEW' || pvs === 'REJECTED') && (
-              <View style={{ backgroundColor: pvs === 'REJECTED' ? '#fef2f2' : '#fffbeb', borderWidth: 1, borderColor: pvs === 'REJECTED' ? '#fca5a5' : '#fcd34d', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
-                <Text style={{ fontSize: 9.5, fontWeight: '800', color: pvs === 'REJECTED' ? '#dc2626' : '#b45309' }}>
-                  {pvs === 'REJECTED' ? '✕ PHOTO REJECTED' : '📸 FOR VERIFY'}
-                </Text>
-              </View>
             )}
           </View>
         );
@@ -1063,44 +1069,12 @@ export const UsersPage: React.FC = () => {
             </View>
           </View>
 
-          {/* For Photo Verification Queue Toggle */}
-          <View style={{ justifyContent: 'flex-end' }}>
-            {(() => {
-              const forVerifyCount = users.filter(u => {
-                const pvs = String(u.photo_verification_status || u.player_details?.photo_verification_status || '').toUpperCase();
-                return String(u.role || '').toUpperCase() === 'PLAYER' && (pvs === 'PENDING_REVIEW' || pvs === 'REJECTED');
-              }).length;
-              return (
-                <TouchableOpacity
-                  onPress={() => setPhotoVerifyOnly(prev => !prev)}
-                  style={{
-                    backgroundColor: photoVerifyOnly ? '#b45309' : '#fffbeb',
-                    borderWidth: 1.5,
-                    borderColor: '#f59e0b',
-                    paddingHorizontal: 14,
-                    paddingVertical: 9,
-                    borderRadius: 8,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 6
-                  }}
-                >
-                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: photoVerifyOnly ? '#ffffff' : '#92400e' }}>
-                    📸 For Verify ({forVerifyCount})
-                  </Text>
-                </TouchableOpacity>
-              );
-            })()}
-          </View>
         </View>
       </View>
 
       {/* Users DataTable */}
       <DataTable
-        data={photoVerifyOnly ? users.filter(u => {
-          const pvs = String(u.photo_verification_status || u.player_details?.photo_verification_status || '').toUpperCase();
-          return String(u.role || '').toUpperCase() === 'PLAYER' && (pvs === 'PENDING_REVIEW' || pvs === 'REJECTED');
-        }) : users}
+        data={users}
         columns={columns}
         keyExtractor={item => item.id}
         loading={loading}
@@ -1160,31 +1134,33 @@ export const UsersPage: React.FC = () => {
                       <TextInput style={styles.fieldInput} value={editAadhaar} onChangeText={setEditAadhaar} keyboardType="number-pad" maxLength={14} />
                     </View>
                   </View>
-                  <View style={styles.fieldRow}>
-                    <View style={[styles.fieldGroup, { flex: 1 }]}>
-                      <Text style={styles.fieldLabel}>Username</Text>
-                      <TextInput style={styles.fieldInput} value={editUsername} onChangeText={setEditUsername} autoCapitalize="none" placeholder="Player username" />
-                    </View>
-                    <View style={[styles.fieldGroup, { flex: 1 }]}>
-                      <Text style={styles.fieldLabel}>Password</Text>
-                      <View style={{ position: 'relative' }}>
-                        <TextInput
-                          style={[styles.fieldInput, { paddingRight: 38 }]}
-                          value={editPassword}
-                          onChangeText={setEditPassword}
-                          placeholder="Enter or change password (min 6 chars)"
-                          secureTextEntry={!showEditPassword}
-                          autoCapitalize="none"
-                        />
-                        <TouchableOpacity
-                          onPress={() => setShowEditPassword(prev => !prev)}
-                          style={{ position: 'absolute', right: 10, top: 10, padding: 2 }}
-                        >
-                          <Ionicons name={showEditPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#64748b" />
-                        </TouchableOpacity>
+                  {String(editRole).toUpperCase() !== 'PLAYER' && (
+                    <View style={styles.fieldRow}>
+                      <View style={[styles.fieldGroup, { flex: 1 }]}>
+                        <Text style={styles.fieldLabel}>Username</Text>
+                        <TextInput style={styles.fieldInput} value={editUsername} onChangeText={setEditUsername} autoCapitalize="none" placeholder="Player username" />
+                      </View>
+                      <View style={[styles.fieldGroup, { flex: 1 }]}>
+                        <Text style={styles.fieldLabel}>Password</Text>
+                        <View style={{ position: 'relative' }}>
+                          <TextInput
+                            style={[styles.fieldInput, { paddingRight: 38 }]}
+                            value={editPassword}
+                            onChangeText={setEditPassword}
+                            placeholder="Enter or change password (min 6 chars)"
+                            secureTextEntry={!showEditPassword}
+                            autoCapitalize="none"
+                          />
+                          <TouchableOpacity
+                            onPress={() => setShowEditPassword(prev => !prev)}
+                            style={{ position: 'absolute', right: 10, top: 10, padding: 2 }}
+                          >
+                            <Ionicons name={showEditPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#64748b" />
+                          </TouchableOpacity>
+                        </View>
                       </View>
                     </View>
-                  </View>
+                  )}
                   <View style={styles.fieldGroup}>
                     <Text style={styles.fieldLabel}>Passport Size Photo</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
