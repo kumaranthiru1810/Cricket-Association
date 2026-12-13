@@ -3893,7 +3893,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
             <Ionicons name="pie-chart-outline" size={16} color={accentColor} />
             <Text style={{ fontSize: 14.5, fontWeight: '800', color: '#0f172a' }}>{title}</Text>
           </View>
-          <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b' }}>Tap status to filter</Text>
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
@@ -4179,8 +4178,8 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
             {/* MODERN PAGE HEADER ROW */}
             {!isSuperAdmin && activeTab !== 'admins' && (
-              <View style={styles.pageHeaderRow}>
-                <View style={{ flex: 1, minWidth: 200 }}>
+              <View style={[styles.pageHeaderRow, !isDesktop && { flexWrap: 'nowrap', alignItems: 'center', marginBottom: 14 }]}>
+                <View style={{ flex: 1, minWidth: isDesktop ? 200 : 0 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       {activeTab === 'overview' && <Ionicons name="grid-outline" size={22} color="#0f172a" />}
@@ -4208,40 +4207,10 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                         {activeTab === 'settings' && 'Settings & Dynamic Categories'}
                       </Text>
                     </View>
-                    {activeTab === 'overview' && (
-                      <View style={[styles.pageThemeBadge, { backgroundColor: '#0f172a', borderColor: '#d4af37', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                        <Ionicons name="business-outline" size={12} color="#fbbf24" />
-                        <Text style={[styles.pageThemeBadgeText, { color: '#fbbf24' }]}>MISSION CONTROL</Text>
-                      </View>
-                    )}
                     {activeTab === 'users' && (
                       <View style={[styles.pageThemeBadge, { backgroundColor: '#eff6ff', borderColor: '#1e3a8a', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
                         <Ionicons name="person" size={12} color="#1e3a8a" />
                         <Text style={[styles.pageThemeBadgeText, { color: '#1e3a8a' }]}>FEDERATION PLAYERS</Text>
-                      </View>
-                    )}
-                    {activeTab === 'teams' && (
-                      <View style={[styles.pageThemeBadge, { backgroundColor: '#ecfdf5', borderColor: '#10b981', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                        <MaterialCommunityIcons name="cricket" size={12} color="#047857" />
-                        <Text style={[styles.pageThemeBadgeText, { color: '#047857' }]}>ATHLETIC EMERALD</Text>
-                      </View>
-                    )}
-                    {activeTab === 'scorers' && (
-                      <View style={[styles.pageThemeBadge, { backgroundColor: '#eef2ff', borderColor: '#6366f1', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                        <Ionicons name="clipboard" size={12} color="#4338ca" />
-                        <Text style={[styles.pageThemeBadgeText, { color: '#4338ca' }]}>ROYAL VIOLET</Text>
-                      </View>
-                    )}
-                    {activeTab === 'umpires' && (
-                      <View style={[styles.pageThemeBadge, { backgroundColor: '#f0f9ff', borderColor: '#0ea5e9', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                        <MaterialCommunityIcons name="scale-balance" size={12} color="#0369a1" />
-                        <Text style={[styles.pageThemeBadgeText, { color: '#0369a1' }]}>OCEAN SAPPHIRE</Text>
-                      </View>
-                    )}
-                    {activeTab === 'schedules' && (
-                      <View style={[styles.pageThemeBadge, { backgroundColor: '#fff7ed', borderColor: '#f97316', flexDirection: 'row', alignItems: 'center', gap: 5 }]}>
-                        <Ionicons name="flash" size={12} color="#c2410c" />
-                        <Text style={[styles.pageThemeBadgeText, { color: '#c2410c' }]}>SUNSET FLAME</Text>
                       </View>
                     )}
                     {activeTab === 'content' && (
@@ -4258,14 +4227,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                     )}
                   </View>
                 </View>
-                <View style={styles.dynamicSyncHeaderGroup}>
-                  <View style={styles.liveSyncBadgeContainer}>
-                    <View style={[styles.pulsingLiveDot, isLiveReloading && styles.pulsingLiveDotActive]} />
-                    <Text style={styles.liveSyncBadgeText}>
-                      {isLiveReloading ? 'SYNCING REGISTRY...' : 'LIVE CLOUD SYNC'}
-                    </Text>
-                  </View>
-
+                <View style={[styles.dynamicSyncHeaderGroup, !isDesktop && { marginLeft: 'auto', flexShrink: 0 }]}>
                   {/* Round Circular Reload Button with Spinning Animation */}
                   <TouchableOpacity
                     style={[styles.roundReloadBtn, isLiveReloading && styles.roundReloadBtnSpinning]}
@@ -4437,34 +4399,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 </View>
                 )}
-
-                {/* Dynamic Live Scorer Status Strip */}
-                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f5f3ff', borderColor: '#ddd6fe' }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    <Ionicons name="clipboard-outline" size={16} color="#4338ca" />
-                    <Text style={[styles.dynamicRegistryText, { color: '#4338ca' }]}>
-                      LIVE SCORER REGISTRY • {scorerTotal} Registered • {scorerApproved} Authorized • {scorerPending} Awaiting Review
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <View style={styles.badgeCategoryPurple}>
-                      <Text style={styles.badgeCategoryPurpleText}>Grade A Panel</Text>
-                    </View>
-                    <View style={styles.badgeCategoryIndigo}>
-                      <Text style={styles.badgeCategoryIndigoText}>Digital Arbiters</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.roundReloadBtnSm, isLiveReloading && styles.roundReloadBtnSpinning]}
-                      onPress={handleLiveReload}
-                      activeOpacity={0.7}
-                      accessibilityLabel="Reload live scorers"
-                    >
-                      <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                        <Ionicons name="sync" size={14} color="#0a1936" />
-                      </Animated.View>
-                    </TouchableOpacity>
-                  </View>
-                </View>
 
                 {/* SEARCH & FILTER TOOLBAR */}
                 <View style={styles.toolbarCard}>
@@ -4833,34 +4767,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                   </View>
                 </View>
                 )}
-
-                {/* Dynamic Live Umpire Status Strip */}
-                <View style={[styles.dynamicRegistryStrip, { backgroundColor: '#f0f9ff', borderColor: '#bae6fd' }, !isDesktop && { flexDirection: 'column', alignItems: 'stretch', gap: 10 }]}>
-                  <View style={[{ flexDirection: 'row', alignItems: 'center', gap: 8 }, isDesktop ? { flex: 1, minWidth: 0 } : { width: '100%' }]}>
-                    <MaterialCommunityIcons name="scale-balance" size={16} color="#0369a1" />
-                    <Text style={[styles.dynamicRegistryText, { color: '#0369a1', flex: 1, flexShrink: 1 }]}>
-                      LIVE UMPIRE REGISTRY • {umpireTotal} Officials • {umpireApproved} Accredited • {umpirePending} Pending Review
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center', justifyContent: isDesktop ? 'flex-end' : 'space-between' }}>
-                    <View style={styles.badgeCategoryCyan}>
-                      <Text style={styles.badgeCategoryCyanText}>BCCI & TNCA Panel</Text>
-                    </View>
-                    <View style={styles.badgeCategoryEmerald}>
-                      <Text style={styles.badgeCategoryEmeraldText}>Certified Match Arbiters</Text>
-                    </View>
-                    <TouchableOpacity
-                      style={[styles.roundReloadBtnSm, isLiveReloading && styles.roundReloadBtnSpinning]}
-                      onPress={handleLiveReload}
-                      activeOpacity={0.7}
-                      accessibilityLabel="Reload live umpires"
-                    >
-                      <Animated.View style={{ transform: [{ rotate: spinInterpolate }] }}>
-                        <Ionicons name="sync" size={14} color="#0a1936" />
-                      </Animated.View>
-                    </TouchableOpacity>
-                  </View>
-                </View>
 
                 {/* SEARCH & FILTER TOOLBAR */}
                 <View style={[styles.toolbarCard, { zIndex: 50, position: 'relative' }]}>
@@ -6656,19 +6562,6 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
                 <View style={[styles.highlightCardsRow, { flexDirection: isDesktop ? 'row' : 'column' }]}>
                   {/* Left Card: Match Schedules Stats */}
                   <View style={styles.schedulesStatCard}>
-                    <View style={styles.statCardHeader}>
-                      <View style={styles.schedulesIconBox}>
-                        <MaterialCommunityIcons name="cricket" size={16} color="#ea580c" />
-                      </View>
-                      <View>
-                        <Text style={styles.schedulesStatCardTitle}>Match Schedules & Upcoming Tracking</Text>
-                        <Text style={styles.schedulesStatCardTag}>CHAMPIONSHIP OPERATIONS</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.schedulesStatCardSubtitle}>
-                      Real-time championship fixtures, upcoming matches, venue allocations, and accredited scorer appointments.
-                    </Text>
-
                     {/* Responsive Donut Pie Chart & Legend */}
                     {(() => {
                       const totalMatches = matchesList.length;
@@ -6817,20 +6710,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
                   {/* Right Card: Quick Action & Logistics Overview */}
                   <View style={[styles.schedulesOpsCard, !isDesktop && { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', height: 'auto', minHeight: 0, padding: 16 }]}>
-                    <View style={styles.statCardHeader}>
-                      <View style={styles.schedulesGoldIconBox}>
-                        <Ionicons name="settings-outline" size={16} color="#b45309" />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.schedulesStatCardTitle}>Fixture Operations</Text>
-                        <Text style={styles.schedulesOpsTag}>GOVERNANCE PORTAL</Text>
-                      </View>
-                    </View>
-                    <Text style={styles.schedulesStatCardSubtitle}>
-                      Schedule new official fixtures between approved teams, designate match venues, and assign certified scorers.
-                    </Text>
-
-                    <View style={{ marginTop: 14, gap: 10, width: '100%', flexGrow: 0, flexShrink: 0 }}>
+                    <View style={{ gap: 10, width: '100%', flexGrow: 0, flexShrink: 0 }}>
                       <TouchableOpacity
                         style={[styles.btnScheduleGradient, { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexGrow: 0, flexShrink: 0, minHeight: 44, width: '100%' }]}
                         onPress={() => handleOpenScheduleModal()}
