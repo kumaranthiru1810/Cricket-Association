@@ -2129,36 +2129,51 @@ async function getTeams() {
 
 async function saveTeam(teamData, adminEmail) {
   await db.initDb();
-  const id = teamData.id || `TM-${Date.now()}`;
-  const cleanCoachEmail = teamData.coachEmail ? String(teamData.coachEmail).trim().toLowerCase() : (teamData.coach_email ? String(teamData.coach_email).trim().toLowerCase() : '');
+  const teamName = String(teamData.name || teamData.teamName || teamData.team_name || '').trim();
+  if (!teamName) {
+    throw new Error('Team name is required.');
+  }
+
+  const cleanCoachEmail = teamData.coachEmail
+    ? String(teamData.coachEmail).trim().toLowerCase()
+    : (teamData.coach_email ? String(teamData.coach_email).trim().toLowerCase() : '');
+  const cleanCoachName = String(teamData.coachName || teamData.coach_name || '').trim();
   const cleanCoachPhone = String(teamData.coachPhone || teamData.coachMobile || teamData.coach_phone || teamData.phone || '').replace(/\D/g, '');
   const cleanCoachAadhaar = String(teamData.coachAadhaar || teamData.coach_aadhaar || '').replace(/\D/g, '');
-  const shortName = teamData.shortName || teamData.short_name || String(teamData.name || 'TM').slice(0, 3).toUpperCase();
+  const city = teamData.city || teamData.taluk || 'Virudhunagar';
+  const taluk = teamData.taluk || teamData.city || 'Virudhunagar';
+
+  const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!teamData.id) {
+    const existingReg = await db.models.TeamRegistration.findOne({
+      team_name: new RegExp('^' + escapeRegex(teamName) + '$', 'i'),
+      status: { $ne: 'REJECTED' }
+    }).lean();
+    if (existingReg) {
+      throw new Error(`Team name "${teamName}" is already registered.`);
+    }
+    if (cleanCoachEmail) {
+      const existingCoachReg = await db.models.TeamRegistration.findOne({
+        coach_email: cleanCoachEmail,
+        status: { $ne: 'REJECTED' }
+      }).lean();
+      if (existingCoachReg) {
+        throw new Error(`Coach email "${cleanCoachEmail}" is already registered for team "${existingCoachReg.team_name}".`);
+      }
+    }
+  }
 
   let passwordHash = null;
-  if (teamData.password && String(teamData.password).trim()) {
+  const rawPassword = teamData.password ? String(teamData.password).trim() : '';
+  if (rawPassword) {
     try {
       const bcrypt = require('bcryptjs');
-      passwordHash = await bcrypt.hash(String(teamData.password).trim(), 10);
+      passwordHash = await bcrypt.hash(rawPassword, 10);
     } catch (_e) {}
   }
 
-  const teamPayload = {
-    id,
-    name: teamData.name,
-    team_name: teamData.name,
-    short_name: shortName,
-    coach_name: teamData.coachName || teamData.coach_name || '',
-    coach_email: cleanCoachEmail,
-    phone: cleanCoachPhone || teamData.phone || '',
-    city: teamData.city || teamData.taluk || 'Virudhunagar',
-    taluk: teamData.taluk || teamData.city || 'Virudhunagar',
-    status: teamData.status || 'ACTIVE',
-    ...(passwordHash ? { password_hash: passwordHash } : {})
-  };
-
-  // Validate squad players BEFORE creating Team / TeamRegistration (must be registered & verified)
-  let canonicalPlayers = [];
+  // Validate squad players BEFORE creating TeamRegistration (must be registered & verified)
+  const canonicalPlayers = [];
   if (Array.isArray(teamData.players) && teamData.players.length > 0) {
     const playerLookupService = require('./playerLookupService');
     const seenEmails = new Set();
@@ -2200,9 +2215,28 @@ async function saveTeam(teamData, adminEmail) {
     }
   }
 
-  const team = await db.models.Team.findOneAndUpdate(
-    { id },
-    { $set: teamPayload },
+  const regId = teamData.id || `TEAM-CFVD-${Math.floor(100000 + Math.random() * 900000)}`;
+  const regPayload = {
+    id: regId,
+    team_name: teamName,
+    coach_name: cleanCoachName || 'Team Coach',
+    coach_email: cleanCoachEmail || '',
+    coach_phone: cleanCoachPhone || null,
+    coach_aadhaar: cleanCoachAadhaar || null,
+    city,
+    taluk,
+    phone: cleanCoachPhone || '',
+    status: 'ACTIVE',
+    approved_by: adminEmail,
+    approved_at: new Date(),
+    players: canonicalPlayers,
+    ...(passwordHash ? { password_hash: passwordHash } : {}),
+    ...(rawPassword ? { plain_password: rawPassword } : {})
+  };
+
+  const teamReg = await db.models.TeamRegistration.findOneAndUpdate(
+    { id: regId },
+    { $set: regPayload },
     { upsert: true, returnDocument: 'after' }
   ).lean();
 
@@ -2211,19 +2245,26 @@ async function saveTeam(teamData, adminEmail) {
     if (!existingCoach) {
       await db.models.User.create({
         id: `COACH-${Date.now()}`,
-        name: teamPayload.coach_name || 'Team Coach',
+        name: cleanCoachName || 'Team Coach',
         email: cleanCoachEmail,
         mobile: cleanCoachPhone || null,
         aadhaar: cleanCoachAadhaar || null,
         role: 'COACH',
+        team_name: teamName,
+        team_id: regId,
         status: 'ACTIVE',
+        approval_status: 'APPROVED',
         ...(passwordHash ? { password_hash: passwordHash } : {})
       });
-    } else if (passwordHash || cleanCoachPhone || cleanCoachAadhaar) {
+    } else {
       await db.models.User.updateOne(
         { email: cleanCoachEmail },
         {
           $set: {
+            status: 'ACTIVE',
+            approval_status: 'APPROVED',
+            team_name: teamName,
+            team_id: regId,
             ...(cleanCoachPhone ? { mobile: cleanCoachPhone } : {}),
             ...(cleanCoachAadhaar ? { aadhaar: cleanCoachAadhaar } : {}),
             ...(passwordHash ? { password_hash: passwordHash } : {})
@@ -2233,34 +2274,15 @@ async function saveTeam(teamData, adminEmail) {
     }
   }
 
-  if (canonicalPlayers.length > 0 && db.models.TeamRegistration) {
-    const regId = `TREG-${Date.now()}`;
-    await db.models.TeamRegistration.create({
-      id: regId,
-      team_name: teamPayload.name,
-      coach_name: teamPayload.coach_name || 'Team Coach',
-      coach_email: cleanCoachEmail || `coach.${Date.now()}@cfvd.local`,
-      coach_phone: cleanCoachPhone || null,
-      coach_aadhaar: cleanCoachAadhaar || null,
-      city: teamPayload.city,
-      taluk: teamPayload.taluk,
-      phone: cleanCoachPhone || '',
-      status: 'APPROVED',
-      approved_by: adminEmail,
-      approved_at: new Date(),
-      players: canonicalPlayers
-    });
-  }
-
   await addAuditLog({
     action: 'SAVE_TEAM',
     initiated_by: adminEmail,
-    target_user: team.name,
-    result: `Team ${team.name} saved`,
-    details: `Team record updated in database`
+    target_user: teamName,
+    result: `Team ${teamName} saved in teamregistrations (ACTIVE)`,
+    details: `Admin created/updated team registration ${regId} with ACTIVE status`
   });
 
-  return team;
+  return teamReg;
 }
 
 async function deleteOfficial(id, adminEmail) {

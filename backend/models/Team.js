@@ -84,7 +84,7 @@ const TeamRegistrationSchema = new mongoose.Schema({
   logo_updated_at: { type: Date, default: null },
   status: { 
     type: String, 
-    enum: ['PENDING', 'APPROVED', 'REJECTED'], 
+    enum: ['PENDING', 'ACTIVE', 'APPROVED', 'REJECTED'], 
     default: 'PENDING',
     index: true 
   },
