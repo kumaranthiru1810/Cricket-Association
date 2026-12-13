@@ -308,21 +308,6 @@ export default function AdminInquiriesPanel({ onCountChange }: AdminInquiriesPan
 
   return (
     <View style={styles.container}>
-      {/* Header Banner */}
-      <View style={styles.headerCard}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.headerEyebrow}>SECRETARIAT COMMUNICATIONS</Text>
-          <Text style={styles.headerTitle}>Contact Inquiries</Text>
-          <Text style={styles.headerSubtitle}>
-            Messages submitted via the "Get in Touch with CFVD" portal form.
-          </Text>
-        </View>
-        <TouchableOpacity style={styles.refreshBtn} onPress={loadInquiries} disabled={loading}>
-          <Ionicons name="refresh" size={16} color="#ffffff" />
-          <Text style={styles.refreshBtnText}>Refresh</Text>
-        </TouchableOpacity>
-      </View>
-
       {/* Dynamic Administrative Office Contact Info Editor */}
       <View
         style={{

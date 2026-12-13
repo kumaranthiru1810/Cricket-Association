@@ -18,6 +18,7 @@ import {
   ActivityIndicator,
   Modal,
   Image,
+  Platform,
   useWindowDimensions
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -78,6 +79,7 @@ export const AssignPlayerTeamPanel: React.FC = () => {
   const [directorySearch, setDirectorySearch] = useState('');
   const [directoryFilter, setDirectoryFilter] = useState<'ALL' | 'ASSIGNED' | 'UNASSIGNED'>('ALL');
   const [directoryTeamId, setDirectoryTeamId] = useState<string>('ALL');
+  const [directoryTeamSearch, setDirectoryTeamSearch] = useState<string>('');
   const [showDirectoryTeamDropdown, setShowDirectoryTeamDropdown] = useState<boolean>(false);
 
   // Edit Modal State
@@ -253,21 +255,100 @@ export const AssignPlayerTeamPanel: React.FC = () => {
     setEditAcknowledgeLetter(player.acknowledgeLetter || null);
   };
 
+  const compressLetterImageWeb = (dataUrl: string, maxDim = 1200, maxBytes = 350 * 1024): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      if (Platform.OS !== 'web' || typeof document === 'undefined') {
+        resolve(dataUrl);
+        return;
+      }
+      const ImgCtor = (window as any).Image;
+      if (!ImgCtor) {
+        resolve(dataUrl);
+        return;
+      }
+      const img = new ImgCtor();
+      img.onload = () => {
+        try {
+          const origW = img.naturalWidth || img.width || 800;
+          const origH = img.naturalHeight || img.height || 1000;
+          const scale = Math.min(1, maxDim / Math.max(origW, origH));
+          const targetW = Math.max(1, Math.round(origW * scale));
+          const targetH = Math.max(1, Math.round(origH * scale));
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, targetW, targetH);
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+
+          let quality = 0.8;
+          let output = canvas.toDataURL('image/jpeg', quality);
+          // Estimate decoded byte size from base64 length (~3/4)
+          const estBytes = (b64: string) => Math.round(((b64.split(',')[1] || '').length * 3) / 4);
+          while (estBytes(output) > maxBytes && quality > 0.45) {
+            quality -= 0.1;
+            output = canvas.toDataURL('image/jpeg', quality);
+          }
+          resolve(output);
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = () => reject(new Error('Unable to process letter image.'));
+      img.src = dataUrl;
+    });
+  };
+
   const handlePickAcknowledgeLetter = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
-        quality: 0.8,
+        quality: 0.7,
         base64: true
       });
       if (!result.canceled && result.assets && result.assets[0]) {
         const asset = result.assets[0];
-        if (asset.base64) {
-          const mime = asset.mimeType || 'image/jpeg';
-          setEditAcknowledgeLetter(`data:${mime};base64,${asset.base64}`);
-        } else if (asset.uri) {
-          setEditAcknowledgeLetter(asset.uri);
+        const MAX_INPUT_BYTES = 5 * 1024 * 1024;
+        const MAX_STORED_BYTES = 350 * 1024;
+
+        if (typeof asset.fileSize === 'number' && asset.fileSize > MAX_INPUT_BYTES) {
+          showError('File Too Large', 'Please select a letter image smaller than 5 MB.');
+          return;
+        }
+
+        const mime = String(asset.mimeType || 'image/jpeg').toLowerCase();
+        if (mime && !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(mime)) {
+          showError('Invalid Format', 'Only JPG, PNG, or WEBP letter images are allowed.');
+          return;
+        }
+
+        const rawDataUri = asset.base64
+          ? `data:${mime || 'image/jpeg'};base64,${asset.base64}`
+          : asset.uri;
+
+        if (!rawDataUri) return;
+
+        if (Platform.OS === 'web' && rawDataUri.startsWith('data:')) {
+          const compressed = await compressLetterImageWeb(rawDataUri, 1200, MAX_STORED_BYTES);
+          const finalBytes = Math.round(((compressed.split(',')[1] || '').length * 3) / 4);
+          if (finalBytes > MAX_STORED_BYTES) {
+            showError('Image Too Large', 'Compressed letter still exceeds 350 KB. Please upload a clearer/smaller scan.');
+            return;
+          }
+          setEditAcknowledgeLetter(compressed);
+        } else {
+          if (asset.base64 && Math.round((asset.base64.length * 3) / 4) > 500 * 1024) {
+            showError('File Too Large', 'Letter image must be under 500 KB to keep database size low.');
+            return;
+          }
+          setEditAcknowledgeLetter(rawDataUri);
         }
       }
     } catch (err: any) {
@@ -329,19 +410,6 @@ export const AssignPlayerTeamPanel: React.FC = () => {
 
       {/* Existing Players & Current Teams Directory */}
       <View style={styles.directoryCard}>
-        <View style={styles.directoryHeader}>
-          <View>
-            <Text style={styles.cardTitle}>Players & Current Team Directory</Text>
-            <Text style={styles.cardSubtitle}>
-              Shows every player and which team they currently belong to. Use Edit to reassign or shift teams.
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.refreshBtn} onPress={loadData}>
-            <Ionicons name="refresh" size={16} color="#1e3a8a" />
-            <Text style={styles.refreshBtnText}>Refresh</Text>
-          </TouchableOpacity>
-        </View>
-
         <View style={[styles.directoryToolbar, { zIndex: 40 }]}>
           <View style={[styles.searchInputWrap, { flex: 1, minWidth: 200 }]}>
             <Ionicons name="search-outline" size={18} color="#64748b" />
@@ -381,31 +449,67 @@ export const AssignPlayerTeamPanel: React.FC = () => {
 
             {showDirectoryTeamDropdown && (
               <View style={[styles.dropdownBox, { position: 'absolute', top: 44, left: 0, right: 0, zIndex: 100 }]}>
-                <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled>
-                  <TouchableOpacity
-                    style={[styles.dropdownItem, directoryTeamId === 'ALL' && { backgroundColor: '#eff6ff' }]}
-                    onPress={() => {
-                      setDirectoryTeamId('ALL');
-                      setShowDirectoryTeamDropdown(false);
-                    }}
-                  >
-                    <Text style={styles.dropdownItemTitle}>All Teams</Text>
-                  </TouchableOpacity>
-                  {teams.map((t) => {
-                    const isSelected = directoryTeamId === t.id || directoryTeamId === t.teamId;
-                    return (
-                      <TouchableOpacity
-                        key={t.id}
-                        style={[styles.dropdownItem, isSelected && { backgroundColor: '#eff6ff' }]}
-                        onPress={() => {
-                          setDirectoryTeamId(t.id);
-                          setShowDirectoryTeamDropdown(false);
-                        }}
-                      >
-                        <Text style={styles.dropdownItemTitle} numberOfLines={1}>{t.name}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#e2e8f0', backgroundColor: '#f8fafc' }}>
+                  <Ionicons name="search-outline" size={14} color="#64748b" />
+                  <TextInput
+                    style={[styles.searchInput, { fontSize: 12.5, paddingVertical: 2 }]}
+                    placeholder="Search team..."
+                    placeholderTextColor="#94a3b8"
+                    value={directoryTeamSearch}
+                    onChangeText={setDirectoryTeamSearch}
+                    autoFocus
+                  />
+                  {directoryTeamSearch.length > 0 && (
+                    <TouchableOpacity onPress={() => setDirectoryTeamSearch('')}>
+                      <Ionicons name="close-circle" size={15} color="#94a3b8" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+                <ScrollView style={{ maxHeight: 220 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                  {!directoryTeamSearch.trim() && (
+                    <TouchableOpacity
+                      style={[styles.dropdownItem, directoryTeamId === 'ALL' && { backgroundColor: '#eff6ff' }]}
+                      onPress={() => {
+                        setDirectoryTeamId('ALL');
+                        setDirectoryTeamSearch('');
+                        setShowDirectoryTeamDropdown(false);
+                      }}
+                    >
+                      <Text style={styles.dropdownItemTitle}>All Teams</Text>
+                    </TouchableOpacity>
+                  )}
+                  {(() => {
+                    const q = directoryTeamSearch.trim().toLowerCase();
+                    const filteredTeams = q
+                      ? teams.filter((t) =>
+                          String(t.name || '').toLowerCase().includes(q) ||
+                          String(t.teamId || '').toLowerCase().includes(q)
+                        )
+                      : teams;
+                    if (filteredTeams.length === 0) {
+                      return (
+                        <View style={{ paddingVertical: 14, paddingHorizontal: 12, alignItems: 'center' }}>
+                          <Text style={{ fontSize: 12, color: '#64748b', fontWeight: '600' }}>No matching teams</Text>
+                        </View>
+                      );
+                    }
+                    return filteredTeams.map((t) => {
+                      const isSelected = directoryTeamId === t.id || directoryTeamId === t.teamId;
+                      return (
+                        <TouchableOpacity
+                          key={t.id}
+                          style={[styles.dropdownItem, isSelected && { backgroundColor: '#eff6ff' }]}
+                          onPress={() => {
+                            setDirectoryTeamId(t.id);
+                            setDirectoryTeamSearch('');
+                            setShowDirectoryTeamDropdown(false);
+                          }}
+                        >
+                          <Text style={styles.dropdownItemTitle} numberOfLines={1}>{t.name}</Text>
+                        </TouchableOpacity>
+                      );
+                    });
+                  })()}
                 </ScrollView>
               </View>
             )}
@@ -590,6 +694,9 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                 </View>
 
                 <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Acknowledge Letter Upload</Text>
+                <Text style={{ fontSize: 11, color: '#64748b', marginBottom: 6 }}>
+                  JPG/PNG • Auto-compressed (max 1200px, ≤ 350 KB) to save DB storage
+                </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <TouchableOpacity
                     style={{ backgroundColor: '#1e3a8a', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, flexDirection: 'row', alignItems: 'center', gap: 6 }}
@@ -609,9 +716,14 @@ export const AssignPlayerTeamPanel: React.FC = () => {
                             ? editAcknowledgeLetter
                             : (resolveImageUrl(editAcknowledgeLetter) || editAcknowledgeLetter)
                         }}
-                        style={{ width: 44, height: 44, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc' }}
-                        resizeMode="cover"
+                        style={{ width: 52, height: 64, borderRadius: 6, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: '#f8fafc' }}
+                        resizeMode="contain"
                       />
+                      {editAcknowledgeLetter.startsWith('data:') && (
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803d' }}>
+                          ✓ {Math.max(1, Math.round(((editAcknowledgeLetter.split(',')[1] || '').length * 3) / 4 / 1024))} KB
+                        </Text>
+                      )}
                       <TouchableOpacity onPress={() => setEditAcknowledgeLetter(null)}>
                         <Text style={{ color: '#dc2626', fontSize: 11.5, fontWeight: '700' }}>Remove</Text>
                       </TouchableOpacity>

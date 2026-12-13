@@ -715,12 +715,6 @@ export default function AdminReportsPanel() {
       {/* Header & Controls */}
       <View style={[s.card, isMobile && { padding: 12 }]}>
         <View style={[s.headerRow, isMobile && { flexDirection: 'column', alignItems: 'stretch' }]}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.title}>📊 Official Association Reports</Text>
-            <Text style={s.subtitle}>
-              Generate & print Day, Month, or Year wise reports of tournaments, matches, Man of the Match, and points.
-            </Text>
-          </View>
           <TouchableOpacity
             style={[s.printBtn, isMobile && { alignSelf: 'flex-start' }, (!report || loading) && { opacity: 0.5 }]}
             onPress={handleOpenPrintPreview}
