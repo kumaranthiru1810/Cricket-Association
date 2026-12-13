@@ -41,12 +41,14 @@ export default function AdminGuard({ children, requireSuperAdmin = false }: Admi
 
   useEffect(() => {
     if (!requireSuperAdmin && isAdmin && isSuperAdminUser && pathname.startsWith('/admin')) {
-      const tabParam = typeof searchParams?.tab === 'string' ? searchParams.tab : undefined;
+      const tabParam = typeof searchParams?.tab === 'string' ? searchParams.tab.replace(/_/g, '-') : undefined;
       const subPath = pathname.replace(/^\/admin\/?/, '');
       if (subPath && subPath !== 'login') {
-        router.replace((`/super-admin/${subPath}${tabParam ? `?tab=${encodeURIComponent(tabParam)}` : ''}`) as any);
+        router.replace(`/super-admin/${subPath}` as any);
+      } else if (tabParam) {
+        router.replace(`/super-admin/${tabParam}` as any);
       } else {
-        router.replace((`/super-admin${tabParam ? `?tab=${encodeURIComponent(tabParam)}` : ''}`) as any);
+        router.replace('/super-admin' as any);
       }
     }
   }, [requireSuperAdmin, isAdmin, isSuperAdminUser, pathname, searchParams?.tab]);

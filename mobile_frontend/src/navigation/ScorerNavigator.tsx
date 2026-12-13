@@ -27,14 +27,39 @@ interface Props {
 }
 
 export default function ScorerNavigator({ onExit, initialParams }: Props) {
+  const screenToPath = (scr: ScreenName) => {
+    switch (scr) {
+      case 'MatchSetup': return '/scorer/setup';
+      case 'LiveScoring': return '/scorer/live';
+      case 'Scorecard': return '/scorer/scorecard';
+      case 'MilestoneGallery': return '/scorer/gallery';
+      case 'Dashboard':
+      default:
+        return '/scorer';
+    }
+  };
+
   const resolveInitialRoute = (): { screen: ScreenName; initialParams?: any } => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
-        const qScreen = url.searchParams.get('scorerScreen');
+        const seg = url.pathname.toLowerCase().replace(/^\/scorer\/?/, '').split('/')[0];
         const qMatchId = url.searchParams.get('matchId');
+        const finalMatchId = qMatchId || initialParams?.matchId;
+        if (seg === 'setup' || seg === 'matchsetup') {
+          return { screen: 'MatchSetup', initialParams: { ...(initialParams || {}), ...(finalMatchId ? { matchId: finalMatchId } : {}) } };
+        }
+        if (seg === 'live' || seg === 'livescoring') {
+          return { screen: 'LiveScoring', initialParams: { ...(initialParams || {}), ...(finalMatchId ? { matchId: finalMatchId } : {}) } };
+        }
+        if (seg === 'scorecard') {
+          return { screen: 'Scorecard', initialParams: { ...(initialParams || {}), ...(finalMatchId ? { matchId: finalMatchId } : {}) } };
+        }
+        if (seg === 'gallery' || seg === 'milestonegallery') {
+          return { screen: 'MilestoneGallery', initialParams: { ...(initialParams || {}), ...(finalMatchId ? { matchId: finalMatchId } : {}) } };
+        }
+        const qScreen = url.searchParams.get('scorerScreen');
         if (qScreen && ['Dashboard', 'MatchSetup', 'LiveScoring', 'Scorecard', 'MilestoneGallery'].includes(qScreen)) {
-          const finalMatchId = qMatchId || initialParams?.matchId;
           return { screen: qScreen as ScreenName, initialParams: { ...(initialParams || {}), ...(finalMatchId ? { matchId: finalMatchId } : {}) } };
         }
       } catch (_e) {}
@@ -56,9 +81,10 @@ export default function ScorerNavigator({ onExit, initialParams }: Props) {
         } else if (currentScreen === 'Dashboard') {
           localStorage.removeItem('cfvd_last_scorer_match_id');
         }
-        const search = `?scorerScreen=${currentScreen}${mId && currentScreen !== 'Dashboard' ? `&matchId=${mId}` : ''}`;
-        const newUrl = window.location.origin + '/scorer' + search;
-        if (window.location.pathname + window.location.search !== '/scorer' + search) {
+        const targetPath = screenToPath(currentScreen);
+        const search = mId && currentScreen !== 'Dashboard' ? `?matchId=${mId}` : '';
+        const newUrl = window.location.origin + targetPath + search;
+        if (window.location.pathname + window.location.search !== targetPath + search) {
           window.history.replaceState({ appScreen: 'Scorer', scorerScreen: currentScreen, matchId: mId }, '', newUrl);
         }
       } catch (e) {}
@@ -93,8 +119,9 @@ export default function ScorerNavigator({ onExit, initialParams }: Props) {
         }
 
         const mId = screen !== 'Dashboard' ? (combinedParams?.matchId || localStorage.getItem('cfvd_last_scorer_match_id')) : null;
-        const search = `?scorerScreen=${screen}${mId ? `&matchId=${mId}` : ''}`;
-        const newUrl = window.location.origin + '/scorer' + search;
+        const targetPath = screenToPath(screen);
+        const search = mId ? `?matchId=${mId}` : '';
+        const newUrl = window.location.origin + targetPath + search;
         window.history.replaceState({ appScreen: 'Scorer', scorerScreen: screen, matchId: mId }, '', newUrl);
       } catch (e) {}
     }

@@ -54,12 +54,18 @@ export default function UmpireDashboardScreen({ onExit, initialParams }: UmpireD
     }
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
+        const validTabs = ['overview', 'matches', 'currentMatch', 'profile'];
+        const seg = window.location.pathname.toLowerCase().replace(/^\/umpire\/?/, '').split('/')[0];
+        if (seg === 'current-match' || seg === 'currentmatch') return 'currentMatch';
+        if (seg && validTabs.includes(seg)) {
+          return seg as TabType;
+        }
         const q = new URL(window.location.href).searchParams.get('tab') as TabType;
-        if (q && ['overview', 'matches', 'currentMatch', 'profile'].includes(q)) {
+        if (q && validTabs.includes(q)) {
           return q;
         }
         const saved = localStorage.getItem('cfvd_umpire_active_tab') as TabType;
-        if (saved && ['overview', 'matches', 'currentMatch', 'profile'].includes(saved)) {
+        if (saved && validTabs.includes(saved)) {
           return saved;
         }
       } catch (e) {}
@@ -79,8 +85,18 @@ export default function UmpireDashboardScreen({ onExit, initialParams }: UmpireD
       try {
         localStorage.setItem('cfvd_umpire_active_tab', activeTab);
         const url = new URL(window.location.href);
-        if (url.searchParams.get('tab') !== activeTab) {
-          url.searchParams.set('tab', activeTab);
+        const slug = activeTab === 'currentMatch' ? 'current-match' : activeTab;
+        const targetPath = activeTab === 'overview' ? '/umpire' : `/umpire/${slug}`;
+        let changed = false;
+        if (url.searchParams.has('tab')) {
+          url.searchParams.delete('tab');
+          changed = true;
+        }
+        if (url.pathname !== targetPath) {
+          url.pathname = targetPath;
+          changed = true;
+        }
+        if (changed) {
           window.history.replaceState({ appScreen: 'Umpire', tab: activeTab }, '', url.toString());
         }
       } catch (e) {}

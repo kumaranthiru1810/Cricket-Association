@@ -4,7 +4,8 @@ import UmpireDashboardScreen from '../../screens/umpire/UmpireDashboardScreen';
 
 export default function UmpireDynamicSubRoute() {
   const params = useLocalSearchParams();
-  const tab = typeof params.tab === 'string' ? params.tab : 'overview';
+  const rawTab = typeof params.tab === 'string' ? params.tab : 'overview';
+  const tab = (rawTab === 'current-match' || rawTab === 'currentmatch') ? 'currentMatch' : rawTab;
 
   return (
     <UmpireDashboardScreen

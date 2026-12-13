@@ -188,13 +188,21 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
 
 
   const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+    const validTabs = ['overview', 'users', 'admins', 'teams', 'assign', 'scorers', 'umpires', 'content', 'inquiries', 'schedules', 'tournaments', 'records', 'reports', 'laws', 'calculations', 'master_settings', 'settings'];
     if (initialParams?.tab || initialParams?.activeTab) {
-      return (initialParams.tab || initialParams.activeTab) as AdminTab;
+      const t = String(initialParams.tab || initialParams.activeTab).replace(/-/g, '_') as AdminTab;
+      if (validTabs.includes(t)) return t;
     }
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
-        const q = new URL(window.location.href).searchParams.get('tab') as AdminTab;
-        if (q && ['overview', 'users', 'admins', 'teams', 'scorers', 'umpires', 'content', 'inquiries', 'schedules', 'tournaments', 'records', 'reports', 'laws', 'calculations', 'master_settings', 'settings'].includes(q)) {
+        const pathname = window.location.pathname.toLowerCase();
+        const seg = pathname.replace(/^\/(super-admin|admin)\/?/, '').split('/')[0];
+        if (seg && seg !== 'login') {
+          const normalized = seg.replace(/-/g, '_') as AdminTab;
+          if (validTabs.includes(normalized)) return normalized;
+        }
+        const q = new URL(window.location.href).searchParams.get('tab')?.replace(/-/g, '_') as AdminTab;
+        if (q && validTabs.includes(q)) {
           return q;
         }
       } catch (e) { }
@@ -266,13 +274,20 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
       try {
         localStorage.setItem('cfvd_admin_active_tab', activeTab);
         const url = new URL(window.location.href);
+        const basePath = (isSuperAdmin || url.pathname.toLowerCase().startsWith('/super-admin')) ? '/super-admin' : '/admin';
+        const tabSlug = activeTab.replace(/_/g, '-');
+        const targetPath = activeTab === 'overview' ? basePath : `${basePath}/${tabSlug}`;
         let changed = false;
         if (url.searchParams.get('user') === '[object Object]') {
           url.searchParams.delete('user');
           changed = true;
         }
-        if (url.searchParams.get('tab') !== activeTab) {
-          url.searchParams.set('tab', activeTab);
+        if (url.searchParams.has('tab')) {
+          url.searchParams.delete('tab');
+          changed = true;
+        }
+        if (url.pathname !== targetPath) {
+          url.pathname = targetPath;
           changed = true;
         }
         if (changed) {
@@ -280,7 +295,7 @@ export default function AdminDashboardScreen({ onExit, initialParams, isSuperAdm
         }
       } catch (e) { }
     }
-  }, [activeTab]);
+  }, [activeTab, isSuperAdmin]);
 
   // Start on 'scorers' tab to immediately match the user's screenshot, or allow 'overview'
   // const [activeTab, setActiveTab] = useState<AdminTab>(initialParams?.tab || initialParams?.activeTab || 'scorers');
