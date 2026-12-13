@@ -112,12 +112,17 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
     }
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
+        const validTabs = ['overview', 'profile', 'team', 'matches', 'statistics', 'achievements', 'notifications'];
+        const seg = window.location.pathname.toLowerCase().replace(/^\/player\/?/, '').split('/')[0];
+        if (seg && validTabs.includes(seg)) {
+          return seg as TabType;
+        }
         const q = new URL(window.location.href).searchParams.get('tab') as TabType;
-        if (q && ['overview', 'profile', 'team', 'matches', 'statistics', 'achievements', 'notifications'].includes(q)) {
+        if (q && validTabs.includes(q)) {
           return q;
         }
         const saved = localStorage.getItem('cfvd_player_active_tab') as TabType;
-        if (saved && ['overview', 'profile', 'team', 'matches', 'statistics', 'achievements', 'notifications'].includes(saved)) {
+        if (saved && validTabs.includes(saved)) {
           return saved;
         }
       } catch (e) {}
@@ -137,8 +142,17 @@ export default function PlayerDashboardScreen({ onExit, initialParams }: PlayerD
       try {
         localStorage.setItem('cfvd_player_active_tab', activeTab);
         const url = new URL(window.location.href);
-        if (url.searchParams.get('tab') !== activeTab) {
-          url.searchParams.set('tab', activeTab);
+        const targetPath = activeTab === 'overview' ? '/player' : `/player/${activeTab}`;
+        let changed = false;
+        if (url.searchParams.has('tab')) {
+          url.searchParams.delete('tab');
+          changed = true;
+        }
+        if (url.pathname !== targetPath) {
+          url.pathname = targetPath;
+          changed = true;
+        }
+        if (changed) {
           window.history.replaceState({ appScreen: 'Player', tab: activeTab }, '', url.toString());
         }
       } catch (e) {}

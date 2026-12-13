@@ -116,17 +116,22 @@ export interface TeamDashboardProps {
 
 export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashboardProps) {
   const [activeTab, setActiveTab] = useState<TabType>(() => {
+    const validTabs = ['overview', 'team', 'squad', 'tournaments', 'schedule', 'matches', 'scorecard', 'notifications', 'profile'];
     if (initialParams?.initialTab || initialParams?.tab) {
       return (initialParams.initialTab || initialParams.tab) as TabType;
     }
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
+        const seg = window.location.pathname.toLowerCase().replace(/^\/team\/?/, '').split('/')[0];
+        if (seg && validTabs.includes(seg)) {
+          return seg as TabType;
+        }
         const q = new URL(window.location.href).searchParams.get('tab') as TabType;
-        if (q && ['overview', 'team', 'squad', 'tournaments', 'schedule', 'matches', 'scorecard', 'notifications', 'profile'].includes(q)) {
+        if (q && validTabs.includes(q)) {
           return q;
         }
         const saved = localStorage.getItem('cfvd_team_active_tab') as TabType;
-        if (saved && ['overview', 'team', 'squad', 'tournaments', 'schedule', 'matches', 'scorecard', 'notifications', 'profile'].includes(saved)) {
+        if (saved && validTabs.includes(saved)) {
           return saved;
         }
       } catch (e) {}
@@ -139,8 +144,17 @@ export default function TeamDashboardScreen({ onExit, initialParams }: TeamDashb
       try {
         localStorage.setItem('cfvd_team_active_tab', activeTab);
         const url = new URL(window.location.href);
-        if (url.searchParams.get('tab') !== activeTab) {
-          url.searchParams.set('tab', activeTab);
+        const targetPath = activeTab === 'overview' ? '/team' : `/team/${activeTab}`;
+        let changed = false;
+        if (url.searchParams.has('tab')) {
+          url.searchParams.delete('tab');
+          changed = true;
+        }
+        if (url.pathname !== targetPath) {
+          url.pathname = targetPath;
+          changed = true;
+        }
+        if (changed) {
           window.history.replaceState({ appScreen: 'Team', tab: activeTab }, '', url.toString());
         }
       } catch (e) {}

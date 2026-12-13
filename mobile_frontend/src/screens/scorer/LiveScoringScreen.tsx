@@ -239,9 +239,20 @@ export default function LiveScoringScreen() {
         if (matchId) {
           localStorage.setItem('cfvd_last_scorer_match_id', matchId);
           const currentUrl = new URL(window.location.href);
-          if (currentUrl.searchParams.get('scorerScreen') !== 'LiveScoring' || currentUrl.searchParams.get('matchId') !== matchId) {
-            currentUrl.searchParams.set('scorerScreen', 'LiveScoring');
+          let changed = false;
+          if (currentUrl.searchParams.has('scorerScreen')) {
+            currentUrl.searchParams.delete('scorerScreen');
+            changed = true;
+          }
+          if (currentUrl.pathname !== '/scorer/live') {
+            currentUrl.pathname = '/scorer/live';
+            changed = true;
+          }
+          if (currentUrl.searchParams.get('matchId') !== matchId) {
             currentUrl.searchParams.set('matchId', matchId);
+            changed = true;
+          }
+          if (changed) {
             window.history.replaceState({ appScreen: 'Scorer', scorerScreen: 'LiveScoring', matchId }, '', currentUrl.toString());
           }
         }

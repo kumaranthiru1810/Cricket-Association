@@ -478,26 +478,36 @@ export default function AppNavigator({
         else if (targetScreen === 'Scorer') {
           const s = screenParams?.initialScreen || screenParams?.scorerScreen || localStorage.getItem('cfvd_last_scorer_screen');
           const m = screenParams?.matchId || localStorage.getItem('cfvd_last_scorer_match_id');
-          route = s ? `/scorer?scorerScreen=${s}${m ? `&matchId=${m}` : ''}` : (m ? `/scorer?matchId=${m}` : '/scorer');
+          const scrSlug =
+            s === 'MatchSetup' || s === 'setup' ? 'setup' :
+            s === 'LiveScoring' || s === 'live' ? 'live' :
+            s === 'Scorecard' || s === 'scorecard' ? 'scorecard' :
+            s === 'MilestoneGallery' || s === 'gallery' ? 'gallery' : '';
+          const base = scrSlug ? `/scorer/${scrSlug}` : '/scorer';
+          route = m && scrSlug ? `${base}?matchId=${m}` : (m ? `${base}?matchId=${m}` : base);
         }
         else if (targetScreen === 'Umpire') {
           const t = screenParams?.initialTab || screenParams?.tab || localStorage.getItem('cfvd_umpire_active_tab');
           const m = screenParams?.matchId || localStorage.getItem('cfvd_umpire_active_match_id');
-          route = t ? `/umpire?tab=${t}${m ? `&matchId=${m}` : ''}` : (m ? `/umpire?matchId=${m}` : '/umpire');
+          const slug = t && t !== 'overview' ? (t === 'currentMatch' ? 'current-match' : t) : '';
+          const base = slug ? `/umpire/${slug}` : '/umpire';
+          route = m ? `${base}?matchId=${m}` : base;
         }
         else if (targetScreen === 'SuperAdmin' || targetScreen === 'Admin') {
           const curUser = getCurrentUser();
           const isSuper = targetScreen === 'SuperAdmin' || Boolean(curUser?.is_super_admin || (curUser?.role || '').toUpperCase() === 'SUPER_ADMIN');
           const base = isSuper ? '/super-admin' : '/admin';
-          route = (screenParams?.tab || screenParams?.activeTab) ? `${base}?tab=${screenParams.tab || screenParams.activeTab}` : base;
+          const rawTab = screenParams?.tab || screenParams?.activeTab;
+          const tabSlug = rawTab ? String(rawTab).replace(/_/g, '-') : '';
+          route = tabSlug && tabSlug !== 'overview' ? `${base}/${tabSlug}` : base;
         }
         else if (targetScreen === 'Player') {
           const tab = screenParams?.tab || localStorage.getItem('cfvd_player_active_tab');
-          route = tab ? `/player?tab=${tab}` : '/player';
+          route = tab && tab !== 'overview' ? `/player/${tab}` : '/player';
         }
         else if (targetScreen === 'Team' || targetScreen === 'Coach') {
           const tab = screenParams?.tab || localStorage.getItem('cfvd_team_active_tab');
-          route = tab ? `/team?tab=${tab}` : '/team';
+          route = tab && tab !== 'overview' ? `/team/${tab}` : '/team';
         }
         else if (targetScreen === 'Content') route = '/admin';
         else if (targetScreen === 'Home') route = '/';
